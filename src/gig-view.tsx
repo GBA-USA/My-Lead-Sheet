@@ -8,13 +8,13 @@ import { feedOf, opensTonight, staleNote, TonightsPlayers, useRosterCopy, withCh
 import { atPassEnd, downloadPack, packToShow, passGone, type GigPack } from "./gig-pack";
 import { gigLine, type GigView } from "./gig-plan-model";
 import { words, type GuestOpens } from "./guest-pass";
-import { dismissReminder, dropPass, isGuestId, passOver, registeredSignInOpener, registerSignInOpener, REMINDER_MESSAGES, usePassReminder } from "./guest-phone";
+import { dismissReminder, dropPass, isGuestId, passOver, REMINDER_MESSAGES, usePassReminder, type ReminderStage } from "./guest-phone";
 import { GuestRooms } from "./guest-rooms";
 import type { GigPosition } from "./gig-position";
 import { useGigRefresh } from "./hooks";
 import { displayKeyLabel } from "./music";
 import { heldFor, onPhoneChange, phoneGeneration } from "./phone-db";
-import { bandHref, gigHref, screenHash, settingsOver } from "./route";
+import { bandHref, gigHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
 import { tempoText } from "./storage";
 
@@ -59,41 +59,54 @@ async function fetchPack(me: string, bandId: string, gigId: string) {
 }
 
 /**
- * Opens the normal sign-in screen from the reminder line. App's `onSignIn` when the gig view or guest home has handed it
- * over; on a stage opened cold (App gives the stage no `onSignIn`), Settings' own Sign in, with Settings shut again and
- * no history entry left behind. The look for that button ends after 20 frames.
+ * A Create account tap on the reminder bar, waiting for that gig's view to hand it to App's `onSignIn`. App gives the
+ * stage no `onSignIn` (QUESTIONS.md, signin-guest-reminders), so a tap on stage shows the gig view for one render with
+ * `location.replace`, which opens the sign-in screen and puts `back`, the stage, back with no history entry.
  */
-function openAccountSheet() {
-  const direct = registeredSignInOpener();
-  if (direct) return direct();
-  const current = screenHash(window.location.hash);
-  window.location.replace(settingsOver(current));
-  let tries = 0;
-  const pick = () => {
-    const button = [...document.querySelectorAll<HTMLButtonElement>('.settings [aria-label="Account"] button')].find((b) => b.textContent?.trim() === "Sign in");
-    if (button) {
-      button.click();
-      window.location.replace(current);
-    } else if (++tries < 20) {
-      requestAnimationFrame(pick);
-    }
-  };
-  requestAnimationFrame(pick);
+let signInAsk: { gig: string; back: string } | null = null;
+const signInTakers = new Set<() => void>();
+
+function askSignIn(bandId: string, gigId: string) {
+  signInAsk = { gig: `${bandId}/${gigId}`, back: window.location.hash };
+  for (const take of signInTakers) take();
+  if (signInAsk) window.location.replace(gigHref(bandId, gigId));
+}
+
+/** GigViewScreen's side of `askSignIn`: a tap for this gig, now or from the stage just before it mounted, opens sign-in. */
+function useSignInAsk(bandId: string, gigId: string, onSignIn: () => void) {
+  useEffect(() => {
+    const take = () => {
+      if (signInAsk?.gig !== `${bandId}/${gigId}`) return;
+      const { back } = signInAsk;
+      signInAsk = null;
+      onSignIn();
+      if (window.location.hash !== back) window.location.replace(back);
+    };
+    take();
+    signInTakers.add(take);
+    return () => void signInTakers.delete(take);
+  }, [bandId, gigId, onSignIn]);
+}
+
+/** The bar's words as pieces: only the gig name gives way on a narrow phone, so "ends in 1 hour." always shows. */
+function reminderWords(gigName: string, stage: ReminderStage) {
+  const piece = (className: string, words: string) => Object.assign(document.createElement("span"), { className, textContent: words });
+  return [REMINDER_MESSAGES.lead, piece("guest-reminder-gig", gigName), " ", piece("guest-reminder-when", REMINDER_MESSAGES.ends[stage]), REMINDER_MESSAGES.rest];
 }
 
 /**
- * Mounts the one-line guest reminder bar directly under the header (above `#sheet-scroll`) on both the gig view and
- * stage when this phone is a guest inside the last 24 hours. Never a sheet and never over the chart; absent for members
- * and for passes with more than 24 hours left.
+ * Mounts the one-strip guest reminder bar directly under the header, before any other strip and `#sheet-scroll`, on
+ * both the gig view and stage when this phone is a guest inside the last 24 hours. Never a sheet and never over the
+ * chart; absent for members and for passes with more than 24 hours left.
  */
 function useGigReminderBar(me: string | null, bandId: string, gigId: string) {
   const guest = isGuestId(me);
   const reminder = usePassReminder(guest ? bandId : "", guest ? gigId : "");
   useEffect(() => {
     if (!reminder) return;
-    const scroll = document.getElementById("sheet-scroll");
-    const parent = scroll?.parentElement;
-    if (!scroll || !parent) return;
+    const parent = document.getElementById("sheet-scroll")?.parentElement;
+    const header = parent && [...parent.children].find((el) => el.matches(".shell-header") || el.querySelector(".shell-header"));
+    if (!header) return;
 
     const bar = document.createElement("aside");
     bar.className = "guest-reminder guest-reminder-bar";
@@ -104,13 +117,13 @@ function useGigReminderBar(me: string | null, bandId: string, gigId: string) {
     const text = document.createElement("p");
     text.className = "guest-reminder-text";
     text.title = reminder.text;
-    text.textContent = reminder.text;
+    text.append(...reminderWords(reminder.gigName, reminder.stage));
 
     const create = document.createElement("button");
     create.type = "button";
     create.className = "guest-reminder-action";
     create.textContent = REMINDER_MESSAGES.create;
-    create.addEventListener("click", openAccountSheet);
+    create.addEventListener("click", () => askSignIn(reminder.bandId, reminder.gigId));
 
     const close = document.createElement("button");
     close.type = "button";
@@ -120,7 +133,7 @@ function useGigReminderBar(me: string | null, bandId: string, gigId: string) {
     close.addEventListener("click", () => dismissReminder(reminder.bandId, reminder.gigId, reminder.stage));
 
     bar.append(text, create, close);
-    parent.insertBefore(bar, scroll);
+    header.after(bar);
     return () => bar.remove();
   }, [reminder?.bandId, reminder?.gigId, reminder?.stage, reminder?.text]);
 }
@@ -240,8 +253,8 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
       : null,
     [me, bandId, gigId, pack, shut],
   );
-  // The reminder line's Create account opens the sign-in screen through this, on stage too.
-  useEffect(() => registerSignInOpener(onSignIn), [onSignIn]);
+  // The reminder bar's Create account opens the sign-in screen through this, on stage too.
+  useSignInAsk(bandId, gigId, onSignIn);
   // A guest's view, and the Band chat on it, closes the moment the pass ends. The end came with `gig/open`, so this needs no pack and no signal.
   useEffect(() => atPassEnd(opened?.guest, () => setProblem(MESSAGES["pass-ended"])), [opened]);
   // Read again each time the signal returns, so a view opened with none learns who is admin, and one who is no longer loses End.

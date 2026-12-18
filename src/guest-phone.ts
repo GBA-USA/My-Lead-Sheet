@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { APP_NAME } from "./data-kinds";
 import { atPassEnd, dropEndedPacks } from "./gig-pack";
+import { words } from "./guest-pass";
 import { toBase64Url } from "./password";
 import { dropGigPacks } from "./phone-db";
 import { api, ApiError } from "./sign-in-methods";
@@ -28,11 +29,15 @@ export type PassReminder = {
 
 const TIME_UP = "Your 7 days with ";
 
-/** Screen words for in-app guest reminders and the 7-day ended state (docs/PLAN-signin-guest.md 4.5). */
+/**
+ * Screen words for in-app guest reminders and the 7-day ended state (docs/PLAN-signin-guest.md 4.5). A reminder reads
+ * `lead + gig name + " " + ends[stage] + rest`; the gig view's bar lays the pieces out so the time left always shows.
+ */
 export const REMINDER_MESSAGES = {
-  oneDay: (gigName: string) => `Your guest pass for ${gigName} ends in 1 day. Create an account to keep using ${APP_NAME} after that.`,
-  oneHour: (gigName: string) => `Your guest pass for ${gigName} ends in 1 hour. Create an account to keep using ${APP_NAME} after that.`,
-  ended: (bandName: string) => `${TIME_UP}${bandName} are up. Create an account to keep using ${APP_NAME}. To see that gig again, ask the band for a new invite.`,
+  lead: "Your guest pass for ",
+  ends: { "1d": "ends in 1 day.", "1h": "ends in 1 hour." } satisfies Record<ReminderStage, string>,
+  rest: ` Create an account to keep using ${APP_NAME} after that.`,
+  ended: (bandName: string) => `${TIME_UP}${bandName || "the band"} are up. Create an account to keep using ${APP_NAME}. To see that gig again, ask the band for a new invite.`,
   create: "Create account",
   dismissLabel: "Dismiss reminder",
 } as const;
@@ -90,7 +95,7 @@ export function reminderFor(pass: HeldPass | null | undefined, now = Date.now())
   if (left <= 0 || left > ONE_DAY_MS) return null;
   const stage: ReminderStage = left <= ONE_HOUR_MS ? "1h" : "1d";
   if (Array.isArray(pass.dismissed) && pass.dismissed.includes(stage)) return null;
-  const text = stage === "1h" ? REMINDER_MESSAGES.oneHour(pass.gigName) : REMINDER_MESSAGES.oneDay(pass.gigName);
+  const text = `${REMINDER_MESSAGES.lead}${pass.gigName} ${REMINDER_MESSAGES.ends[stage]}${REMINDER_MESSAGES.rest}`;
   return { bandId: pass.bandId, gigId: pass.gigId, gigName: pass.gigName, bandName: pass.bandName, stage, text };
 }
 
@@ -240,13 +245,6 @@ export const passOver = (words: string) => {
   changed();
 };
 
-/** App's normal sign-in opener, registered by GuestHome or GigViewScreen so stage reminders can call it directly. */
-let signInOpener: (() => void) | null = null;
-export function registerSignInOpener(open: () => void) {
-  signInOpener = open;
-}
-export const registeredSignInOpener = () => signInOpener;
-
 /** The due reminder for `(bandId, gigId)` on a guest phone, refreshed whenever `leadSheetsGuest` or the threshold timer ticks. */
 export function usePassReminder(bandId: string, gigId: string): PassReminder | null {
   useSyncExternalStore(subscribe, roundNow, roundNow);
@@ -255,10 +253,11 @@ export function usePassReminder(bandId: string, gigId: string): PassReminder | n
   return reminderFor(pass, Date.now());
 }
 
-/** The guest home's words once every pass on the phone has ended by `now`: the 7 days with the last band are up. */
+/** The guest home's words once every pass on the phone has ended by `now`: the 7 days with the band whose pass ended last are up. */
 function timeUpWords(held: GuestPhone | null, now: number): string | null {
-  const ended = held?.passes.filter((pass) => pass.expiresAt <= now) ?? [];
-  return held && ended.length > 0 && ended.length === held.passes.length ? REMINDER_MESSAGES.ended(ended[ended.length - 1].bandName) : null;
+  if (!held || held.passes.length === 0 || held.passes.some((pass) => pass.expiresAt > now)) return null;
+  const last = held.passes.reduce((latest, pass) => (pass.expiresAt > latest.expiresAt ? pass : latest));
+  return REMINDER_MESSAGES.ended(last.bandName);
 }
 
 /**
@@ -277,19 +276,21 @@ export function useGuestPhone(active: boolean): { me: string | null; passes: Hel
 
   useEffect(() => {
     if (!active) return;
-    // Read again at each mark and each time the app comes back to the screen; a pass that ended leaves then.
-    const look = () => {
+    // Read again at each mark and each time the app comes back to the screen; a pass that ended leaves then. With none
+    // left the home says the 7 days are up. One of several that ends while the app is open says so, as a pass the band
+    // ended does; one that ended while it was closed just leaves.
+    const look = (open: boolean) => {
       const current = readStored();
       const at = Date.now();
       if (current?.passes.some((pass) => pass.expiresAt <= at)) {
-        overWords = timeUpWords(current, at) ?? overWords;
+        overWords = timeUpWords(current, at) ?? (open ? words(new ApiError("pass-ended", 410)) : overWords);
         dropPasses().catch(() => {});
       }
       changed();
     };
-    if (ending) look();
-    const stopTimer = atThreshold(next, look);
-    const onVisible = () => document.visibilityState === "visible" && look();
+    if (ending) look(false);
+    const stopTimer = atThreshold(next, () => look(true));
+    const onVisible = () => document.visibilityState === "visible" && look(true);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       stopTimer();

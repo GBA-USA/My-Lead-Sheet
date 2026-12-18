@@ -1,6 +1,6 @@
 import { useEffect, useId } from "react";
 import { endLine, words } from "./guest-pass";
-import { dismissReminder, dropPass, isTimeUp, passOver, registerSignInOpener, REMINDER_MESSAGES, remindersFor, type HeldPass } from "./guest-phone";
+import { dismissReminder, dropPass, isTimeUp, passOver, REMINDER_MESSAGES, remindersFor, type HeldPass } from "./guest-phone";
 import { gigHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
 import "./account.css";
@@ -26,7 +26,6 @@ export function GuestHome({ passes, over, onCreate }: { passes: HeldPass[]; over
   const titleId = useId();
   const reminders = remindersFor(passes);
   const asked = passes.map((pass) => `${pass.bandId}/${pass.gigId}`).join(" ");
-  useEffect(() => registerSignInOpener(onCreate), [onCreate]);
   useEffect(() => {
     let live = true;
     for (const pass of passes) {

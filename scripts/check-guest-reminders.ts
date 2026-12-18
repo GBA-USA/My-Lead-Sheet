@@ -37,7 +37,10 @@ const chart = (index: number, title: string): SongContent => {
 };
 
 let failed = 0;
+/** `CHECK_ONLY="one day,on stage"` runs only those cases (for a red or green proof of one finding); unset runs all. */
+const only = process.env.CHECK_ONLY?.split(",").map((name) => name.trim()).filter(Boolean) ?? [];
 async function check(name: string, run: () => Promise<void>) {
+  if (only.length > 0 && !only.includes(name)) return;
   try {
     await run();
     console.log(`ok   ${name}`);
@@ -459,7 +462,11 @@ try {
       assert.ok(layout.barTop >= layout.headerBottom - 1, "stage reminder sits under the header");
       assert.ok(layout.barBottom <= layout.scrollTop + 1, "stage reminder never sits over #sheet-scroll");
       assert.ok(layout.barBottom <= layout.chartTop + 1, "stage reminder never sits over the chart");
-      assert.ok(layout.textHeight <= layout.lineHeight * 1.6, `stage reminder text is one line (${layout.textHeight}px vs line ${layout.lineHeight}px)`);
+      assert.ok(layout.barHeight <= 64, `stage reminder is one compact strip (${layout.barHeight}px)`);
+      // Directly under the header even with the live gig's strip mounted beside it (self-check P3).
+      await settle(500);
+      const under = await site.evaluate<string>(`(() => { const prev = document.querySelector(${js(reminderSel)}).previousElementSibling; return prev?.matches(".shell-header") || prev?.querySelector(".shell-header") ? "header" : (prev?.className ?? ""); })()`);
+      assert.equal(under, "header", "the bar sits right after the header");
 
       const stageAnchors = chordAnchors(await sheetRows());
       assert.equal(stageAnchors[0], baselineAnchors[0], `first chord still over its syllable (${stageAnchors[0]} vs ${baselineAnchors[0]})`);
@@ -648,7 +655,7 @@ try {
 
   // ---------------------------------------------------------------------------
   // 9. "screens": 360/390/768/1024/1280 px, light and dark, reduced motion on and off;
-  //    one line at 360 px on gig view & stage, 44 px buttons, theme tokens only, no gradients/glows/glass.
+  //    one compact strip at 360 px on gig view & stage (two text lines at most, beside the 44 px buttons), 44 px buttons, theme tokens only, no gradients/glows/glass.
   // ---------------------------------------------------------------------------
   await check("screens", async () => {
     await fresh();
@@ -729,7 +736,7 @@ try {
           assert.deepEqual(gv.small, [], `gig view reminder buttons >= 44px at ${width}px ${theme} ${motion}`);
           assert.deepEqual(gv.fancy, [], `no gradients/glows/glass on gig view reminder (${theme})`);
           if (width === 360) {
-            assert.ok(gv.textHeight <= gv.lineHeight * 1.6, `gig view reminder is one line at 360px ${theme} ${motion} (${gv.textHeight}px vs ${gv.lineHeight}px)`);
+            assert.ok(gv.textHeight <= gv.lineHeight * 2.2, `gig view reminder text is two lines at most at 360px ${theme} ${motion} (${gv.textHeight}px vs ${gv.lineHeight}px)`);
             assert.ok(gv.barHeight <= 64, `gig view reminder bar stays compact at 360px (${gv.barHeight}px)`);
           }
 
@@ -743,13 +750,172 @@ try {
           assert.deepEqual(st.small, [], `stage reminder buttons >= 44px at ${width}px ${theme} ${motion}`);
           assert.deepEqual(st.fancy, [], `no gradients/glows/glass on stage reminder (${theme})`);
           if (width === 360) {
-            assert.ok(st.textHeight <= st.lineHeight * 1.6, `stage reminder is one line at 360px ${theme} ${motion} (${st.textHeight}px vs ${st.lineHeight}px)`);
+            assert.ok(st.textHeight <= st.lineHeight * 2.2, `stage reminder text is two lines at most at 360px ${theme} ${motion} (${st.textHeight}px vs ${st.lineHeight}px)`);
             assert.ok(st.barHeight <= 64, `stage reminder bar stays compact at 360px (${st.barHeight}px)`);
           }
         }
       }
     }
     assert.notEqual(remBgs.light, remBgs.dark, `reminder uses theme tokens between light and dark (${remBgs.light} vs ${remBgs.dark})`);
+  });
+
+  /** Where "ends in 1 hour." (or "1 day.") and the words before the gig sit against the bar's text box. */
+  const barWords = () =>
+    site.evaluate<{ box: { left: number; right: number; top: number; bottom: number }; found: { words: string; rects: { left: number; right: number; top: number; bottom: number }[] }[]; barHeight: number; under: string } | null>(`(() => {
+      const bar = document.querySelector(".guest-reminder-bar");
+      const txt = bar?.querySelector(".guest-reminder-text");
+      if (!txt) return null;
+      const box = txt.getBoundingClientRect();
+      const found = [];
+      for (const [start, stop] of [["Your guest pass for", "for"], ["ends in 1 ", "."]]) {
+        const walker = document.createTreeWalker(txt, NodeFilter.SHOW_TEXT);
+        for (let node; (node = walker.nextNode()); ) {
+          const at = node.textContent.indexOf(start);
+          if (at < 0) continue;
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, node.textContent.indexOf(stop, at + start.length - stop.length) + stop.length);
+          found.push({ words: range.toString(), rects: [...range.getClientRects()].map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom })) });
+          break;
+        }
+      }
+      return { box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, found, barHeight: bar.getBoundingClientRect().height, under: bar.previousElementSibling?.className ?? "" };
+    })()`);
+
+  // ---------------------------------------------------------------------------
+  // 10. "time shown" (self-check P2, layout-width): at 360 and 390 px the gig view and stage bar show how long is
+  //     left. "ends in 1 hour." / "ends in 1 day." sits wholly inside the bar's text box, also for a long gig name,
+  //     and the bar stays no taller than its 44 px buttons allow.
+  // ---------------------------------------------------------------------------
+  await check("time shown", async () => {
+    await fresh();
+    const ends = await joinGuest((await world.makePass("TimeShown")).link);
+    const longName = "Saturday Night Spectacular at the Grand Ballroom Downtown";
+    for (const gigName of ["Friday at the Elks", longName]) {
+      await site.evaluate(`(() => {
+        const rec = JSON.parse(localStorage.getItem(${js(GUEST_KEY)}));
+        for (const p of rec.passes) p.gigName = ${js(gigName)};
+        localStorage.setItem(${js(GUEST_KEY)}, JSON.stringify(rec));
+      })()`);
+      for (const [left, when] of [[30 * 60 * 1000, "ends in 1 hour."], [12 * HOUR_MS, "ends in 1 day."]] as const) {
+        await setTimeLeft(ends, left);
+        for (const width of [360, 390]) {
+          await site.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 2, mobile: true });
+          for (const [screen, hash] of [["gig view", `#/gig/${world.bandId}/${world.gigId}`], ["stage", `#/gig/${world.bandId}/${world.gigId}/0`]] as const) {
+            await openAt(hash);
+            await waitFor(`!!document.querySelector(".guest-reminder-bar")`, `${screen} bar at ${width}px`);
+            await settle(150);
+            const seen = await barWords();
+            const where = `${screen} ${width}px "${gigName.slice(0, 12)}…" ${when}`;
+            assert.ok(seen, `${where}: bar text`);
+            assert.deepEqual(seen.found.map((f) => f.words), ["Your guest pass for", when], `${where}: both pieces of the words are in the bar`);
+            for (const piece of seen.found) {
+              assert.ok(piece.rects.length > 0, `${where}: "${piece.words}" is laid out`);
+              for (const r of piece.rects) {
+                const inside = r.left >= seen.box.left - 0.5 && r.right <= seen.box.right + 0.5 && r.top >= seen.box.top - 0.5 && r.bottom <= seen.box.bottom + 0.5;
+                assert.ok(inside, `${where}: "${piece.words}" is cut off (${js(r)} outside the text box ${js(seen.box)})`);
+              }
+            }
+            assert.ok(seen.barHeight <= 64, `${where}: the bar stays compact (${seen.barHeight}px)`);
+          }
+        }
+      }
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // 11. "cold stage" (self-check P2): a stage opened cold, with no gig view mounted this launch, opens the normal
+  //     sign-in screen from Create account even when Settings' own Sign in button reads differently. The player stays
+  //     on the stage, no Settings screen shows and no history entry is left behind.
+  // ---------------------------------------------------------------------------
+  await check("cold stage", async () => {
+    await fresh();
+    const ends = await joinGuest((await world.makePass("ColdStage")).link);
+    await setTimeLeft(ends, 30 * 60 * 1000);
+    const stage = `#/gig/${world.bandId}/${world.gigId}/0`;
+    await openAt(stage);
+    await waitFor(`document.querySelectorAll(".chart .pair").length > 0 && !!document.querySelector(".guest-reminder-bar")`, "cold stage with its bar");
+    // Settings' Sign in renamed, as a later copy change would: the stage's Create account must not depend on it.
+    await site.evaluate(`(() => {
+      const rename = () => { for (const b of document.querySelectorAll(".settings button")) if (b.textContent.trim() === "Sign in") b.textContent = "Sign in or sign up"; };
+      new MutationObserver(rename).observe(document.body, { subtree: true, childList: true, characterData: true });
+      window.__settingsSeen = false;
+      new MutationObserver(() => { if (document.querySelector(".settings")) window.__settingsSeen = true; }).observe(document.body, { subtree: true, childList: true });
+    })()`);
+    const before = await site.evaluate<number>("history.length");
+    await tap("Create account", `document.querySelector(".guest-reminder-bar")`);
+    await waitFor(`!!document.querySelector(${js(SIGN_IN)})`, "sign-in screen opened from Create account on a cold stage", 8000);
+    await waitFor(`location.hash === ${js(stage)}`, "back on the stage under the sign-in screen", 4000);
+    assert.equal(await site.evaluate<number>("history.length"), before, "no history entry left behind");
+    assert.equal(await site.evaluate<boolean>("window.__settingsSeen"), false, "no Settings screen shown on the way");
+    await app.click("✕", `document.querySelector(${js(SIGN_IN)})?.querySelector(".account-top")`);
+    await waitFor(`!document.querySelector(${js(SIGN_IN)}) && document.querySelectorAll(".chart .pair").length > 0`, "sign-in closed back to the stage chart");
+    assert.equal(await site.evaluate<string>("location.hash"), stage, "still on the stage");
+  });
+
+  // ---------------------------------------------------------------------------
+  // 11b. "under header" (self-check P3): another strip already between the header and #sheet-scroll when the bar
+  //      mounts (as LiveGigStrip can be) does not come between the header and the bar.
+  // ---------------------------------------------------------------------------
+  await check("under header", async () => {
+    await fresh();
+    const ends = await joinGuest((await world.makePass("UnderHeader")).link);
+    await setTimeLeft(ends, DAY_MS + 1500);
+    await openAt(`#/gig/${world.bandId}/${world.gigId}`);
+    await waitFor(`!!${gigView()} && (${gigView()}.textContent ?? "").includes("Elks Opener")`, "gig view before the 24 h mark");
+    assert.deepEqual(await reminderTexts(), [], "no bar yet");
+    await site.evaluate(`(() => { const strip = document.createElement("div"); strip.className = "test-strip"; strip.textContent = "strip"; const scroll = document.getElementById("sheet-scroll"); scroll.parentElement.insertBefore(strip, scroll); })()`);
+    await waitFor(`!!document.querySelector(".guest-reminder-bar")`, "the bar at the 24 h mark", 6000);
+    const order = await site.evaluate<string[]>(`(() => { const bar = document.querySelector(".guest-reminder-bar"); return [...bar.parentElement.children].map((el) => el === bar ? "bar" : el.matches(".shell-header") || el.querySelector(".shell-header") ? "header" : el.id === "sheet-scroll" ? "scroll" : el.classList.contains("test-strip") ? "strip" : null).filter(Boolean); })()`);
+    assert.deepEqual(order, ["header", "bar", "strip", "scroll"], "the bar is directly under the header");
+  });
+
+  // ---------------------------------------------------------------------------
+  // 12. "one of two ends" (self-check P2, state-machine): two passes on the guest home, the first ends while the app is
+  //     open and the second is still live. The home says the pass has ended, as base did, and keeps the live gig.
+  // ---------------------------------------------------------------------------
+  await check("one of two ends", async () => {
+    await fresh();
+    await joinGuest((await world.makePass("EndsFirst")).link);
+    await joinGuest((await world.makePass("StaysLive", world.gigId2)).link, world.gigId2);
+    const nowReal = Date.now();
+    await site.evaluate(`(() => {
+      const rec = JSON.parse(localStorage.getItem(${js(GUEST_KEY)}));
+      for (const p of rec.passes) p.expiresAt = p.gigId === ${js(world.gigId)} ? ${nowReal + 6000} : ${nowReal + 12 * HOUR_MS};
+      localStorage.setItem(${js(GUEST_KEY)}, JSON.stringify(rec));
+    })()`);
+    await openAt("#/songs");
+    await waitFor(`["Friday at the Elks", "Saturday Jazz"].every((name) => (${guestHome}?.textContent ?? "").includes(name))`, "both gigs on the guest home");
+    assert.ok(!(await bodyText()).includes("This pass has ended."), "no ended words while both are live");
+    await waitFor(`!(${guestHome}?.textContent ?? "").includes("Friday at the Elks")`, "the first gig leaves at its end", 12000);
+    await waitFor(`(${guestHome}?.textContent ?? "").includes("This pass has ended. Ask the band for a new one.")`, "the guest home says the pass has ended", 3000);
+    assert.ok((await bodyText()).includes("Saturday Jazz"), "the live gig stays");
+    assert.ok(!(await bodyText()).includes("Your 7 days with"), "not the 7-days-up line while a pass is live");
+  });
+
+  // ---------------------------------------------------------------------------
+  // 13. "seven days names" (self-check P3): the 7-days-up line names the band of the pass that ended last, not the
+  //     last one in the record, and an old record with no band name still reads as a sentence.
+  // ---------------------------------------------------------------------------
+  await check("seven days names", async () => {
+    await fresh();
+    const nowReal = Date.now();
+    const record = (passes: object[]) => `localStorage.setItem(${js(GUEST_KEY)}, ${js(JSON.stringify({ guestId: "guest_sevendays", claimKey: "k", passes }))})`;
+    const ended = (gigId: string, bandName: string | undefined, ago: number) => ({ bandId: "band_x", gigId, ...(bandName === undefined ? {} : { bandName }), gigName: gigId, acceptedAt: 1, expiresAt: nowReal - ago, dismissed: [] });
+    await site.evaluate(record([ended("gig_late", "Later Band", 1000), ended("gig_early", "Earlier Band", 60 * 1000)]));
+    await openAt("#/songs");
+    await waitFor(`(${guestHome}?.textContent ?? "").includes("Your 7 days with")`, "7-days-up line").catch(async (error) => {
+      throw new Error(`${error.message}; page: ${js((await bodyText()).slice(0, 300))}; record: ${js(await guestRecord())}`);
+    });
+    assert.ok((await bodyText()).includes(endedWords("Later Band")), `names the band whose pass ended last (${(await bodyText()).match(/Your 7 days with [^.]*\./)?.[0]})`);
+    // The ended passes leave the record first, so the next write is not overwritten by that drop.
+    await waitFor(`(JSON.parse(localStorage.getItem(${js(GUEST_KEY)}) ?? "null")?.passes ?? [1]).length === 0`, "ended passes dropped");
+    await site.evaluate(record([ended("gig_old", undefined, 1000)]));
+    await openAt("#/songs");
+    await waitFor(`(${guestHome}?.textContent ?? "").includes("Your 7 days with")`, "7-days-up line for an old record");
+    const line = (await bodyText()).match(/Your 7 days with [^.]*\./)?.[0] ?? "";
+    assert.ok(!line.includes("with  "), `no empty band name (${js(line)})`);
+    assert.ok((await bodyText()).includes(endedWords("the band")), `an old record says "the band" (${js(line)})`);
   });
 } catch (error) {
   failed += 1;

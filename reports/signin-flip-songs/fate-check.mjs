@@ -3,7 +3,7 @@
 //        node reports/signin-flip-songs/fate-check.mjs --list [ref] prints every case title per file, base and ref
 // Case counts come from the files, never typed by hand: each `check("...")` / `check(\n "...")` is one case.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 const BASE = "origin/mls-int-20261113";
 const list = process.argv[2] === "--list";
@@ -119,6 +119,27 @@ const BY_POSITION = [
 const unnamed = BY_POSITION.filter((title) => !report.includes(title));
 gate("every case moved behind a sign-up is in REPORT", unnamed.length === 0, unnamed.map((t) => JSON.stringify(t)).join(", "));
 gate("REPORT pairs the retired check with check:signin-wall cases", /check:signin-wall/.test(report) && /songs-signed-out-prompt/.test(report));
+
+// Self-check fix pass 2, P2: every EVIDENCE row cites a log that exists. A q log is `<date>-<time>-<pid>-<label>.log`
+// under some cooks/runs/*/tool-logs; it is looked up by name, so a folder prefix in REPORT never hides a missing file.
+// With no cooks/runs folder (CI), only the shape is checked: a q log name, a `*` glob or a file tracked at ref.
+const RUNS = "../runs";
+const Q_LOG = /\d{8}-\d{6}-\d+-[A-Za-z0-9._-]+?\.log/g;
+const qLogs = new Set(
+  existsSync(RUNS)
+    ? readdirSync(RUNS).flatMap((run) => (existsSync(`${RUNS}/${run}/tool-logs`) ? readdirSync(`${RUNS}/${run}/tool-logs`) : []))
+    : [],
+);
+const rows = evidenceAt > 0 ? tail.slice(evidenceAt + 2) : [];
+const logCell = (row) => row.split("|").at(-2) ?? "";
+const scratch = rows.filter((row) => /\.cook-report\.md|\.out\b/.test(row));
+gate("no EVIDENCE row rests on a scratch file", scratch.length === 0, scratch.map((row) => row.slice(0, 60)).join(" / "));
+const cited = rows.flatMap((row) => logCell(row).match(Q_LOG) ?? []);
+const absent = existsSync(RUNS) ? cited.filter((name) => !qLogs.has(name)) : [];
+gate(`every q log the EVIDENCE table cites exists${existsSync(RUNS) ? "" : " (no cooks/runs here: shape only)"}`, absent.length === 0, absent.join(", "));
+const tracked = (cell) => [...cell.matchAll(/(?:reports|scripts)\/[\w./-]+/g)].some((m) => read(m[0], ref).length > 0);
+const unlogged = rows.filter((row) => !new RegExp(Q_LOG.source).test(logCell(row)) && !/\*/.test(logCell(row)) && !tracked(logCell(row)));
+gate("every EVIDENCE row cites a log", unlogged.length === 0, unlogged.map((row) => row.slice(0, 60)).join(" / "));
 
 console.log(failed ? `fate-check: ${failed} FAIL` : "fate-check: all ok");
 process.exit(failed ? 1 : 0);

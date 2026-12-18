@@ -75,3 +75,15 @@ P3 nits (fix pass 1)
   hold-setlists :229 duplicate: deleted, fate row "retired", covered by the existing signed-in case; fate-new count row 23 -> 22 ok.
   library-consistency one more case: fate row for the kept storage-level case and the new screen wall case; count row 21 -> 22 ok.
   tap-guard Case 2 vs Case 4: kept and logged; Case 2 bites on its own mutation (tap-guard-delete-under-add).
+
+================================================================================================================
+signin-flip-songs, in-cook self-check fix pass 2 (judge4 verdict FAIL at cb77aed). Branch cook/signin-flip-songs.
+Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-songs-self-fix1-s2_20261218-174638\tool-logs.
+
+P2 EVIDENCE rows cite logs that do not exist (.cook-report.md, scratch check-settle.out / check-song-paste.out)
+  case:    fate-check.mjs gates "no EVIDENCE row rests on a scratch file", "every q log the EVIDENCE table cites
+           exists", "every EVIDENCE row cites a log"
+  repro:   node reports/signin-flip-songs/fate-check.mjs cb77aed -> exit=1, "fate-check: 2 FAIL" (scratch-file gate
+           on rows 122, 126, 127, 128; cites-a-log gate on rows 125-128) (20261218-174946-19342-fate-gate-at-cb77aed.log)
+  fixed:   rows 125-128 cite judge4's settle log and this pass's q logs; row 122 no longer names the writer .out
+           -> see "fix2 proof runs" below

@@ -9,10 +9,11 @@ import { openSite } from "./chrome.ts";
 /**
  * check:hold-my-songs — the hold menu on My Songs rows (src/library-lists.tsx, src/hold-menu.tsx). A half-second hold,
  * the menu key or a right-click on a song opens Add to setlist, Share to band, Send to a friend, Edit, Stop sharing
- * (while a band holds it) and Delete; a built-in song has no Edit or Delete, signed out there is no Share, Send or Stop
- * sharing, and a friend's saved link has Add to setlist and Remove link only. A band song that search finds gets the
- * Band Songs menu. A swipe opens nothing and the lift after a hold opens nothing; a tap still opens the song. Real
- * Worker (Miniflare) and headless Edge/Chrome, with CDP touch for every finger case.
+ * (while a band holds it) and Delete; a built-in song has no Edit or Delete, and a friend's saved link has Add to
+ * setlist and Remove link only. A band song that search finds gets the Band Songs menu. A swipe opens nothing and the
+ * lift after a hold opens nothing; a tap still opens the song. Every case runs signed in; a signed-out phone sees only
+ * the sign-in wall (check:signin-wall). Real Worker (Miniflare) and headless Edge/Chrome, with CDP touch for every
+ * finger case.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

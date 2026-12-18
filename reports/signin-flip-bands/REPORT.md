@@ -75,7 +75,7 @@ At the start head (base archive): band-dead-ends 326; e2e-walks 43, 503, 514; gi
 
 ## check:signin-wall on Windows
 
-`check:signin-wall` case `off` runs `symlinkSync(join(root, "node_modules"), join(baseRoot, "node_modules"))` with no type (`scripts/check-signin-wall.ts:474`). On Windows, Node makes that a directory symlink, which needs Developer Mode or admin, so the earlier attempt saw `EPERM` and 20 of 21. On Linux (CI Deep verify) it runs as written. For this laptop I run it with a preload, `reports/signin-flip-bands/win-junction-shim.mjs`. On win32 only, it turns a typeless directory `symlinkSync` into a junction, which resolves the same way and needs no privilege. The check's own code and asserts are untouched. Stock run on this laptop, no preload, at 5ac905e: `exit=1`, "20 of 21 cases ok, 1 FAIL". The FAIL is `off: … EPERM: operation not permitted, symlink '…\node_modules' -> '…'` (log `20261218-030220-2957-signin-wall-stock-no-shim.log`). Developer Mode is off (`AllowDevelopmentWithoutDevLicense` unset) and the account lacks `SeCreateSymbolicLinkPrivilege` (`whoami /priv`), so no run of the stock check can pass `off` here. `scripts/check-signin-wall.ts` is not in this branch's diff, so the same EPERM happens on the base tree. The flag is added on top of the launcher's own `NODE_OPTIONS`:
+`check:signin-wall` case `off` runs `symlinkSync(join(root, "node_modules"), join(baseRoot, "node_modules"))` with no type (`scripts/check-signin-wall.ts:474`). On Windows, Node makes that a directory symlink, which needs Developer Mode or admin, so the earlier attempt saw `EPERM` and 20 of 21. On Linux (CI Deep verify) it runs as written. For this laptop I run it with a preload, `reports/signin-flip-bands/win-junction-shim.mjs`. On win32 only, it turns a typeless directory `symlinkSync` into a junction, which resolves the same way and needs no privilege. The check's own code and asserts are untouched. Stock run on this laptop, no preload, at 5ac905e: `exit=1`, "20 of 21 cases ok, 1 FAIL". The FAIL is `off: … EPERM: operation not permitted, symlink '…\node_modules' -> '…'` (log `20261218-030220-2957-signin-wall-stock-no-shim.log`). Developer Mode is off (`AllowDevelopmentWithoutDevLicense` unset) and the account lacks `SeCreateSymbolicLinkPrivilege` (`whoami /priv`), so no run of the stock check can pass `off` here. `scripts/check-signin-wall.ts` is not in this branch's diff. Shown, not inferred: the stock check on an untouched base worktree (`origin/mls-int-20261113` at `0c4af10`, scratch under %TEMP%) gives the same `exit=1`, "20 of 21 cases ok, 1 FAIL", `off: … EPERM: operation not permitted, symlink` (log `20261218-030528-3070-base-0c4af10-signin-wall-stock.log`). The red is this laptop's symlink privilege, the same with or without this branch. It is not a flip and not one of this cook's sites. The flag is added on top of the launcher's own `NODE_OPTIONS`:
 `NODE_OPTIONS="$NODE_OPTIONS --import file:///C:/Users/order/cooks/wt-mls-signin-flip-bands/reports/signin-flip-bands/win-junction-shim.mjs" q -l check-signin-wall -- npm run check:signin-wall`
 
 ## Runs (this retry, head e96f5de; every exit code is the `q:` line's own)
@@ -108,6 +108,10 @@ In each run the converted case itself printed `ok`, counted across the three log
 | `npm run check:band-dead-ends` | `exit=0` `20261218-025758-2733-check-band-dead-ends-1.log` | `exit=0` `20261218-025901-2816-check-band-dead-ends-2.log` | `exit=0` `20261218-030006-2849-check-band-dead-ends-3.log` |
 
 The other nine checks' files have the same bytes at be5f252 as at e96f5de, where their three runs each were made (`git diff --stat e96f5de be5f252 -- scripts/` lists only check-band-dead-ends.ts).
+
+### Merge seam: the ten checks on the moved base
+
+During the cook, origin/mls-int-20261113 moved from the merge-base `1f062f4` to `0c4af10` (10 abuse-hardening commits: no-room for bare rooms, pack keys, paces). None of them touches the ten owned files or check-signin-wall (`git diff --stat 1f062f4 origin/mls-int-20261113 -- <those 11 files>` is empty). I laid this branch's ten check files over a scratch worktree at `0c4af10` and ran each once: all `exit=0`. gig-check-in `20261218-030750-3179-merged-check-gig-check-in-1.log`, e2e-walks `…031135-3402…`, bands `…031208-3453…`, band-dead-ends `…031305-3486…`, gig-plan `…030752-3200…`, gig-plan-record `…030816-3235…`, setlist-code `…030933-3268…`, phone-layout `…031014-3301…`, ux-band-page `…031040-3334…`, ux-plan-gig-route `…031128-3367…`. signin-wall with the preload: `…031405-3519…`, `exit=0`.
 
 ## Converted cases bite (off-switch runs)
 
@@ -143,7 +147,7 @@ package.json has no `lint` script (`npm run lint` prints "Missing script"). The 
 
 ## EDGE-CASES row (ready to paste; this jailed cook cannot write cooks/EDGE-CASES.md)
 
-See `reports/signin-flip-bands/EDGE-CASES-row.md`.
+See `reports/signin-flip-bands/EDGE-CASES-row.md`, row **EC-250**. A copy is in `C:\Users\order\cooks\reports\signin-flip-bands\EDGE-CASES-row.md`. EC-249 was first claimed here, but abuse-hardening (`0666cf5`, now on origin/mls-int-20261113) already holds it. The PATH JAIL lets this cook write only its worktree, temp and `cooks\reports`, so the paste into `cooks/EDGE-CASES.md` is left for the CoS.
 
 ## EVIDENCE
 
@@ -154,4 +158,5 @@ See `reports/signin-flip-bands/EDGE-CASES-row.md`.
 | converted cases bite | off-switch runs: 8 of 8 checks `exit=1`, each with its converted case red by name; walk 5 twin also red at its own first wall assert in a targeted run on a shared-state off Worker | PASS | `…\tool-logs\*-bite-*.log`, `20261218-025347-2493-bite5b-e2e-walks.log` |
 | still-true asserts untouched | each "stays" line is present byte-identical at head (`grep -cxF` = 1 for all 8); `git diff … -U0` shows no change on gig-plan-record :693 or the gig-plan lineup lines; the dropped nudge assert is false in required mode (probe) | PASS | `20261218-025239-2425-probe-nudge-bands.log` |
 | product untouched | `git diff --name-only origin/mls-int-20261113...HEAD` lists only the ten owned `scripts/check-*.ts` files and `reports/signin-flip-bands/*`; `npm run build` `exit=0` | PASS | `20261218-030108-2905-build-final.log` |
-| check:signin-wall green | `exit=0`, 21 of 21 cases ok (Windows junction preload for case `off`, check code untouched) | PASS | `20261218-025759-2754-check-signin-wall-1.log` |
+| check:signin-wall green | With the Windows junction preload: `exit=0`, 21 of 21 cases ok (check code untouched). Stock, no preload: `exit=1`, 20 of 21; only `off` fails, on EPERM symlink. The untouched base `0c4af10` fails the same way, so the cause is this laptop's missing symlink privilege, not this branch. Linux CI runs it stock | PASS with preload; stock UNPROVEN on this laptop (environment) | `20261218-025759-2754-check-signin-wall-1.log`, `20261218-030220-2957-signin-wall-stock-no-shim.log`, `20261218-030528-3070-base-0c4af10-signin-wall-stock.log` |
+| merge seam on the moved base | ten checks + signin-wall on `0c4af10` with this branch's checks laid over it: 11 of 11 `exit=0` | PASS | `20261218-03*-merged-check-*-1.log` |

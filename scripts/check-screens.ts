@@ -41,23 +41,9 @@ const result = await build({
 });
 const bundle = join(mkdtempSync(join(tmpdir(), "check-screens-")), "ui.mjs");
 writeFileSync(bundle, result.outputFiles[0].text);
-// signin-wall setup flip: src/account.tsx reads leadSheetsAccountRequired as it loads, before the fake store below exists. For that one
-// import, a stand-in answers "0" for that key and throws for every other key, as the missing localStorage did, so nothing else changes.
-Object.assign(globalThis, {
-  localStorage: {
-    getItem: (key: string) => {
-      if (key === "leadSheetsAccountRequired") return "0";
-      throw new ReferenceError("localStorage is not defined");
-    },
-    setItem: () => {
-      throw new ReferenceError("localStorage is not defined");
-    },
-  },
-});
 const ui: { renderApp: () => string; renderOpenMenu: () => string; renderLockedMenu: () => string } = await import(pathToFileURL(bundle).href);
 
-// signin-wall setup flip: "0" keeps the signed-out #/messages screen as it is before signin-flip-links.
-const store = new Map<string, string>([["leadSheetsSignedIn", SEEDED_ID], ["leadSheetsAccountRequired", "0"]]);
+const store = new Map<string, string>([["leadSheetsSignedIn", SEEDED_ID]]);
 const page = { hash: "" };
 Object.assign(globalThis, {
   localStorage: {
@@ -130,12 +116,12 @@ for (const hash of routes) {
 }
 
 for (const hash of ["#/messages", "#/messages/dm_x"]) {
-  // The signed-out line is cook signin-flip-links's: this one case renders signed out.
+  // Server render runs no effects: with no mark and no stored answer, the launch hold renders instead of Messages.
   store.delete("leadSheetsSignedIn");
   const html = render(hash);
   store.set("leadSheetsSignedIn", SEEDED_ID);
-  check(/<h1[^>]*>Messages<\/h1>/.test(html), `${hash} is titled Messages`);
-  check(visibleText(html).includes("Sign in to see your messages."), `${hash} signed out asks the player to sign in`);
+  check(visibleText(html).includes("Checking…"), `${hash} signed out renders the launch hold`);
+  check(!/<h1[^>]*>Messages<\/h1>/.test(html) && !visibleText(html).includes("Sign in to see your messages."), `${hash} signed out renders no Messages text`);
 }
 
 const pastEnd = render(`#/live/${firstSetlist.id}/99`);

@@ -52,6 +52,7 @@ const vars = {
   APP_ORIGIN: origin,
   RP_ID: "localhost",
   PASSWORD_PEPPER,
+  ACCOUNT_REQUIRED: "1",
   GOOGLE_ISSUER: mock.issuer,
   GOOGLE_CLIENT_ID: CLIENT.clientId,
   GOOGLE_CLIENT_SECRET: CLIENT.clientSecret,
@@ -86,7 +87,7 @@ try {
     );
   const me = async () => (await inPage("/api/me")).body.account as { userId: string } | undefined;
 
-  /** A wiped phone with its own Face ID: no cookie, no passkey, nothing in storage, the Songs tab, signed out. */
+  /** A wiped phone with its own Face ID: no cookie, no passkey, nothing in storage, on the sign-in wall. */
   const fresh = async () => {
     await site.send("Network.setBlockedURLs", { urls: [] });
     await site.send("WebAuthn.disable");
@@ -98,7 +99,7 @@ try {
     await site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
     await site.send("Network.clearBrowserCookies");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
+    await atStep("start");
   };
   const open = async (link: string) => {
     await site.send("Page.navigate", { url: link });
@@ -115,8 +116,8 @@ try {
     await app.click("New here? Create an account", signInSheet);
     await app.type("Your name (what bandmates see)", name);
     await app.click("Sign in with Face ID or fingerprint", signInSheet);
-    await atStep("nudge");
-    await app.click("Not now", signInSheet);
+    await waitFor(`(() => { const step = ${signInSheet}?.dataset.step; return step === undefined || step === "nudge" || step === "account"; })()`, "the end of Create account");
+    if ((await site.evaluate<string | null>(`${signInSheet}?.dataset.step ?? null`)) === "nudge") await app.click("Not now", signInSheet);
   };
   const signInWithPassword = async (handle: string) => {
     await app.click("Sign in with a password", signInSheet);
@@ -125,14 +126,13 @@ try {
     await app.type("Password", PASSWORD);
     await app.click("Sign in", signInSheet);
   };
-  const signInFromSettings = async (handle: string) => {
-    await app.openMenu();
-    await app.pick("Sign in");
+  const signInFromWall = async (handle: string) => {
     await atStep("start");
     await signInWithPassword(handle);
-    await atStep("account");
-    await closeSignIn();
+    await waitFor(`(() => { const step = ${signInSheet}?.dataset.step; return step === undefined || step === "account"; })()`, "the end of password sign-in");
+    if ((await site.evaluate<string | null>(`${signInSheet}?.dataset.step ?? null`)) === "account") await closeSignIn();
     await app.closeMenu();
+    await app.library();
   };
 
   const terry = await passwordPlayer(main.base, origin, "Terry Bass", "terrybass");
@@ -187,7 +187,7 @@ try {
     await nothingPending("after the band link");
   });
 
-  await check("a signed-out phone that opens either link sees the sign-in sheet with Create account and the invite line, and closing it keeps the app usable with nothing pending", async () => {
+  await check("a signed-out phone that opens either link sees the sign-in wall with Create account and the invite line, cannot close it, and keeps the invite", async () => {
     const links: [string, string][] = [
       ["friend", FRIEND_LINE],
       ["band", BAND_LINE],
@@ -199,18 +199,16 @@ try {
       assert.equal(await firstLine(), line, `a ${kind} link: the sheet's first line says what signing in does`);
       assert.ok((await app.texts(".account-sheet[data-step] button")).includes("New here? Create an account"), `a ${kind} link: Create account is right there`);
       assert.ok(await pending(), `a ${kind} link: the invite waits on the phone while the sheet is open`);
-      await closeSignIn();
-      await settle(1500);
-      assert.equal(await anySheet(), false, `a ${kind} link: no other sheet opens after Close`);
-      await nothingPending(`a ${kind} link closed`);
-      assert.deepEqual(await app.openMenu(), ["Sign in"], `a ${kind} link: the visitor is back in the app, still signed out`);
-      await app.closeMenu();
-      await site.evaluate(`document.getElementById("tab-setlists").click()`);
-      await waitFor(`location.hash === "#/setlists" && document.querySelectorAll("section.setlist").length > 0`, "the Setlists tab");
+      assert.equal(await site.evaluate<boolean>(`!!${signInSheet}?.querySelector(".account-close")`), false, `a ${kind} link: the sign-in wall has no close button`);
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .song-list, .band-page, .friends-sheet")`), false, `a ${kind} link: nothing of the app shows behind the wall`);
+      await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await site.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await atStep("start");
+      assert.ok(await pending(), `a ${kind} link: Escape leaves the invite waiting`);
       await site.send("Page.reload");
-      await app.library();
-      await settle(1500);
-      assert.equal(await anySheet(), false, `a ${kind} link: a reload opens no sign-in sheet again`);
+      await atStep("start");
+      assert.equal(await firstLine(), line, `a ${kind} link: a reload keeps the invite line on the wall`);
+      assert.equal(await site.evaluate<boolean>(`!!${signInSheet}?.querySelector(".account-close")`), false, `a ${kind} link: after reload the wall still has no close button`);
     }
   });
 
@@ -260,30 +258,47 @@ try {
     await nothingPending("after the Google return");
   });
 
-  await check("a pending invite older than 24 hours is dropped", async () => {
+  await check("a pending invite older than 24 hours is dropped on the wall and not before", async () => {
     await fresh();
     await open((await linkOf(terry, { kind: "band", bandId })).link);
     await atStep("start");
     await site.send("Page.reload");
     await atStep("start");
     assert.equal(await firstLine(), BAND_LINE, "within the day, reopening the app brings the invite back");
-    const { identifier } = await site.send("Page.addScriptToEvaluateOnNewDocument", {
-      source: `(() => { const Real = Date; const shift = ${DAY_MS + 60 * 60 * 1000}; globalThis.Date = class extends Real { constructor(...args) { if (args.length) super(...args); else super(Real.now() + shift); } static now() { return Real.now() + shift; } }; })();`,
-    });
+    const shiftClock = (shiftMs: number) =>
+      site.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `(() => { const Real = Date; const shift = ${shiftMs}; globalThis.Date = class extends Real { constructor(...args) { if (args.length) super(...args); else super(Real.now() + shift); } static now() { return Real.now() + shift; } }; })();`,
+      });
+    const before = await shiftClock(DAY_MS - 60 * 60 * 1000);
     try {
       await site.send("Page.navigate", { url: `${origin}/#/songs` });
       await site.send("Page.reload");
-      await app.library();
-      await settle(1500);
-      assert.equal(await anySheet(), false, "25 hours later the app opens with no sign-in sheet");
+      await atStep("start");
+      assert.equal(await site.evaluate<boolean>(`!!${signInSheet}?.querySelector(".account-close")`), false, "at 23 hours the wall still has no close button");
+      assert.equal(await firstLine(), BAND_LINE, "at 23 hours the invite line is still kept on the wall");
+      assert.ok(await pending(), "at 23 hours the invite is still pending");
+    } finally {
+      await site.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: before.identifier });
+    }
+    const after = await shiftClock(DAY_MS + 60 * 60 * 1000);
+    try {
+      await site.send("Page.navigate", { url: `${origin}/#/songs` });
+      await site.send("Page.reload");
+      await atStep("start");
+      assert.equal(await site.evaluate<boolean>(`!!${signInSheet}?.querySelector(".account-close")`), false, "25 hours later the phone is still on the sign-in wall");
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header")`), false, "25 hours later nothing of the app shows behind the wall");
+      assert.notEqual(await firstLine(), BAND_LINE, "25 hours later the invite line is gone from the wall");
       assert.equal(await pending(), null, "and the stale invite is gone");
     } finally {
-      await site.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+      await site.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: after.identifier });
     }
     await site.send("Page.reload");
+    await atStep("start");
+    assert.notEqual(await firstLine(), BAND_LINE, "back on today's clock, the invite line stays gone");
+    assert.equal(await pending(), null, "back on today's clock, it stays gone");
+    await app.signUp("Zoe Late");
     await app.library();
-    await settle(1000);
-    assert.equal(await anySheet(), false, "back on today's clock, it stays gone");
+    assert.ok(!(await membersOf(terry, bandId)).includes("Zoe Late"), "signing up after 24 hours does not join the band");
   });
 
   await check("an expired or stopped link shows the refusal once and leaves nothing pending", async () => {
@@ -380,17 +395,6 @@ try {
 
   await check("a second account on the same phone never inherits the first's pending invite", async () => {
     await fresh();
-    await open((await linkOf(terry, { kind: "band", bandId })).link);
-    await atStep("start");
-    assert.equal(await firstLine(), BAND_LINE, "the first visitor sees the band invite");
-    await closeSignIn();
-    await signInFromSettings("bobreed");
-    await settle(2000);
-    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-page, .bands-sheet")`), false, "Bob signing in next opens no band");
-    assert.ok(!(await membersOf(terry, bandId)).includes("Bob Reed"), "and Bob is not in the band");
-    await nothingPending("after Bob signs in");
-
-    await fresh();
     await app.signUp("Yan First");
     await site.send("Network.setBlockedURLs", { urls: ["*/api/friends/code*", "*/api/friends/add-by-code*"] });
     await open((await linkOf(mike, { kind: "friend-link" })).link);
@@ -402,9 +406,8 @@ try {
     await atStep("account");
     await app.click("Sign out", signInSheet);
     await atStep("start");
-    await closeSignIn();
-    await app.closeMenu();
-    await signInFromSettings("bobreed");
+    await waitFor(`!${signInSheet}?.querySelector(".account-close") && !document.querySelector(".shell-header")`, "the sign-in wall after Sign out");
+    await signInFromWall("bobreed");
     await settle(2000);
     assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".friends-sheet")`), false, "Bob signing in after Yan opens no Friends sheet");
     const mikes = await friendsOf(mike);

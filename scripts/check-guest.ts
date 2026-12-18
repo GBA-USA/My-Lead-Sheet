@@ -166,7 +166,7 @@ const site: Site | null = await openSite(root, "check-guest", () => apiBase).cat
   return null;
 });
 const origin = site ? site.origin.replace("127.0.0.1", "localhost") : TEST_ORIGIN;
-const apiVars = { APP_ORIGIN: origin, RP_ID: site ? "localhost" : "app.test", PASSWORD_PEPPER };
+const apiVars = { APP_ORIGIN: origin, RP_ID: site ? "localhost" : "app.test", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" };
 let { worker, base } = await startApi(apiVars);
 apiBase = base;
 const sockets: Socket[] = [];
@@ -533,7 +533,7 @@ try {
       await site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
       await site.send("Network.clearBrowserCookies");
       await site.send("Page.navigate", { url: `${origin}/#/songs` });
-      await app.library();
+      await atStep("start");
     };
     let loads = 0;
     /** This browser becomes `who`'s phone: their session cookie, and the mark the app keeps of who signed in here. */
@@ -578,22 +578,22 @@ try {
       assert.match((await passesOf()).find((pass) => pass.name === "Robin").claimedBy ?? "", /^guest_/, "the pass is bound to this phone's guest, not an account");
     });
 
-    await check("a signed-out visitor who opens a pass link can close the sheet and keep using the app", async () => {
+    await check("a signed-out visitor who opens a pass link sees the pass sheet with no sign-in screen, and closing it leaves them on the sign-in wall", async () => {
       const code = ok(await makePass(terry, { name: "Visitor" }), "a pass").code as string;
       await fresh();
       await site.send("Page.navigate", { url: `${origin}/c/${code}` });
       // Rule flip (signin-guest-phone): the sheet the link opens is the pass sheet, not the sign-in sheet.
       await waitFor(`!!document.querySelector(".guest-pass-sheet .account-close")`, "the pass sheet");
+      assert.equal(await site.evaluate<boolean>(`!!${signInSheet}`), false, "a guest invite on a new phone opens the pass sheet with no sign-in screen");
       await app.click("✕", `document.querySelector(".guest-pass-sheet")`);
-      await waitFor(`!${signInSheet} && !document.querySelector(".guest-pass-sheet")`, "every sheet closed");
-      await app.library();
+      await waitFor(`!document.querySelector(".guest-pass-sheet") && ${signInSheet}?.dataset.step === "start"`, "the pass sheet closed and the sign-in wall open");
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, "the sign-in wall after closing has no close button");
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header")`), false, "nothing of the app shows behind the wall");
       assert.equal(await site.evaluate<string | null>(`localStorage.getItem("leadSheetsPendingInvite")`), null, "the pass is not kept to reopen the sheet");
-      await site.evaluate(`location.hash = "#/setlists"`);
-      await waitFor(`location.hash === "#/setlists" && !${signInSheet}`, "Setlists, with no sheet in the way");
       await site.send("Page.reload");
-      await app.library();
-      await settle(800);
-      assert.ok(!(await site.evaluate<boolean>(`!!${signInSheet} || !!document.querySelector(".guest-pass-sheet")`)), "a reload does not trap the visitor in the sheet again");
+      await atStep("start");
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".guest-pass-sheet")`), false, "a reload does not reopen the pass sheet");
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, "after a reload the sign-in wall still has no close button");
       assert.equal((await passesOf()).find((pass) => pass.name === "Visitor").claimedBy, null, "and nobody holds the pass");
     });
 

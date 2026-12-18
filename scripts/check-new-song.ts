@@ -377,7 +377,7 @@ await check("7b. a song from another phone whose title is no text is refused the
 
 await check("4. an own song survives reload and backs up and restores with the account", async () => {
   const app = need();
-  const { worker, base } = await startApi();
+  const { worker, base } = await startApi({ ACCOUNT_REQUIRED: "1" });
   try {
     const phone = new Device(new Phone(base));
     phone.boot();
@@ -423,7 +423,7 @@ await check("4. an own song survives reload and backs up and restores with the a
 
 await check("PROBE second phone: a deleted own song's id is not handed out again on a phone that restores the backup", async () => {
   const app = need();
-  const { worker, base } = await startApi();
+  const { worker, base } = await startApi({ ACCOUNT_REQUIRED: "1" });
   try {
     const a = new Device(new Phone(base));
     a.boot();
@@ -553,7 +553,6 @@ async function phoneChecks(site: Site, base: string, origin: string) {
   };
   const hashId = () => site.evaluate<number | null>(`(() => { const m = location.hash.match(/^#\\/song\\/(\\d+)/); return m ? Number(m[1]) : null; })()`);
   const buttons = (scope: string) => site.evaluate<{ text: string; disabled: boolean }[]>(`[...(${scope}?.querySelectorAll("button") ?? [])].map((b) => ({ text: b.textContent.trim(), disabled: b.disabled }))`);
-  const hasButton = (text: string) => site.evaluate<boolean>(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === ${js(text)})`);
   const editor = `document.querySelector(".song-editor[role=dialog]")`;
   const timingSheet = `document.querySelector(".song-data[role=dialog]")`;
   const field = (label: string, scope = editor) => `[...${scope}.querySelectorAll("label")].find((l) => l.textContent.trim() === ${js(label)})?.control`;
@@ -624,13 +623,10 @@ async function phoneChecks(site: Site, base: string, origin: string) {
   };
 
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await page.library();
-
-  await check("signed out, My Songs offers no + Add a song, and nothing traps the visitor", async () => {
-    assert.equal(await hasButton("+ Add a song"), false, "no + Add a song signed out");
-  });
+  await page.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall", 15000);
 
   await page.signUp("Pat Bass");
+  await page.library();
   const pat = (await site.evaluate<{ account?: { userId: string } }>(`fetch("/api/me").then((r) => r.json())`)).account;
   assert.ok(pat, "Pat is signed in on the phone");
   let id = 0;
@@ -1235,7 +1231,7 @@ if (app) {
     let apiBase = "";
     const site = await openSite(root, "check-new-song", () => apiBase);
     const origin = site.origin.replace("127.0.0.1", "localhost");
-    const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+    const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
     apiBase = base;
     try {
       await phoneChecks(site, base, origin);

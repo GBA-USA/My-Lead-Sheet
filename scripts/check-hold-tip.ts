@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
-import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
+import { appPage, PASSWORD_PEPPER, passwordPlayer, returningPhone, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import { openHeadless } from "./headless.ts";
 import * as backupKeys from "../src/backup-keys.ts";
@@ -65,7 +65,7 @@ await check("the flag is not a backup key", async () => {
 let apiBase = "";
 const site = await openSite(root, "check-hold-tip", () => apiBase, [], { showHoldTip: true } as Loose);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 
 try {
@@ -216,8 +216,10 @@ try {
     assert.ok(close && close.w >= 44 && close.h >= 44, `the close button is at least 44 px (${js(close)})`);
   };
 
-  // ---- boot, signed out, on a phone that never saw the tip
+  // ---- boot, signed in, on a phone that never saw the tip
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
+  await until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall", 15000);
+  await app.signUp("Pat Tip");
   await app.library();
   await openSongs();
 
@@ -409,6 +411,11 @@ try {
     await until(`!${TIP}`, "the tip to go", 3000);
     await openSetlists();
     assert.equal(await tips(), 0, "the second list shows no tip");
+    await app.openMenu();
+    await app.pick("Account");
+    await until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the account screen");
+    await app.click("Sign out");
+    await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out");
     await app.signUp("Sam Rivera");
     await openSongs();
     assert.equal(await tips(), 0, "the first account shows no tip on My Songs");
@@ -419,8 +426,6 @@ try {
     await until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the account screen");
     await app.click("Sign out");
     await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out");
-    await app.click("✕");
-    await app.closeMenu();
     assert.equal(await stored(), "1", "signing out keeps the flag");
     await app.signUp("Dana Lee");
     await reload();
@@ -476,10 +481,8 @@ try {
 await check("the helper seed hides the tip from every other check", async () => {
   const plain = await openSite(root, "check-hold-tip-seeded");
   try {
+    await returningPhone(plain);
     const app = await appPage(plain);
-    // signin-wall setup flip: no Worker here says accounts are not required, so a fresh profile starts as a phone whose server said "0".
-    await plain.send("Page.enable");
-    await plain.send("Page.addScriptToEvaluateOnNewDocument", { source: 'try { if (localStorage.getItem("leadSheetsAccountRequired") === null) localStorage.setItem("leadSheetsAccountRequired", "0"); } catch {}' });
     await plain.send("Page.navigate", { url: `${plain.origin}/#/songs` });
     await app.library();
     await app.until(`document.querySelectorAll(".song-list .song-row").length > 0`, "My Songs", 15000);
@@ -499,12 +502,11 @@ await check("the helper seed hides the tip from every other check", async () => 
   } finally {
     await plain.close();
   }
-  // signin-wall setup flip: a stub that answers as a server with accounts not required (401 with "accountRequired": false), and 404
-  // for everything else as the static site did, so the headless phone opens the app instead of the wall.
+  // Stub `/api/me` as a signed-in account (and 404 for everything else), so the headless phone opens the app in required mode.
   const stub = createServer((request, response) => {
     const me = new URL(request.url ?? "/", "http://localhost").pathname === "/api/me";
-    response.writeHead(me ? 401 : 404, { "content-type": "application/json" });
-    response.end(JSON.stringify(me ? { error: "signed-out", accountRequired: false } : { error: "not-found" }));
+    response.writeHead(me ? 200 : 404, { "content-type": "application/json" });
+    response.end(JSON.stringify(me ? { account: { userId: "u-tip", displayName: "Tip", handle: "tip", ways: [] } } : { error: "not-found" }));
   });
   await new Promise<void>((done) => stub.listen(0, "127.0.0.1", done));
   const stubAddress = stub.address();

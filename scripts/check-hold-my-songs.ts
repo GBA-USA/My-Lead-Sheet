@@ -27,8 +27,6 @@ const READ_TIMEOUT_MS = 15_000;
 const LIBRARY_KEY = "leadSheetsLibraryV2";
 
 const MENU = {
-  signedOutOwn: ["Add to setlist", "Edit", "Delete"],
-  builtInSignedOut: ["Add to setlist"],
   link: ["Add to setlist", "Remove link"],
   own: ["Add to setlist", "Share to band", "Send to a friend", "Edit", "Delete"],
   shared: ["Add to setlist", "Share to band", "Send to a friend", "Edit", "Stop sharing", "Delete"],
@@ -78,7 +76,7 @@ await check("song-row.css uses theme tokens only", async () => {
 let apiBase = "";
 const site = await openSite(root, "check-hold-my-songs", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 
 try {
@@ -262,24 +260,13 @@ try {
     await until(`!!(${songRow(title)})`, `${title} in My Songs`);
   };
 
-  // ---- boot, signed out
+  // ---- boot, signed in as Sam
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
+  await until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall", 15000);
+  await app.signUp("Sam Rivera");
   await app.library();
   await seedSong("Porch Song");
   await seedSong("Barn Song");
-
-  await check("signed out shows no Send, Share or Stop sharing; built-in songs show no Edit or Delete", async () => {
-    try {
-      await openSongs();
-      await openMenu("Porch Song");
-      assert.deepEqual(await menuItems(), MENU.signedOutOwn, "signed out, an own song offers Add to setlist, Edit and Delete");
-      await key("Escape", 27);
-      await openMenu("Fire Away");
-      assert.deepEqual(await menuItems(), MENU.builtInSignedOut, "signed out, a built-in song offers Add to setlist only");
-    } finally {
-      await tidy();
-    }
-  });
 
   await check("saved link has Add to setlist and Remove link", async () => {
     try {
@@ -303,8 +290,7 @@ try {
     }
   });
 
-  // ---- Sam signs up; Terry starts Porch Band, shares Porch Light, and Sam joins.
-  await app.signUp("Sam Rivera");
+  // ---- Terry starts Porch Band, shares Porch Light, and Sam joins.
   await openSongs();
   await until(`!!(${songRow("Porch Song")}) && !!(${songRow("Barn Song")})`, "Sam's songs after signing up", 15000);
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");

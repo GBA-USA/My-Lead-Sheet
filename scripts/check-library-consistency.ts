@@ -135,7 +135,7 @@ async function accountSwitch(perAccount: boolean) {
   const { Phone, TEST_ORIGIN, startApi } = await import("./api-session.ts");
   type PhoneT = InstanceType<typeof Phone>;
   const realFetch = globalThis.fetch;
-  const { worker, base } = await startApi(perAccount ? { MY_SONGS_PER_ACCOUNT: "1" } : {});
+  const { worker, base } = await startApi(perAccount ? { MY_SONGS_PER_ACCOUNT: "1", ACCOUNT_REQUIRED: "1" } : { ACCOUNT_REQUIRED: "1" });
   const mode = perAccount ? "switch on" : "switch off";
 
   /** One browser: its localStorage, the session cookie it holds now, and the app it runs. */
@@ -305,7 +305,7 @@ async function onScreen() {
   let apiBase = "";
   const site = await openSite(root, "check-library-consistency", () => apiBase, ["--disable-popup-blocking"]);
   const origin = site.origin.replace("127.0.0.1", "localhost");
-  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, MY_SONGS_PER_ACCOUNT: "1" });
+  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, MY_SONGS_PER_ACCOUNT: "1", ACCOUNT_REQUIRED: "1" });
   apiBase = base;
   try {
     const page = await appPage(site);
@@ -350,23 +350,12 @@ async function onScreen() {
     };
 
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await page.library();
-    await page.until(`document.querySelectorAll(".song-list .song-title").length > 0`, "My Songs");
+    await page.until(`!!localStorage.getItem("leadSheetsLibraryV2") && (document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" || !!document.querySelector(".shell-header"))`, "the app to boot", 15000);
     await site.evaluate(`(() => {
       const stored = JSON.parse(localStorage.getItem("leadSheetsLibraryV2"));
       stored.songs.push(${js(ownSong(30, "Night Owl"))}, ${js(ownSong(31, "Owl From Kim", { copy: { id: "copy-kim-1", canSendOn: true, from: { name: "Kim Keys" } } }))});
       localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(stored));
     })()`);
-    await reload();
-
-    await check("condition 3b: My Songs search shows Nothing matches \"After\" with the query, and the line fits at every width", async () => {
-      await site.evaluate(`document.querySelector('input[aria-label="Search songs"]').focus()`);
-      await site.send("Input.insertText", { text: "After" });
-      await page.until(`(document.querySelector(".search-empty")?.textContent ?? "").trim().length > 0`, "the no-results line");
-      await fitsEverywhere(".search-empty", 'Nothing matches "After"');
-    });
-
-    await reload();
     await page.signUp("Al Bass");
     // Re-pin (signin-move-songs fix round 1): Night Owl and Owl From Kim were made before the account, so A taps Move them on the account screen.
     await page.openMenu();
@@ -377,6 +366,14 @@ async function onScreen() {
     await page.click("✕", `document.querySelector(".account-sheet[data-step] .account-top")`);
     await page.closeMenu();
     await backedUp();
+    await reload();
+
+    await check("condition 3b: My Songs search shows Nothing matches \"After\" with the query, and the line fits at every width", async () => {
+      await site.evaluate(`document.querySelector('input[aria-label="Search songs"]').focus()`);
+      await site.send("Input.insertText", { text: "After" });
+      await page.until(`(document.querySelector(".search-empty")?.textContent ?? "").trim().length > 0`, "the no-results line");
+      await fitsEverywhere(".search-empty", 'Nothing matches "After"');
+    });
 
     await check("switch on, condition 4: My Songs shows the same songs on three reloads and in a second tab while A is signed in", async () => {
       const loads = [await reload(), await reload(), await reload(), await secondTab()];
@@ -420,10 +417,24 @@ async function onScreen() {
     await page.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the account screen");
     await page.click("Sign out");
     await page.until(`!localStorage.getItem("leadSheetsBackupV2")`, "signing out");
-    await page.click("âœ•").catch(() => {});
-    await page.closeMenu();
-    await site.evaluate(`location.hash = "#/songs"`);
-    await reload();
+    await check("switch on: signed out, the shared browser shows the sign-in screen and neither account's songs", async () => {
+      const checkWall = async (when: string) => {
+        await page.until(
+          `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-sheet[data-step] .account-close") && !document.querySelector(".shell-header")`,
+          `the sign-in wall ${when}`,
+          15000,
+        );
+        assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, `${when}: the sign-in wall has no close button`);
+        assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header")`), false, `${when}: nothing of the app shows behind the wall`);
+        const shown = await site.evaluate<string>(`document.body.innerText`);
+        assert.equal(shown.includes("Night Owl"), false, `${when}: none of A's songs show on the page`);
+        assert.equal(shown.includes("Owl From Kim"), false, `${when}: none of A's friend copies show on the page`);
+      };
+      await checkWall("after sign-out");
+      await site.evaluate(`window.__beforeReload = true; location.reload()`);
+      await page.until(`!window.__beforeReload`, "the signed-out reload");
+      await checkWall("after reload");
+    });
     await page.signUp("Bea Drums");
     await backedUp();
 

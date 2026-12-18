@@ -32,7 +32,7 @@ const WIDTHS = [360, 390, 768, 1024, 1280];
 const THEMES = ["day", "stage"] as const;
 const NO_MATCH = "zzqx no such title";
 // Written here, not imported, so a change to the words fails this check.
-const WORDS = { prompt: "Sign in to add songs", signIn: "Sign in", tip: "Hold for more", add: "+ Add a song" };
+const WORDS = { tip: "Hold for more" };
 // The localStorage keys this check reads, written out: src/storage.ts LIBRARY_KEY, LIBRARY_MODE_KEY, LEFT_BY_KEY, SET_ASIDE_KEY, BACKUP_KEY.
 const KEYS = {
   library: "leadSheetsLibraryV2",
@@ -109,7 +109,7 @@ if (!existsSync(chrome)) {
 let apiBase = "";
 const site = await openSite(root, "check-my-songs-per-account", () => apiBase, ["--disable-popup-blocking"], { showHoldTip: true });
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, MY_SONGS_PER_ACCOUNT });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, MY_SONGS_PER_ACCOUNT, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 const app = await loadApp();
 
@@ -414,7 +414,23 @@ async function screenCases() {
   const page = await appPage(site);
   const songTitles = () => site.evaluate<string[]>(`[...document.querySelectorAll(".song-list .song-title")].map((t) => t.textContent.trim())`);
   const tips = () => site.evaluate<number>(`document.querySelectorAll(".hold-tip").length`);
-  const sheetOpen = () => site.evaluate<boolean>(`!!document.querySelector(".account-sheet")`);
+  const waitForWall = (what: string) =>
+    page.until(
+      `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-sheet[data-step] .account-close") && !document.querySelector(".shell-header")`,
+      what,
+      15000,
+    );
+  const reloadWall = async () => {
+    await site.evaluate(`window.__beforeReload = true; location.reload()`);
+    await page.until(`!window.__beforeReload`, "the reload");
+    await waitForWall("the sign-in wall after the reload");
+    await settle(300);
+  };
+  const storedTitles = async () => {
+    const raw = await site.evaluate<string | null>(`localStorage.getItem(${js(KEYS.library)})`);
+    const parsed = JSON.parse(raw ?? "{}") as { songs?: { title?: string; chordpro?: string }[] };
+    return (parsed.songs ?? []).map(titleOf);
+  };
   const size = async (width: number) => {
     await site.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 2, mobile: width < 1024 });
     await site.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
@@ -486,49 +502,51 @@ async function screenCases() {
   };
 
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await page.library();
-  await page.until(`document.querySelectorAll(".song-list .song-title").length > 0`, "My Songs");
-  await settle(500);
 
   await check(
-    "guest unchanged: a phone that never signed in lists the same samples as today, keeps its old songs, opens no sign-in sheet, and shows Sign in to add songs as merged",
+    "walled new phone: a phone that never signed in sees the sign-in screen with no close button, nothing of My Songs behind it, and keeps its old songs in storage",
     async () => {
-      assert.deepEqual(await songTitles(), SAMPLES, "a new phone lists the samples");
-      assert.equal(await sheetOpen(), false, "no sign-in sheet opens");
+      await waitForWall("the sign-in wall on launch");
+      await settle(300);
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, "the sign-in wall has no close button");
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header")`), false, "nothing of the app shows behind the sign-in wall");
+      assert.deepEqual(await songTitles(), [], "no My Songs rows show behind the sign-in wall");
       const stored = await site.evaluate<Record<string, string | null>>(
         `(() => Object.fromEntries(${js(Object.values(KEYS))}.map((k) => [k, localStorage.getItem(k)])))()`,
       );
       assert.equal(stored[KEYS.mode], null, "the phone holds no mode key");
       assert.equal(stored[KEYS.backup], null, "and no backup state");
       assert.equal(stored[KEYS.leftBy], null, "and no owner marks");
-      // A song kept on this phone from before (no mode key, no owner mark) still lists for the guest.
+      // A song kept on this phone from before (no mode key, no owner mark) stays in storage behind the wall.
       await site.evaluate(`(() => {
       const kept = JSON.parse(localStorage.getItem(${js(KEYS.library)}));
       kept.songs.push(${js(ownSong(40, "Porch Light"))});
       localStorage.setItem(${js(KEYS.library)}, JSON.stringify(kept));
     })()`);
-      await reload();
+      await reloadWall();
       for (const load of [1, 2]) {
-        if (load > 1) await reload();
-        assert.deepEqual(await songTitles(), [...SAMPLES, "Porch Light"], `the samples and the phone's own song, load ${load}`);
-        assert.equal(await sheetOpen(), false, `no sign-in sheet, load ${load}`);
+        if (load > 1) await reloadWall();
+        assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, `the sign-in wall has no close button, load ${load}`);
+        assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header")`), false, `nothing of the app behind the wall, load ${load}`);
+        assert.deepEqual(await songTitles(), [], `no My Songs rows behind the wall, load ${load}`);
+        assert.deepEqual(await storedTitles(), [...SAMPLES, "Porch Light"], `storage keeps the samples and the phone's own song, load ${load}`);
       }
-      const prompt = await site.evaluate<{ count: number; text: string; button: string } | null>(`(() => {
-      const all = document.querySelectorAll(".songs-sign-in");
-      const line = all[0];
-      return line ? { count: all.length, text: line.textContent.trim(), button: line.querySelector("button")?.textContent.trim() ?? "" } : null;
-    })()`);
-      assert.deepEqual(
-        prompt,
-        { count: 1, text: `${WORDS.prompt} ${WORDS.signIn}`, button: WORDS.signIn },
-        "one Sign in to add songs line with its Sign in button",
-      );
-      const addButtons = await site.evaluate<number>(
-        `[...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === ${js(WORDS.add)}).length`,
-      );
-      assert.equal(addButtons, 0, "and no + Add a song, as merged");
-      await oneLineEverywhere(".songs-sign-in", "guest prompt");
-      assert.equal(await sheetOpen(), false, "no sign-in sheet after the sizes");
+      for (const look of THEMES) {
+        await theme(look);
+        for (const px of WIDTHS) {
+          await size(px);
+          await settle(150);
+          const wall = await site.evaluate<{ sheet: boolean; close: boolean; app: boolean; page: number; view: number }>(`(() => {
+            const sheet = document.querySelector(".account-sheet[data-step='start']");
+            return { sheet: !!sheet, close: !!sheet?.querySelector(".account-close"), app: !!document.querySelector(".shell-header"), page: document.documentElement.scrollWidth, view: innerWidth };
+          })()`);
+          assert.ok(wall.sheet && !wall.close && !wall.app, `the sign-in wall holds with no close button or app at ${px}px ${look} (${js(wall)})`);
+          assert.ok(wall.page <= wall.view + 0.5, `the sign-in wall fits at ${px}px ${look} (${js(wall)})`);
+          await shot(`wall-${px}-${look}`);
+        }
+      }
+      await theme("stage");
+      await size(390);
     },
   );
 
@@ -560,12 +578,7 @@ async function screenCases() {
       await page.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the account screen");
       await page.click("Sign out");
       await page.until(`!localStorage.getItem(${js(KEYS.backup)})`, "signing out");
-      await page.click("✕").catch(() => undefined);
-      await page.closeMenu();
-      await site.evaluate(`location.hash = "#/songs"`);
-      await reload();
-      assert.deepEqual(await songTitles(), SAMPLES, "signed out after a sign-in, My Songs lists only the samples");
-
+      await waitForWall("the sign-in wall after A signs out");
       await page.signUp("Bea Drums Two");
       await backedUp();
       await reload();

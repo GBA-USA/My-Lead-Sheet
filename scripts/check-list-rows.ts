@@ -120,7 +120,7 @@ let api: Awaited<ReturnType<typeof startApi>> | null = null;
 try {
   site = await openSite(root, "check-list-rows", () => apiBase);
   const origin = site.origin.replace("127.0.0.1", "localhost");
-  const workerEnv = { APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER };
+  const workerEnv = { APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" };
   api = await startApi(workerEnv, stateDir);
   apiBase = api.base;
 } catch (error) {
@@ -137,7 +137,7 @@ try {
 try {
   const s = site;
   const origin = s.origin.replace("127.0.0.1", "localhost");
-  const workerEnv = { APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER };
+  const workerEnv = { APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" };
   const app = await appPage(s);
   const phone360 = async () => {
     await s.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
@@ -203,6 +203,8 @@ try {
   const baySetlistId = baySet.body.setlistId as string;
 
   await s.send("Page.navigate", { url: `${origin}/#/songs` });
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall", 15000);
+  await app.signUp("Sam Rivera");
   await app.library();
 
   const storedSongs = LOCAL_SONGS.map((song) => storageMod.songToStored(song));
@@ -264,8 +266,7 @@ try {
     assert.ok(!copy.text.includes("G major") && !copy.text.includes("bpm") && !copy.text.includes("Tempo"), `no key/tempo on copy (${js(copy.text)})`);
   });
 
-  // Sign up Sam and join The Low Tides, then visit band Songs so bandSongs caches Harbor Fog & Pier Lights for R2
-  await app.signUp("Sam Rivera");
+  // Sam joins The Low Tides, then visits band Songs so bandSongs caches Harbor Fog & Pier Lights for R2
   await phone360();
   const me = await s.evaluate<{ userId: string }>(`fetch("/api/me").then((r) => r.json()).then((r) => r.account)`);
   assert.equal((await appCalls("/api/bands/join", { code: bandCode })).status, 200, "Sam joins The Low Tides");
@@ -575,22 +576,6 @@ try {
     await app.until(`!!document.querySelector("section.song-import[role=dialog]")`, "Import files opens import sheet");
     await app.click("Close", `document.querySelector("section.song-import")`);
     await app.until(`!document.querySelector("section.song-import")`, "import sheet closes");
-
-    // Signed out: neither shows and the list still works
-    await app.openMenu();
-    await app.pick("Account");
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "account sheet");
-    await app.click("Sign out", `document.querySelector(".account-sheet")`);
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out");
-    await app.click("✕");
-    await app.closeMenu();
-    await s.evaluate(`location.hash = "#/songs"`);
-    await app.until(`document.querySelectorAll(".song-list .song-row").length >= 11`, "My Songs list works signed out");
-    const signedOut = await buttons();
-    assert.equal(signedOut.add, null, "no + Add a song signed out");
-    assert.equal(signedOut.imp, null, "no Import files signed out");
-    await s.evaluate(`[...document.querySelectorAll(".song-list .song-row")].find((r) => r.querySelector(".song-title")?.textContent === "Cedar Creek").click()`);
-    await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === "Cedar Creek"`, "signed-out tap opens song");
   });
 
   // ---------------------------------------------------------------------------------------------- R10

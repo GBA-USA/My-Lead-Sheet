@@ -265,7 +265,7 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "paces",
     place: "server",
-    what: "When you last sent chat messages in each room and friend requests, by your account id and the room's id, only for the last minute of messages and the last hour of requests, used to slow down a flood. Older times are deleted.",
+    what: "When you last sent chat messages in each room and friend requests, by your account id and the room id, only for the last minute of messages and the last hour of requests, used to slow down a flood. Older times are deleted.",
   },
   {
     key: "usage_day",

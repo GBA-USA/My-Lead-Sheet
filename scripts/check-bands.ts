@@ -61,7 +61,7 @@ function assertBandLink(link: string, origin: string, bandId: string, names: str
 }
 
 async function apiChecks() {
-  const { worker, base } = await startApi();
+  const { worker, base } = await startApi({ ACCOUNT_REQUIRED: "1" });
   const sockets: WebSocket[] = [];
   try {
     const terry = await player(base, "Terry Bass");
@@ -177,7 +177,7 @@ async function appChecks() {
   let apiBase = "";
   const site = await openSite(root, "check-bands", () => apiBase);
   const origin = site.origin.replace("127.0.0.1", "localhost");
-  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
   apiBase = base;
   const sockets: WebSocket[] = [];
   try {
@@ -205,30 +205,16 @@ async function appChecks() {
 
     const blueNotes = (await terry.call("/api/bands/create", { name: "The Blue Notes" })).body.bandId as string;
     const terrysLink = (await terry.call("/api/codes", { kind: "band", bandId: blueNotes })).body.link as string;
-    await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
-    assert.deepEqual(await app.openMenu(), ["Sign in"], "signed out, Settings has no Bands");
-    await app.closeMenu();
-
     await site.send("Page.navigate", { url: terrysLink });
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the sign-in screen first");
-    await app.click("✕");
-    await settle(1500);
-    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet")`)), "a signed-out visitor can close the sign-in screen a band link opened");
-    assert.deepEqual(await app.openMenu(), ["Sign in"], "and is back in the app, still signed out");
-    await app.closeMenu();
-
-    await site.send("Page.navigate", { url: terrysLink });
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the sign-in screen first");
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in screen first");
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`)), "a signed-out visitor cannot close the sign-in screen a band link opened");
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .band-page")`)), "nothing of the app shows behind the sign-in screen");
+    assert.ok(!(await site.evaluate<string>(`document.body.innerText ?? ""`)).includes("The Blue Notes"), "nothing of the band shows before sign-in");
+    assert.deepEqual(await namesIn(terry, blueNotes), ["Terry Bass (admin)"], "the band link joined no one before sign-in");
     assert.equal(await site.evaluate<string>("location.search"), "", "the landed code leaves the address bar");
-    await app.click("New here? Create an account");
-    await app.type("Your name (what bandmates see)", "Sam Rivera");
-    await app.click("Sign in with Face ID or fingerprint");
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "nudge"`, "the add-a-password nudge");
-    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".bands-sheet")`)), "a new player sees the add-a-password nudge before the band opens");
-    await app.click("Not now");
+    await app.signUp("Sam Rivera");
     await view("band");
-    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step], .bands-sheet")`)), "after Not now the sign-in sheet closes itself, with no Join step on the way");
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step], .bands-sheet")`)), "after sign-up the sign-in sheet closes itself, with no Join step on the way");
     assert.deepEqual(await app.texts(".band-page .band-tabs [role=tab]"), ["Songs", "Chat", "Gigs", "Members"], "the band page's sections are Songs, Chat, Gigs and Members, in that order");
     await noticed("You joined The Blue Notes\\.");
     assert.deepEqual(await members(), ["Terry BassAdmin", "Sam Rivera"], "Sam is in the band, with Terry as its admin");
@@ -316,10 +302,10 @@ async function appChecks() {
     await app.pick("Account");
     await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the account screen");
     await app.click("Sign out");
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the sign-in screen");
-    await app.click("✕");
-    assert.deepEqual(await app.openMenu(), ["Sign in"], "after Sign out the Bands item is gone");
-    await app.closeMenu();
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in screen");
+    await app.until(`!document.querySelector(".account-sheet[data-step] .account-close") && !document.querySelector(".shell-header")`, "after Sign out, the sign-in wall covers the app with no close button");
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`)), "after Sign out the sign-in screen has no close button");
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .bands-tab")`)), "after Sign out nothing of the app or Bands shows");
     await settle();
     assert.deepEqual(await app.errors(), [], "no page errors");
   } finally {

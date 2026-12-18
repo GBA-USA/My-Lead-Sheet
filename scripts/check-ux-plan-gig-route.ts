@@ -77,7 +77,7 @@ async function share(who: { call: Player["call"] }, bandId: string, songs: SongC
 let apiBase = "";
 const site = await openSite(root, "check-ux-plan-gig-route", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 try {
   const app = await appPage(site);
@@ -172,18 +172,23 @@ try {
   await site.evaluate("Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 20000, false))])");
   if (!(await site.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await site.send("Page.reload");
   await app.until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
-  await app.library();
+  await app.until(`!!document.querySelector(".account-sheet[data-step]") || !!document.querySelector(".shell-header")`, "the sign-in screen or app", 15000);
 
-  await check("signed out, the Plan gig route shows Sign in and closing it leaves nothing on screen", async () => {
-    await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}/plan/${gigId()}?setlist=${fridaySet}`)}`);
-    await app.until(`(document.querySelector(".bands-tab")?.textContent ?? "").includes("Sign in to see your bands.")`, "the sign-in words on the plan route");
-    await app.click("Sign in", `document.querySelector(".bands-tab")`);
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the sign-in sheet");
-    await app.click("✕");
-    await app.until(`!document.querySelector(".account-sheet")`, "the sign-in sheet closing");
-    assert.equal(await site.evaluate<boolean>(`!!document.querySelector("[role=dialog]")`), false, "nothing holds the screen after closing sign-in");
+  await check("signed out, the Plan gig route shows the sign-in wall with no close button and nothing of the band", async () => {
+    const planRoute = `#/band/${blue.bandId}/plan/${gigId()}?setlist=${fridaySet}`;
+    await site.evaluate(`location.hash = ${js(planRoute)}`);
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on the plan route");
+    assert.equal(await site.evaluate<string>("location.hash"), planRoute, "the wall keeps the plan link's address");
+    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, "no close button on the sign-in wall");
+    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .bands-tab, .band-page")`), false, "nothing of the app shows behind the sign-in wall");
+    const words = await site.evaluate<string>(`document.body.innerText ?? ""`);
+    assert.ok(!words.includes("The Blue Notes") && !words.includes("Friday set"), "nothing of the band or setlist shows signed out");
+    assert.equal(
+      await site.evaluate<boolean>(`[...document.querySelectorAll(".account-sheet[data-step] button")].some((b) => b.textContent.trim() === "New here? Create an account")`),
+      true,
+      "Create an account is available on the sign-in wall",
+    );
     await site.evaluate(`location.hash = "#/songs"`);
-    await app.until(`!!document.querySelector(".song-list")`, "My Songs after leaving the plan link");
   });
 
   await app.signUp("Sam Rivera");

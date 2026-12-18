@@ -88,7 +88,7 @@ const LOOK = `(() => {
 let apiBase = "";
 const site = await openSite(root, "check-phone-layout", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 try {
   const app = await appPage(site);
@@ -123,14 +123,7 @@ try {
 
   await phone();
   await site.send("Page.navigate", { url: `${origin}/#/bands` });
-  await app.library();
-
-  await check("signed out, the Bands tab shows Sign in at least 44px tall, not a New band sheet", async () => {
-    await go("#/bands", `!!${button("Sign in")}`, "the Bands tab Sign in");
-    const signIn = await box(button("Sign in"));
-    assert.ok(signIn && signIn.h >= 44, `Sign in is ${js(signIn)}`);
-    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".bands-sheet")`), false, "no band sheet opens on its own");
-  });
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in screen", 15000);
 
   const newBandSheet = async () => {
     await go("#/bands", `!!${button("+ New band")}`, "+ New band");
@@ -185,7 +178,7 @@ try {
   await site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
   await site.send("Network.clearBrowserCookies");
   await site.send("Page.navigate", { url: `${origin}/#/bands` });
-  await app.library();
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in screen", 15000);
   await app.signUp("Sam Rivera");
   const sam = await site.evaluate<{ userId: string }>(`fetch("/api/me").then((r) => r.json()).then((reply) => reply.account)`);
 

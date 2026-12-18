@@ -171,6 +171,23 @@ Checked again in s2:
 
 s2 proof runs (one run each, serially; logs in `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-flip-bands-s2_20261218-032326\tool-logs\`). The 3-run proof is the first retry's 30 of 30 logs, which still exist in `…_20261218-022610\tool-logs\`. The exit codes and log names are in the transcript of this run.
 
+| Command (s2, at 0699157) | Exit | Log (`…-s2_20261218-032326\tool-logs\`) |
+|---|---|---|
+| `npm run build` (alone) | 0 | `20261218-034233-4195-s2-build-alone.log` |
+| `npm run lint` | 1, `Missing script: "lint"` (no such script; n/a) | `20261218-032802-3790-s2-lint.log` |
+| `npm run check:gig-plan` | 0 | `20261218-032811-3820-s2-check-gig-plan.log` |
+| `npm run check:bands` | 0 | `20261218-032832-3854-s2-check-bands.log` |
+| `npm run check:band-dead-ends` | 0 | `20261218-032928-3884-s2-check-band-dead-ends.log` |
+| `npm run check:gig-plan-record` | 0 | `20261218-033029-3914-s2-check-gig-plan-record.log` |
+| `npm run check:gig-check-in` | 0 | `20261218-033147-3944-s2-check-gig-check-in.log` |
+| `npm run check:phone-layout` | 0 | `20261218-033518-3976-s2-check-phone-layout.log` |
+| `npm run check:ux-band-page` | 0 | `20261218-033539-4006-s2-check-ux-band-page.log` |
+| `npm run check:ux-plan-gig-route` | 0 | `20261218-033622-4036-s2-check-ux-plan-gig-route.log` |
+| `npm run check:e2e-walks` | 0 | `20261218-033646-4066-s2-check-e2e-walks.log` |
+| `npm run check:setlist-code` | 0 | `20261218-033715-4096-s2-check-setlist-code.log` |
+| `npm run check:signin-wall` (stock) | 1: 20 of 21, only `off`: `EPERM: operation not permitted, symlink` | `20261218-033753-4126-s2-check-signin-wall-stock.log` |
+| `npm run check:signin-wall` (junction preload) | 0: 21 of 21 | `20261218-033958-4161-s2-check-signin-wall-preload.log` |
+
 ## Brief pass conditions, item by item
 
 | Brief text | Holds? | Proof in this report |

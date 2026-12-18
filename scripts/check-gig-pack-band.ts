@@ -199,24 +199,24 @@ const offline = () => {
       assert.deepEqual(titlesOf(await phone.downloadPack(mike.userId, a.bandId, shared)), A_TITLES, "Mike gets ready for band A's gig");
       assert.deepEqual(titlesOf(await phone.packToShow(a.bandId, shared)), A_TITLES, "band A's gig shows band A's songs");
       assert.deepEqual(titlesOf(await phone.downloadPack(mike.userId, b.bandId, shared)), B_TITLES, "band B's pack lands under the same gig id");
-      const held = await phone.getFromPhone("gigPacks", shared);
-      assert.equal(held?.gig.bandId, b.bandId, "the phone now holds band B's pack under that id");
+      const held = await phone.getFromPhone("gigPacks", `${b.bandId}/${shared}`);
+      assert.equal(held?.gig.bandId, b.bandId, "the phone now holds band B's pack under band B and that id");
       assert.ok(
         held!.packRev > (bandAPack.body as StoredGigPack).packRev,
         `band B's pack rev (${held!.packRev}) is above band A's (${bandAPack.body.packRev})`,
       );
-      assert.equal(await phone.packToShow(a.bandId, shared), null, "band A's gig shows no pack, not band B's songs");
+      assert.deepEqual(titlesOf(await phone.packToShow(a.bandId, shared)), A_TITLES, "band A's gig still shows band A's pack beside band B's, never band B's songs (abuse-hardening)");
       assert.deepEqual(titlesOf(await phone.packToShow(b.bandId, shared)), B_TITLES, "band B's gig still shows band B's songs");
       assert.deepEqual(
         titlesOf(await phone.downloadPack(mike.userId, a.bandId, shared)),
         A_TITLES,
         "Get ready for band A brings band A's songs, not band B's newer pack",
       );
-      const kept = await phone.getFromPhone("gigPacks", shared);
+      const kept = await phone.getFromPhone("gigPacks", `${a.bandId}/${shared}`);
       assert.equal(kept?.gig.bandId, a.bandId, "the phone keeps band A's pack, whole");
       assert.deepEqual(titlesOf(kept), A_TITLES, "no band B chart is merged into band A's pack");
       assert.deepEqual(titlesOf(await phone.packToShow(a.bandId, shared)), A_TITLES, "band A's gig shows band A's songs again");
-      assert.equal(await phone.packToShow(b.bandId, shared), null, "and band B's gig shows none of them");
+      assert.deepEqual(titlesOf(await phone.packToShow(b.bandId, shared)), B_TITLES, "and band B's gig keeps band B's pack, with none of band A's songs (abuse-hardening)");
     });
 
     await check("packsOnPhone for band A ignores a stored band B pack, and band A's settle leaves it alone", async () => {
@@ -227,7 +227,7 @@ const offline = () => {
       phone.wire.calls.length = 0;
       await phone.settleEndedPacks(mike.userId, a.bandId, [shared]);
       assert.deepEqual(phone.wire.calls, [], "band A's settle downloads nothing over band B's pack");
-      const held = await phone.getFromPhone("gigPacks", shared);
+      const held = await phone.getFromPhone("gigPacks", `${b.bandId}/${shared}`);
       assert.equal(held?.gig.bandId, b.bandId, "band B's pack is still on the phone after band A's settle");
       assert.deepEqual(titlesOf(held), B_TITLES, "with band B's songs");
     });
@@ -287,7 +287,7 @@ const offline = () => {
         A_TITLES,
         "Get ready brings the whole pack, not the corrupt row's higher rev",
       );
-      const kept = await phone.getFromPhone("gigPacks", solo);
+      const kept = await phone.getFromPhone("gigPacks", `${a.bandId}/${solo}`);
       assert.equal(kept?.gig.bandId, a.bandId, "the stored pack names its band again");
       assert.deepEqual(titlesOf(kept), A_TITLES, "with all its songs");
     });

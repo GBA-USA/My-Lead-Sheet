@@ -87,10 +87,11 @@ const ROWS = [
     want: "FAIL",
   },
   {
-    name: "tap-guard-picker-adds-twice",
-    file: "src/setlist-picker.tsx",
-    find: "    if (adding.current) return;",
-    replace: "    if (adding.current && false) return;",
+    // First tried src/setlist-picker.tsx `adding` (the song menu's Add to setlist): not the builder's path, the case stayed ok.
+    name: "tap-guard-double-save",
+    file: "src/setlist-builder.tsx",
+    find: "    if (creatingRef.current) return;",
+    replace: "    if (creatingRef.current && false) return;",
     command: "npm run check:setlist-tap-guard",
     case: "double and triple tap (signed in, no bands, all widths, light and dark)",
     want: "FAIL",

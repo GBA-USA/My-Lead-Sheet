@@ -42,9 +42,12 @@ Judge logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-songs-se
 
 P0 reorderFetches let every backup with no saving drop before it go as the follow
   mutant:  commitReorder saves inside `void fetch("/api/backup").finally(...)` (the judge's repro)
-  repro:   bite row p0-fetch-before-save-14d45aa-misses (14d45aa's check)  want ok   -> PENDING
-  fixed:   bite row p0-fetch-before-save-fixed-catches  (this check)      want FAIL -> PENDING
-  green:   check:setlist-builder x3 unmutated                                      -> PENDING
+  repro:   bite row p0-fetch-before-save-14d45aa-misses (14d45aa's check)  want ok   -> met: B45, B46 ok
+           (20261218-125925-18451-bite-selffix.log:41-42, :57)
+  fixed:   bite row p0-fetch-before-save-fixed-catches  (this check)      want FAIL -> met: B45, B46 FAIL on
+           "the reorder asked the network for nothing" (bite-selffix.log:102-103, :118); "bite: all 3 rows met", tree clean
+  green:   check:setlist-builder x3 unmutated -> exit=0, 50 ok, "all passed" x3
+           (20261218-125620-18334-builder-r1.log, 20261218-130439-18474-builder-r2.log, 20261218-130712-18503-builder-r3.log)
 
 P2 REPORT P0-1 text, Rule flips row, EDGE-CASES row described the pointerup rule
   fixed:   rewritten for `window.__savesAt`, the backup-then-bands chain and settleFollow; P0-1 evidence now cites
@@ -52,7 +55,7 @@ P2 REPORT P0-1 text, Rule flips row, EDGE-CASES row described the pointerup rule
 
 P2 x3 and baseline UNPROVEN
   fixed:   REPORT EVIDENCE cites fix1's nine x3 logs (0 FAIL each) and the baseline log (50 ok, about 152 s);
-           setlist-builder x3 at this code: PENDING (row above)
+           setlist-builder x3 at this code: green (row above)
 
 P2 REPIN-NEEDED: none
   fixed:   REPORT HANDOFF lists the moved sites as REPIN-NEEDED lines for CoS
@@ -61,7 +64,9 @@ P3 nits
   tap-guard Case 1 bite: REPORT cites judge/20261218-124539-18032-judge-bite-tapguard-case1.log (met)
   B45 "this case runs signed in": deleted (firstBackup already waits for that key)
   library-consistency checkWall: the until waits for the start step only; the two asserts carry the wall
-           -> check:library-consistency PENDING, bite wall-off-library-consistency PENDING
+           -> check:library-consistency exit=0 (20261218-125853-18422-library-consistency-r1.log);
+              bite wall-off-library-consistency met: "after sign-out: the sign-in wall has no close button" FAIL (bite-selffix.log:151, :160)
+  fate-check at this commit: exit=0, "fate-check: all ok" (20261218-125618-18313-fate-new.log)
   my-songs-per-account waitForWall: kept (its asserts at :511-512 follow settle(300); REPORT says why)
   timing limit: written in REPORT What changed and EDGE-CASES-row.md
 

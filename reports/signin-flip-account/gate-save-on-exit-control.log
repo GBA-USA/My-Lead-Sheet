@@ -1,0 +1,66 @@
+
+> lead-sheets@0.1.0 check:save-on-exit
+> node --experimental-strip-types scripts/check-save-on-exit.ts
+
+▲ [WARNING] Proxy environment variables detected. We'll use your proxy for fetch requests.
+
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   X1 no bar, no shift: Key plus, a view change, a scroll speed and a metronome speed change leave no Revert, no Save, no .song-line, and the chart where it was
+ok   X2 Back asks once: the list shows with one question naming the song and exactly Save and Don't save; an untouched or undone song asks nothing
+ok   X3 every way out: history.back(), a typed #/setlists and a move straight to another song each ask once for the song left
+ok   X4 first Save: one version named My version in use with the new key, no draft, the same songs in the library, one row in My Songs
+ok   X5 Live moves: Next and Prev never ask and keep the change; Back out of Live asks for the song on screen
+ok   X6 decide later: a tap outside or Escape closes the question where the page is and keeps the change, which asks again
+ok   X7 Don't save: the draft goes, the versions key is byte-equal, the song reopens as it was
+ok   X8 where Save goes: over My version in use; from the original with a version stored, a new My version 2 in use
+ok   X9 a switch asks first: a pick waits for the answer; Save keeps the change in the version, Don't save drops it, a tap outside keeps both
+FAIL X10 locked songs: a friend's copy and a band song never ask and keep nothing, while the player's own song asks: joining the band answered 502
+ok   X11 no room: a refused Save keeps the question open with Couldn't save as an alert and the change kept; Don't save still closes it
+FAIL X12 shared phone: account A's change stays A's through a sign-out, the signed-out player and account B, and asks again when A is back: timed out waiting for the phone to sign out at #/settings/song/801
+ok   X13 sign-out while asked: a 401 keeps the question and A's change, and writes nothing; A's change stays under A's key
+ok   X14 reload with no network: the change is still applied, leaving asks, and Save works offline
+ok   X15 deleted song: a changed song the player made, deleted from More, opens no question and leaves no draft
+ok   X16 fits and reads: a named modal dialog with focus inside, two 44 px buttons on one line, nothing clipped at 360, 390, 768, 1024, 1280 and 1440, 4.5:1 in stage, day and contrast
+ok   X17 a taught take: Done, leave, Save stores marks ending at progress 1 and the bpm; Don't save stores nothing
+ok   X18 old data: an old V1, three named versions with the second in use and an older build's draft open as they were, and reading rewrites nothing
+ok   X19 account not named yet: with /api/* unreachable at launch, Save writes the version and nothing lands in the signed-out draft key
+ok   X19b asked before the account is named: the question stays open when /api/me answers, Save writes the version and leaves no draft under any key
+ok   X19b-drop asked before the account is named, then Don't save: the song opens in its own key and Back asks nothing
+ok   X19b-401 asked before the account is named, then /api/me answers 401: the change stays on the phone under the kept mark, the question stays, and Don't save leaves nothing
+ok   X20 same bytes as before: 500 seeded drafts saved over the version in use store exactly the documented fields
+ok   X20b versions moved under the question: a restore puts a version at index 0 before Save, and Save writes over no version the player was not over
+ok   G1 text size (guard): A+ twice then Back asks nothing and stores no draft
+ok   G2 at once (guard): Key plus changes the first chord on screen with no other tap
+ok   G3 App.tsx (guard): no more lines than at this cook's first commit
+ok   G4 no dead bar styles: no stylesheet in src/ styles the retired Revert/Save bar classes
+ok   X16 focus kept: Tab and Shift+Tab never move focus out of the question onto the dimmed page
+ok   X16-fill the theme's colors: in stage, day and contrast Save is filled with the accent and Don't save with the surface
+ok   X17-marks the take itself: Save stores the marks and bpm the take put in the draft, not the even pace
+ok   X6b a later move: with the question open, opening another song closes it and keeps the change, which asks when the song is next left
+ok   X6c two changed songs: A changed, then B changed, then the list asks about B only; A keeps its change and asks when next left
+ok   X6d history.back() with the question open: the move back to the song closes it and asks nothing there; the change stays and Back asks again
+ok   X11b a refused Save on a pick, then a second pick: the pick waits, the change stays, and once there is room the next pick asks again with no alert and Save keeps both
+ok   X21 drafts key full: a change the phone cannot store as a draft still asks on Back, survives a tap outside, and Save keeps it
+ok   X21b drafts key full, then deleted: a changed song deleted from More opens no question
+FAIL X21c signed-out drafts key full, then a sign-in: the held change stays the signed-out player's and never reaches the account: timed out waiting for the signed-in account screen at #/settings/songs
+FAIL X22 a song that loads late: a changed own song left by a typed band song address keeps the question open once that song shows, until the player answers: timed out waiting for #/band/band_KK0G8hlBts8lFn4NkTgozA?s=songs at #/band/band_KK0G8hlBts8lFn4NkTgozA?s=songs
+FAIL X22-gig a song that loads late: a changed own song left by a gig link keeps the question open once that song shows, until the player answers: timed out waiting for #/band/band_KK0G8hlBts8lFn4NkTgozA?s=songs at #/band/band_KK0G8hlBts8lFn4NkTgozA?s=songs
+ok   X22b a band song link that never loads: the question stays over it with no blank page; a typed address to another song then closes it and keeps the change
+ok   X23 typed-band-plain: a changed own song left by typing #/band/<id> with no query keeps the question open after the band page settles its address, until the player answers
+ok   X23 typed-band-with-query: a changed own song left by typing #/band/<id>?s=members keeps the question open after the band page settles its address, until the player answers
+ok   X23 typed-band-slash: a changed own song left by typing #/band/<id>/ with a trailing slash keeps the question open after the band page settles its address, until the player answers
+ok   X23 query-only-rewrite-is-same-screen: a same-screen replace that only changes the query keeps the question; a move to another screen then closes it and keeps the change
+ok   X23 leave-to-other-screen: a changed own song left by typing #/bands asks and the question holds until the player answers
+ok   X23 views-typed-band-plain: the question holds over the rewritten band address at 360, 390, 768, 1024, 1280 and 1440 px
+ok   no page errors
+5 case(s) failed
+EXIT=1

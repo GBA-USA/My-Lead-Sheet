@@ -20,7 +20,7 @@ import {
   type AuthConfig,
   type SignedIn,
 } from "./sign-in-methods";
-import { dropPhoneAsk, forgetAccountHere, LIBRARY_KEY, OLD_LIBRARY_KEY, onStorageChange, phoneAskFor, storageGeneration, waitingOnPhone } from "./storage";
+import { dropPhoneAsk, forgetAccountHere, LIBRARY_KEY, OLD_LIBRARY_KEY, onStorageChange, phoneAskFor, SIGNED_IN_KEY, storageGeneration, waitingOnPhone } from "./storage";
 import "./account.css";
 
 type Step =
@@ -41,8 +41,7 @@ const SIGNED_OUT_STEPS: ReadonlySet<Step["name"]> = new Set<Step["name"]>(["star
 /** The word the Worker put in `?google=` when it sent the phone back from Google, or null. */
 export const googleReturn = () => new URLSearchParams(window.location.search).get("google");
 
-/** The id of the account this phone signed in to. Older builds kept "1", which names no account. */
-const SIGNED_IN_KEY = "leadSheetsSignedIn";
+/** The mark (SIGNED_IN_KEY) of a signed-in account this phone cannot name: older builds kept "1". */
 const UNNAMED = "1";
 
 /** Whose data on this phone the app shows: an account id, null signed out, or undefined while signed in to an account the phone cannot name yet. */
@@ -173,8 +172,11 @@ export function useAccount(): {
   const [unanswered, setUnanswered] = useState(false);
   // Set once anything decides the account this launch, so the background probe's answer can no longer apply.
   const decided = useRef(false);
+  // The mark this tab last wrote or followed, so a storage change shows whether another tab moved it.
+  const followed = useRef(mark);
   const remember = useCallback((next: Account | null) => {
     decided.current = true;
+    followed.current = next?.userId ?? null;
     const kept = sessionEndedHere() ? signedInMark() : null;
     setAccount(next);
     setMark(next?.userId ?? null);
@@ -284,6 +286,27 @@ export function useAccount(): {
         setWaiting(false);
       });
   }, [remember]);
+  // Another tab signed out or in (src/storage.ts hears its mark): this tab reads the mark as a fresh launch does and asks
+  // the server who it is, but writes and deletes nothing, since that tab already did. No mark is the signed-out state.
+  useEffect(
+    () =>
+      onStorageChange(() => {
+        const next = signedInMark();
+        if (next === followed.current) return;
+        decided.current = true;
+        followed.current = next;
+        setAccount(null);
+        setMark(next);
+        setEnded(sessionEndedHere());
+        if (next === null) return;
+        const still = () => signedInMark() === next && followed.current === next;
+        api<SignedIn>("/api/me").then(
+          (reply) => still() && reply.account?.userId === next && setAccount(reply.account),
+          (error) => still() && error instanceof ApiError && error.status === 401 && endSession(),
+        );
+      }),
+    [endSession],
+  );
   const owner = account ? account.userId : mark === UNNAMED ? undefined : mark;
   return { account, setAccount: remember, checking, owner, ended: ended && mark !== null, endSession, required: isRequired, waiting };
 }

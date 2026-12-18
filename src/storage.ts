@@ -51,6 +51,9 @@ export function writeRaw(key: string, value: string): boolean {
   }
 }
 
+/** The id of the account this phone signed in to (src/account.tsx). Older builds kept "1", which names no account. */
+export const SIGNED_IN_KEY = "leadSheetsSignedIn";
+
 let generation = 0;
 const listeners = new Set<() => void>();
 
@@ -507,8 +510,22 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     } else if (event.key === LIBRARY_KEY) {
       otherTabWrote = readRaw(LIBRARY_KEY);
       storageChanged();
+    } else if (event.key === SIGNED_IN_KEY || event.key === LEFT_BY_KEY || (event.key === BACKUP_KEY && accountIn(event.oldValue) !== accountIn(event.newValue))) {
+      // Another tab signed out or in: every screen reads again, and src/account.tsx follows the mark it finds. The other
+      // keys that tab moves at an account change come in after the mark, so whose songs show is read again as each lands.
+      storageChanged();
     }
   });
+}
+
+/** The account a stored backup state names, or null: a sync that only moves its clock changes nothing on screen. */
+function accountIn(raw: string | null): string | null {
+  try {
+    const account = (JSON.parse(raw ?? "null") as { account?: unknown } | null)?.account;
+    return typeof account === "string" ? account : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The library another tab wrote last. It shows here but is never rewritten: a tab on another build would rewrite it back, forever. */

@@ -94,6 +94,7 @@
                     "check:metronome":  "node --experimental-strip-types scripts/check-metronome.ts",
                     "check:metronome-icon":  "tsc -p worker && node --experimental-strip-types scripts/check-metronome-icon.ts",
                     "check:metronome-start":  "tsc -p worker && node --experimental-strip-types scripts/check-metronome-start.ts",
+                    "check:move-songs":  "tsc -p worker && node --experimental-strip-types scripts/check-move-songs.ts",
                     "check:mirror":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-mirror.ts",
                     "check:music":  "node --experimental-strip-types scripts/check-music.ts",
                     "check:new-song":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-new-song.ts",

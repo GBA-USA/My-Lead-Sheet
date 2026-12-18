@@ -131,7 +131,7 @@ async function check(name: string, run: () => Promise<void>) {
 let apiBase = "";
 const site = await openSite(root, "check-search", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 try {
   const app = await appPage(site);
@@ -201,8 +201,10 @@ try {
   await site.evaluate("Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 20000, false))])");
   if (!(await site.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await site.send("Page.reload");
   await app.until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
-  await app.library();
+  // Re-pin (signin-flip-account): accounts are required, so the brand-new phone is on the sign-in screen until Sam signs up.
+  await app.until(`(() => { const sheet = document.querySelector(".account-sheet[data-step=start]"); return !!sheet && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`, "the sign-in screen on a new phone", 20000);
   await app.signUp("Sam Rivera");
+  await app.library();
   for (const band of [blue, old]) assert.equal((await appCalls("/api/bands/join", { code: band.code })).status, 200, "Sam joins the band");
   await openBandSongs("The Blue Notes", blue.bandId);
   await openBandSongs("Old Band", old.bandId);

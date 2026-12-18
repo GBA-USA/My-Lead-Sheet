@@ -3,7 +3,7 @@ import { atPassEnd, dropEndedPacks } from "./gig-pack";
 import { words } from "./guest-pass";
 import { toBase64Url } from "./password";
 import { dropGigPacks } from "./phone-db";
-import { ApiError } from "./sign-in-methods";
+import { api, ApiError } from "./sign-in-methods";
 
 /**
  * A phone with no account that holds a guest pass (docs/PLAN-signin-guest.md 4.4). The `mls_guest` cookie is the proof
@@ -89,6 +89,43 @@ export async function dropPasses(gone: (pass: HeldPass) => boolean = (pass) => p
 /** Takes one gig's pass off the phone, when the server says it is over. */
 export const dropPass = (bandId: string, gigId: string) => dropPasses((pass) => pass.bandId === bandId && pass.gigId === gigId);
 
+/** How many times one launch asks the Worker to keep this phone's passes: the cap `useAccount`'s retries use. */
+const KEEP_TRIES = 3;
+const KEEP_WAIT_MS = 1000;
+let keepTries = 0;
+let keeping = false;
+
+/**
+ * Once an account is on a phone whose guest record holds a pass, asks the Worker to hand the live passes to that account
+ * (`POST /api/guest/keep`, which reads the session and the guest cookie together). An answer of 200 takes the record off
+ * the phone. With no answer it tries again, at most `KEEP_TRIES` times this launch, then again at the next launch.
+ * Any other answer waits for the next launch. Resolves true once the record is gone.
+ */
+export async function keepGuestPasses(send: (input: string, init: RequestInit) => Promise<Response> = fetch): Promise<boolean> {
+  if (keeping || !readStored()?.passes.length) return false;
+  keeping = true;
+  try {
+    while (keepTries < KEEP_TRIES) {
+      keepTries += 1;
+      try {
+        await api<{ moved: number }>("/api/guest/keep", {}, send);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 0) return false;
+        if (keepTries < KEEP_TRIES) await new Promise((done) => setTimeout(done, KEEP_WAIT_MS * keepTries));
+        continue;
+      }
+      try {
+        localStorage.removeItem(GUEST_KEY);
+      } catch {}
+      changed();
+      return true;
+    }
+    return false;
+  } finally {
+    keeping = false;
+  }
+}
+
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   const fromOtherTab = (event: StorageEvent) => event.key === GUEST_KEY && changed();
@@ -126,6 +163,10 @@ export function useGuestPhone(active: boolean): { me: string | null; passes: Hel
       dropPasses().catch(() => {});
     });
   }, [next, held?.passes.length]);
+  // `active` is false once an account is on the phone: a guest who made one keeps their live passes under it.
+  useEffect(() => {
+    if (!active && (held?.passes.length ?? 0) > 0) keepGuestPasses().catch(() => {});
+  }, [active, held?.passes.length]);
   if (!active) return { me: null, passes: [], over: null };
   return { me: passes.length > 0 || overWords ? (held?.guestId ?? null) : null, passes, over: overWords };
 }

@@ -1,0 +1,44 @@
+
+> lead-sheets@0.1.0 check:guest-keep
+> tsc -p worker && node --experimental-strip-types scripts/check-guest-keep.ts
+
+(node:832) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+FAIL seeded loop: 500 mixes of live, ended and revoked passes over two bands move only the guest's live passes, with the same end: worker/room-guest.ts guestRoom has keep(band, guestId, accountId, now)
++ actual - expected
+
++ 'undefined'
+- 'function'
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+FAIL inside the seven days: on day 3 the guest makes an account and keeps the gig, its pack, chat and setlists under it, to the same end: keep on day 3 ({"error":"not-found"})
+
+404 !== 200
+
+FAIL after the seven days: on day 8 the guest makes an account, keep answers { moved: 0 }, every gig route refuses and gig/live lists nothing: keep on day 8 ({"error":"not-found"})
+
+404 !== 200
+
+FAIL not moved: a pass revoked on day 3, and a pass whose guest's new account is already in the band: keep after revoke ({"error":"not-found"})
+
+404 !== 200
+
+FAIL proof: a session with no guest cookie, a guest cookie that fails its signature, or a guest cookie with no session moves nothing: a session with no guest cookie
++ actual - expected
+
+  [
++   404,
++   'not-found'
+-   400,
+-   'bad-request'
+  ]
+
+FAIL twice: called twice in a row, and at once from two tabs, makes one move and no error: the first keep ({"error":"not-found"})
+
+404 !== 200
+
+FAIL lost answer: the phone's keep is answered but the answer is lost; at most 3 tries this launch, and the next launch ends with the key removed and the gig under the account: useGuestPhone calls keepGuestPasses once an account is on the phone
+check:guest-keep: 7 failed

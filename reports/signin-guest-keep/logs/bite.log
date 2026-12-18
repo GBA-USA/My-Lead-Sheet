@@ -1,0 +1,11 @@
+day8-drop-live-test	exit=1	red: seeded loop; after the seven days; not moved
+day3-end-restarts	exit=1	red: seeded loop; inside the seven days
+day3-no-index-move	exit=1	red: inside the seven days; twice
+member-guard-dropped	exit=1	red: seeded loop; not moved
+proof-guest-cookie-not-required	exit=1	red: proof
+proof-session-not-required	exit=1	red: proof
+twice-second-call-refused	exit=1	red: twice; lost answer
+lost-answer-no-retry	exit=1	red: lost answer
+lost-answer-key-kept	exit=1	red: lost answer
+lost-answer-uncapped	exit=1	red: lost answer
+phone-not-wired	exit=1	red: lost answer

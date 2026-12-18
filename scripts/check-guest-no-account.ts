@@ -335,13 +335,14 @@ try {
     const steps = await app.signUp("Ann Shared");
     assert.ok(steps.length > 0, "Ann makes an account on the guest's phone");
     await waitFor(`!document.querySelector(".guest-home") && !!document.querySelector("[role=tablist]")`, "the account's own app, no guest home");
+    // Re-pin (signin-guest-keep fix round 1): a guest who makes an account while the pass is live keeps the gig under the
+    // new account until the pass ends. The guest key goes, the gig opens as the account, and it stays with the account.
+    await waitFor(`localStorage.getItem(${js(GUEST_KEY)}) === null`, "the guest key gone once the account is on the phone");
     await site.send("Page.navigate", { url: `${origin}/?ann=1#/gig/${world.bandId}/${world.gigId}` });
     await waitFor(`!!${gigView()}`, "the gig address, as the account");
-    await settle(2500);
-    assert.ok(!(await bodyText()).includes("Elks Opener"), "the account sees none of the guest's charts");
-    await site.send("Page.navigate", { url: `${origin}/?ann=2#/gig/${world.bandId}/${world.gigId}/0` });
-    await settle(2500);
-    assert.ok(!(await bodyText()).includes("Elks Opener tag line"), "nor the guest's chart by its address");
+    assert.equal(await site.evaluate<string | null>(`localStorage.getItem(${js(GUEST_KEY)})`), null, "no guest key while the account is signed in");
+    await getReady();
+    await waitFor(`(${gigView()}?.textContent ?? "").includes("Elks Opener")`, "the moved pass's charts, as the account");
     await site.send("Page.navigate", { url: `${origin}/?ann=3#/songs` });
     await app.library();
     assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".guest-home")`)), "the account is shown its own app, not the guest home");
@@ -353,7 +354,23 @@ try {
     await app.click("✕", `document.querySelector(${js(SIGN_IN)})?.querySelector(".account-top")`);
     await app.closeMenu();
     await site.evaluate(`location.hash = "#/songs"`);
-    await waitFor(`(${guestHome}?.textContent ?? "").includes("Friday at the Elks")`, "the guest home again after sign-out, while the pass lives");
+    await app.library();
+    await settle(2500);
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".guest-home")`)), "no guest home after sign-out: the pass went with the account");
+    assert.equal(await site.evaluate<string | null>(`localStorage.getItem(${js(GUEST_KEY)})`), null, "the guest key stays gone after sign-out");
+    assert.deepEqual(await app.openMenu(), ["Sign in"], "the signed-out library shows");
+    // Ann signs back in: the moved pass stayed with her account, not with the guest phone.
+    await app.pick("Sign in");
+    await waitFor(`document.querySelector(${js(SIGN_IN)})?.dataset.step === "start"`, "the start screen");
+    await app.click("Sign in with Face ID or fingerprint", `document.querySelector(${js(SIGN_IN)})`);
+    await waitFor(`document.querySelector(${js(SIGN_IN)})?.dataset.step === "account" || !document.querySelector(${js(SIGN_IN)})`, "Ann signed back in");
+    if (await site.evaluate<boolean>(`!!document.querySelector(${js(SIGN_IN)})`)) await app.click("✕", `document.querySelector(${js(SIGN_IN)})?.querySelector(".account-top")`);
+    await app.closeMenu();
+    await site.send("Page.navigate", { url: `${origin}/?ann=4#/gig/${world.bandId}/${world.gigId}` });
+    await waitFor(`!!${gigView()}`, "the gig address, as Ann again");
+    await getReady();
+    await waitFor(`(${gigView()}?.textContent ?? "").includes("Elks Opener")`, "the gig still opens under Ann's account");
+    assert.equal(await site.evaluate<string | null>(`localStorage.getItem(${js(GUEST_KEY)})`), null, "and no guest key came back");
   });
 
   await check("screens", async () => {

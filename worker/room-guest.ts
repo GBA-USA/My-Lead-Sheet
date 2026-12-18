@@ -1,5 +1,5 @@
 import { codeView, liveCode, storeCode } from "./codes";
-import { callerOrNobody, signedIn, userById, type Context, type Person, type Route } from "./directory-http";
+import { callerOrNobody, currentGuest, signedIn, userById, type Context, type Person, type Route } from "./directory-http";
 import { guestCookie, isGuestId, signGuest } from "./guest-session";
 import { fromRoom, Refused, roomRefused as refused } from "./refused";
 import { addColumns } from "./room-chat";
@@ -299,6 +299,22 @@ export const guestRoom = {
     );
     return { ...opening, expiresAt: passRow(band.sql, passId).expires_at, holder };
   },
+
+  /**
+   * Hands every live pass guest `guestId` holds here to `accountId`, the account that guest just made, so they keep the
+   * gig to the pass's own end. Only `claimed_by` changes: the end and `claimed_at` stay. A revoked or ended pass stays
+   * with the guest id and is never brought back. An account in the band takes no pass, since a member is never a guest.
+   * `gigIds` is every gig the account follows here on a live pass now, so a retry after a lost answer still lists the
+   * gigs an earlier call moved.
+   */
+  keep(band: RoomStore, guestId: string, accountId: string, now: number): { moved: number; gigIds: string[] } {
+    if (!isGuestId(guestId) || isGuestId(accountId)) throw new Refused("bad-request");
+    if (!shutOut(band.sql, accountId)) return { moved: 0, gigIds: [] };
+    const live = passesHeld(band.sql, guestId, now).filter((pass) => pass.state === "live");
+    for (const { row } of live) band.sql.exec(`UPDATE guest_passes SET claimed_by = ? WHERE pass_id = ? AND claimed_by = ?`, accountId, row.pass_id, guestId);
+    const gigIds = [...new Set(passesHeld(band.sql, accountId, now).flatMap((pass) => (pass.state === "live" ? [pass.row.gig_id] : [])))];
+    return { moved: live.length, gigIds };
+  },
 };
 
 function passIdIn(value: unknown): string {
@@ -335,6 +351,9 @@ function claimKeyIn(value: unknown): string | null {
   if (typeof value !== "string" || !CLAIM_KEY.test(value)) throw new Refused("bad-request");
   return value;
 }
+
+/** The `mls_guest` cookie emptied, once the guest's passes are the account's. Only the Worker clears it. */
+const CLEARED_GUEST_COOKIE = guestCookie("").replace(/Max-Age=[0-9]+$/, "Max-Age=0");
 
 export const GUEST_ROUTES: Record<string, Route> = {
   /**
@@ -395,5 +414,26 @@ export const GUEST_ROUTES: Record<string, Route> = {
     );
     const { version } = c.sql.exec<{ version: number }>(`SELECT version FROM guests WHERE guest_id = ?`, holder).one();
     return { body: opening, cookies: [guestCookie(await signGuest(c.env.SESSION_SECRET, { guestId: holder, version, issuedAt: c.now }))] };
+  },
+
+  /**
+   * A guest who makes an account while a pass is live keeps that gig under the account until the pass's own end
+   * (docs/PLAN-signin-guest.md 3.6). The proof is both cookies in one request: a current session, and the guest cookie
+   * of the phone that accepted the pass. Each band's Room moves only passes live now. The guest's index rows and
+   * `guests` row then go, and the guest cookie is cleared. A guest already kept, or with nothing live, moves nothing
+   * and answers `{ moved: 0 }`, so a retry or a second tab is safe.
+   */
+  async "POST /api/guest/keep"(c) {
+    const accountId = signedIn(c).user_id;
+    if (c.guest === null) throw new Refused("bad-request");
+    const guestId = c.guest.guestId;
+    if (currentGuest(c.sql, c.guest) === null) return { body: { moved: 0 }, cookies: [CLEARED_GUEST_COOKIE] };
+    const bandIds = [...new Set(guestGigsOf(c.sql, guestId).map((row) => row.band_id))];
+    const kept = await Promise.all(bandIds.map(async (bandId) => ({ bandId, ...(await fromRoom(roomOf(c, bandId).guestKeep(guestId, accountId, c.now))) })));
+    const account = signedIn(c).user_id;
+    for (const { bandId, gigIds } of kept) for (const gigId of gigIds) c.sql.exec(`INSERT OR IGNORE INTO guest_gigs (user_id, band_id, gig_id) VALUES (?, ?, ?)`, account, bandId, gigId);
+    c.sql.exec(`DELETE FROM guest_gigs WHERE user_id = ?`, guestId);
+    c.sql.exec(`DELETE FROM guests WHERE guest_id = ?`, guestId);
+    return { body: { moved: kept.reduce((sum, band) => sum + band.moved, 0) }, cookies: [CLEARED_GUEST_COOKIE] };
   },
 };

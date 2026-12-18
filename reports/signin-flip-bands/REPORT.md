@@ -200,7 +200,27 @@ Also checked in s2:
 - `/pstack:poteto-mode`: the Skill tool refused it again (`disable-model-invocation`).
 - This retry changed only `reports/signin-flip-bands/` (the shim deleted, this REPORT). No `scripts/` line changed after `4684bc2`.
 
-s3 run table: see "s3 runs" below.
+### s3 runs (head `b582527`, merged base `f56404f`, stock, no preload)
+
+Logs: `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-flip-bands_20261218-035510\tool-logs\` (names `<stamp>-s3-check-<name>-<n>.log`). Runs 1-3 ran in two lanes. Each check exits 1 on any FAIL. The lane script's q-exit capture had a case typo, so for runs 1-3 the proof is the log itself: 0 `FAIL` lines and the check's own final "passed" line. Run 4 (lanes C and D) and every band-dead-ends rerun printed q's own `exit=` line in the transcript.
+
+| Check | Run 1 | Run 2 | Run 3 | Run 4 (q exit shown) |
+|---|---|---|---|---|
+| `npm run build` | `exit=0` `20261218-035628-6148-s3-build.log` | — | — | — |
+| `npm run lint` | n/a: `exit=1` `Missing script: "lint"` (package.json has no `lint` script) `20261218-035702-6263-s3-lint.log` | — | — | — |
+| check:signin-wall (stock) | 21 of 21 cases ok, 0 FAIL `…035647-6187…` | — | — | `exit=0` 21 of 21 `…041557-7848…` |
+| check:bands | passed `…035650-6210…` | passed `…040056-6613…` | passed `…040447-6893…` | `exit=0` `…041252-7621…` |
+| check:band-dead-ends | passed `…035800-6403…` | passed `…040153-6649…` | **FAIL** 1 case, see below `…040547-6995…` | rerun `exit=0` `…040911-7362…`; extra `exit=0` `…041023-7435…`, `exit=0` `…041125-7533…` |
+| check:gig-plan | passed `…035903-6441…` | passed `…040255-6689…` | passed `…040650-7035…` | `exit=0` `…041350-7666…` |
+| check:setlist-code | passed `…035927-6506…` | passed `…040319-6757…` | passed `…040711-7069…` | `exit=0` `…041412-7700…` |
+| check:phone-layout | passed `…040010-6543…` | passed `…040358-6793…` | passed `…040750-7105…` | `exit=0` `…041454-7736…` |
+| check:ux-plan-gig-route | passed `…040030-6577…` | passed `…040419-6827…` | passed `…040812-7139…` | `exit=0` `…041519-7770…` |
+| check:gig-check-in | passed `…035926-6475…` | passed `…040545-6963…` | passed `…041155-7566…` | `exit=0` `…042100-8166…` |
+| check:gig-plan-record | passed `…040303-6723…` | passed `…040922-7397…` | passed `…041533-7806…` | `exit=0` `…041942-8124…` |
+| check:e2e-walks | passed `…040423-6859…` | passed `…041041-7468…` | passed `…041655-7889…` | `exit=0` `…041913-8088…` |
+| check:ux-band-page | passed `…040500-6927…` | passed `…041110-7502…` | passed `…041729-7925…` | `exit=0` `…041828-8050…` |
+
+**band-dead-ends run 3: flake, not a flip.** The red case is `500 try again` (`scripts/check-band-dead-ends.ts:196`), which is not a Rule-flips site and has no line in this branch's diff (the hunks are :86, :121 setup, :322-339). Its final assert `"no notice on the way"` (:220) saw `["This band isn't there any more."]`, a notice left over from the case before it (`malformed band id`, which opens the band-gone page). The converted case `sign out mid-read` passed in that same run. Per CLAUDE.md rule 5, one rerun: `exit=0`. Two more: `exit=0`, `exit=0`. In all: 5 green out of 6 at this head, plus 8 of 8 green across the earlier retries. A stale notice from the case before is an order race in the base case, so it is left for whoever owns band-dead-ends' non-visitor cases: `FLAKE check:band-dead-ends:220 "500 try again" sees the prior case's gone notice, 1 in 6 on the laptop under two lanes`.
 
 ## QUESTIONS
 
@@ -227,7 +247,7 @@ s3 run table: see "s3 runs" below.
 | "`check:gig-plan` and `check:bands` … one rerun before a red run is called real" | n/a | neither was ever red (3 of 3 green each) |
 | "converted cases keep the widths the old cases ran at" | yes | each case runs at its check's own size setup, unchanged; e2e-walks at both Fold 7 sizes (344x882, 884x1104), 22 of 22 ok; no screen code changed |
 | "grep each of the ten for its storage keys and cookie clears" | yes | fate row 22 |
-| "Anything red outside these files: `REPIN-NEEDED <check>:<line> <reason>`" | yes | the section above (check:signin-wall:474, environment) |
+| "Anything red outside these files: `REPIN-NEEDED <check>:<line> <reason>`" | yes, none open | check:signin-wall:474 was fixed on base by `f56404f` and is green stock in s3. Nothing outside the ten is red |
 | "Never push, deploy, run wrangler …; no edit under src/, worker/ or functions/" | yes | no push, deploy or wrangler; diff as above |
 | "REPORT.md starts with this HANDOFF and ends with the EVIDENCE table" | yes | first line `## HANDOFF`; last section `## EVIDENCE` |
 
@@ -235,10 +255,10 @@ s3 run table: see "s3 runs" below.
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| ten checks green in required mode | `q -l check-<name>-<n> -- npm run check:<name>` x3 each: 30 of 30 `exit=0`, plus an s2 pass at 0699157 with 10 of 10 `exit=0` (s2 run table) (band-dead-ends x3 again at be5f252, all `exit=0`); every converted case prints `ok` in every run | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-flip-bands_20261218-022610\tool-logs\*-check-<name>-{1,2,3}.log` (each listed in "Runs") |
+| ten checks green in required mode | s3 at the merged head `b582527`: each of the ten green x3 plus a 4th run with q's `exit=0` (band-dead-ends: one red on the unrelated `500 try again` case, then 3 of 3 `exit=0`; see "s3 runs"). Earlier, at `e96f5de`: `q -l check-<name>-<n> -- npm run check:<name>` x3 each: 30 of 30 `exit=0`, plus an s2 pass at 0699157 with 10 of 10 `exit=0` (s2 run table) (band-dead-ends x3 again at be5f252, all `exit=0`); every converted case prints `ok` in every run | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-flip-bands_20261218-022610\tool-logs\*-check-<name>-{1,2,3}.log` (each listed in "Runs") |
 | every signed-out case has a written fate | "Rule flips: fate per listed case": 22 rows covering every listed site, old and new titles, the check:signin-wall case for each retired one (`new phone`, `screens`, `variants`), plus case and assert counts before/after per file | PASS | this file |
 | converted cases bite | off-switch runs: 8 of 8 checks `exit=1`, each with its converted case red by name; walk 5 twin also red at its own first wall assert in a targeted run on a shared-state off Worker | PASS | `…\tool-logs\*-bite-*.log`, `20261218-025347-2493-bite5b-e2e-walks.log` |
 | still-true asserts untouched | each "stays" line is present byte-identical at head (`grep -cxF` = 1 for all 8); `git diff … -U0` shows no change on gig-plan-record :693 or the gig-plan lineup lines; the dropped nudge assert is false in required mode (probe) | PASS | `20261218-025239-2425-probe-nudge-bands.log` |
 | product untouched | `git diff --name-only origin/mls-int-20261113...HEAD` lists only the ten owned `scripts/check-*.ts` files and `reports/signin-flip-bands/*`; `npm run build` `exit=0` | PASS | `20261218-030108-2905-build-final.log` |
-| check:signin-wall green | With the Windows junction preload: `exit=0`, 21 of 21 cases ok (check code untouched). Stock, no preload: `exit=1`, 20 of 21; only `off` fails, on EPERM symlink. The untouched base `0c4af10` fails the same way, so the cause is this laptop's missing symlink privilege, not this branch. Linux CI runs it stock | FAIL stock on this laptop (environment, same on base `0c4af10`; REPIN-NEEDED check:signin-wall:474); PASS with preload; Linux stock UNPROVEN here | s2: `20261218-033753-4126-s2-check-signin-wall-stock.log` (exit 1), `20261218-033958-4161-s2-check-signin-wall-preload.log` (exit 0); earlier: `20261218-025759-2754-check-signin-wall-1.log`, `20261218-030220-2957-signin-wall-stock-no-shim.log`, `20261218-030528-3070-base-0c4af10-signin-wall-stock.log` |
-| merge seam on the moved base | ten checks + signin-wall on `0c4af10` with this branch's checks laid over it: 11 of 11 `exit=0` | PASS | `20261218-03*-merged-check-*-1.log` |
+| check:signin-wall green | s3, stock, no preload, at the merged head (base `f56404f` added the `"junction"` type at :474): run 1 21 of 21 cases ok; run 2 `exit=0`, 21 of 21. The earlier EPERM red (s1/s2) is gone, and the preload is deleted | PASS | `…_20261218-035510\tool-logs\20261218-035647-6187-s3-check-signin-wall-1.log`, `20261218-041557-7848-s3-check-signin-wall-2.log` |
+| merge seam on the moved base | s3: the branch now contains origin/mls-int-20261113 `f56404f` (merge `0cb441e`), so the ten checks and signin-wall ran on the merged tree itself: all green x3, plus run 4 with q's `exit=0` (see "s3 runs"; the one band-dead-ends red is the unrelated `500 try again` flake, green on rerun). Earlier: 11 of 11 on `0c4af10` | PASS | `…_20261218-035510\tool-logs\*-s3-check-*.log` |

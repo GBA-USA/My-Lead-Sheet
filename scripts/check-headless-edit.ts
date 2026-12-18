@@ -58,8 +58,8 @@ const api = createServer((request, response) => {
   const path = new URL(request.url ?? "/", "http://localhost").pathname;
   const isMe = path === "/api/me";
   response.writeHead(isMe ? (signedIn ? 200 : 401) : 404, { "content-type": "application/json" });
-  // signin-wall setup flip: the stub answers as a Worker with accounts not required ("accountRequired": false).
-  response.end(js(isMe ? (signedIn ? { account: ACCOUNT } : { error: "signed-out", accountRequired: false }) : { error: "not-found" }));
+  // signin-flip-account: the stub answers as a Worker with accounts required ("accountRequired": true).
+  response.end(js(isMe ? (signedIn ? { account: ACCOUNT } : { error: "signed-out", accountRequired: true }) : { error: "not-found" }));
 });
 await new Promise<void>((done) => api.listen(0, "127.0.0.1", done));
 const apiAddr = api.address();
@@ -122,6 +122,12 @@ const songSummary = async (page: Headless, id: number) => {
 const storedSongCount = async (page: Headless) => (await page.songs.list()).length;
 
 /** Every unsaved-change key a song has on this phone: the signed-out player's and each account's. */
+/** The sign-in screen with no ✕ and nothing of the app behind it (signin-flip-account). */
+const WALLED = `(() => { const sheet = document.querySelector(".account-sheet[data-step]"); return !!sheet && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`;
+const waitFor = async (expression: string, what: string, ms = 10000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((done) => setTimeout(done, 100))) if (await headless!.evaluate<boolean>(expression)) return;
+  throw new Error(`timed out waiting for ${what}`);
+};
 const draftKey = (songId: number, owner: string | null) => `leadSheetsEditDraft.${songId}${owner === null ? "" : `.${owner}`}`;
 const draftKeys = (page: Headless, songId: number) =>
   page.evaluate<string[]>(`Object.keys(localStorage).filter((key) => key === ${js(draftKey(songId, null))} || key.startsWith(${js(`${draftKey(songId, null)}.`)})).sort()`);
@@ -244,7 +250,7 @@ try {
   );
 
   await check(
-    "HE5 (old case 5): signed out: the reload restore works with no account and no sign-in wall, and each account (and signed out) sees only its own unsaved change",
+    "HE5 (old case 5): signed out: with no account the sign-in screen shows and the unsaved change is still in storage under its account, and the account sees only its own unsaved change",
     async () => {
       await resetSeed(p);
       const before = await songSummary(p, SONG_ID);
@@ -255,28 +261,15 @@ try {
       assert.equal((await p.edit.note()).visible, true, "signed in: change is kept");
       assert.equal((await p.saved.draft(SONG_ID, ACCOUNT.userId))?.form.title, "Robin's unsaved title", "account draft stored under account key");
 
-      // Signed out
+      // Signed out (re-pinned, signin-flip-account): the sign-in screen once the 401 lands, never the song, and the
+      // account's unsaved change still in storage under its account, with no signed-out draft.
       signedIn = false;
       await p.evaluate(`localStorage.removeItem("leadSheetsSignedIn"); true`);
-      await p.reload();
-      assert.equal(await p.evaluate<boolean>(`!!document.querySelector(".account-sheet")`), false, "no sign-in wall over the song");
-      assert.equal((await p.edit.note()).visible, false, "signed out, account's unsaved change is not shown");
-      assert.equal(await p.saved.draft(SONG_ID, null), null, "no signed-out draft yet");
-
-      await p.edit.open();
-      assert.equal((await p.edit.values()).title, before.title, "Edit opens on saved title, not account's change");
-      const outChart = (await p.edit.values()).chart.replace("Paper boats are drifting down the river", "Nobody signed in holds the line");
-      await p.edit.set({ title: "Signed out title", chart: outChart });
-      await p.reload();
-      assert.equal((await p.edit.note()).visible, true, "signed out, reload says change isn't saved");
-      assert.equal((await p.saved.draft(SONG_ID, null))?.form.title, "Signed out title", "signed-out draft stored separately");
-
-      await p.edit.keepEditing();
-      const restoredOut = await p.edit.values();
-      assert.equal(restoredOut.title, "Signed out title", "signed-out title is back");
-      assert.ok(restoredOut.chart.includes("Nobody signed in holds the line"), "signed-out chart is back");
-      await p.edit.cancel();
-      assert.equal(await p.saved.draft(SONG_ID, null), null, "signed-out cancel clears signed-out draft");
+      await p.reload({ waitForIdle: false });
+      await waitFor(WALLED, "the sign-in screen after the 401");
+      assert.equal(await p.evaluate<boolean>(WALLED), true, "signed out, the sign-in screen with no ✕ and nothing of the app behind it");
+      assert.equal((await p.saved.draft(SONG_ID, ACCOUNT.userId))?.form.title, "Robin's unsaved title", "signed out, the account's unsaved change is still on the phone");
+      assert.equal(await p.saved.draft(SONG_ID, null), null, "no signed-out draft");
 
       // Account returns: sees its own draft, never the signed-out one.
       signedIn = true;
@@ -378,12 +371,15 @@ try {
       try {
         await p.edit.open();
         await p.edit.set({ title: "Ferry Bell (the account's change)" });
-        signedIn = false;
-        await p.evaluate(`localStorage.removeItem("leadSheetsSignedIn"); true`);
         await p.reload();
-        await p.edit.open();
-        await p.edit.set({ title: "Ferry Bell (the signed-out change)" });
-        await p.reload();
+        // Re-pin (signin-flip-account): no phone edits signed out once accounts are required, so the signed-out player's
+        // change is one an earlier build left on the phone: the account's change, retitled, under the signed-out key.
+        await p.evaluate(`(() => {
+          const kept = JSON.parse(localStorage.getItem(${js(draftKey(second, ACCOUNT.userId))}));
+          kept.form.title = "Ferry Bell (the signed-out change)";
+          localStorage.setItem(${js(draftKey(second, null))}, JSON.stringify(kept));
+          return true;
+        })()`);
 
         assert.equal((await p.saved.draft(second, ACCOUNT.userId))?.form.title, "Ferry Bell (the account's change)", "account draft present before Delete");
         assert.equal((await p.saved.draft(second, null))?.form.title, "Ferry Bell (the signed-out change)", "signed-out draft present before Delete");

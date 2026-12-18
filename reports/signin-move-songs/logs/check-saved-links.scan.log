@@ -1,0 +1,37 @@
+
+> lead-sheets@0.1.0 check:saved-links
+> tsc -p worker && node --experimental-strip-types scripts/check-saved-links.ts
+
+ok   500 seeds: only gone ids removed
+ok   old and new code agree when no id is gone
+ok   old saved shapes load and are never removed
+ok   no signal removes nothing
+ok   a failed live call removes nothing
+ok   an own song is never removed
+ok   a double request runs one call, then one rerun
+ok   an account switch mid-call removes nothing
+ok   a reply after leaving My Songs and Setlists removes nothing
+ok   signed out asks nothing
+ok   450 links ask in 3 calls of 200 at most
+ok   a saved link restores on a second phone as a saved link
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   card saves a read-only link
+ok   the send sheet and the code sheet say read-only link
+ok   received setlist has no edit control
+ok   Shared with me says a saved link is read-only
+ok   the sender's line says a link went
+ok   the card and the read-only setlist fit at 360 to 1280 px in light and dark
+ok   taking an update keeps an older copy editable
+ok   taking an update to a saved link keeps it a link, so a stop still removes it
+ok   no signal and a failed live call keep the link
+ok   stopped share leaves both screens
+ok   a stop leaves the open song page and Live alone until the next open
+ok   a slow live reply after leaving My Songs removes nothing
+ok   a stopped copy code takes the setlist and its songs at the next open
+ok   a library write in another tab shows here with no reload
+ok   a tab on another build that rewrites the library gets no write back, so the two tabs settle
+ok   no page errors
+check:saved-links scan exit=0

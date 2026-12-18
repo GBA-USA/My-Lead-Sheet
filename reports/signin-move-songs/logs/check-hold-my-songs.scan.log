@@ -1,0 +1,27 @@
+
+> lead-sheets@0.1.0 check:hold-my-songs
+> tsc -p worker && node --experimental-strip-types scripts/check-hold-my-songs.ts
+
+ok   song-row.css uses theme tokens only
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   signed out shows no Send, Share or Stop sharing; built-in songs show no Edit or Delete
+ok   saved link has Add to setlist and Remove link
+ok   hold opens the song menu
+ok   lifting after a hold does not open the song
+ok   swipe opens nothing
+ok   a tap still opens the song; the menu key and a right-click open the menu; Escape closes it, focus back on the row
+ok   hold, Add to setlist: the song is in the picked setlist
+ok   Share offline, with no answer or refused: plain words, Try again, no double send
+ok   Stop sharing offline, with no answer or refused: plain words, Try again, still shared; then it lands
+ok   Send to a friend opens the send sheet; offline it says so with Try again
+ok   Edit opens the song editor on that song
+ok   Delete asks first; Cancel keeps the song
+ok   hold, Delete, confirm: gone from the list and an open setlist, no reload
+ok   a band song found by search gets the Band Songs menu
+ok   screens: 360-1280 px, light and dark, touch and mouse: 44 px rows, 48 px choices, menu on screen
+ok   no page errors
+check:hold-my-songs: all passed
+check:hold-my-songs scan exit=0

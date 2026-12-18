@@ -1,0 +1,9 @@
+check:backup flip exit=0
+check:account-library flip exit=0
+check:my-songs-per-account flip exit=1
+check:library-consistency flip exit=1
+check:setlist-builder flip exit=0
+check:delete-account-wipe flip exit=0
+check:chordpro-phone flip exit=1
+check:new-song flip exit=1
+check:share-follow flip exit=1

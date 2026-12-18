@@ -1,0 +1,16 @@
+
+> lead-sheets@0.1.0 check:ux-collapse-everywhere
+> tsc -p worker && node --experimental-strip-types scripts/check-ux-collapse-everywhere.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   a band song sheet folds its top on scroll down and unfolds on scroll up or a bar tap, like My songs
+ok   a setlist screen (My setlists and a band setlist view) folds its top on scroll down and unfolds on scroll up or a bar tap
+ok   every other route whose top is taller than 120 px at 390 folds; list that route set in the check
+ok   the folded bar keeps the same controls kept on My songs (back, title, key, the four-state dot) and nothing is cut off at the bottom at 390, Fold 7 folded 344, Fold unfolded 884, tablet 820 and 1280
+ok   when folded or sticky, the top never covers a section heading; a heading scrolled to the top sits fully below the bar at 390 and 1280
+ok   My songs lead sheets fold exactly as before
+check:ux-collapse-everywhere passed
+check:ux-collapse-everywhere scan exit=0

@@ -576,6 +576,38 @@ export function leftByOthers(values: Map<string, string>, account: string | null
   return others;
 }
 
+/**
+ * The holder in leadSheetsLeftBy of the songs, setlists and per-song settings made on this phone with no account, from the
+ * first sign-in over them until a player taps Move them (docs/cooks/signin-move-songs.md). Never an account id: account ids
+ * are ULIDs. What a sync moves off their keys goes to `leadSheetsSetAside.phone`.
+ */
+export const PHONE_HOLDER = "phone";
+
+let askFor: string | null = null;
+
+/** The account a sign-in on this page load turned backup on for while songs made with no account wait: the account sheet asks it once. */
+export const phoneAskFor = () => askFor;
+
+export const askPhone = (account: string | null) => {
+  askFor = account;
+};
+
+/** Not now, or the sheet closed on the ask: the songs keep waiting and the account screen's row offers them. Nothing else changes. */
+export const dropPhoneAsk = () => askPhone(null);
+
+/**
+ * How many own songs and setlists made on this phone with no account wait for Move them: held by `phone` and unchanged since
+ * (one an account edited is that account's), or set aside under `phone`. Built-in songs nobody edited are never counted.
+ */
+export function waitingOnPhone(): { songs: number; setlists: number } {
+  ensureOpened();
+  const keys = new Set<string>();
+  for (const [key, holder] of leftByOthers(ownLibraryItems(readRaw(LIBRARY_KEY)), null)) if (holder === PHONE_HOLDER) keys.add(key);
+  for (const key of Object.keys(readObject(`${SET_ASIDE_KEY}.${PHONE_HOLDER}`))) keys.add(key);
+  const count = (prefix: string) => [...keys].filter((key) => key.startsWith(`${prefix}.`)).length;
+  return { songs: count(SONG_ROW), setlists: count(SETLIST_ROW) };
+}
+
 /** Backup row names, not localStorage keys: each own song and setlist is backed up as its own row, `leadSheetsSong.<id>` or `leadSheetsSetlist.<id>`. */
 export const SONG_ROW = "leadSheetsSong";
 export const SETLIST_ROW = "leadSheetsSetlist";

@@ -1,0 +1,31 @@
+
+> lead-sheets@0.1.0 check:move-songs
+> tsc -p worker && node --experimental-strip-types scripts/check-move-songs.ts
+
+     worker/wrangler.jsonc env.test MY_SONGS_PER_ACCOUNT = "1"
+     worker/wrangler.jsonc env.test ACCOUNT_REQUIRED = ""
+     worker/wrangler.jsonc env.production ACCOUNT_REQUIRED = ""
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   asked first: 3 songs and 1 setlist made with no account, then sign up: the ask names 3 songs and 1 setlist; before any tap 0 backup requests carry them and My Songs does not list them
+ok   move them: the 3 songs and the setlist list at once, the next backup carries them, and a second phone on the account gets them
+ok   not now: nothing uploaded after 10 fake minutes and 3 visibility changes; the songs still wait; Move them works later, after a relaunch too
+ok   a song edited after Not now is the account's and backs up; the other 2 still wait
+ok   no own songs (only built-ins, some with song settings): no ask, nothing marked, nothing waits
+ok   account has songs: signing in to an account with songs of its own over no-account songs with the same ids asks; Move them merges without replacing any of the account's songs
+ok   second account: after Not now and a sign-out, a second account is asked and moves them; the first account back sees none of them and no ask
+ok   delete account after Not now: the waiting songs are still on the phone, still waiting, and the next account is asked
+ok   same account back: a session that ends and the same account signs back in marks nothing again and is not asked; its changes made meanwhile back up
+ok   refused write: the browser refuses a storage write during Move them: nothing changes and the songs still wait; Move them works once writes work again
+ok   seeded loop: 500 phones with random own, built-in, edited-built-in and left-by-an-account items through backupOn, Move them or Not now, and a sync: nothing uploaded before the tap, nothing lost after it
+ok   ask on screen: signing up over 3 songs and 1 setlist shows the ask on the account step; closing the sheet is Not now; the row offers them after a reopen and a relaunch, and Move them lists and backs them up
+ok   no ask on screen: signing up on a phone with only built-ins shows no ask and no row
+ok   refused write on screen: the browser refuses the write during Move them: the ask stays and says so; Move them works once writes work again
+ok   screens: the ask and the row at 360, 390, 768, 1024 and 1280 px, light and dark: both buttons 44 px, one line each at 360 px, no sideways scroll, no gradient or glassy panel
+ok   the screens raised no errors
+
+16 of 16 cases ok
+check:move-songs passed: no-account songs wait for Move them, Not now leaves them on the phone, nothing is lost, and the ask and row fit
+check:move-songs green3 exit=0

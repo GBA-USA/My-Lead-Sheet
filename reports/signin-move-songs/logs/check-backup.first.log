@@ -1,0 +1,32 @@
+
+> lead-sheets@0.1.0 check:backup
+> tsc -p worker && node --experimental-strip-types scripts/check-backup.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+FAIL every backed-up key on phone B is byte-equal to phone A, old map keys and per-song keys alike
+FAIL restored leadSheetsLibraryV2 byte-equal
+FAIL restored leadSheetsNotation.900 byte-equal
+FAIL restored leadSheetsScrollVersions.1 byte-equal
+FAIL restored leadSheetsSongData.900 byte-equal
+FAIL phone B loads the same library as phone A, own songs and setlists included
+FAIL a learned version with its tempo map loads on phone B
+FAIL a second run adds no duplicate songs
+FAIL clearing song data on phone A clears it on phone B
+FAIL after conflicting edits both phones hold the same data
+FAIL both phones end with the same library and nothing dropped
+FAIL the second phone's song moves to a new id with its own tempo, time signature and timing on the iPhone (undefined)
+FAIL two phones' own songs with one id: the first keeps its tempo, time signature and timing on the Android ({"title":"Wagon Wheel","data":{"tempo":140,"timeSignature":"3/4"},"timing":["Wagon timing"]})
+FAIL the second phone's song moves to a new id with its own tempo, time signature and timing on the Android ({"title":"Wagon Wheel","data":{"tempo":140,"timeSignature":"3/4"},"timing":["Wagon timing"]})
+FAIL a first sync too big for one request still keeps each song's settings with its song (Chain Breaker {"tempo":100,"timeSignature":"4/4"}, the iPad's copy undefined)
+FAIL a phone that loses the network after its first request leaves no timing on the other phone's song with the same id (undefined, [])
+FAIL after a dropped first sync each song keeps only its own timing on the iPhone ([["Chain Breaker",["Chain new"]],null])
+FAIL after a dropped first sync each song keeps only its own timing on the Android ([["Wagon Wheel",["Chain new"]],["Wagon Wheel",["Chain new"]]])
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+check:backup failed (18)
+check:backup first exit=1

@@ -1,0 +1,53 @@
+
+> lead-sheets@0.1.0 check:new-song
+> tsc -p worker && node --experimental-strip-types scripts/check-new-song.ts
+
+ok   1a. a parsed two-section song has each chord on the syllable it was typed over, and the phone keeps it as a song
+ok   2a. pasted two-line text and pasted bracket text parse to the same sections and anchors
+ok   2a. bracket chords land on the syllable after each bracket, and a chord name too long for the gap moves the later words right at a word boundary
+ok   2a. a collision inside a word yields the warning and keeps the lyric
+ok   2a. blank lines split sections and headings are kept
+ok   2a. every library song written as editor text parses back to the same chart
+ok   2a. an own song with odd lines opens in the editor as text that saves back unchanged, so an untouched Edit rewrites nothing
+ok   3. only a song the player made counts as made here
+ok   6. removeOwnSong removes the song from My Songs, from the player's own setlists and from its per-song settings
+ok   6. a song written after the newest own song is deleted gets a new id, so nothing kept under the old id passes to it
+ok   7. the write path refuses a song with no title: addOwnSong and replaceOwnSong write nothing for a blank or spaces-only title, a real title still saves, and a title-less song stored earlier still loads
+ok   7b. a song from another phone whose title is no text is refused the same way: no throw, and nothing written
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   4. an own song survives reload and backs up and restores with the account
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   PROBE second phone: a deleted own song's id is not handed out again on a phone that restores the backup
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   signed out, My Songs offers no + Add a song, and nothing traps the visitor
+ok   1b. a song written in + Add a song opens at #/song/<id> as a chart, each chord on its syllable, no row past the chart
+ok   3. Edit and Delete work on a song the player made
+ok   4. an own song survives reload
+ok   3. a BPM saved in Edit moves the metronome, also after the player transposed the song
+ok   5. an own song can be shared to a band and sent to a friend with the existing flows
+ok   2b. the paste form shows the preview and the warning line
+ok   3. Edit and Delete stay disabled with 'Only songs you made can be edited.' on catalog and friend-copy songs
+ok   6. Delete asks first and removes the song from My Songs, from the player's own setlists and from its per-song settings
+ok   6. a song written after the newest own song is deleted gets a new id, and its first send to a friend is not an update
+ok   1b. + Verse, + Chorus and + Bridge each add their heading to the chart, and a second + Verse counts on
+ok   1b. a BPM the metronome can't play is refused with 'BPM must be a whole number the metronome can play', and nothing is saved
+ok   1b. a title and artist you already have shows 'You already have': nothing is saved until Add anyway saves a second copy, and Open saves nothing
+ok   3. Edit folds what Song timing held into the song, so a later Edit's BPM and time signature show through
+ok   3. an Edit this phone can't save says so and keeps what Song timing held
+ok   1b. a new song this phone can't save says so, keeps the New song form open with what was typed, stores nothing, and saves on the next try
+ok   6. a Delete this phone can't write says so, keeps the question open and the song stored, and deletes on the next try
+ok   3. an untouched Edit saves an own song's chart as it was, odd lines included
+ok   3. on a live setlist an own song's More menu has Edit and Delete on and Edit saves in place, and a built-in song there says why both are off
+ok   7. New song opens with the details open and the Title field pointed to; with a title they fold to one line on a tap and open again
+ok   7. Edit song opens with the details folded to Title · Artist; a title of spaces is refused with Add a title, which opens the details on the Title field and stores nothing
+ok   7. a BPM the metronome can't play, saved with the details folded, opens them so the player sees which field the message is about
+check:new-song passed

@@ -1,0 +1,12 @@
+
+> lead-sheets@0.1.0 check:headless-edit
+> node --experimental-strip-types scripts/check-headless-edit.ts
+
+ok   HE1 (old case 1): B4: Edit, change a lyric (a long line) and the title, reload with no Save: the song page says the change is not saved, Keep editing brings back the chart and title, and a later Save stores them
+ok   HE2 (old case 2): leave and return: an unsaved change is still there when the song opens again from My Songs, in the note and in More > Edit, until Cancel throws it away
+ok   HE4 (old case 4): no false warn: Edit with nothing changed, or a change typed and taken back, then a reload shows no note and the saved song is as it was
+ok   HE5 (old case 5): signed out: the reload restore works with no account and no sign-in wall, and each account (and signed out) sees only its own unsaved change
+ok   HE6 (old case 6): an empty or whitespace-only chart keeps no change and invents no song; Cancel and Discard changes throw the change away and keep the saved song; an empty title still stops Save with Add a title
+ok   HE13 (old case 13): Delete a song: its unsaved changes leave this phone, the signed-out player's and the account's, and another song's unsaved change stays
+all passed
+check:headless-edit first exit=0

@@ -1,0 +1,30 @@
+
+> lead-sheets@0.1.0 check:song-notes
+> tsc -p worker && node --experimental-strip-types scripts/check-song-notes.ts
+
+ok   pure: the strip collapses to the latest note with 'N more', and expanded shows every note newest first
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   a note added by an admin is listed for a member on the same band song, newest first, with author name and date
+ok   each note puts 'Terry Bass added a note to Fire Away' in the band chat as a band-song line; the same noteId again stores one note and one line
+ok   a non-member and a removed member get 403 not-a-member on list and add
+ok   only an admin can add or delete a note; a member's add or delete is refused with 403 not-admin server-side, and the member's list reply says canWrite false
+ok   a note on a song id that is not a band song is refused 404 not-found; a deleted note never returns in the list or the export
+ok   the band export carries notes (song id, author name, body, created at); importing it restores them under the imported song ids; a file exported before this cook, with no notes array, still imports
+file:///home/user/My-Lead-Sheet/scripts/app-page.ts:46
+    throw new Error(`timed out waiting for ${what} at ${await site.evaluate        ("location.href")}`);
+          ^
+
+Error: timed out waiting for the end of Create account at http://localhost:36743/#/settings/songs
+    at until (file:///home/user/My-Lead-Sheet/scripts/app-page.ts:46:11)
+    at async Object.signUp (file:///home/user/My-Lead-Sheet/scripts/app-page.ts:128:5)
+    at async file:///home/user/My-Lead-Sheet/scripts/check-song-notes.ts:366:5
+
+Node.js v22.23.5
+check:song-notes scan exit=1

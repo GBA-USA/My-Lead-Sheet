@@ -1,0 +1,23 @@
+
+> lead-sheets@0.1.0 check:setlist-band-refs
+> tsc -p worker && node --experimental-strip-types scripts/check-setlist-band-refs.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   list shows the band song
+ok   tapping a band row opens the band song
+ok   builder shows the band song
+ok   a sync keeps the band song on screen
+ok   the Add songs picker lists own songs only
+ok   Live opens the band song
+ok   Live band song has no Edit or Delete
+ok   not held reads Missing
+ok   an own-only setlist is unchanged
+ok   screens: 360 to 1280 px, light and dark
+ok   clearing the band updates the list
+ok   signed out reads Missing
+ok   no page errors
+check:setlist-band-refs passed
+check:setlist-band-refs scan exit=0

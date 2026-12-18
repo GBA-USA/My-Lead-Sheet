@@ -1,0 +1,33 @@
+
+> lead-sheets@0.1.0 check:hold-setlists
+> tsc -p worker && node --experimental-strip-types scripts/check-hold-setlists.ts
+
+ok   hold-menu.css uses theme tokens only
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   signed out, a built-in setlist has no Delete
+ok   a saved-link setlist under Mine shows Live only
+ok   hold opens the setlist menu
+ok   lifting after a hold does not open the setlist (EC-47, EC-50, EC-61)
+ok   swipe opens nothing
+ok   a tap still opens the builder; Edit and Live in the menu open the setlist
+ok   signed in, Show code in the menu opens the setlist's code sheet
+ok   menu key and right-click open the menu; Escape and an outside tap close it, focus back on the row
+ok   Cancel keeps it
+ok   a refused local write keeps the row with the saveFailed words
+ok   shared row has Live only
+ok   signed in, a built-in setlist has no Delete
+ok   hold Delete leaves the bandmate's phone
+ok   Delete offline leaves this phone at once; the follow unshares it on reconnect
+ok   Stop sharing offline: plain words, Try again, still shared, one request per retry
+ok   Stop sharing with no answer: plain words after the read timeout, still shared
+ok   Stop sharing refused: plain words, Try again, still shared
+ok   Stop sharing that gets no answer lets go of its request when it gives up
+ok   Stop sharing lands: the band loses it, the menu closes, Mine keeps it
+ok   signed in, a friend's saved link under Shared with me: Live opens it, and with no songs Live is off
+ok   screens: 360-1280 px, light and dark, touch and mouse: 48 px choices, 44 px named rows, menu on screen
+ok   no page errors
+check:hold-setlists: all passed
+check:hold-setlists scan exit=0

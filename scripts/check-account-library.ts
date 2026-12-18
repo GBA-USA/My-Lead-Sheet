@@ -514,6 +514,8 @@ async function workerCases() {
       userId = created.body.account.userId;
       a.use();
       app.backupOn(userId);
+      // Rule flip (signin-move-songs): the songs and setlists were made before the account, so phone A taps Move them first.
+      expect(app.movePhoneSongs(), "phone A taps Move them for the songs and setlists made before the account");
       await a.sync();
       const held = await a.rows();
       const want = [...ids.map((id) => `${app.SONG_ROW}.${id}`), `${app.SETLIST_ROW}.${friday}`, `${app.SETLIST_ROW}.${sunday}`].sort();

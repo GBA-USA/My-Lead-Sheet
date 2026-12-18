@@ -1,0 +1,14 @@
+check:hold-band-songs scan exit=0
+check:hold-my-songs scan exit=0
+check:hold-setlists scan exit=0
+check:import-setlist scan exit=0
+check:list-rows scan exit=0
+check:metronome-start scan exit=0
+check:saved-links scan exit=0
+check:send-song scan exit=0
+check:setlist-band-refs scan exit=0
+check:shared-setlists scan exit=0
+check:song-info scan exit=1
+check:song-notes scan exit=1
+check:tab-retire scan exit=0
+check:ux-collapse-everywhere scan exit=0

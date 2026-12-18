@@ -523,6 +523,8 @@ await check("P6: two phones on one account, one holding old shape and one new, s
     storeA.setItem("leadSheetsLibrary", makeOldLibraryRaw([oldFixture(901, "Mixed Sync Old", "Old shape lyric")]));
     phoneA.loadLibrary();
     phoneA.backupOn("acct-p6");
+    // Re-pin (signin-move-songs fix round 1): song 901 was made before the account, so Phone A taps Move them before it backs up.
+    assert.ok(phoneA.movePhoneSongs(), "Phone A taps Move them for the song made before the account");
     await phoneA.syncBackup();
     const oldEntry901 = phoneA.ownLibraryItems(storeA.getItem("leadSheetsLibraryV2")).get("leadSheetsSong.901");
     assert.ok(oldEntry901 && !oldEntry901.includes('"chordpro"'), "song 901 rests in old shape on Phone A");

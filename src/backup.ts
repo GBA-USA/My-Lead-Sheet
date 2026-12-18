@@ -6,6 +6,7 @@ import {
   LEFT_BY_KEY,
   LIBRARY_KEY,
   LIBRARY_MODE_KEY,
+  PHONE_HOLDER,
   SETLIST_ROW,
   SET_ASIDE_KEY,
   SONG_ROW,
@@ -15,12 +16,15 @@ import {
   freeOwnId,
   leftByOthers,
   ownLibraryItems,
+  askPhone,
+  dropPhoneAsk,
   readLeftBy,
   setlistWithSongMoved,
   storageChanged,
   takeInOldLibrary,
   takeSongIds,
   valuePrint,
+  waitingOnPhone,
   withOwnLibraryItems,
   type LeftBy,
 } from "./storage";
@@ -483,10 +487,118 @@ export function backupOn(account: string) {
   if (state?.account === account) return;
   takeInOldLibrary();
   if (state) leave(state.account);
+  else markPhone();
   arrive(account);
   clearOldKeys();
   writeState({ account, pulled: 0, synced: {}, at: null });
+  const waiting = waitingOnPhone();
+  askPhone(waiting.songs + waiting.setlists > 0 ? account : null);
   storageChanged();
+}
+
+/**
+ * On a phone with no backup state, the own songs and setlists with no leadSheetsLeftBy entry were made with no account: they
+ * and their per-song settings are marked as left by `phone`, so the account signing in neither backs them up nor, per
+ * account, lists them until the player taps Move them (plan decision 5, Dec 15 2026). Phone-level settings (text scale,
+ * keep awake) and built-in songs nobody edited are not marked.
+ */
+function markPhone() {
+  const leftBy = readLeftBy();
+  const all = readAll();
+  const made = [...all.keys()].filter((key) => isLibraryItem(key) && leftBy[key] === undefined);
+  if (made.length === 0) return;
+  const mark = (key: string) => (leftBy[key] = [PHONE_HOLDER, valuePrint(all.get(key)!)]);
+  for (const key of made) {
+    mark(key);
+    const song = key.startsWith(`${SONG_ROW}.`) ? songIdOf(key) : undefined;
+    for (const setting of song === undefined ? [] : SONG_SETTING_KEYS) {
+      const settingKey = `${setting}.${song}`;
+      if (all.has(settingKey) && leftBy[settingKey] === undefined) mark(settingKey);
+    }
+  }
+  localStorage.setItem(LEFT_BY_KEY, JSON.stringify(leftBy));
+}
+
+/** An own song or setlist entry under another id. It is an added item from then on, so it has no seed print. */
+const withId = (value: string, id: number) => JSON.stringify({ item: { ...(JSON.parse(value) as { item: object }).item, id } });
+
+/**
+ * Move them: the songs, setlists and per-song settings made on this phone with no account become the signed-in account's,
+ * and its next backup carries them. Their `phone` marks go, and what a sync set aside under `phone` comes back: under its
+ * own id where that is free, else under a free id (the account's own song or setlist keeps the id, as `takeInOldLibrary`
+ * does), with its settings, and the phone's setlists follow their songs. Nothing is removed. False, with nothing changed,
+ * when signed out or when the browser refused a write.
+ */
+export function movePhoneSongs(): boolean {
+  ensureOpened();
+  if (!readState()) return false;
+  const before = new Map<string, string | null>();
+  try {
+    const leftBy = readLeftBy();
+    const all = readAll();
+    const kept = readSetAside(PHONE_HOLDER);
+    const raw = localStorage.getItem(LIBRARY_KEY);
+    const writes = new Map<string, Value>();
+    const stays: Record<string, string> = {};
+    const moved = new Map<number, number>();
+    const taken = { [SONG_ROW]: [] as number[], [SETLIST_ROW]: [] as number[] };
+    const free = (key: string) => !all.has(key) && !writes.has(key);
+    const placed = new Set<string>();
+    const newId = (prefix: typeof SONG_ROW | typeof SETLIST_ROW) => {
+      const id = freeOwnId(raw, prefix, taken[prefix]);
+      taken[prefix].push(id);
+      return id;
+    };
+    const followSongs = (value: string) => [...moved].reduce((next, [from, to]) => setlistWithSongMoved(next, from, to), value);
+
+    for (const key of Object.keys(kept).filter((item) => item.startsWith(`${SONG_ROW}.`))) {
+      const id = Number(key.slice(SONG_ROW.length + 1));
+      const to = free(key) ? id : newId(SONG_ROW);
+      if (to !== id) moved.set(id, to);
+      writes.set(`${SONG_ROW}.${to}`, to === id ? kept[key] : withId(kept[key], to));
+      placed.add(key);
+      for (const setting of SONG_SETTING_KEYS) {
+        const from = `${setting}.${id}`;
+        if (kept[from] === undefined || (to === id && !free(from))) continue;
+        writes.set(`${setting}.${to}`, kept[from]);
+        placed.add(from);
+      }
+    }
+    for (const key of Object.keys(kept).filter((item) => item.startsWith(`${SETLIST_ROW}.`))) {
+      const value = followSongs(kept[key]);
+      const id = free(key) ? null : newId(SETLIST_ROW);
+      writes.set(id === null ? key : `${SETLIST_ROW}.${id}`, id === null ? value : withId(value, id));
+      placed.add(key);
+    }
+    for (const key of Object.keys(kept)) {
+      if (placed.has(key)) continue;
+      if (free(key)) writes.set(key, kept[key]);
+      else stays[key] = kept[key];
+    }
+    for (const [key, holder] of leftByOthers(all, null, leftBy)) {
+      if (holder !== PHONE_HOLDER || !key.startsWith(`${SETLIST_ROW}.`) || writes.has(key)) continue;
+      const value = followSongs(all.get(key)!);
+      if (value !== all.get(key)) writes.set(key, value);
+    }
+    for (const key of Object.keys(leftBy)) if (leftBy[key]?.[0] === PHONE_HOLDER) delete leftBy[key];
+
+    for (const key of [LIBRARY_KEY, LEFT_BY_KEY, setAsideKey(PHONE_HOLDER), ...[...writes.keys()].filter((key) => !isLibraryItem(key))]) before.set(key, localStorage.getItem(key));
+    putValues(writes);
+    localStorage.setItem(LEFT_BY_KEY, JSON.stringify(leftBy));
+    if (Object.keys(stays).length > 0) localStorage.setItem(setAsideKey(PHONE_HOLDER), JSON.stringify(stays));
+    else localStorage.removeItem(setAsideKey(PHONE_HOLDER));
+  } catch {
+    for (const [key, value] of before) {
+      try {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      } catch {}
+    }
+    return false;
+  }
+  dropPhoneAsk();
+  storageChanged();
+  return true;
 }
 
 /** Signing out stops backup. Nothing is removed from the phone, but what this account holds here is marked as left by it. */

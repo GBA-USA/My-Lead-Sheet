@@ -278,6 +278,8 @@ async function phoneCases() {
       stored.songs.push(ownSong(30, "Dee's Waltz"));
       deeOwn.store.setItem(KEYS.library, js(stored));
       await deeOwn.signIn(dee);
+      // Rule flip (signin-move-songs): song 30 was made before Dee's account, so Dee taps Move them before it backs up.
+      assert.ok(deeOwn.use().movePhoneSongs() && (await deeOwn.use().syncBackup()).ok, "Dee taps Move them for the song made before the account");
       assert.deepEqual(Object.values((await backupRows(deeOwn.phone!)).songs), ["Dee's Waltz"], "Dee's backup holds Dee's song 30");
 
       const old = new Device(iphone);
@@ -291,7 +293,10 @@ async function phoneCases() {
       const bytes = { 30: old.items().get("leadSheetsSong.30")!, 31: old.items().get("leadSheetsSong.31")! };
 
       await old.signIn(cy);
-      assert.deepEqual(old.titles(), [...SAMPLES, "Porch Swing", "Old Mill Road"], "the first account to sign in keeps both old songs");
+      // Rule flip (signin-move-songs): the first account is asked, and the old songs are kept for it after Move them.
+      assert.deepEqual(old.use().waitingOnPhone(), { songs: 2, setlists: 0 }, "the first account to sign in is asked about both old songs");
+      assert.ok(old.use().movePhoneSongs() && (await old.use().syncBackup()).ok, "it taps Move them");
+      assert.deepEqual(old.titles(), [...SAMPLES, "Porch Swing", "Old Mill Road"], "the first account to sign in keeps both old songs after Move them");
       assert.deepEqual(Object.values((await backupRows(old.phone!)).songs).sort(), ["Old Mill Road", "Porch Swing"], "and its backup holds them");
 
       await old.signOut();
@@ -531,6 +536,14 @@ async function screenCases() {
     "hold tip across an account switch: after A signs out and B signs in, B's My Songs shows the samples, exactly one Hold for more tip above its rows and none of A's songs; a no-match search shows no tip",
     async () => {
       await page.signUp("Al Bass Two");
+      // Re-pin (signin-move-songs fix round 1): the phone's songs were made before the account, so A taps Move them on the account screen.
+      await page.openMenu();
+      await page.pick("Account");
+      await page.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "account"`, "the account screen");
+      await page.click("Move them", `document.querySelector(".account-sheet[data-step]")`);
+      await page.until(`![...document.querySelectorAll(".account-sheet[data-step] button")].some((b) => b.textContent.trim() === "Move them")`, "the songs made before the account to move");
+      await page.click("✕", `document.querySelector(".account-sheet[data-step] .account-top")`);
+      await page.closeMenu();
       await backedUp();
       await site.evaluate(`(() => {
       const kept = JSON.parse(localStorage.getItem(${js(KEYS.library)}));

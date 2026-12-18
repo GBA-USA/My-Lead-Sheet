@@ -258,7 +258,13 @@ async function signOutHere() {
   await tap("Settings", HEADER);
   await until(`!!document.querySelector(".settings")`, "Settings");
   await tap("Account", `document.querySelector(".settings")`);
-  await until(`!!${buttonIn("document", "Sign out")}`, "the Account sheet");
+  // Re-pin (signin-move-songs fix round 1): LIBRARY was seeded with no account, so the first look at the account step after
+  // signing in is the Move-songs ask; tap Not now (the songs stay on the phone) so the account screen and Sign out show.
+  const sheet = `document.querySelector(".account-sheet")`;
+  await until(
+    `(() => { const no = ${buttonIn(sheet, "Not now")}; if (no) { if (!no.disabled) no.click(); return false; } return !!${buttonIn("document", "Sign out")}; })()`,
+    "the Account sheet",
+  );
   await tap("Sign out");
   await until(`localStorage.getItem(${js(SIGNED_IN)}) === null`, "the phone to sign out", 12000);
   await evaluate(`document.querySelector(".account-sheet .account-close")?.click(); 0`);

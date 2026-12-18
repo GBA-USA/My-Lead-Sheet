@@ -102,7 +102,7 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "leadSheetsLeftBy",
     place: "phone",
-    what: "Which account left each of your songs, setlists and song settings on this phone when it signed out, so another account signing in here never backs them up as its own.",
+    what: "Which account left each of your songs, setlists and song settings on this phone when it signed out, so another account signing in here never backs them up as its own. Also notes the songs and setlists made on this phone before any account, until you move them into an account.",
   },
   {
     key: "leadSheetsSetAside",

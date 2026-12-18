@@ -1,0 +1,33 @@
+
+> lead-sheets@0.1.0 check:hold-band-songs
+> tsc -p worker && node --experimental-strip-types scripts/check-hold-band-songs.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   hold opens the band song menu
+ok   member sees no Stop sharing on another's song
+ok   admin sees no Stop sharing
+ok   no Copy item on any band song
+ok   lifting after a hold does not open the song (EC-47, EC-50, EC-61)
+ok   a 20 px drag opens nothing
+ok   a tap still opens the song; Open in the menu opens it too
+ok   menu key and right-click open the menu; Escape closes it, focus back on the row
+ok   Share in chat posts the song's card in the band chat
+ok   setlist holds the band song
+ok   a saved-link setlist is not in the picker; Cancel adds nothing
+ok   a refused local write keeps every setlist with the saveFailed words
+ok   a phone with no setlists of its own lists the built-in setlists, and a built-in one takes the band song
+ok   only saved links on the phone: the picker says none can change; Cancel adds nothing
+ok   a setlist that took the song after the picker opened says already in it and adds nothing
+ok   Cancel keeps it
+ok   Stop sharing offline: plain words, Try again, still shared, one request per retry
+ok   Stop sharing with no answer: plain words after the read timeout, still shared
+ok   Stop sharing refused: plain words, Try again, still shared
+ok   Stop sharing signed out (401): sign-in words, Try again, one request per tap, still shared, Cancel closes
+ok   screens: 360-1280 px, light and dark, touch and mouse: 44 px rows, 48 px choices, menu on screen
+ok   owner Stop sharing: the song leaves the band on both phones
+ok   no page errors
+check:hold-band-songs: all passed
+check:hold-band-songs scan exit=0

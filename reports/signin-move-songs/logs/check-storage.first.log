@@ -1,0 +1,6 @@
+
+> lead-sheets@0.1.0 check:storage
+> node --experimental-strip-types scripts/check-storage.ts
+
+storage ok
+check:storage first exit=0

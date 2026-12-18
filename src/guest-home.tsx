@@ -1,6 +1,6 @@
 import { useEffect, useId } from "react";
 import { endLine, words } from "./guest-pass";
-import { dropPass, passOver, type HeldPass } from "./guest-phone";
+import { dismissReminder, dropPass, isTimeUp, passOver, registerSignInOpener, REMINDER_MESSAGES, remindersFor, type HeldPass } from "./guest-phone";
 import { gigHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
 import "./account.css";
@@ -18,12 +18,15 @@ const MESSAGES = {
 
 /**
  * What a phone with no account shows while it holds a live guest pass, on every address but the gig's own: each gig it
- * holds a pass for with its end and Open gig, and Create account. No tabs, no My Songs, no built-in songs, no Bands, no
- * Messages. With a signal it asks the server about each pass once, so one the band ended while the app was closed says so.
+ * holds a pass for with its end and Open gig, in-app reminders above the gig rows in the last 24 hours, the 7-day ended
+ * state when no pass is live, and Create account. No tabs, no My Songs, no built-in songs, no Bands, no Messages.
+ * With a signal it asks the server about each pass once, so one the band ended while the app was closed says so.
  */
 export function GuestHome({ passes, over, onCreate }: { passes: HeldPass[]; over: string | null; onCreate: () => void }) {
   const titleId = useId();
+  const reminders = remindersFor(passes);
   const asked = passes.map((pass) => `${pass.bandId}/${pass.gigId}`).join(" ");
+  useEffect(() => registerSignInOpener(onCreate), [onCreate]);
   useEffect(() => {
     let live = true;
     for (const pass of passes) {
@@ -40,16 +43,36 @@ export function GuestHome({ passes, over, onCreate }: { passes: HeldPass[]; over
     };
   }, [asked]);
 
+  const timeUp = passes.length === 0 && isTimeUp(over);
+
   return (
     <section className="guest-home" aria-labelledby={titleId}>
       <h2 id={titleId} data-row>
         {MESSAGES.title}
       </h2>
       {over ? (
-        <p className="account-error" role="alert">
+        <p className={timeUp ? "guest-home-ended" : "account-error"} role={timeUp ? "status" : "alert"}>
           {over}
         </p>
       ) : null}
+      {reminders.map((item) => (
+        <aside key={`${item.bandId}/${item.gigId}/${item.stage}`} className="guest-reminder guest-reminder-home" role="status" data-reminder={item.stage} data-gig={item.gigId}>
+          <p className="guest-reminder-text">{item.text}</p>
+          <div className="guest-reminder-actions">
+            <button type="button" className="guest-reminder-action" onClick={onCreate}>
+              {REMINDER_MESSAGES.create}
+            </button>
+            <button
+              type="button"
+              className="guest-reminder-close"
+              aria-label={REMINDER_MESSAGES.dismissLabel}
+              onClick={() => dismissReminder(item.bandId, item.gigId, item.stage)}
+            >
+              ✕
+            </button>
+          </div>
+        </aside>
+      ))}
       {passes.length === 0 && !over ? <p className="account-note">{MESSAGES.none}</p> : null}
       {passes.length > 0 ? (
         <ul className="guest-home-list">
@@ -71,7 +94,7 @@ export function GuestHome({ passes, over, onCreate }: { passes: HeldPass[]; over
           ))}
         </ul>
       ) : null}
-      <p className="account-note">{MESSAGES.keep}</p>
+      {timeUp ? null : <p className="account-note">{MESSAGES.keep}</p>}
       <button type="button" className="account-secondary" onClick={onCreate}>
         {MESSAGES.create}
       </button>

@@ -247,3 +247,88 @@
   margin-top: 8px;
   text-decoration: none;
 }
+
+.guest-home-ended {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+/* In-app guest reminders (src/guest-home.tsx, src/gig-view.tsx): theme tokens only, 44 px targets, one line at 360 px on gig view and stage. */
+.guest-reminder {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.guest-reminder-home {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.guest-reminder-home .guest-reminder-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.guest-reminder-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.guest-reminder-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.guest-reminder-bar .guest-reminder-text {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.3;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.guest-reminder-action {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: var(--control-border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.guest-reminder-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: var(--control-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+}

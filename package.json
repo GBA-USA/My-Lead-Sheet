@@ -62,6 +62,7 @@
                     "check:guest-identity":  "tsc -p worker && node --experimental-strip-types scripts/check-guest-identity.ts",
                     "check:guest-no-account":  "tsc -p worker && node --experimental-strip-types scripts/check-guest-no-account.ts",
                     "check:guest-week":  "tsc -p worker && node --experimental-strip-types scripts/check-guest-week.ts",
+                    "check:guest-keep":  "tsc -p worker && node --experimental-strip-types scripts/check-guest-keep.ts",
                     "check:guest-pass-revoke":  "node --experimental-strip-types scripts/check-guest-pass-revoke.ts",
                     "check:headers":  "node --experimental-strip-types scripts/check-headers.ts",
                     "check:headless-driver":  "node --experimental-strip-types scripts/check-headless-driver.ts",

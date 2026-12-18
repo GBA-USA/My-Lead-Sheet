@@ -1,0 +1,9 @@
+
+> lead-sheets@0.1.0 check:api
+> tsc -p worker && node --experimental-strip-types scripts/check-api.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+check:api passed: capsFor defaults, default backup cap 429, health, Pages forwarding, Room answers, intro relay, ping relay with stamps, room isolation, bad messages, close

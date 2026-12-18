@@ -1,0 +1,26 @@
+# mutation
+diff --git a/worker/room.ts b/worker/room.ts
+index 7f21148..7b81474 100644
+--- a/worker/room.ts
++++ b/worker/room.ts
+@@ -111,7 +111,6 @@ export class Room extends DurableObject<Env> {
+     const userId = request.headers.get(USER_HEADER);
+     const version = Number(request.headers.get(SESSION_HEADER));
+     if (!userId || !(version >= this.floor(userId))) return Response.json({ error: "signed-out" }, { status: 401 });
+-    if (!hasMeta(this.ctx.storage.sql) && !(await this.bareRoomOpens(request, userId))) return Response.json({ error: "no-room" }, { status: 404 });
+     if (shutOut(this.ctx.storage.sql, userId, request.headers.get("Upgrade") === "websocket")) return Response.json({ error: "not-a-member" }, { status: 403 });
+     if (new URL(request.url).pathname === BACKUP_PATH) return handleBackup(request, this.ctx.storage, this.ctx.id.name, userId, myLibraryPerAccount(this.env.MY_SONGS_PER_ACCOUNT));
+     if (request.method === "POST") return importBandFile(request, this.ctx.storage, this.band, userId, this.env.APP_ORIGIN);
+
+# exit 1
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+FAIL made-up room: a socket or chat call to a room nobody made is no-room 404; band, DM, own and live sync rooms open: a socket to made-up-room is no-room
+ok   slow down: the 31st chat message a minute and the 21st friend request an hour are slow-down 429 with waitMs
+ok   invisible: zero-width and bidi characters leave chat, setlist names and song titles; an empty message is bad-request
+ok   same gig id: two bands with one gig id each keep their own pack; an old gig-id-only pack is moved once
+ok   chart owner: the band song page shows a cached chart only to the account whose band data the phone holds
+check:abuse-hardening: 1 failed
+

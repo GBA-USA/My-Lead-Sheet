@@ -1,0 +1,14 @@
+
+> lead-sheets@0.1.0 check:abuse-hardening
+> tsc -p worker && node --experimental-strip-types scripts/check-abuse-hardening.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   made-up room: a socket or chat call to a room nobody made is no-room 404; band, DM, own and live sync rooms open
+ok   slow down: the 31st chat message a minute and the 21st friend request an hour are slow-down 429 with waitMs
+ok   invisible: zero-width and bidi characters leave chat, setlist names and song titles; an empty message is bad-request
+ok   same gig id: two bands with one gig id each keep their own pack; an old gig-id-only pack is moved once
+ok   chart owner: the band song page shows a cached chart only to the account whose band data the phone holds
+check:abuse-hardening passed

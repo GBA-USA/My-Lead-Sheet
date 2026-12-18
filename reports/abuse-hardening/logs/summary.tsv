@@ -1,0 +1,7 @@
+check:abuse-hardening#1	0	8s
+check:abuse-hardening#2	0	7s
+check:abuse-hardening#3	0	8s
+direct:check-usage-limits	0	15s
+check:one-copy	0	0s
+check:portable	0	1s
+DONE

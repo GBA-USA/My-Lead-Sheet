@@ -1,4 +1,5 @@
 import { bandSongRef, type BandSetlist, type SongContent, type WireBandSong, type WireSong } from "./band-library-model";
+import { packKey } from "./data-kinds";
 import type { StoredGigPack } from "./gig-pack";
 import type { ShareChoice } from "./share-rule";
 import type { HistoryStore, SyncRecord } from "./sync-history";
@@ -20,7 +21,8 @@ export const friendKey = (setlist: Setlist) => `friend/${setlist.id}`;
 
 /**
  * The stores of this phone's `mls-phone` database, each with its key and value. `bandSongs` is keyed
- * `"<bandId>/<songId>"`, the song's `SongRef` from `bandSongRef`. `gigPacks` is keyed by gig id. `syncHistory` is keyed
+ * `"<bandId>/<songId>"`, the song's `SongRef` from `bandSongRef`. `gigPacks` is keyed `"<bandId>/<gigId>"` (`packKey`); an
+ * older build keyed it by gig id alone, and such a row is read once and written again under the new key. `syncHistory` is keyed
  * `"<route>/<day>"` (src/sync-history.ts) and belongs to this phone, not to an account. `sharedSetlists` (version 3) is keyed
  * `"<bandId>/<setlistId>"`.
  */
@@ -98,8 +100,24 @@ export async function putOnPhone<S extends PhoneStore>(store: S, key: PhoneStore
   await inStore(store, "readwrite", (objects) => objects.put(value, key));
 }
 
-export function allOnPhone<S extends PhoneStore>(store: S): Promise<PhoneStores[S]["value"][]> {
-  return inStore(store, "readonly", (objects) => objects.getAll() as IDBRequest<PhoneStores[S]["value"][]>);
+/**
+ * Every row of `store`. In `gigPacks` a row an older build kept under the gig id alone is left out once its pack is
+ * also under `packKey`, so a reader of every pack never sees the old copy beside, or over, the current one.
+ */
+export async function allOnPhone<S extends PhoneStore>(store: S): Promise<PhoneStores[S]["value"][]> {
+  const db = await openPhoneDb();
+  try {
+    const objects = db.transaction(store, "readonly").objectStore(store);
+    const [keys, values] = await Promise.all([settled(objects.getAllKeys()), settled(objects.getAll() as IDBRequest<PhoneStores[S]["value"][]>)]);
+    if (store !== "gigPacks") return values;
+    const held = new Set(keys.map(String));
+    return values.filter((value, i) => {
+      const pack = value as StoredGigPack;
+      return String(keys[i]) !== pack.gig?.gigId || !held.has(packKey(pack.gig.bandId, pack.gig.gigId));
+    });
+  } finally {
+    db.close();
+  }
 }
 
 /** Runs `work` on the `stores` this phone has. A store the phone does not have yet holds nothing, so there is nothing to clear in it. */

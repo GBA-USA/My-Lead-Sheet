@@ -8,6 +8,7 @@ import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import type { BandLibrary, BandSetlist, SongContent } from "../src/band-library-model.ts";
+import { packKey } from "../src/data-kinds.ts";
 import type { StoredGigPack } from "../src/gig-pack.ts";
 
 /**
@@ -319,7 +320,7 @@ try {
     const gigId = (plan.body as { gig: { gigId: string } }).gig.gigId;
     const phone = await packPhone(mike);
     await phone.downloadPack(mike.userId, bandId, gigId);
-    const held = await phone.getFromPhone("gigPacks", gigId);
+    const held = await phone.getFromPhone("gigPacks", packKey(bandId, gigId));
     assert.deepEqual(
       held?.songs.map((item) => item.songId),
       [intro.songId, groove.songId],
@@ -335,7 +336,7 @@ try {
     assert.ok(view.packRev > held!.packRev, `the lineup change raises the pack rev (${held!.packRev} to ${view.packRev})`);
 
     await phone.downloadPack(mike.userId, bandId, gigId);
-    const kept = await phone.getFromPhone("gigPacks", gigId);
+    const kept = await phone.getFromPhone("gigPacks", packKey(bandId, gigId));
     assert.equal(kept?.packRev, view.packRev, "Get ready stores the new pack rev");
     assert.deepEqual(
       kept?.songs.map((item) => item.songId),
@@ -360,12 +361,12 @@ try {
     const gigId = (plan.body as { gig: { gigId: string } }).gig.gigId;
     const phone = await packPhone(mike);
     await phone.downloadPack(mike.userId, bandId, gigId);
-    assert.deepEqual((await phone.getFromPhone("gigPacks", gigId))?.songs.map((item) => item.songId), [second.songId], "Mike holds the second Last Train");
+    assert.deepEqual((await phone.getFromPhone("gigPacks", packKey(bandId, gigId)))?.songs.map((item) => item.songId), [second.songId], "Mike holds the second Last Train");
 
     const edited = await dana.call("/api/bands/library/edit-song", { bandId, songId: second.songId, base: second.rev, song: chorded("Last Train", "G       C") });
     assert.equal(edited.status, 200, `Dana edits the second Last Train to match the first (${js(edited.body)})`);
     await phone.downloadPack(mike.userId, bandId, gigId);
-    const held = await phone.getFromPhone("gigPacks", gigId);
+    const held = await phone.getFromPhone("gigPacks", packKey(bandId, gigId));
     assert.deepEqual(held?.songs.map((item) => item.songId), [first.songId], "Mike's phone now holds the one Last Train the band sees");
 
     assert.equal((await unshareSong(dana, first.songId)).status, 200, "Dana unshares Last Train");
@@ -374,7 +375,7 @@ try {
     )!;
     assert.equal(view.packRev, held!.packRev, `the unshare does not raise the pack rev (${held!.packRev} to ${view.packRev})`);
     await phone.downloadPack(mike.userId, bandId, gigId);
-    const kept = await phone.getFromPhone("gigPacks", gigId);
+    const kept = await phone.getFromPhone("gigPacks", packKey(bandId, gigId));
     assert.deepEqual(
       [kept?.packRev, kept?.songs.map((item) => item.songId)],
       [held!.packRev, [first.songId]],
@@ -383,7 +384,7 @@ try {
 
     assert.equal((await terry.call("/api/bands/gig/end", { bandId, gigId })).status, 200, "Terry the admin ends the planned gig");
     await phone.downloadPack(mike.userId, bandId, gigId);
-    assert.deepEqual((await phone.getFromPhone("gigPacks", gigId))?.songs, [], "after the end Last Train leaves the phone");
+    assert.deepEqual((await phone.getFromPhone("gigPacks", packKey(bandId, gigId)))?.songs, [], "after the end Last Train leaves the phone");
   });
 
   await check("a settle with no signal, a 5xx or a signed-out session keeps the held pack", async () => {
@@ -402,7 +403,7 @@ try {
     const gigId = (plan.body as { gig: { gigId: string } }).gig.gigId;
     const phone = await packPhone(mike);
     await phone.downloadPack(mike.userId, bandId, gigId);
-    const held = await phone.getFromPhone("gigPacks", gigId);
+    const held = await phone.getFromPhone("gigPacks", packKey(bandId, gigId));
     assert.deepEqual(held?.songs.map((item) => item.songId), [intro.songId, groove.songId], "Mike's phone holds both charts");
     assert.equal((await unshareSong(dana, intro.songId)).status, 200, "Dana unshares Doors Open");
     assert.equal((await terry.call("/api/bands/gig/end", { bandId, gigId })).status, 200, "Terry ends the gig");
@@ -418,13 +419,13 @@ try {
       for (const [what, reply] of replies) {
         (globalThis as { __packCall?: unknown }).__packCall = reply;
         await phone.settleEndedPacks(mike.userId, bandId, [gigId]);
-        assert.deepEqual(await phone.getFromPhone("gigPacks", gigId), held, `with ${what} the held pack stays as it was`);
+        assert.deepEqual(await phone.getFromPhone("gigPacks", packKey(bandId, gigId)), held, `with ${what} the held pack stays as it was`);
       }
     } finally {
       (globalThis as { __packCall?: unknown }).__packCall = call;
     }
     await phone.settleEndedPacks(mike.userId, bandId, [gigId]);
-    const settled = await phone.getFromPhone("gigPacks", gigId);
+    const settled = await phone.getFromPhone("gigPacks", packKey(bandId, gigId));
     assert.deepEqual(
       [settled?.gig.status, settled?.songs.map((item) => item.songId)],
       ["ended", [groove.songId]],
@@ -597,16 +598,16 @@ try {
     assert.deepEqual(await app.errors(), [], "no page errors");
   });
 
-  const packOnPhone = (gigId: string) => `(async () => {
+  const packOnPhone = (key: string) => `(async () => {
       if (!(await indexedDB.databases()).some((db) => db.name === "mls-phone")) return null;
       const db = await new Promise((done, fail) => { const r = indexedDB.open("mls-phone"); r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
       try {
         if (!db.objectStoreNames.contains("gigPacks")) return null;
-        return await new Promise((done, fail) => { const r = db.transaction("gigPacks").objectStore("gigPacks").get(${js(gigId)}); r.onsuccess = () => done(r.result ?? null); r.onerror = () => fail(r.error); });
+        return await new Promise((done, fail) => { const r = db.transaction("gigPacks").objectStore("gigPacks").get(${js(key)}); r.onsuccess = () => done(r.result ?? null); r.onerror = () => fail(r.error); });
       } finally { db.close(); }
     })()`;
-  const packShows = (gigId: string, status: string, songIds: string[]) =>
-    `${packOnPhone(gigId)}.then((pack) => pack?.gig.status === ${js(status)} && JSON.stringify(pack.songs.map((item) => item.songId)) === ${js(js(songIds))})`;
+  const packShows = (key: string, status: string, songIds: string[]) =>
+    `${packOnPhone(key)}.then((pack) => pack?.gig.status === ${js(status)} && JSON.stringify(pack.songs.map((item) => item.songId)) === ${js(js(songIds))})`;
 
   await check("once the gig ends the band page drops the unshared chart from the phone", async () => {
     const me = await site.evaluate<{ account?: { userId: string } }>(`fetch("/api/me").then((r) => r.json())`);
@@ -634,18 +635,18 @@ try {
     const gigId = (plan.body as { gig: { gigId: string } }).gig.gigId;
 
     await site.evaluate(`location.hash = ${js(`#/band/${bandId}`)}`);
-    await app.until(packShows(gigId, "planned", [intro.songId, groove.songId]), "the band page downloading both charts to the phone", 15000);
+    await app.until(packShows(packKey(bandId, gigId), "planned", [intro.songId, groove.songId]), "the band page downloading both charts to the phone", 15000);
     assert.equal((await dana.call("/api/bands/library/unshare-song", { bandId, songId: intro.songId })).status, 200, "Dana unshares Count Off");
     await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
     await new Promise((resolve) => setTimeout(resolve, 1500));
     assert.ok(
-      await site.evaluate<boolean>(packShows(gigId, "planned", [intro.songId, groove.songId])),
+      await site.evaluate<boolean>(packShows(packKey(bandId, gigId), "planned", [intro.songId, groove.songId])),
       "before the end Count Off stays on the phone",
     );
 
     assert.equal((await terry.call("/api/bands/gig/end", { bandId, gigId })).status, 200, "Terry ends the gig");
     await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-    await app.until(packShows(gigId, "ended", [groove.songId]), "the phone's pack to say ended and hold only Pocket Groove", 15000);
+    await app.until(packShows(packKey(bandId, gigId), "ended", [groove.songId]), "the phone's pack to say ended and hold only Pocket Groove", 15000);
     assert.deepEqual(await app.errors(), [], "no page errors");
   });
 
@@ -675,7 +676,7 @@ try {
     const gigId = (plan.body as { gig: { gigId: string } }).gig.gigId;
 
     await site.evaluate(`location.hash = ${js(`#/band/${bandId}`)}`);
-    await app.until(packShows(gigId, "planned", [intro.songId, groove.songId]), "the band page downloading both charts to the phone", 15000);
+    await app.until(packShows(packKey(bandId, gigId), "planned", [intro.songId, groove.songId]), "the band page downloading both charts to the phone", 15000);
     assert.equal((await dana.call("/api/bands/library/unshare-song", { bandId, songId: intro.songId })).status, 200, "Dana unshares Count In");
     const lineup = await terry.call("/api/bands/gig/lineup", { bandId, gigId, lineup: [terry.userId] });
     assert.equal(lineup.status, 200, `Terry takes Mike off the lineup (${js(lineup.body)})`);
@@ -688,11 +689,11 @@ try {
       "the server now refuses Mike the pack",
     );
     assert.ok(
-      await site.evaluate<boolean>(packShows(gigId, "planned", [intro.songId, groove.songId])),
+      await site.evaluate<boolean>(packShows(packKey(bandId, gigId), "planned", [intro.songId, groove.songId])),
       "until the band page looks again, the phone still holds Count In",
     );
     await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-    await app.until(`${packOnPhone(gigId)}.then((pack) => pack === null)`, "the refused pack, Count In and all, to leave the phone", 15000);
+    await app.until(`${packOnPhone(packKey(bandId, gigId))}.then((pack) => pack === null)`, "the refused pack, Count In and all, to leave the phone", 15000);
     assert.deepEqual(await app.errors(), [], "no page errors");
   });
 } finally {

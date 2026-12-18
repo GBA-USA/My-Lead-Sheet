@@ -13,6 +13,30 @@ export function createFriendTables(sql: SqlStorage) {
     PRIMARY KEY (low_id, high_id)
   )`);
   sql.exec(`CREATE INDEX IF NOT EXISTS friendships_by_high ON friendships (high_id)`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS paces (
+    user_id TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    at INTEGER NOT NULL
+  )`);
+  sql.exec(`CREATE INDEX IF NOT EXISTS paces_by_user ON paces (user_id, scope, at)`);
+}
+
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+/** One user's pace in one place: 30 chat messages a minute in each room, 20 friend requests an hour. Never a limit across users. */
+export const CHAT_PACE = { limit: 30, windowMs: MINUTE_MS };
+export const FRIEND_PACE = { limit: 20, windowMs: HOUR_MS };
+
+/**
+ * Counts one more of `userId`'s actions in `scope`, or refuses `slow-down` (429) with `waitMs` until the oldest one in
+ * the window leaves it. Rows older than the window go as it runs, so the table holds at most `limit` rows per user and scope.
+ */
+export function keepPace(sql: SqlStorage, userId: string, scope: string, pace: { limit: number; windowMs: number }, now: number) {
+  const since = now - pace.windowMs;
+  sql.exec(`DELETE FROM paces WHERE user_id = ? AND scope = ? AND at <= ?`, userId, scope, since);
+  const inWindow = sql.exec<{ n: number; oldest: number | null }>(`SELECT count(*) AS n, min(at) AS oldest FROM paces WHERE user_id = ? AND scope = ?`, userId, scope).one();
+  if (inWindow.n >= pace.limit) throw new Refused("slow-down", 429, { waitMs: Math.max(1, (inWindow.oldest ?? now) + pace.windowMs - now) });
+  sql.exec(`INSERT INTO paces (user_id, scope, at) VALUES (?, ?, ?)`, userId, scope, now);
 }
 
 type State = "requested" | "friends" | "blocked";
@@ -68,6 +92,7 @@ function lists(sql: SqlStorage, me: string): { friends: Person[]; requests: Pers
 
 function ask(c: Context, user: User, otherId: string, preApproved: boolean) {
   if (otherId === user.user_id) throw new Refused("yourself");
+  keepPace(c.sql, user.user_id, "friend-request", FRIEND_PACE, c.now);
   const { next, outcome } = afterAsk(pairOf(c.sql, user.user_id, otherId), user.user_id, preApproved);
   if (next) savePair(c, user.user_id, otherId, next);
   return { body: { outcome, ...lists(c.sql, user.user_id) } };

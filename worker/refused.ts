@@ -62,3 +62,11 @@ export async function readJsonObject(request: Request, maxChars: number): Promis
   if (typeof body !== "object" || body === null || Array.isArray(body)) throw new Refused("bad-request");
   return body as Record<string, unknown>;
 }
+
+/** Bidi controls and zero-width characters, which can hide text or flip the text around it. */
+export const HIDDEN = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\u200B\u200C\u2060\uFEFF]/g;
+/** A zero-width joiner, except one inside an emoji sequence (woman + joiner + laptop, or a family of three), which it holds together. */
+const LOOSE_JOINER = /(?<!\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?)\u200D|\u200D(?!\p{Extended_Pictographic})/gu;
+
+/** `text` with every `HIDDEN` character and every loose joiner dropped. Letters, emoji and spaces stay as they are. */
+export const dropHidden = (text: string) => text.replace(HIDDEN, "").replace(LOOSE_JOINER, "");

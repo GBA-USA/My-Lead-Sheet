@@ -1,6 +1,6 @@
 // Bite proof for signin-flip-account: each owned check, run once from a copy with the wall's lever taken out.
 // Worker checks: every `ACCOUNT_REQUIRED: "1"` the check passes to startApi is removed (the Worker falls back to
-// worker/wrangler.jsonc, where it is empty). Stub checks: the stub's `accountRequired: true` is removed, and
+// worker/wrangler.jsonc, where it is empty). Stub checks: the stub's `accountRequired: true` is removed (headless: set back to false), and
 // check:session-probe gets back its old "0" seed. The copy sits next to the check (scripts/bite-<name>.ts) so its
 // relative imports resolve, and is deleted after the run. Nothing else changes.
 //
@@ -21,8 +21,10 @@ const CHECKS = {
       "    localStorage.setItem(\"leadSheetsAccountRequired\", \"0\");\n",
     ],
   ],
-  "headless-edit": [[/, accountRequired: true/g, ""]],
-  "headless-text-size": [[/, accountRequired: true/g, ""]],
+  // A field removed does not bite these two: the headless page's first launch has no library, so it stores "1" and a 401
+  // with no field leaves that. The lever is the stub's pre-cook `accountRequired: false`, which stores "0".
+  "headless-edit": [[/accountRequired: true/g, "accountRequired: false"]],
+  "headless-text-size": [[/accountRequired: true/g, "accountRequired: false"]],
   routes: dropRequired,
   search: dropRequired,
   "delete-account-wipe": dropRequired,

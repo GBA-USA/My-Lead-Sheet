@@ -81,20 +81,23 @@ const SONGS = [
 
 const ANA = { userId: "u-ana-headless", handle: "anareed", displayName: "Ana Reed", ways: [] };
 const BO = { userId: "u-bo-headless", handle: "bolane", displayName: "Bo Lane", ways: [] };
+/** Re-pin (signin-flip-account): accounts are required, so a fresh phone is signed in to this throwaway account. */
+const FRESH = { userId: "u-fresh-headless", handle: "freshphone", displayName: "Fresh Phone", ways: [] };
 let activeAccount: typeof ANA | null = null;
 
 const api = createServer((request, response) => {
   const path = new URL(request.url ?? "/", "http://localhost").pathname;
   const isMe = path === "/api/me";
   response.writeHead(isMe ? (activeAccount ? 200 : 401) : 404, { "content-type": "application/json" });
-  response.end(js(isMe ? (activeAccount ? { account: activeAccount } : { error: "signed-out" }) : { error: "not-found" }));
+  // signin-flip-account: the stub answers as a Worker with accounts required ("accountRequired": true).
+  response.end(js(isMe ? (activeAccount ? { account: activeAccount } : { error: "signed-out", accountRequired: true }) : { error: "not-found" }));
 });
 await new Promise<void>((done) => api.listen(0, "127.0.0.1", done));
 const apiAddr = api.address();
 const apiBase = `http://127.0.0.1:${typeof apiAddr === "object" && apiAddr ? apiAddr.port : 0}`;
 
 const freshPhone = async (page: Headless, opts: { base?: string | null; sizes?: string } = {}) => {
-  activeAccount = null;
+  activeAccount = FRESH;
   const base = opts.base === undefined ? "1" : opts.base;
   await page.evaluate(`(() => {
     localStorage.clear();
@@ -104,6 +107,7 @@ const freshPhone = async (page: Headless, opts: { base?: string | null; sizes?: 
     localStorage.setItem("leadSheetsLibraryV2", JSON.stringify({ exportedFrom: "check", exportedFor: "check", exportedAt: "", songCount: songs.length, songs, setlists: [], seedPrints: { songs: {}, setlists: {} }, lastSongId: Math.max(...ids) }));
     if (${js(base)} !== null) localStorage.setItem(${js(BASE)}, ${js(base ?? "")});
     if (${js(opts.sizes !== undefined)}) localStorage.setItem(${js(KEY)}, ${js(opts.sizes ?? "")});
+    localStorage.setItem("leadSheetsSignedIn", ${js(FRESH.userId)});
     return true;
   })()`);
   await page.reload({ hash: "#/songs" });
@@ -175,7 +179,8 @@ try {
     await p.reload({ hash: "#/song/802" });
     assert.equal(await p.size.fontSize(), PX[0], "after reload song B is 13.6px");
     assert.equal(await fontOf(p, 801), PX[5], "after reload song A is 27.2px");
-    assert.equal((await p.saved.dump())[KEY], js({ "": { 801: 5, 802: 0 } }), "size key stores both songs cleanly");
+    // Re-pin (signin-flip-account): the fresh phone is signed in, so the sizes sit under its account, not "" (signed out).
+    assert.equal((await p.saved.dump())[KEY], js({ [FRESH.userId]: { 801: 5, 802: 0 } }), "size key stores both songs cleanly");
   });
 
   await check("HT4 (old S1): remembered", async () => {
@@ -251,18 +256,14 @@ try {
   });
 
   await check("HT7 (old S4): accounts", async () => {
-    await freshPhone(p);
-    await p.songs.open(11);
-    await p.size.tap(2);
-    assert.equal(await p.size.fontSize(), PX[3], "signed out, song 11 is 20.8px");
+    // Re-pin (signin-flip-account): no one sizes a song signed out once accounts are required; the signed-out step 3 for
+    // song 11 is one an earlier build left on the phone. The signed-out reads of song 11 and song 10 are retired.
+    await freshPhone(p, { sizes: js({ "": { "11": 3 } }) });
 
     await switchAccount(p, ANA);
     assert.equal(await fontOf(p, 10), PX[1], "Ana's song 10 opens at base 16px");
     await p.size.tap(3);
     assert.equal(await p.size.fontSize(), PX[4], "Ana sized song 10 to 24px");
-
-    await switchAccount(p, null);
-    assert.notEqual(await fontOf(p, 10), PX[4], "signed out, song 10 does not open at Ana's 24px");
 
     await switchAccount(p, BO);
     assert.notEqual(await fontOf(p, 10), PX[4], "Bo does not open song 10 at Ana's 24px");

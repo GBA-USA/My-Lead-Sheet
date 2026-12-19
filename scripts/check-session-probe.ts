@@ -68,10 +68,10 @@ const NAMES = {
   valid:
     "valid session no mark: a phone with no signed-in mark and a live session loads the account, writes the mark and starts its backup, and the first screen was never held",
   offline:
-    "offline and airplane mode: the one request fails at once; the app stays signed out and usable, writes nothing, shows no error, and never asks again (no retry, no online listener)",
-  slow: "slow network: the first screen shows at once; a reply at 4 seconds signs in, the request is cut at 5 seconds, and a reply at 6 seconds is dropped and changes nothing",
-  server: "server error: 500, 503, a cut-off body and an empty reply leave the phone signed out as today, with nothing written and nothing shown",
-  refused: "401 no mark: a refused probe leaves the phone signed out, writes nothing and has no sign-out side effects (no clearPhone, no backup off)",
+    "offline and airplane mode: the one request fails at once; the phone is on the sign-in screen (airplane mode with the can't-reach words), writes nothing, and never asks again (no retry, no online listener)",
+  slow: "slow network: the phone holds on Checking…; a reply at 4 seconds signs in, the request is cut at 5 seconds and the sign-in screen shows, and a reply at 6 seconds is dropped and changes nothing",
+  server: "server error: 500, 503, a cut-off body and an empty reply leave the phone signed out on the sign-in screen, with nothing written and no error shown",
+  refused: "401 no mark: a refused probe leaves the phone signed out on the sign-in screen, writes only the server's answer and has no sign-out side effects (no clearPhone, no backup off)",
   late: "late reply dropped: a reply that lands after a sign-in, a Preview auto-account, a sign-out or another tab's sign-in is dropped and never replaces that account",
   once: "one request per launch: a visitor with no session sends exactly one anonymous GET /api/me per launch, and a phone with a mark behaves exactly as today",
 } as const;
@@ -88,8 +88,7 @@ const pageMock = (mode: string) => `(() => {
     const tip = localStorage.getItem(${js(HOLD_TIP_KEY)});
     localStorage.clear();
     if (tip !== null) localStorage.setItem(${js(HOLD_TIP_KEY)}, tip);
-    // signin-wall flip: a phone whose server said accounts are not required ("0"), so these cases stay about today's open app.
-    localStorage.setItem("leadSheetsAccountRequired", "0");
+    // signin-flip-account: no "0" seed; a brand-new phone (no library) stores "1" and the stub's 401 says accounts are required.
   } catch {}
   const real = window.fetch.bind(window);
   const log = (window.__probe = { calls: [], ends: [] });
@@ -106,7 +105,7 @@ const pageMock = (mode: string) => `(() => {
       init.signal?.addEventListener("abort", () => { clearTimeout(timer); end("aborted"); fail(new DOMException("The operation was aborted.", "AbortError")); });
     });
     if (mode === "ok") return Promise.resolve(json(200, { account: sam }));
-    if (mode === "401") return Promise.resolve(json(401, { error: "signed-out" }));
+    if (mode === "401") return Promise.resolve(json(401, { error: "signed-out", accountRequired: true }));
     if (mode === "500") return Promise.resolve(json(500, { error: "internal" }));
     if (mode === "503") return Promise.resolve(new Response("Service Unavailable", { status: 503 }));
     if (mode === "cut") {
@@ -134,11 +133,17 @@ const stubBase = `http://127.0.0.1:${typeof stubAddress === "object" && stubAddr
 type Calls = { calls: { path: string; method: string; body: string | null; signal: boolean; at: number }[]; ends: { outcome: string; at: number }[] };
 const ERROR_WORDS = /can.t reach|something went wrong|signed out\.|try again|offline/i;
 
+/** The sign-in sheet with no ✕ and nothing of the app behind it; the Checking… hold has no sheet and no app. */
+const WALL = `(() => { const sheet = document.querySelector(".account-sheet[data-step]"); return !!sheet && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`;
+const HOLD = `!document.querySelector(".account-sheet") && !document.querySelector(".shell-header") && (document.body?.innerText ?? "").includes("Checking…")`;
+const CANT_REACH = "Can't reach the server. Check your connection and try again.";
+
 async function appPart(s: Site) {
   const app = await appPage(s);
   let script: string | null = null;
   let launches = 0;
-  const launch = async (mode: string, width = 390) => {
+  /** A launch of a brand-new phone; `shows` is the screen it waits for: the app (its library), the hold or the wall. */
+  const launch = async (mode: string, width = 390, shows: "app" | "hold" | "wall" = "app") => {
     if (script) await s.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
     script = (await s.send("Page.addScriptToEvaluateOnNewDocument", { source: pageMock(mode) })).identifier;
     await s.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width < 1024 });
@@ -149,7 +154,8 @@ async function appPart(s: Site) {
     reached.length = 0;
     const started = Date.now();
     await s.send("Page.navigate", { url: `${s.origin}/?launch=${(launches += 1)}#/songs` });
-    await app.library();
+    if (shows === "app") await app.library();
+    else await app.until(shows === "hold" ? HOLD : WALL, shows === "hold" ? "the Checking… hold" : "the sign-in screen", 8000);
     return Date.now() - started;
   };
   const probe = () => s.evaluate<Calls>("window.__probe");
@@ -160,20 +166,34 @@ async function appPart(s: Site) {
     return rows;
   };
   const shown = () => s.evaluate<string>(`document.body.innerText`);
+  /**
+   * The launch's one probe: GET /api/me with no body and an abort signal. The sign-in screen, once it shows, asks the
+   * server for itself, once: GET /api/auth/config and its own opening GET /api/me (no signal); nothing else is sent.
+   */
+  const probes = (log: Calls) => log.calls.filter((call) => call.path === "/api/me" && call.signal);
+  const SHEET_ASKS = ["GET /api/auth/config no body", "GET /api/me no body"];
   const onlyMe = (log: Calls, what: string) => {
     same(
-      log.calls.map((call) => `${call.method} ${call.path} ${call.body === null ? "no body" : "body"}`),
+      log.calls.filter((call) => call.signal).map((call) => `${call.method} ${call.path} ${call.body === null ? "no body" : "body"}`),
       ["GET /api/me no body"],
-      `${what}: the launch's /api/ requests`,
+      `${what}: the launch's probe requests`,
     );
     expect(log.calls[0].signal, `${what}: the probe carries an abort signal for its 5 second cap`);
+    same(
+      log.calls.filter((call) => !call.signal).map((call) => `${call.method} ${call.path} ${call.body === null ? "no body" : "body"}`).sort(),
+      SHEET_ASKS,
+      `${what}: the sign-in screen's own requests`,
+    );
   };
-  const signedOutAsToday = async (what: string) => {
+  /** Re-pin (signin-flip-account): accounts are required, so a phone the probe does not sign in is on the sign-in screen. */
+  const walledAsRequired = async (what: string, words: "none" | "can't reach" = "none") => {
     same(await mark(), null, `${what}: the signed-in mark`);
-    same(await menu(), ["Sign in"], `${what}: Settings holds only Sign in`);
-    const words = await shown();
-    expect(!ERROR_WORDS.test(words), `${what}: no error words on screen (${js(words.match(ERROR_WORDS)?.[0])})`);
-    same(reached, [], `${what}: requests past the stand-in`);
+    expect(await s.evaluate<boolean>(WALL), `${what}: the sign-in screen, with no ✕ and nothing of the app behind it`);
+    same(await s.evaluate<string | null>(`localStorage.getItem("leadSheetsAccountRequired")`), "1", `${what}: the stored answer`);
+    const text = await shown();
+    if (words === "can't reach") expect(text.includes(CANT_REACH), `${what}: the can't-reach words on the sign-in screen`);
+    else expect(!ERROR_WORDS.test(text), `${what}: no error words on screen (${js(text.match(ERROR_WORDS)?.[0])})`);
+    same(reached.filter((each) => each !== "GET /api/auth/config"), [], `${what}: requests past the stand-in`);
   };
 
   await check(APP(NAMES.valid), async () => {
@@ -205,33 +225,39 @@ async function appPart(s: Site) {
         await s.send("Network.enable");
         await s.send("Network.setBlockedURLs", { urls: ["*/api/*"] });
       }
-      await launch(mode === "blocked" ? "pass" : "offline");
+      await launch(mode === "blocked" ? "pass" : "offline", 390, "wall");
       await settle(300);
       if (mode === "blocked") {
         const proof = await s.evaluate<string>(`fetch("/api/me").then(() => "answered", () => "no network")`);
         same(proof, "no network", "airplane mode: the network refuses /api/");
       }
+      // Airplane mode refuses the sign-in screen's own /api/auth/config too, so it shows the can't-reach words.
+      const words = mode === "blocked" ? "can't reach" : "none";
       const log = await probe();
-      const first = log.calls.filter((call) => call.path === "/api/me");
-      same(first.length, mode === "blocked" ? 2 : 1, `${mode}: /api/me requests (the launch's one${mode === "blocked" ? ", plus the proof" : ""})`);
+      const first = probes(log);
+      same(first.length, 1, `${mode}: the launch's /api/me probe requests`);
       expect(first[0].signal, `${mode}: the probe carries an abort signal`);
-      await signedOutAsToday(mode);
+      const all = log.calls.length;
+      same(all, 1 + SHEET_ASKS.length + (mode === "blocked" ? 1 : 0), `${mode}: /api/ requests (the probe, the sign-in screen's own two${mode === "blocked" ? ", plus the proof" : ""})`);
+      await walledAsRequired(mode, words);
       await s.evaluate(`dispatchEvent(new Event("online"))`);
       await settle(6000);
-      same((await probe()).calls.length, mode === "blocked" ? 2 : 1, `${mode}: /api/ requests after 6 s and an online event`);
-      await signedOutAsToday(`${mode}, 6 s later`);
+      same((await probe()).calls.length, all, `${mode}: /api/ requests after 6 s and an online event`);
+      await walledAsRequired(`${mode}, 6 s later`, words);
     }
   }
 
   await check(APP(NAMES.slow), async () => {
-    const tookMs = await launch("slow4");
-    expect(tookMs < 3500, `the library shows before the 4 second reply (${tookMs} ms)`);
+    await launch("slow4", 390, "hold");
+    await settle(1000);
+    expect(await s.evaluate<boolean>(HOLD), "a second in, before the 4 second reply: still on the Checking… hold");
     same(await mark(), null, "before the reply: no mark yet");
     same(await s.evaluate<number>(`window.__probe.ends.length`), 0, "before the reply: the probe is still out");
     await app.until(`localStorage.getItem(${js(MARK)}) === ${js(SAM.userId)}`, "the 4 second reply signing Sam in", 6000);
+    await app.library();
     same(await menu(), ["Account", "Friends", "Messages"], "after the 4 second reply: signed in");
 
-    await launch("stall");
+    await launch("stall", 390, "hold");
     await settle(5600);
     const log = await probe();
     same(
@@ -242,13 +268,17 @@ async function appPart(s: Site) {
     const cutAt = log.ends[0].at - log.calls[0].at;
     expect(cutAt >= 4900 && cutAt <= 5600, `the cut lands at 5 seconds (${cutAt} ms after the request)`);
     onlyMe(log, "stall");
-    await signedOutAsToday("stall");
+    await walledAsRequired("stall");
 
+    // The sign-in screen each walled outcome leaves, at every width, light and dark: offline and 500 give the 401's screen.
+    // A stalled probe's screen fits too; its sheet waits on its own /api/me, which the stand-in also holds, so it is not compared.
     const widths = [360, 390, 768, 1024, 1280];
     const shots: Record<string, string> = {};
-    for (const mode of ["stall", "401", "offline", "500"]) {
+    for (const mode of ["401", "stall", "offline", "500"]) {
       for (const width of widths) {
-        await launch(mode, width);
+        await launch(mode, width, mode === "stall" ? "hold" : "wall");
+        if (mode === "stall") await app.until(WALL, "the sign-in screen after the cut", 8000);
+        await settle(300);
         for (const theme of ["day", "stage"]) {
           await s.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
           await s.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
@@ -256,8 +286,8 @@ async function appPart(s: Site) {
           const data = (await s.send("Page.captureScreenshot", { format: "png" })).data as string;
           const key = `${width}-${theme}`;
           if (SHOTS) writeFileSync(join(SHOTS, `${mode}-${key}.png`), Buffer.from(data, "base64"));
-          if (mode === "stall") shots[key] = data;
-          else expect(shots[key] === data, `the first screen at ${key} with the probe ${mode} matches the one with the probe still out`);
+          if (mode === "401") shots[key] = data;
+          else if (mode !== "stall") expect(shots[key] === data, `the sign-in screen at ${key} with the probe ${mode} matches the one after a 401`);
         }
         const fit = await s.evaluate<number>(`document.documentElement.scrollWidth`);
         expect(fit <= width, `${mode} at ${width} px: no sideways scroll (${fit})`);
@@ -267,10 +297,10 @@ async function appPart(s: Site) {
 
   await check(APP(NAMES.server), async () => {
     for (const mode of ["500", "503", "cut"]) {
-      await launch(mode);
+      await launch(mode, 390, "wall");
       await settle(400);
       onlyMe(await probe(), mode);
-      await signedOutAsToday(mode);
+      await walledAsRequired(mode);
     }
   });
 }
@@ -331,7 +361,7 @@ const standIns: Plugin = {
   },
 };
 
-type Hook = { account: { userId: string } | null; setAccount: (account: unknown) => void; checking: boolean; owner: string | null | undefined };
+type Hook = { account: { userId: string } | null; setAccount: (account: unknown) => void; checking: boolean; owner: string | null | undefined; required: boolean; waiting: boolean };
 type Real = {
   h: (type: unknown, props: object | null) => unknown;
   createRoot: (container: unknown) => { render: (element: unknown) => void; unmount: () => void };
@@ -501,6 +531,8 @@ async function nodePart() {
     same(state(), { account: null, owner: null, mark: null }, `${what}: signed out`);
     same(writes(), before, `${what}: this phone's storage`);
     same(stand.log, [], `${what}: clearPhone and backup calls`);
+    // Re-pin (signin-flip-account): accounts are required on this phone (no library, so "1") and the hold is over: App walls.
+    same({ required: hook().required, waiting: hook().waiting }, { required: true, waiting: false }, `${what}: required, the hold over`);
     neverHeld(what);
     await advance(60_000);
     for (const each of listeners.filter((listener) => listener.type === "online")) each.run();
@@ -540,8 +572,10 @@ async function nodePart() {
     neverHeld("4 second reply");
     await advance(3999);
     same(state(), { account: null, owner: null, mark: null }, "at 3.999 s, before the reply");
+    same(hook().waiting, true, "at 3.999 s, App holds on Checking…");
     await advance(1);
     same(state(), { account: SAM.userId, owner: SAM.userId, mark: SAM.userId }, "at 4 s, the reply signs Sam in");
+    same(hook().waiting, false, "at 4 s, the hold is over");
     same(timers.length, 0, "the cap is cleared by the 4 second reply");
 
     for (const heeds of [true, false]) {
@@ -582,9 +616,9 @@ async function nodePart() {
   });
 
   await check(NAMES.refused, async () => {
-    await launch(() => Promise.resolve(json(401, { error: "signed-out" })), OTHER);
+    await launch(() => Promise.resolve(json(401, { error: "signed-out", accountRequired: true })), OTHER);
     probeSent("401");
-    await quietSignedOut("401", OTHER);
+    await quietSignedOut("401", { ...OTHER, leadSheetsAccountRequired: "1" });
   });
 
   await check(NAMES.late, async () => {

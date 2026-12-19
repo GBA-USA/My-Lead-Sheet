@@ -245,12 +245,13 @@ async function browserCases() {
   let failing = false;
   const site = await openSite(root, "check-delete-account-wipe", () => (failing ? brokenBase : apiBase));
   const origin = site.origin.replace("127.0.0.1", "localhost");
-  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, MY_SONGS_PER_ACCOUNT });
+  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, MY_SONGS_PER_ACCOUNT, ACCOUNT_REQUIRED: "1" });
   apiBase = base;
   const page = await appPage(site);
   const results = new Map<string, () => Promise<void> | void>();
   let broke: unknown = null;
 
+  const WALL = `(() => { const sheet = document.querySelector(".account-sheet[data-step=start]"); return !!sheet && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`;
   const readPhone = () =>
     site.evaluate<Record<string, string>>(`Object.fromEntries(Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)]))`);
   /** Puts a phone's values back in the page and reloads, so the app reads them as it does at launch. */
@@ -259,7 +260,7 @@ async function browserCases() {
       `(() => { const values = ${js(Object.fromEntries(store.map))}; localStorage.clear(); for (const key in values) localStorage.setItem(key, values[key]); })()`,
     );
     await site.send("Page.reload");
-    await page.library();
+    await page.until(`!!document.querySelector(".song-list") || ${WALL}`, "the library, or the sign-in screen on a phone with no account", 15000);
     await settle(500);
   };
   const shown = (title: string) => site.evaluate<boolean>(`document.body.innerText.includes(${js(title)})`);
@@ -271,12 +272,23 @@ async function browserCases() {
     await page.pick("Account");
     await atStep("account");
   };
+  /**
+   * Re-pin (signin-flip-account): after Delete account or Sign out the phone is on the sign-in screen with no ✕ and
+   * nothing of the app behind it, so there is no sheet to close and no My Songs to read; what the next account lists,
+   * and what storage lists signed out, say whose songs show.
+   */
   const closeSheets = async () => {
-    if (await site.evaluate<boolean>(`!!document.querySelector(".account-sheet")`)) await page.click("✕");
-    await page.closeMenu();
-    await site.evaluate(`location.hash = "#/songs"`);
-    await page.library();
+    await page.until(WALL, "the sign-in screen with no ✕ and no app behind it", 15000);
     await settle(500);
+  };
+  /** The titles My Songs lists from these stored values, for `who` or signed out (null), read the way the app reads them. */
+  const listedFor = (values: Record<string, string>, who: string | null) => {
+    onPhone(values);
+    if (who) app.backupOn(who);
+    else app.backupOff();
+    const titles = app.loadLibrary().songs.map((song) => song.title);
+    app.backupOff();
+    return titles;
   };
   /** Signs up a new account with Face ID on this phone, waits for its first backup, then gives it songs. */
   const newAccount = async (name: string, label: string, seeds: { seedEdit: number; seedSetting: number; setAside: number }) => {
@@ -330,10 +342,11 @@ async function browserCases() {
   try {
     await site.send("Network.enable");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await page.library();
+    await page.until(WALL, "the sign-in screen on a new phone", 15000);
     const seed = app.loadLibrary().songs.map((song) => song.id);
 
-    // Bea used this phone first and signed out: her songs stay here, hidden, until she signs in again.
+    // Bea used this phone first and signed out: her songs stay here, hidden, until she signs in again. With accounts
+    // required the phone is on the sign-in screen (signin-flip-account), her songs still in storage.
     const bea = await passwordPlayer(base, origin, "Bea Keep", "beakeep");
     const store = onPhone(await readPhone());
     app.backupOn(bea.userId);
@@ -341,6 +354,8 @@ async function browserCases() {
     app.backupOff();
     assert.ok(app.saveSongDraft(null, app.localRef(seed[6]), { label: "signed out" }), "a signed-out draft");
     await putPhone(store);
+    assert.ok(await site.evaluate<boolean>(WALL), "Bea signed out: the phone is on the sign-in screen");
+    assert.ok(listedFor(await readPhone(), bea.userId).includes("Bekeep Song One"), "Bea signed out: her songs are still on the phone");
     const signedOutDraft = `${KEYS.songDraft}.${seed[6]}`;
 
     // Ana signs up, adds songs, then deletes her account.
@@ -353,7 +368,7 @@ async function browserCases() {
     await atStep("start");
     const afterA = await readPhone();
     await closeSheets();
-    const anaShown = await shown("Anwipe Song One");
+    let anaShown = listedFor(afterA, null).includes("Anwipe Song One");
     results.set("wipes A", () => {
       assertWiped(afterA, a);
       assert.ok(!anaShown, "My Songs no longer lists Ana's song");
@@ -374,6 +389,7 @@ async function browserCases() {
 
     // Dee's delete fails twice, server error then no network: nothing goes, still signed in. Delete again works.
     const d = await newAccount("Dee Retry", "Deretry", { seedEdit: seed[2], seedSetting: seed[4], setAside: 9003 });
+    anaShown ||= await shown("Anwipe Song One");
     const deeBefore = holdings(await readPhone(), d);
     await openAccount();
     await countDeletes();
@@ -416,7 +432,7 @@ async function browserCases() {
     await atStep("start");
     const afterOut = await readPhone();
     await closeSheets();
-    const eveShown = await shown("Evleave Song One");
+    let eveShown = listedFor(afterOut, null).includes("Evleave Song One");
     results.set("sign-out", () => {
       const now = holdings(afterOut, e);
       assert.deepEqual(now.items, eveBefore.items, "Eve's songs and setlist stay in leadSheetsLibraryV2");
@@ -438,6 +454,7 @@ async function browserCases() {
     // Fay's delete reaches the server, which deletes her account, but the answer is lost. She taps Delete again and is
     // told signed-out: her account is gone, so her songs, drafts and settings leave the phone all the same.
     const f = await newAccount("Fay Lost", "Falost", { seedEdit: seed[7], seedSetting: seed[8], setAside: 9005 });
+    eveShown ||= await shown("Evleave Song One");
     const beaBeforeF = holdings(await readPhone(), b);
     await openAccount();
     await countDeletes();
@@ -449,10 +466,11 @@ async function browserCases() {
     await atStep("start");
     const afterLost = await readPhone();
     await closeSheets();
-    const fayShown = await shown("Falost Song One");
+    let fayShown = listedFor(afterLost, null).includes("Falost Song One");
     // Gus's session ends elsewhere before he taps Delete. Signed-out with no lost answer before it says nothing about his
     // account, which the server still holds, so his songs stay on the phone, hidden, as after a sign-out.
     const g = await newAccount("Gus Ended", "Guended", { seedEdit: seed[9], seedSetting: seed[10], setAside: 9006 });
+    fayShown ||= await shown("Falost Song One");
     const gusBefore = holdings(await readPhone(), g);
     await openAccount();
     let ended = 0;
@@ -489,7 +507,7 @@ async function browserCases() {
     await atStep("start");
     const afterSync = await readPhone();
     await closeSheets();
-    const halShown = await shown("Halsync Song One");
+    const halShown = listedFor(afterSync, null).includes("Halsync Song One");
     results.set("lost sync", () => {
       assert.equal(stepAfterSync, "delete", "after the app's sync is told signed-out the sheet stays on Delete account");
       assertWiped(afterSync, h);

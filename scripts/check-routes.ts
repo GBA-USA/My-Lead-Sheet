@@ -9,7 +9,8 @@
  * Section 9 is the other kind of route, the app's hash address (`src/route.ts` `parseHash`, DataMuse B21 and D2, Nov 29
  * 2026): an address the app does not know, such as `#/setlists/nope` or `#/c/BADCODE123QA`, shows a page that says it is
  * missing and links back, never a silent Songs list. Good addresses, and the missing-song page of `#/song/99999` (A10),
- * stay as they were. A pure table runs first, then the real app, signed out, from 360 px.
+ * stay as they were. A pure table runs first, then the real app, signed in (accounts are required, so the app part signs
+ * up first: a phone with no account sees only the sign-in screen), from 360 px.
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -393,23 +394,30 @@ function pageTools(site: Site) {
   return { evaluate, until, openConnection, rows, choose, close, words, rowText };
 }
 
-async function appCase(openSite: typeof import("./chrome.ts").openSite, startApi: typeof import("./api-session.ts").startApi, pepper: string) {
+async function appCase(openSite: typeof import("./chrome.ts").openSite, startApi: typeof import("./api-session.ts").startApi, appPage: typeof import("./app-page.ts").appPage, pepper: string) {
   let apiBase = "";
   const site = await openSite(root, "check-routes-app", () => apiBase);
   const origin = site.origin.replace("127.0.0.1", "localhost");
-  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER: pepper });
+  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER: pepper, ACCOUNT_REQUIRED: "1" });
   apiBase = base;
   const page = pageTools(site);
   try {
+    const app = await appPage(site);
     await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await site.send("Page.enable");
     const load = async (hash: string) => {
       await site.send("Page.navigate", { url: `${origin}/${hash}` });
       await page.until(`document.readyState === "complete" && document.querySelector(".shell-header")`, `${hash} to load`, 20_000);
     };
+    // Re-pin (signin-flip-account): accounts are required, so this brand-new phone gets the sign-in screen first; it signs
+    // up from there (a real session, so a reload stays signed in) and every route below runs for that account.
+    await site.send("Page.navigate", { url: `${origin}/#/settings` });
+    await page.until(`(() => { const sheet = document.querySelector(".account-sheet[data-step=start]"); return !!sheet && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`, "the sign-in screen on a new phone", 20_000);
+    await app.signUp("Robin Routes");
+    await page.until(`localStorage.getItem("leadSheetsSignedIn") !== null`, "the account mark after sign-up");
     await load("#/settings");
 
-    await check("5. the setting persists across reload (Settings > Connection, signed out)", async () => {
+    await check("5. the setting persists across reload (Settings > Connection, signed in)", async () => {
       await page.evaluate(`localStorage.setItem("leadSheetsTextScale", "2")`);
       await load("#/settings");
       const personal = `[localStorage.getItem("leadSheetsTextScale"), localStorage.getItem("leadSheetsMetronome")]`;
@@ -484,7 +492,7 @@ async function appCase(openSite: typeof import("./chrome.ts").openSite, startApi
   }
 }
 
-// ---------------------------------------------------------------- Chrome: bad and good hash addresses in the real app, signed out
+// ---------------------------------------------------------------- Chrome: bad and good hash addresses in the real app, signed in
 
 const MISSING_PAGE = "That page isn't here.";
 const MISSING_LINK = "That link isn't working. Ask for a fresh one.";
@@ -533,12 +541,12 @@ async function missingCases(site: Site, page: ReturnType<typeof pageTools>, load
     same([after.missing, after.selectedTab, after.hash], [null, "tab-setlists", "#/setlists"], "Setlists after the link");
   });
 
-  await check("9b. #/setlists/nope/ opened fresh (a reload, signed out) is the same missing page, and the header's Back opens Setlists", async () => {
+  await check("9b. #/setlists/nope/ opened fresh (a reload, signed in) is the same missing page, and the header's Back opens Setlists", async () => {
     await load("#/setlists/nope/");
     await site.send("Page.reload");
     await page.until(`document.readyState === "complete" && document.querySelector(".shell-header")`, "the reload", 20_000);
     await settle(400);
-    same(await page.evaluate("localStorage.getItem('leadSheetsSignedIn')"), null, "this phone is signed out");
+    truly((await page.evaluate<string | null>("localStorage.getItem('leadSheetsSignedIn')")) !== null, "this phone is signed in");
     isMissing(await screen(), MISSING_PAGE, "setlists", "#/setlists/nope/ after a reload");
     await page.evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
     await page.until(`document.querySelector("#sheet-scroll .setlists-actions")`, "Setlists after the header's Back");
@@ -716,9 +724,9 @@ await hashChecks();
 
 const { openSite } = await import("./chrome.ts");
 const { startApi } = await import("./api-session.ts");
-const { PASSWORD_PEPPER } = await import("./app-page.ts");
+const { appPage, PASSWORD_PEPPER } = await import("./app-page.ts");
 for (const [name, run] of [
-  ["the real app", () => appCase(openSite, startApi, PASSWORD_PEPPER)],
+  ["the real app", () => appCase(openSite, startApi, appPage, PASSWORD_PEPPER)],
   ["the gig page", () => gigCase(openSite)],
 ] as const) {
   try {

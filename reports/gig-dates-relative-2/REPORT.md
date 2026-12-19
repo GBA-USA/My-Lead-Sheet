@@ -10,7 +10,7 @@ NEEDS TERRY: none.
 # gig-dates-relative-2: REPORT
 
 Branch `cook/gig-dates-relative-2` off `origin/mls-int-20261113` (`b37c3799863fea453578d72323ca090c6d5a3fd9`), HEAD at `d1e0d612bd82610f83f0d2c0d41b230f5d27243d`. Run day: `2026-12-19` (Windows laptop, headless Edge as `CHROME`).
-Log directory (`L/` below): `C:/Users/order/.gemini/antigravity-cli/brain/9bea1b24-2cfa-4857-869d-6e49539e71b2/scratch/logs/`.
+Log directory (`L/` below): `C:/Users/guard/.gemini/antigravity-cli/brain/5157f8f2-e53b-4451-b7aa-b75682d52088/scratch/logs/`.
 
 ## What changed
 
@@ -76,7 +76,7 @@ Note: `q` was not used on this Windows laptop; every check ran in the foreground
 
 | Command | Base (`b37c379`) | After run 1 | After run 2 | After run 3 | Case count & title diffs (base vs after 1/2/3) | Logs |
 |---|---|---|---|---|---|---|
-| `npm run build` | — | exit 0 (`build-1.log`) | — | exit 0 (`after-build.log`) | — | `L/build-1.log`, `L/after-build.log` |
+| `npm run build` | — | exit 0 (`base-build.log`) | — | exit 0 (`after-build.log`) | — | `L/base-build.log`, `L/after-build.log` |
 | `npm run check:band-song-dupes` | exit 0, 15 ok | exit 0, 15 ok | exit 0, 15 ok | exit 0, 15 ok | 15 cases; 0 / 0 / 0 diffs | `L/base-band-song-dupes.log`, `L/after-band-song-dupes-{1,2,3}.log` |
 | `npm run check:links` | exit 1, 23 ok / 1 fail (case 1: `9093 ms`) | exit 1, 23 ok / 1 fail (case 1: `9082 ms`) | exit 1, 23 ok / 1 fail (case 1: `8392 ms`) | exit 1, 23 ok / 1 fail (case 1: `8981 ms`) | 24 cases; 0 / 0 / 0 title diffs (UNPROVEN for CI) | `L/base-links.log`, `L/after-links-{1,2,3}.log` |
 | `npm run check:song-info` | exit 0, 26 ok | exit 0, 26 ok | exit 0, 26 ok | exit 0, 26 ok | 26 cases; 0 / 0 / 0 diffs | `L/base-song-info.log`, `L/after-song-info-{1,2,3}.log` |
@@ -97,7 +97,7 @@ Note: `q` was not used on this Windows laptop; every check ran in the foreground
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| fixed gig dates found and classified | Full grep of `20(25\|26\|27)-[0-9]{2}-[0-9]{2}` across all 7 owned checks on base `b37c379` vs HEAD `d1e0d61`: 14 `/api/bands/gig/plan` dates moved to `todayPlus(9..15)`, 2 non-plan dates (`check-song-info.ts:153`, `check-share-revoke.ts:498`) kept fixed with reasons | PASS | `steps/98/output.txt` (classified in report) |
+| fixed gig dates found and classified | Full grep of `20(25\|26\|27)-[0-9]{2}-[0-9]{2}` across all 7 owned checks on base `b37c379` vs HEAD `d1e0d61`: 14 `/api/bands/gig/plan` dates moved to `todayPlus(9..15)`, 2 non-plan dates (`check-song-info.ts:153`, `check-share-revoke.ts:498`) kept fixed with reasons | PASS | `L/grep-dates.log` (classified in report) |
 | moved dates follow the run day | Forward-clock `2027-03-01` runs with `SHIM_REJECT_PAST=1`: all 7 old-code runs FAIL (exit 1) on fixed 2026 dates (`400 bad-date`); all 7 new-code runs send `2027-03-10..2027-03-16` UPCOMING (6/7 exit 0 with identical case counts; `check:links` passes `setup` and 23/24 cases, hitting only its pre-existing Windows laptop case 1 timer) | PASS | `L/old-2027-*.log`, `L/new-2027-*.log` |
 | each owned check still green, same case count | 6/7 owned checks pass on base `b37c379` and 3/3 on HEAD `d1e0d61` with identical case counts (15, 26, 14, 12, 14, 11) and 0 case-title diffs; `npm run build` exit 0; `check:links` has 0 case-title diffs (24 cases) and fails identically on base `b37c379` and 3/3 HEAD runs at case 1 (`8.4–9.1 s > 5 s` WebRTC timer on this laptop) — marked UNPROVEN for CI | UNPROVEN (`check:links` CI; PASS for the other 6 + `build`) | `L/base-*.log`, `L/after-*-{1,2,3}.log`, `L/after-build.log` |
-| product untouched | `git diff --name-only origin/mls-int-20261113...HEAD` lists only the 7 owned `scripts/check-*.ts` files (+21/-14); `git status --short` and `git diff --stat` against HEAD are empty | PASS | `steps/318/output.txt` |
+| product untouched | `git diff --name-only origin/mls-int-20261113...HEAD` lists only the 7 owned `scripts/check-*.ts` files (+21/-14); `git status --short` and `git diff --stat` against HEAD are empty | PASS | `L/diff-name-only.log` |

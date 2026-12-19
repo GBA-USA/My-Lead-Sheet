@@ -1,0 +1,40 @@
+ok   G1 guard: src/App.tsx has no more than 494 lines
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   I1 closed by default: on the song page none of the folded texts is laid out, the Key / Time / Tempo line is
+ok   I2 chart next: only the Song info row sits between the meta line and the chart, and the first Intro bar row is on screen
+ok   I3 open and close: a tap shows every field in order with aria-expanded true, a second tap hides them with aria-expanded false
+ok   I4 nothing to show: no row for a song with no fields, nor for one whose only notes are spaces
+ok   I5 one field: a song with only Feel has the row and its open panel holds Feel and no empty heading
+ok   I6 every mount: a Live route of a personal setlist shows the row closed
+ok   I8 song change closes: Next in Live, A to B and back to A, and the next gig song all start closed
+ok   I9 key and view apply inside: At a glance A D E F#m reads B E F# G#m two steps up and 1 4 5 6m in Nashville
+ok   I10 reading position held: opening and closing during auto-scroll keeps the chart row at the reading line within 2 px
+ok   I16 the pill starts the closed sheet: on built-in song 10 at 1280 x 800 with Song info closed, the chart moves within 1.2 s of the Scroll pill
+ok   I17 reading position held from the top: on built-in song 10 scrolled from the top, opening Song info 1 s into the scroll keeps the reading row within 2 px of an untouched scroll for every frame of the next 600 ms, at 390 x 844 and 1280 x 800
+ok   I11 keyboard and motion: a button with aria-expanded and aria-controls, Enter and Space toggle it with focus kept, no transition with reduced motion
+ok   I12 odd text: an apostrophe, curly quotes and typed markup show as the same characters and make no element
+ok   I13 fits at 360 px: one meta line, a row at least 44 px tall, no sideways scroll closed or open
+ok   I14 signed out: on the song page the row works and no notes request is sent
+ok   I6 every mount: the editor preview shows the row closed
+ok   I6 every mount: a band song (real Worker) shows the row closed
+ok   I7 band notes: the count is on the row, the notes are inside the panel and never above the sheet, members and admins see the right row
+ok   I7 band notes: an admin's Save note and Delete in the open panel change the row's count at once
+ok   I14 no signal: on a band song whose notes request fails the row shows with no count, the fields open, no error and no waiting mark
+ok   I6 every mount: the gig sheet shows the row closed
+ok   I6 every mount: a band song opened from My Songs search shows the row closed
+ok   I6 every mount: the import preview shows the row closed
+ok   I15 account switch: after a member signs out on this phone, signed out, a second account outside the band, and that account in the band with no signal for notes see none of the first account's notes or count
+ok   no page errors
+check:song-info passed
+song-info control(base 24a382c) exit 0

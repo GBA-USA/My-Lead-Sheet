@@ -1,0 +1,46 @@
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   signed-out use calls only the one GET /api/me until the sheet opens (http://localhost:34721/api/me)
+ok   printing the app still prints the page
+ok   Settings offers Sign in
+ok   Sign in offers Face ID or fingerprint
+ok   sign-in: no sideways overflow at 390px (page 390, sheet 12..378)
+ok   sign-in: links the privacy page (privacy.html)
+ok   the sheet's privacy link opens the privacy page (200 text/html)
+ok   Create an account opens
+ok   the passkey button waits for a name
+ok   create: no sideways overflow at 390px (page 390, sheet 12..378)
+ok   create: links the privacy page (privacy.html)
+ok   Face ID or fingerprint creates the account
+ok   the phone holds one passkey for this site
+ok   the account shows the name and @handle the server made (Sam Rivera, @samrivera)
+ok   Remove is off while Face ID or fingerprint is the only way
+ok   after sign-in the account sheet says Backed up
+ok   account: no sideways overflow at 390px (page 390, sheet 12..378)
+ok   account: links the privacy page (privacy.html)
+ok   Sign out
+ok   Sign in with the passkey the phone made
+ok   the passkey signs back in to the same account
+ok   Settings offers Account
+ok   after a reload the session cookie still opens the account
+ok   the backup-code routes are gone (404) (404, 404)
+ok   Sign out again
+ok   Escape closes the sheet
+ok   Settings offers Sign in
+ok   a browser without passkeys says Open in Safari or Chrome (This browser can't use Face ID or fingerprint sign-in. Open Groovist in Safari or Chrome.)
+ok   and offers no Face ID button there
+ok   no-passkeys: no sideways overflow at 390px (page 390, sheet 12..378)
+ok   no-passkeys: links the privacy page (privacy.html)
+ok   no page errors ()
+check:account passed
+account control(base 24a382c) exit 0

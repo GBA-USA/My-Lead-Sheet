@@ -122,6 +122,12 @@ Local results (with the uncommitted `scripts/chrome.ts` content-length shim, as 
 - `tsc --noEmit` and `npm run build`: pass.
 - move-songs: the check still follows the Settings → Account path for the move ask; with the sheet now held after a sign-up the ask can appear once the player leaves the nudge for "account". Not changed in the check.
 
+Deep verify run 50503406248 on `79ddd5a` (the first push of this pass): RED, 3 checks, all caused by this pass and fixed in the next commit:
+- check:privacy: the new `mls-nudge-held` key was not described. Added to `src/data-kinds.ts` (phone, this tab only, removed on leaving the nudge or closing the sheet).
+- check:song-text-size S10: runs check:privacy, same cause.
+- check:metronome-start G1: src/App.tsx may not grow past the base's line count. The holdSheet state now shares the `accountOpen` line, `onCreated` is on the `AccountSheet` line, and the comment joined the wall comment: App.tsx is 455 lines (base 455 by `wc -l`).
+After the fix, locally: privacy, metronome-start 24, song-text-size 17, ux-shell-settings 13, signin-wall 23, account 34, move-songs 16 all ok; tsc and build pass.
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |

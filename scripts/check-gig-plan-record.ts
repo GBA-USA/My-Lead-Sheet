@@ -7,6 +7,7 @@ import type { SongContent } from "../src/band-library-model.ts";
 import type { ChatMessage } from "../src/chat-model.ts";
 import { againDraft, draftChanged, draftProblem, draftReducer, fitDraft, gigDraftKey, gigLine, newDraft, planBody, type GigDraft, type GigPlan } from "../src/gig-plan-model.ts";
 import type { passwordPlayer } from "./app-page.ts";
+import { gigDay, todayPlus } from "./gig-dates.ts";
 
 /**
  * P2, gigs and rehearsals become real plans and real records (persona PERSONA-FABLE-PLAN P2). One case per pass
@@ -86,10 +87,11 @@ await check("draft survives a reload and is offered back; a reload or tab close 
   for (const [field, value] of [["startTime", "19:00"], ["callTime", "18:15"], ["venue", "Elks Lodge"], ["address", "12 Main St"], ["notes", "Bring the DI box."]] as const) draft = draftReducer(draft, { type: "detail", field, value });
   assert.deepEqual([draft.kind, draft.startTime, draft.callTime, draft.venue, draft.address, draft.notes], ["rehearsal", "19:00", "18:15", "Elks Lodge", "12 Main St", "Bring the DI box."], "each new action sets its field");
   assert.deepEqual([draft.name, draft.date, draft.lineup, draft.leader], [fresh.name, fresh.date, fresh.lineup, fresh.leader], "and leaves the rest alone");
-  const ready = draftReducer(draftReducer(fresh, { type: "name", name: "Friday" }), { type: "date", date: "2026-11-27" });
+  const draftDate = todayPlus(14);
+  const ready = draftReducer(draftReducer(fresh, { type: "name", name: "Friday" }), { type: "date", date: draftDate });
   assert.equal(draftProblem(ready), null, "name, date and lineup are enough; the new fields stay optional");
   assert.equal(draftProblem({ ...ready, venue: "Elks Lodge", notes: "x" }), null, "filled-in details change nothing");
-  assert.equal(draftProblem({ ...draft, date: "2026-11-27" }), "Give the gig a name.", "a rehearsal still needs a name");
+  assert.equal(draftProblem({ ...draft, date: draftDate }), "Give the gig a name.", "a rehearsal still needs a name");
   assert.equal(draftChanged(fresh, newDraft(["terry", "mike", "dana"], "terry")), false, "an untouched form is not a draft");
   assert.equal(draftChanged(draftReducer(fresh, { type: "detail", field: "venue", value: "Elks Lodge" }), fresh), true, "typing a venue is");
   const offOn = draftReducer(draftReducer(fresh, { type: "toggleLineup", userId: "dana" }), { type: "toggleLineup", userId: "dana" });
@@ -266,7 +268,15 @@ async function boxCases() {
     /** A fresh document, so nothing typed during sign-up counts as a tap that would let a beforeunload warning open a dialog. */
     await reload();
 
-    const planApi = (who: Player, over: Record<string, unknown> = {}) => who.call("/api/bands/gig/plan", { bandId, setlistId, name: "Friday at the Elks", date: "2026-11-27", ...over });
+    const REHEARSAL_DATE = todayPlus(8);
+    const REHEARSAL_LINE = `Rehearsal · ${gigDay(REHEARSAL_DATE)} · 7:00 PM (call 6:15) · Elks Lodge`;
+    const DEFAULT_DATE = todayPlus(14);
+    const AGAIN_DATE = todayPlus(15);
+    const SLOW_DATE = todayPlus(21);
+    const STALE_DATE = todayPlus(28);
+    const SIDE_DATE = todayPlus(35);
+
+    const planApi = (who: Player, over: Record<string, unknown> = {}) => who.call("/api/bands/gig/plan", { bandId, setlistId, name: "Friday at the Elks", date: DEFAULT_DATE, ...over });
     const open = async (who: Player, id: string): Promise<View> => {
       const reply = await who.call("/api/bands/gig/open", { bandId, gigId: id });
       assert.equal(reply.status, 200, `the gig opens (${js(reply.body)})`);
@@ -285,7 +295,7 @@ async function boxCases() {
     const needG1 = async () => {
       if (g1) return;
       g1 = gigId();
-      assert.equal((await planApi(terry, { gigId: g1, name: "Thursday rehearsal", date: "2026-11-21", ...DETAILS })).status, 200, "Terry plans Thursday rehearsal");
+      assert.equal((await planApi(terry, { gigId: g1, name: "Thursday rehearsal", date: REHEARSAL_DATE, ...DETAILS })).status, 200, "Terry plans Thursday rehearsal");
     };
 
     await check("plan form saves type, start time, call time, venue, address and notes and the card shows them", async () => {
@@ -293,7 +303,7 @@ async function boxCases() {
       await atForm(bandId);
       assert.equal(await chosen(bandId, "Gig"), true, "Gig is chosen to start with");
       await setField(bandId, "Gig name", "Thursday rehearsal");
-      await setField(bandId, "Date", "2026-11-21");
+      await setField(bandId, "Date", REHEARSAL_DATE);
       await choose(bandId, "Rehearsal");
       assert.equal(await chosen(bandId, "Rehearsal"), true, "Rehearsal is chosen after the tap");
       assert.equal(await site.evaluate<string>(`${fieldOf(bandId, "Start time")}?.type`), "time", "Start time is the phone's own time picker");
@@ -310,7 +320,7 @@ async function boxCases() {
       await openGigs(bandId);
       await app.until(`!!${card(bandId, id)}`, "the Thursday rehearsal card", 15000);
       const text = await cardText(bandId, id);
-      for (const shown of [LINE, DETAILS.address, DETAILS.notes]) assert.ok(text.includes(shown), `the card shows ${js(shown)} (${text.slice(0, 300)})`);
+      for (const shown of [REHEARSAL_LINE, DETAILS.address, DETAILS.notes]) assert.ok(text.includes(shown), `the card shows ${js(shown)} (${text.slice(0, 300)})`);
 
       const bad: [string, Record<string, unknown>][] = [
         ["a kind that is neither", { kind: "concert" }],
@@ -335,13 +345,13 @@ async function boxCases() {
       await needG1();
       const posted = await gigCards(g1);
       assert.equal(posted.length, 1, "one gig card in the band chat");
-      assert.ok(posted[0].text.includes(LINE), `the chat card's words hold the line (${js(posted[0].text)})`);
+      assert.ok(posted[0].text.includes(REHEARSAL_LINE), `the chat card's words hold the line (${js(posted[0].text)})`);
       await openGigs(bandId);
       await app.until(`!!${card(bandId, g1)}`, "the card");
-      assert.ok((await cardText(bandId, g1)).includes(LINE), "the card shows the same line");
+      assert.ok((await cardText(bandId, g1)).includes(REHEARSAL_LINE), "the card shows the same line");
       await site.evaluate(`location.hash = ${js(`#/gig/${bandId}/${g1}`)}`);
       await app.until(`!!document.querySelector(${js(`.gig-view[data-gig="${g1}"] header`)})`, "the live screen", 15000);
-      await app.until(`document.querySelector(${js(`.gig-view[data-gig="${g1}"] header`)}).textContent.includes(${js(LINE)})`, "the line in the live screen's title", 15000);
+      await app.until(`document.querySelector(${js(`.gig-view[data-gig="${g1}"] header`)}).textContent.includes(${js(REHEARSAL_LINE)})`, "the line in the live screen's title", 15000);
       assert.ok((await site.evaluate<string>(`document.querySelector(${js(`.gig-view[data-gig="${g1}"] header`)}).textContent`)).includes("Thursday rehearsal"), "with the gig's name");
     });
 
@@ -349,7 +359,7 @@ async function boxCases() {
     await check("ending a gig moves it to Past; it is not deleted", async () => {
       await needG1();
       gB = gigId();
-      assert.equal((await planApi(terry, { gigId: gB, name: "Barn dance", date: "2026-11-27", venue: "The Barn" })).status, 200, "Terry plans the Barn dance");
+      assert.equal((await planApi(terry, { gigId: gB, name: "Barn dance", date: DEFAULT_DATE, venue: "The Barn" })).status, 200, "Terry plans the Barn dance");
       await openGigs(bandId);
       await app.until(`!!${card(bandId, gB)}`, "the Barn dance card", 15000);
       assert.equal((await gigsLayout(bandId)).past, false, "no Past while no gig has ended");
@@ -399,11 +409,11 @@ async function boxCases() {
       );
       const switches = await site.evaluate<number>(`[...${plan(bandId)}.querySelectorAll("input[role=switch]")].filter((s) => s.checked).length`);
       assert.equal(switches, past.lineup.length, "with the same lineup switched on");
-      await setField(bandId, "Date", "2026-11-28");
+      await setField(bandId, "Date", AGAIN_DATE);
       await app.click("Send to band", form(bandId));
       await notice("Sent Thursday rehearsal to the band.");
       const made = (await open(mike, again)).gig;
-      assert.deepEqual([made.date, made.setlistId, [...made.lineup].sort(), made.leader, detailsOf(made)], ["2026-11-28", setlistId, [...past.lineup].sort(), past.leader, DETAILS], "the new gig has the old plan on the new date");
+      assert.deepEqual([made.date, made.setlistId, [...made.lineup].sort(), made.leader, detailsOf(made)], [AGAIN_DATE, setlistId, [...past.lineup].sort(), past.leader, DETAILS], "the new gig has the old plan on the new date");
       assert.equal((await open(mike, g1)).gig.status, "ended", "and the past gig stays as it was");
     });
 
@@ -463,7 +473,7 @@ async function boxCases() {
       const id = await openPlan(bandId, setlistId);
       await atForm(bandId);
       await setField(bandId, "Gig name", "Slow night");
-      await setField(bandId, "Date", "2026-12-04");
+      await setField(bandId, "Date", SLOW_DATE);
       await site.evaluate("window.__stallPlan = true");
       const sentAt = Date.now();
       await app.click("Send to band", form(bandId));
@@ -488,7 +498,7 @@ async function boxCases() {
       const id = await openPlan(bandId, setlistId);
       await atForm(bandId);
       await setField(bandId, "Gig name", "Stale night");
-      await setField(bandId, "Date", "2026-12-11");
+      await setField(bandId, "Date", STALE_DATE);
       const cookies = (await site.send("Network.getCookies", { urls: [origin] })).cookies as { name: string; value: string; domain: string; path: string; secure: boolean; httpOnly: boolean; sameSite?: string; expires: number }[];
       const samCookie = cookies.find((c) => c.name === "mls_session");
       assert.ok(samCookie, "Sam's session cookie in the browser");
@@ -528,7 +538,7 @@ async function boxCases() {
       await openPlan(side.bandId, sideSet);
       await atForm(side.bandId);
       await setField(side.bandId, "Gig name", "Side gig");
-      await setField(side.bandId, "Date", "2026-12-18");
+      await setField(side.bandId, "Date", SIDE_DATE);
       assert.equal((await terry.call("/api/bands/remove", { bandId: side.bandId, userId: sam.userId })).status, 200, "Terry removes Sam meanwhile");
       await app.click("Send to band", form(side.bandId));
       await app.until(`(${form(side.bandId)}?.textContent ?? "").includes("You're not in this band any more.")`, "the refusal's own words", 15000);
@@ -794,7 +804,7 @@ async function beforeColumns() {
       players.push(terry, mike);
       bandId = (await newBand(terry, "The Old Notes", [mike])).bandId;
       const setlistId = await shareSet(terry, bandId, SONGS, "Old set");
-      const made = await terry.call("/api/bands/gig/plan", { bandId, setlistId, name: "Old Friday", date: "2026-11-13" });
+      const made = await terry.call("/api/bands/gig/plan", { bandId, setlistId, name: "Old Friday", date: todayPlus(2) });
       assert.equal(made.status, 200, `Terry plans Old Friday (${js(made.body)})`);
       oldGig = made.body.gig.gigId;
     } finally {
@@ -833,7 +843,7 @@ async function beforeColumns() {
         assert.deepEqual([ended.status, ended.body.gig?.status], [200, "ended"], "Terry ends it");
         const after = await mike.call("/api/bands/gig/list", { bandId });
         assert.deepEqual((after.body.past as View[] | undefined)?.map((view) => view.gig.gigId), [oldGig], "and it moves to Past");
-        const again = await terry.call("/api/bands/gig/plan", { bandId, setlistId: pack.body.gig.setlistId, name: "New Friday", date: "2026-11-20", ...DETAILS });
+        const again = await terry.call("/api/bands/gig/plan", { bandId, setlistId: pack.body.gig.setlistId, name: "New Friday", date: todayPlus(9), ...DETAILS });
         assert.equal(again.status, 200, "the same room then takes a gig with every new field");
         assert.deepEqual(detailsOf(again.body.gig), DETAILS, "and keeps them");
       });

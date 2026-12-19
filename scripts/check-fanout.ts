@@ -18,6 +18,7 @@ import type { GigState, Op } from "../src/gig-state.ts";
 import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { todayPlus } from "./gig-dates.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -944,7 +945,7 @@ try {
   const setlist = await lee.call("/api/bands/library/share-setlist", { bandId, name: "Fan-out set", songIds: [shared.body.songId], tags: [], choice: "public", localId: null });
   const lineup = [lee, fran, gus, sam].map((p) => p.userId);
   const planGig = async (name: string, leader: Player, backup: Player, people: string[]) => {
-    const planned = await lee.call("/api/bands/gig/plan", { bandId, setlistId: setlist.body.setlistId, name, date: "2026-11-27", lineup: people, leader: leader.userId, backup: backup.userId });
+    const planned = await lee.call("/api/bands/gig/plan", { bandId, setlistId: setlist.body.setlistId, name, date: todayPlus(14), lineup: people, leader: leader.userId, backup: backup.userId });
     assert.equal(planned.status, 200, `Lee plans ${name} (${js(planned.body)})`);
     return planned.body.gig.gigId as string;
   };

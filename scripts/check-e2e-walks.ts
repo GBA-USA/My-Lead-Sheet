@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openHeadless, type Headless } from "./headless.ts";
+import { todayPlus } from "./gig-dates.ts";
 
 /**
  * Four end-to-end walks of the main player paths, each at Galaxy Z Fold 7 folded (344x882) and unfolded (884x1104)
@@ -42,7 +43,7 @@ const WRONG_NOTE = "That @name and password don't match. Check both and try agai
 const SET_NAME = "Walk Set";
 const NO_BANDS = "No bands yet. Make one, or scan a bandmate's code.";
 const BAND_TABS = ["Songs", "Chat", "Gigs", "Members"];
-const GIG = { name: "Walk Night at the Mill", date: "2026-12-19" };
+const GIG = { name: "Walk Night at the Mill", date: todayPlus(7) };
 const CHAT_LINE = "Walk band: soundcheck at six";
 
 /** Made-up songs: invented titles and lyrics, never real ones. */

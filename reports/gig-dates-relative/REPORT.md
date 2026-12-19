@@ -144,3 +144,18 @@ Note: `q` was not used on this laptop; every check ran in the foreground, one at
 | moved dates follow the run day | Forward-clock `2027-03-01` runs with `SHIM_REJECT_PAST=1`: all 5 shimmed checks FAIL on old code (exit 1, 2026 dates PAST) and PASS on new code (exit 0, same case counts, `2027-03-03..2027-04-05` UPCOMING); `check:gig-date-window` `PAST_DATE = todayPlus(-24)` computes `2026-11-25` on `2026-12-19` and `2027-02-05` on `2027-03-01` (Node-only shim limitation for live `workerd`/Edge explained) | PASS | `L/old-2027-*.log`, `L/new-2027-*.log` |
 | each owned check still green, same case count | All 6 owned checks passed on start head and 3/3 after edits with identical case counts (12, 18, 8, 39, 22, 13) and 0 case-title diffs; `build` and `check:one-copy` exit 0 | PASS | `L/base-*.log`, `L/after-*-{1,2,3}.log`, `L/after-fanout-1-rerun.log`, `L/after-build.log`, `L/after-one-copy.log` |
 | product untouched | `git status --short` and `git diff --stat` list only `scripts/gig-dates.ts` (new) and the 6 owned `scripts/check-*.ts` files (+54/-34); `check-gig-date-window.ts` pure cases (lines 146-286) have 0 diff | PASS | `steps/235/output.txt`, `steps/239/output.txt` |
+
+## Fix round: PR #284 at 2445329 (CI run 50477501073)
+
+Goal: make `check:song-paste` and `check:password` pass on PR #284. Neither failure comes from this PR's code. Both are one-off timing failures under CI load, so no product or check code changes in this round.
+
+| Failing item | Answer | Proof |
+|---|---|---|
+| `check:song-paste` | WHY NOT: nothing to fix. Case 21 timed out waiting for the service worker before going offline (`timed out waiting for the service worker at http://127.0.0.1:35973/#/song/19`). All other cases passed. | The tree at 2445329 matches c37a8e5 outside `reports/` (`git diff --stat c37a8e5 2445329` lists only `reports/gig-dates-relative/EDGE-CASES-row.md` and `REPORT.md`). Deep verify run 50472915900 at c37a8e5 passed it (`check:song-paste 0 128s 1`). The one rerun on 2445329 on the laptop passed (`q: [song-paste] exit=0`). |
+| `check:password` | WHY NOT: nothing to fix. `assert.ok(await click("Change password"))` at `scripts/check-password.ts:380` returned false once. CLAUDE.md lists `check:password` as known flaky under load. | Same tree identity as above. Run 50472915900 passed it (`check:password 0 39s 1`). The one rerun on 2445329 on the laptop passed (`q: [password] exit=0`). |
+
+- `npm run build`: `q: [build] exit=0`.
+- Neither failing check imports `scripts/gig-dates.ts` or any check script this PR changes.
+- Repro-first step: no case was added. A case that fails at 2445329 and passes after a fix would have to be invented, because the head already passes both checks and has a green Deep verify on the same tree.
+- Make it impossible: CHECK=none. The flake sources are `scripts/check-song-paste.ts` case 21 (the service-worker wait before going offline) and `scripts/check-password.ts:380` (a click right after `toAccount()`). This PR does not touch those files, so they are out of scope here. They are left for the batch-end pass.
+- Not run, as briefed: the full suite and `npm run verify`.

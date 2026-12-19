@@ -283,8 +283,7 @@ const api = createServer((request, response) => {
     response.writeHead(status, { "content-type": "application/json" });
     response.end(js(body));
   };
-  // signin-wall setup flip: the stub answers as a Worker with accounts not required ("accountRequired": false).
-  if (path === "/api/me") return signedIn ? reply(200, { account: named }) : reply(401, { error: "signed-out", accountRequired: false });
+  if (path === "/api/me") return signedIn ? reply(200, { account: named }) : reply(401, { error: "signed-out", accountRequired: true });
   if (path === "/api/auth/sign-out") {
     signedIn = false;
     return reply(200, { ok: true });
@@ -383,7 +382,13 @@ if (site) {
     const reload = async (signedInAfter = true) => {
       await s.evaluate("window.__beforeReload = true");
       await s.send("Page.reload");
-      await until(`!window.__beforeReload && !!document.querySelector(".shell-header")`, "the reload", 15000);
+      await until(
+        signedInAfter
+          ? `!window.__beforeReload && !!document.querySelector(".shell-header")`
+          : `!window.__beforeReload && document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`,
+        "the reload",
+        15000,
+      );
       if (signedInAfter && (await s.evaluate<boolean>(`location.hash === "#/songs"`)))
         await until(`!!${addButton}`, "+ Add a song after the reload", 15000);
       await settle(600);
@@ -586,11 +591,8 @@ if (site) {
       await until(`document.querySelector(".account-sheet")?.dataset.step === "sign-out"`, "the Sign out? ask (Ben has no other way back in)");
       await tap(`document.querySelector(".account-sheet")`, "Sign out");
       await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out");
-      await tap("document", "✕");
-      await app.closeMenu();
-      await s.evaluate(`location.hash = "#/songs"`);
-      await settle(600);
-      assert.equal(await s.evaluate<boolean>(`!!${addButton}`), false, "signed out, My Songs has no + Add a song");
+      assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, "signed out, the sign-in wall has no close button");
+      assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".shell-header")`), false, "signed out, nothing of the app shows behind the sign-in wall");
       assert.equal(await isOpen(), false, "and no editor");
       assert.deepEqual(
         await newSongKeys(),
@@ -599,6 +601,8 @@ if (site) {
       );
       await reload(false);
       await settle(800);
+      assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, "a signed-out reload stays on the sign-in wall with no close button");
+      assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".shell-header")`), false, "a signed-out reload shows nothing of the app behind the wall");
       assert.equal(await isOpen(), false, "a signed-out reload opens nothing");
 
       signedIn = true;

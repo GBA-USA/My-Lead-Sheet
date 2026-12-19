@@ -1,0 +1,96 @@
+signin-flip-songs, in-cook self-check fix pass 1. Branch cook/signin-flip-songs. Judged head: 384e396.
+Each finding: the case that reproduces it, its result at 384e396, its result now. Logs are q logs in
+C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-songs-self-fix1_20261218-083736\tool-logs.
+fate-old = 20261218-091750-16286-fate-old2.log (fate-check at 384e396, exit=1, 28 FAIL)
+fate-new = 20261218-091753-16309-fate-new2.log (fate-check on this branch, exit=0, all ok)
+bite     = 20261218-085057-16034-bite.log (full bite run; its one MISS was the old tap-guard row, replaced below)
+
+P0-1 setlist-builder B45/B46 path filter
+  repro:   bite row p0-1-old-head-misses (mutant: a drop calls api("/api/backup"); 384e396's check)  want ok   -> met: B45 ok (bite:57)
+  fixed:   bite row p0-1-fixed-catches   (same mutant; this check)                                 want FAIL -> met: B45 and B46 FAIL (bite:118)
+  gate:    fate-old lines 1-2 FAIL ("no filter drops /api/backup or /api/bands", "keep the base's words"); fate-new ok
+
+P0-2 setlist-builder dead Move them branch, unlogged boot sign-up
+  repro:   fate-old line 3 "no Move them branch that can no longer run" FAIL,
+           line 30 "every case moved behind a sign-up is in REPORT" FAIL
+  fixed:   fate-new both ok; bite row builder-reorder-not-saved met: B3 and B45 FAIL (bite:178)
+
+P0-3 library-consistency 3b moved, unlogged
+  repro:   fate-old line 30 FAIL (no REPORT), lines 28-29 (case and count rows) FAIL
+  fixed:   REPORT rule-flip and fate rows, fate-new ok; bite row library-3b-no-query-words met (bite:321)
+
+P0-4 list-rows R1 signed in, unlogged
+  repro:   fate-old line 23 (count row) and 30 FAIL; fixed: fate-new ok; bite row list-rows-no-artist met: "R1 My Songs row" FAIL (bite:276)
+
+P0-5 hold-tip account-switch steps changed, unlogged
+  repro:   fate-old line 21 and 30 FAIL; fixed: fate-new ok; bite row hold-tip-never-shows met (bite:256)
+
+P0-6 my-songs-per-account signed-out assert deleted
+  repro:   fate-old line 4 "the signed-out-after-a-sign-in assert is kept" FAIL
+           (the first gate matched the :303 assert of another case and passed at 384e396; pinned to the restored words in 7d16e00)
+  fixed:   fate-new ok; bite row wall-off-my-songs-per-account met: "walled new phone" and "hold tip across an account switch" FAIL (bite:356)
+
+P2 REPORT missing / evidence unproven
+  repro:   fate-old lines 5-7 "REPORT.md exists / starts with the HANDOFF / ends with the EVIDENCE table" FAIL, line 31 retired-check pairing FAIL
+  fixed:   fate-new all ok. Bites: every row met (bite.log rows plus 20261218-091407-16165-bite-tapguard2.log:
+           tap-guard-delete-under-add, tap-guard-double-save). Ten checks x3 and the baseline: see REPORT EVIDENCE.
+
+================================================================================================================
+Self-check fix pass 1 (judge head 90c642e, code 14d45aa). Logs: q logs in
+C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-songs-self-fix1_20261218-124756\tool-logs.
+Judge logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-songs-self-verify_20261218-123934\tool-logs.
+
+P0 reorderFetches let every backup with no saving drop before it go as the follow
+  mutant:  commitReorder saves inside `void fetch("/api/backup").finally(...)` (the judge's repro)
+  repro:   bite row p0-fetch-before-save-14d45aa-misses (14d45aa's check)  want ok   -> met: B45, B46 ok
+           (20261218-125925-18451-bite-selffix.log:41-42, :57)
+  fixed:   bite row p0-fetch-before-save-fixed-catches  (this check)      want FAIL -> met: B45, B46 FAIL on
+           "the reorder asked the network for nothing" (bite-selffix.log:102-103, :118); "bite: all 3 rows met", tree clean
+  green:   check:setlist-builder x3 unmutated -> exit=0, 50 ok, "all passed" x3
+           (20261218-125620-18334-builder-r1.log, 20261218-130439-18474-builder-r2.log, 20261218-130712-18503-builder-r3.log)
+
+P2 REPORT P0-1 text, Rule flips row, EDGE-CASES row described the pointerup rule
+  fixed:   rewritten for `window.__savesAt`, the backup-then-bands chain and settleFollow; P0-1 evidence now cites
+           bite-rerun.log:61 (fixed) and bite.log only for the old-head row
+
+P2 x3 and baseline UNPROVEN
+  fixed:   REPORT EVIDENCE cites fix1's nine x3 logs (0 FAIL each) and the baseline log (50 ok, about 152 s);
+           setlist-builder x3 at this code: green (row above)
+
+P2 REPIN-NEEDED: none
+  fixed:   REPORT HANDOFF lists the moved sites as REPIN-NEEDED lines for CoS
+
+P3 nits
+  tap-guard Case 1 bite: REPORT cites judge/20261218-124539-18032-judge-bite-tapguard-case1.log (met)
+  B45 "this case runs signed in": deleted (firstBackup already waits for that key)
+  library-consistency checkWall: the until waits for the start step only; the two asserts carry the wall
+           -> check:library-consistency exit=0 (20261218-125853-18422-library-consistency-r1.log);
+              bite wall-off-library-consistency met: "after sign-out: the sign-in wall has no close button" FAIL (bite-selffix.log:151, :160)
+  fate-check at this commit: exit=0, "fate-check: all ok" (20261218-125618-18313-fate-new.log)
+  my-songs-per-account waitForWall: kept (its asserts at :511-512 follow settle(300); REPORT says why)
+  timing limit: written in REPORT What changed and EDGE-CASES-row.md
+
+================================================================================================================
+P3 nits (fix pass 1)
+  hold-setlists :229 duplicate: deleted, fate row "retired", covered by the existing signed-in case; fate-new count row 23 -> 22 ok.
+  library-consistency one more case: fate row for the kept storage-level case and the new screen wall case; count row 21 -> 22 ok.
+  tap-guard Case 2 vs Case 4: kept and logged; Case 2 bites on its own mutation (tap-guard-delete-under-add).
+
+================================================================================================================
+signin-flip-songs, in-cook self-check fix pass 2 (judge4 verdict FAIL at cb77aed). Branch cook/signin-flip-songs.
+Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-songs-self-fix1-s2_20261218-174638\tool-logs.
+
+P2 EVIDENCE rows cite logs that do not exist (.cook-report.md, scratch check-settle.out / check-song-paste.out)
+  case:    fate-check.mjs gates "no EVIDENCE row rests on a scratch file", "every q log the EVIDENCE table cites
+           exists", "every EVIDENCE row cites a log"
+  repro:   node reports/signin-flip-songs/fate-check.mjs cb77aed -> exit=1, "fate-check: 2 FAIL" (scratch-file gate
+           on rows 122, 126, 127, 128; cites-a-log gate on rows 125-128) (20261218-174946-19342-fate-gate-at-cb77aed.log)
+  fixed:   rows 125-128 cite judge4's settle log and this pass's q logs; row 122 no longer names the writer .out
+           -> see "fix2 proof runs" below
+  fix2 proof runs, at 4d9245d (scripts identical to the evidence commit):
+    check:settle x2      exit=1 both, 56 ok, one failed check "are found (41)" vs seen >= 42 (REPIN-NEEDED, expected)
+                         (20261218-175157-19453-fix2-settle.log, 20261218-175724-19507-fix2-settle.log)
+    check:song-paste     exit=0, 86 ok (20261218-175735-19538-fix2-song-paste.log)
+    build + signin-wall + 10 owned checks: all exit=0, 0 FAIL (20261218-175957 to 20261218-181438 fix2-*.log)
+    diff names           VERIFY.md, package.json, reports, scripts only (20261218-175156-19428-fix2-diff-names.log)
+  fate-check on the evidence commit d3b2403: exit=0, "fate-check: all ok" (20261218-181805-20084-fix2-fate-evidence.log)

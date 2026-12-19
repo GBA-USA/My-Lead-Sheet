@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { fileURLToPath } from "node:url";
-import { appPage } from "./app-page.ts";
+import { appPage, returningPhone } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { settle, SETTLE_CAP_MS } from "./settle.ts";
 
@@ -59,7 +59,7 @@ type WatchState = {
 
 const boxesOverlap = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
-let signedInApi = false;
+let hasBandApi = false;
 let apiBase = "";
 let apiServer: Server | null = null;
 let site: Site | null = null;
@@ -71,8 +71,8 @@ try {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(body));
     };
-    if (path === "/api/me") return reply(200, { account: signedInApi ? TEST_ACCOUNT : null });
-    if (path === "/api/bands") return reply(200, { bands: signedInApi ? [{ bandId: "band_TapGuard000000000000", name: "Porch Band" }] : [] });
+    if (path === "/api/me") return reply(200, { account: TEST_ACCOUNT });
+    if (path === "/api/bands") return reply(200, { bands: hasBandApi ? [{ bandId: "band_TapGuard000000000000", name: "Porch Band" }] : [] });
     if (path === "/api/bands/library") return reply(200, { songs: [], setlists: [], aliases: {} });
     if (path === "/api/bands/gig/live") return reply(200, { gigs: [] });
     if (path === "/api/chat") return reply(200, { chats: [] });
@@ -89,9 +89,7 @@ try {
     () => apiBase,
     process.platform === "win32" ? ["--no-sandbox"] : [],
   );
-  // signin-wall setup flip: the stub /api/me answers with no accountRequired field, so a fresh profile starts as a phone whose server said "0".
-  await site.send("Page.enable");
-  await site.send("Page.addScriptToEvaluateOnNewDocument", { source: 'try { if (localStorage.getItem("leadSheetsAccountRequired") === null) localStorage.setItem("leadSheetsAccountRequired", "0"); } catch {}' });
+  await returningPhone(site, TEST_ACCOUNT.userId);
 } catch (error) {
   console.log(`FAIL setup: app did not start (${error instanceof Error ? error.message.split("\n")[0] : String(error)})`);
   await site?.close();
@@ -296,7 +294,7 @@ try {
 
   let seq = 0;
 
-  const runSweep = async (mode: "signed-out" | "signed-in") => {
+  const runSweep = async (mode: "signed-in no-bands" | "signed-in") => {
     for (const screen of SCREENS) {
       await setViewport(screen);
       for (const theme of THEMES) {
@@ -411,7 +409,7 @@ try {
     }
   };
 
-  // Navigate and load initial library (signed out first)
+  // Navigate and load initial library (signed in, no bands yet)
   await s.send("Page.navigate", { url: `${origin}/#/setlists` });
   await app.library();
   await setViewport(SCREENS[0]);
@@ -446,9 +444,9 @@ try {
     await closeDialogs();
   });
 
-  // ---------------------------------------------------------------- Case 2: Double and triple tap (signed out, all widths, light & dark)
-  await check("double and triple tap (signed out, all widths, light and dark)", async () => {
-    await runSweep("signed-out");
+  // ---------------------------------------------------------------- Case 2: Double and triple tap (signed in, no bands, all widths, light & dark)
+  await check("double and triple tap (signed in, no bands, all widths, light and dark)", async () => {
+    await runSweep("signed-in no-bands");
   });
 
   // ---------------------------------------------------------------- Case 3: Synchronous double-submit state guard on Save
@@ -473,7 +471,7 @@ try {
   // ---------------------------------------------------------------- Case 4: Double and triple tap (signed in: Share + Show code + Delete present)
   await check("double and triple tap (signed in, all widths, light and dark)", async () => {
     await closeDialogs();
-    signedInApi = true;
+    hasBandApi = true;
     await s.evaluate(`(() => {
       localStorage.setItem("leadSheetsSignedIn", ${js(TEST_ACCOUNT.userId)});
       localStorage.setItem("leadSheetsBackupV2", JSON.stringify({ account: ${js(TEST_ACCOUNT.userId)}, pulled: 0, synced: {}, at: Date.now() }));

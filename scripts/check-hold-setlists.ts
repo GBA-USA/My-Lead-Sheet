@@ -62,7 +62,7 @@ await check("hold-menu.css uses theme tokens only", async () => {
 let apiBase = "";
 const site = await openSite(root, "check-hold-setlists", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 
 try {
@@ -220,19 +220,11 @@ try {
       .then((reply: { data: string }) => writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(reply.data, "base64")));
   };
 
-  // ---- boot, signed out
+  // ---- boot, signed in as Sam
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
+  await until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall", 15000);
+  await app.signUp("Sam Rivera");
   await app.library();
-
-  await check("signed out, a built-in setlist has no Delete", async () => {
-    try {
-      await openSetlists();
-      await openMenu(mineRow("Worship Set"), "Worship Set");
-      assert.deepEqual(await menuItems(), ["Edit", "Live"], "signed out, a built-in setlist offers Edit and Live");
-    } finally {
-      await tidy();
-    }
-  });
 
   await check("a saved-link setlist under Mine shows Live only", async () => {
     try {
@@ -264,8 +256,7 @@ try {
     }
   });
 
-  // ---- Sam signs up; Terry, the bandmate, starts Porch Band and Sam joins it.
-  await app.signUp("Sam Rivera");
+  // ---- Terry, the bandmate, starts Porch Band and Sam joins it.
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
   const porch = ok(await terry.call("/api/bands/create", { name: "Porch Band" }), "Terry makes Porch Band").bandId as string;
   const code = ok(await terry.call("/api/codes", { kind: "band", bandId: porch }), "a band code").code as string;

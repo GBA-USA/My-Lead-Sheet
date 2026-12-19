@@ -337,7 +337,7 @@ const BROWSER_CASES = [
   "B10 rename",
   "B11 delete",
   "B12 a delete stays deleted",
-  "B13 signed out, and a shared phone",
+  "B13 a shared phone",
   "B14 fits, and a full phone",
   "B15 one song twice",
   "B16 delete, then a new one",
@@ -382,7 +382,7 @@ let worker: Awaited<ReturnType<typeof startApi>>["worker"] | null = null;
 try {
   site = await openSite(root, "check-setlist-builder", () => apiBase);
   const origin = site.origin.replace("127.0.0.1", "localhost");
-  const started = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ADMIN_TOKEN, ACCOUNT_BACKUPS_PER_MINUTE: "1000" });
+  const started = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ADMIN_TOKEN, ACCOUNT_BACKUPS_PER_MINUTE: "1000", ACCOUNT_REQUIRED: "1" });
   worker = started.worker;
   apiBase = started.base;
 } catch (error) {
@@ -548,9 +548,12 @@ try {
     await steady(BUILDER_STILL, 150);
   };
 
-  // Navigate to app and seed our test songs + setlists (signed out initially)
+  // Navigate to app, sign up Sam Builder from the wall, and seed our test songs + setlists
   await s.send("Page.navigate", { url: `${origin}/#/songs` });
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall", 15000);
+  await app.signUp("Sam Builder");
   await app.library();
+  await phone360();
   await seedOwnData([
     { id: 901, name: "Drag Trio", songIds: [801, 802, 803] },
     { id: 902, name: "Long Swipe Set", songIds: [801, 802, 803, 804, 805, 806, 807, 808, 809] },
@@ -1561,21 +1564,8 @@ try {
     }
   });
 
-  const ensureSignedIn = async () => {
-    const signedIn = await s.evaluate<boolean>(`!!localStorage.getItem("leadSheetsBackupV2")`);
-    if (!signedIn) {
-      await app.signUp("Sam Builder");
-      // Rule flip (signin-move-songs): this check's songs were made before the account, so Phone A taps Move them on the account screen.
-      const sheet = `document.querySelector(".account-sheet[data-step]")`;
-      await app.openMenu();
-      await app.pick("Account");
-      await app.until(`${sheet}?.dataset.step === "account"`, "the account screen");
-      await app.click("Move them", sheet);
-      await app.until(`![...${sheet}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Move them")`, "the songs made before the account to move");
-      await app.click("✕", `${sheet}?.querySelector(".account-top")`);
-      await app.closeMenu();
-      await phone360();
-    }
+  /** Sam Builder signed up at boot, before any song was seeded, so the account screen asks to move nothing; this waits for the first backup. */
+  const firstBackup = async () => {
     await app.until(
       `(() => { const st = JSON.parse(localStorage.getItem("leadSheetsBackupV2") || "null"); return !!st && st.at !== null; })()`,
       "initial Phone A backup",
@@ -1583,25 +1573,10 @@ try {
     );
   };
 
-  // ---------------------------------------------------------------------------------------------- B9 Show code moved (signed out first, then signed in)
+  // ---------------------------------------------------------------------------------------------- B9 Show code moved
   await check("B9 Show code moved", async () => {
-    // Signed out: no Show code on Setlists screen or inside builder, and nothing asks for sign-in
-    await goSetlists();
-    const showOnScreenSignedOut = await s.evaluate<boolean>(
-      `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Show code") || !!document.querySelector(".setlist-code-show")`,
-    );
-    assert.equal(showOnScreenSignedOut, false, "signed out: no Show code on Setlists screen");
-    await openBuilderFor("Worship Set");
-    await sleep(100);
-    const showInBuilderSignedOut = await s.evaluate<boolean>(
-      `[...document.querySelectorAll(".setlist-builder button")].some((b) => b.textContent.trim() === "Show code")`,
-    );
-    assert.equal(showInBuilderSignedOut, false, "signed out: no Show code inside builder");
-    assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".account-sheet")`), false, "signed out: nothing asks for sign-in");
-    await closeBuilder();
-
     // Sign in and verify Show code moved inside builder
-    await ensureSignedIn();
+    await firstBackup();
     await goSetlists();
     await shoot("setlists-no-show-code");
 
@@ -1659,7 +1634,7 @@ try {
     const MARK = { id: "copy-priv-909", canSendOn: false, from: { name: "Dana" } };
     const NAME_BOX = '.setlist-builder input[aria-label="Setlist name"]';
     const showCode = () => s.evaluate<boolean>(`!!document.querySelector(".setlist-builder .setlist-code-show")`);
-    await ensureSignedIn();
+    await firstBackup();
     await s.evaluate(`(() => {
       const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
       lib.setlists = [...(lib.setlists || []).filter((each) => each.id !== 909), { id: 909, name: ${js(NAME)}, songIds: [801, 802, 803], copy: ${js(MARK)} }];
@@ -1717,7 +1692,7 @@ try {
   });
 
   // Set up Phone B on the same account via password for B12, B16, B17
-  await ensureSignedIn();
+  await firstBackup();
   const me = await s.evaluate<{ userId: string; handle: string }>(`fetch("/api/me").then((r) => r.json()).then((r) => r.account)`);
   const salt = newSalt();
   const key = await passwordKey("violet tram 42 lantern", salt);
@@ -2133,61 +2108,10 @@ try {
     assert.ok(await s.evaluate<boolean>(`!!document.querySelector('section.setlist[aria-label="Filled Again Live"]')`), "the typed name holds after a reload");
   });
 
-  // ---------------------------------------------------------------------------------------------- B13 signed out, and a shared phone
-  await check("B13 signed out, and a shared phone", async () => {
-    // 1. Signed out on Chrome: make a setlist, add 2 songs, reorder, reload, with no sign-in asked
-    if (await s.evaluate<boolean>(`!!localStorage.getItem("leadSheetsBackupV2")`)) {
-      // A loaded phone answers the launch's account check after Settings is already up (CI run 49377336696).
-      const slowAccountCheck = `(() => {
-        const real = window.fetch;
-        window.fetch = function (input, init) {
-          const url = new URL(input instanceof Request ? input.url : String(input), location.href);
-          const held = url.pathname === "/api/me" && (init?.method ?? "GET") === "GET";
-          return held ? new Promise((wait) => setTimeout(wait, 3000)).then(() => real.call(this, input, init)) : real.call(this, input, init);
-        };
-      })()`;
-      const { identifier } = await s.send("Page.addScriptToEvaluateOnNewDocument", { source: slowAccountCheck });
-      try {
-        await reloadSetlists();
-      } finally {
-        await s.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
-      }
-      await app.openMenu();
-      await app.pick("Account");
-      await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "account sheet");
-      await app.click("Sign out", `document.querySelector(".account-sheet")`);
-      await app.until(`!localStorage.getItem("leadSheetsBackupV2")`, "signed out");
-      await s.evaluate(`document.querySelector(".account-sheet .account-close")?.click()`);
-      await app.closeMenu();
-      await phone360();
-    }
-
-    await openNewBuilder();
-    await setInputValue('.setlist-builder input[aria-label="Setlist name"]', "Offline Porch");
-    await app.click("Save", `document.querySelector(".setlist-builder")`);
-    await app.until(`document.querySelector(".setlist-builder h2")?.textContent?.trim() === "Offline Porch"`, "signed-out setlist made");
-    await app.click("+ Add songs", `document.querySelector(".setlist-builder")`);
-    await app.until(`!!document.querySelector(".setlist-picker")`, "picker opens signed out");
-    for (const title of ["Lantern Road", "Copper Kettle"]) {
-      await setInputValue('.setlist-picker input[type="search"]', title);
-      await sleep(80);
-      await s.evaluate(`document.querySelector('.setlist-picker-row input[type="checkbox"]').click()`);
-      await sleep(50);
-    }
-    await app.click("Add", `document.querySelector(".setlist-builder")`);
-    await app.until(`!document.querySelector(".setlist-picker")`, "picker closes");
-    const r0 = await rowCenter(0);
-    await holdAndDrag(1, r0.top - 10, { holdMs: 600 });
-    await sleep(150);
-    assert.deepEqual(await builderTitles(), ["Copper Kettle", "Lantern Road"], "signed-out reorder works");
-    assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".account-sheet")`), false, "no sign-in asked signed out");
-    await closeBuilder();
-
-    await reloadSetlists();
-    assert.deepEqual(await setlistScreenTitles("Offline Porch"), ["Copper Kettle", "Lantern Road"], "signed-out setlist holds after reload");
-
-    // 2. Per-account isolation on a shared phone (MY_SONGS_PER_ACCOUNT="1", like check-library-consistency.ts)
-    const perAcc = await startApi({ MY_SONGS_PER_ACCOUNT: "1" });
+  // ---------------------------------------------------------------------------------------------- B13 a shared phone
+  await check("B13 a shared phone", async () => {
+    // Per-account isolation on a shared phone (MY_SONGS_PER_ACCOUNT="1", like check-library-consistency.ts)
+    const perAcc = await startApi({ MY_SONGS_PER_ACCOUNT: "1", ACCOUNT_REQUIRED: "1" });
     try {
       const sharedStore = new FakeStorage();
       const mod = await loadStorageBackup();
@@ -2390,9 +2314,100 @@ try {
     return copy;
   };
   const isLifted = () => s.evaluate<boolean>(`!!document.querySelector('.setlist-builder [data-dragging="true"]')`);
-  /** Empties the page's list of network fetches; `fetchesSince` then counts the ones made after. */
-  const watchFetches = () => s.evaluate(`performance.clearResourceTimings(); performance.setResourceTimingBufferSize(1000); true`);
-  const fetchesSince = () => s.evaluate<string[]>(`performance.getEntriesByType("resource").map((entry) => entry.name)`);
+  /**
+   * Empties the page's list of network fetches and its list of saving drops; `reorderFetches` then reads the ones
+   * made after. A drop saves inside the builder's own window `pointerup`/`touchend` listener, so a capture listener
+   * reads the stored library before it and again once the event is done: a changed text marks a saving drop.
+   */
+  const watchFetches = () =>
+    s.evaluate(`(() => {
+      performance.clearResourceTimings();
+      performance.setResourceTimingBufferSize(1000);
+      window.__savesAt = [];
+      if (!window.__saveWatch) {
+        window.__saveWatch = true;
+        const onDrop = () => {
+          const at = performance.now();
+          const before = localStorage.getItem("leadSheetsLibraryV2");
+          setTimeout(() => {
+            if (localStorage.getItem("leadSheetsLibraryV2") !== before) window.__savesAt.push(at);
+          }, 0);
+        };
+        addEventListener("pointerup", onDrop, true);
+        addEventListener("touchend", onDrop, true);
+      }
+      return true;
+    })()`);
+  /**
+   * Every fetch since `watchFetches` that the reorder made. Signed in, a save starts the account's follow
+   * (`useShareFollow` in src/share-sync.ts): FOLLOW_AFTER_SAVE_MS = 800 ms after the last save, `/api/backup`, then,
+   * once it answers, `/api/bands`. Only that chain is not the reorder: a backup started 800 ms or more after a recorded
+   * saving drop, and a bands call started after such a backup answered with no saving drop in between. A backup with no
+   * saving drop before it is the reorder's own; `settleFollow` first waits out the follow a reload or Setlists started.
+   */
+  const reorderFetches = () =>
+    s.evaluate<string[]>(`(() => {
+      const saves = window.__savesAt ?? [];
+      const lastSave = (at) => {
+        const before = saves.filter((save) => save <= at);
+        return before.length ? Math.max(...before) : null;
+      };
+      const entries = performance.getEntriesByType("resource");
+      const path = (entry) => new URL(entry.name).pathname;
+      const follows = entries.filter((entry) => {
+        const save = path(entry) === "/api/backup" ? lastSave(entry.startTime) : null;
+        return save !== null && entry.startTime - save >= 800;
+      });
+      const followed = (entry) =>
+        follows.some((backup) => backup.responseEnd > 0 && backup.responseEnd <= entry.startTime && lastSave(entry.startTime) < backup.responseEnd);
+      return entries
+        .filter((entry) => !follows.includes(entry) && !(path(entry) === "/api/bands" && followed(entry)))
+        .map((entry) => entry.name);
+    })()`);
+  /** From the first script of every load, counts the follow's calls in flight and when the last one started or answered. */
+  await s.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `(() => {
+      const real = window.fetch;
+      const follow = (window.__follow = { open: 0, lastAt: 0 });
+      window.fetch = function (input, init) {
+        const call = real.apply(this, arguments);
+        const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
+        if (url.pathname !== "/api/backup" && url.pathname !== "/api/bands") return call;
+        follow.open += 1;
+        follow.lastAt = performance.now();
+        const done = () => {
+          follow.open -= 1;
+          follow.lastAt = performance.now();
+        };
+        call.then(done, done);
+        return call;
+      };
+    })()`,
+  });
+  const FOLLOW_QUIET_MS = 1500;
+  /** Waits until no follow call is in flight and neither a follow call nor the stored library has moved for FOLLOW_QUIET_MS. */
+  const settleFollow = async () => {
+    const quiet = await s.evaluate<boolean>(`new Promise((done) => {
+      const follow = window.__follow;
+      if (!follow) return done(false);
+      let text = localStorage.getItem("leadSheetsLibraryV2");
+      let since = performance.now();
+      const ends = since + 20000;
+      const tick = () => {
+        const now = performance.now();
+        const next = localStorage.getItem("leadSheetsLibraryV2");
+        if (next !== text) {
+          text = next;
+          since = now;
+        }
+        if (follow.open === 0 && now - Math.max(since, follow.lastAt) >= ${FOLLOW_QUIET_MS}) return done(true);
+        if (now > ends) return done(false);
+        setTimeout(tick, 100);
+      };
+      tick();
+    })`);
+    assert.ok(quiet, `the account's follow was quiet for ${FOLLOW_QUIET_MS} ms before the reorder`);
+  };
   const watchPointers = () =>
     s.evaluate(`(() => {
       window.__pointerKinds = [];
@@ -2521,7 +2536,7 @@ try {
   };
 
   await check("B45 a mouse drag moves the song and keeps it", async () => {
-    assert.equal(await s.evaluate<boolean>(`!!localStorage.getItem("leadSheetsBackupV2")`), false, "this case runs signed out, after B13");
+    await firstBackup();
     const before = await readStoredLibrary();
     const taken = before.setlists.filter((set) => REORDER_SETS.some((made) => made.id === set.id)).map((set) => set.id);
     assert.deepEqual(taken, [], "the ids these cases seed are free");
@@ -2533,6 +2548,7 @@ try {
       await openBuilderFor("Mouse Set");
       assert.deepEqual(await builderTitles(), titlesOf(order), "Mouse Set opens in its stored order");
       await watchPointers();
+      await settleFollow();
       await watchFetches();
 
       // 1. Grab the handle of the first song with the mouse and drop it below the third.
@@ -2567,7 +2583,7 @@ try {
 
       const kinds = await pointerKinds();
       assert.ok(kinds.length >= 3 && kinds.every((kind) => kind === "mouse"), `every press here was a mouse (${js(kinds)})`);
-      assert.deepEqual(await fetchesSince(), [], "the reorder asked the network for nothing; it used this phone's store");
+      assert.deepEqual(await reorderFetches(), [], "the reorder asked the network for nothing; it used this phone's store");
       await closeBuilder();
       await reloadSetlists();
       assert.deepEqual(await setlistScreenTitles("Mouse Set"), titlesOf(order), "the mouse order holds after a reload");
@@ -2589,6 +2605,7 @@ try {
       await openBuilderFor("Thumb Set");
       assert.deepEqual(await builderTitles(), titlesOf(order), `${width} px: Thumb Set opens in its stored order`);
       await watchPointers();
+      await settleFollow();
       await watchFetches();
       const moved = await touchHoldDrag(2, await dropYFor(0, 2));
       await sleep(150);
@@ -2599,7 +2616,7 @@ try {
       assert.deepEqual((await storedSetlist(972))?.songRefs, refsOf(order), `${width} px: the held drag is stored`);
       const kinds = await pointerKinds();
       assert.ok(kinds.length >= 1 && kinds.every((kind) => kind === "touch"), `${width} px: the press was a finger (${js(kinds)})`);
-      assert.deepEqual(await fetchesSince(), [], `${width} px: the reorder asked the network for nothing`);
+      assert.deepEqual(await reorderFetches(), [], `${width} px: the reorder asked the network for nothing`);
       await closeBuilder();
       await reloadSetlists();
       assert.deepEqual(await setlistScreenTitles("Thumb Set"), titlesOf(order), `${width} px: the finger order holds after a reload`);
@@ -3097,9 +3114,9 @@ try {
       await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
       const address = server.address();
       const here = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
-      // signin-wall setup flip: no Worker here says accounts are not required, so a fresh profile starts as a phone whose server said "0".
+      // No Worker behind the static deploy server: start as a returning phone on this origin.
       await s.send("Page.enable");
-      await s.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (location.origin === ${js(here)}) { try { if (localStorage.getItem("leadSheetsAccountRequired") === null) localStorage.setItem("leadSheetsAccountRequired", "0"); } catch {} }` });
+      await s.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (location.origin === ${js(here)}) { try { if (localStorage.getItem("leadSheetsSignedIn") === null) localStorage.setItem("leadSheetsSignedIn", "u-returning"); } catch {} }` });
       await s.send("Page.navigate", { url: `${here}/#/setlists` });
       await app.library();
       await phone360();

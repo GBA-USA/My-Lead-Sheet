@@ -102,6 +102,26 @@ Files: band-library:225, band-move:223, band-song-dupes:119, chat-songs:190, cho
 - **check:guest-identity "readGuest" fuzz:** green locally, but it is a real Worker edge, not the wall: `fromBase64Url` (worker/bytes.ts:7-11) uses `atob`, which ignores the 2 spare bits of the last character of the 43-character signature, so an edited cookie that changes only that last character to a sibling decodes to the same bytes. Reproduced 3/3 with a probe (not in the branch). Seed 55714 can't be replayed exactly (random guest id and `Date.now()`); about 15–20% of runs hit it. The signature bytes don't change, so this is not a forgery. The fix (a canonical-encoding check) belongs in worker/, outside this pass. Not edited.
 - **check:tabs-session-end:** one local run failed with "Inspected target navigated or closed" in the widths/themes case; the next 4 passed.
 
+## Fix pass 2 (check:ux-shell-settings, the add-a-password nudge)
+
+Base: merged `origin/mls-int-20261113` at `329325b9` (PR 284 gig-dates-relative) with no conflicts. Branch: `claude/sharp-carson-n2dt4j` (this session can only push here), on top of `8a2aeca6`.
+
+Cause (as CoS found): a passkey sign-up from the wall sets the account, `walled` turns false, the sheet's open test at src/App.tsx (`accountOpen || forced || walled`) turns false, and the sheet also moves from the wall's early return to the app tree, so React would remount it and the `/api/me` effect resets it to "account".
+
+Fix (src/ only, no check edited, worker/bytes.ts untouched):
+- `src/App.tsx`: new `holdSheet` state. `AccountSheet` gets `onCreated` (passed only while walled), which sets it. The sheet stays open on `accountOpen || forced || walled || holdSheet`. `locked` stays `forced || (walled && "wall")`, so the ✕ comes back once signed in. `onClose` clears `holdSheet` with `accountOpen`. The invite effect waits while `holdSheet` is up, as it does for `accountOpen`.
+- `src/App.tsx`: the sheet has `key="account-sheet"`, so React keeps the same sheet when the wall's root gives way to the app's root (same `div`, same keyed child): no remount, the step is kept.
+- `src/account.tsx`: `signedIn(reply, true)` calls `onCreated` (never a plain sign-in). Entering the nudge writes a `sessionStorage` mark (`mls-nudge-held`, the user id); leaving the nudge (any `go` to another step) or closing the sheet clears it. If the sheet ever remounts while the mark matches the `/api/me` account, it opens on the nudge, not on "account". Storage errors are caught (private windows just skip the restore).
+
+**Deviation from the brief, on purpose:** the brief also said to change the early return to `if (walled || holdSheet)`. Tried first: ux-shell-settings went green, but `check:signin-wall` "song chrome" went red (the song page must mount behind the sheet after a sign-up from the wall on #/song/10; with the early return held, only the sheet is on the page: `room 0, covered true`). The stable key keeps the sheet's state without hiding the app, so the early return stays `if (walled)`. Plain sign-in from the wall is unchanged: it never calls `onCreated`, so the wall closes straight into the app (ux-shell-settings:340-341 passes).
+
+Local results (with the uncommitted `scripts/chrome.ts` content-length shim, as in fix pass 1; it is not in the branch):
+- check:ux-shell-settings: 13/13 ok, 4 runs (2 with the early-return variant, 2 with the final key fix). Bite: with src/ reverted it fails "Create account ends on the add-a-password nudge: Create account ended on no sheet (the wall closed and the app opened)".
+- check:signin-wall: 23/23 ok ×2 (final).
+- check:account 34, move-songs 16, guest-no-account 7, guest-reminders 14, join-links 14, ux-passkey-msg-fix 32, account-signout-handles 14, a11y-basics 9, ux-preview-entry 3: all ok; check:password rc 0.
+- `tsc --noEmit` and `npm run build`: pass.
+- move-songs: the check still follows the Settings → Account path for the move ask; with the sheet now held after a sign-up the ask can appear once the player leaves the nudge for "account". Not changed in the check.
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |

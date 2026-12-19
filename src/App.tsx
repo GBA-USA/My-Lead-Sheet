@@ -84,6 +84,7 @@ export function App() {
   // After a 401 (`ended`) the account's data stays on the phone as `owner`'s, but `me`, which signed-in requests go out as, is null until sign-in. With no signal too (`kept`) the band page reads this phone as `owner`, as with no 401.
   const { account, setAccount, checking, owner, ended, endSession, required, waiting } = useAccount(), me = ended ? null : (owner ?? null), signal = useOnline(), kept = ended && !signal, bandMe = kept ? (owner ?? null) : me;
   const [personal, setPersonal] = useStored(() => loadPersonal(owner ?? null), owner);
+  const [holdSheet, setHoldSheet] = useState(false);
   const [accountOpen, setAccountOpen] = useState(() => googleReturn() !== null), offerSignIn = owner === null ? () => setAccountOpen(true) : undefined;
   const [friends, setFriends] = useState<{ code?: string } | null>(null);
   const [bands, setBands] = useState<{ code?: string } | null>(null);
@@ -164,10 +165,10 @@ export function App() {
   useEffect(() => {
     if (!invite || checking || entering) return;
     if (!account && readPayload(invite.code)?.kind !== "guest") return setAccountOpen(true);
-    if (accountOpen) return;
+    if (accountOpen || holdSheet) return;
     dropInvite();
     landings[invite.screen](invite.code);
-  }, [invite, account, checking, entering, accountOpen]);
+  }, [invite, account, checking, entering, accountOpen, holdSheet]);
 
   const back = backHref(route) ?? (under === hash ? null : under);
   const play = useBandPlay(route, owner ?? null), held = useHeldBandSongs(owner ?? null);
@@ -265,9 +266,12 @@ export function App() {
     return savePersonal(owner ?? null, next);
   };
 
-  const sheet = accountOpen || forced || walled ? (
-    <AccountSheet account={account} backup={backup} invite={invite?.line} locked={forced || (walled && "wall")} onAccount={onAccount} onEnded={endSession}
-      onClose={() => { if (forced || walled) return; setAccountOpen(false); if (!account) dropInvite(); }} />
+  // A new account made on the wall keeps the sheet open (holdSheet) so Create ends on its last step, the add-a-password nudge. The key keeps the
+  // same sheet when the wall gives way to the app: React matches a keyed child under the same root, so it is not remounted and its step is kept.
+  const sheet = accountOpen || forced || walled || holdSheet ? (
+    <AccountSheet key="account-sheet" account={account} backup={backup} invite={invite?.line} locked={forced || (walled && "wall")} onAccount={onAccount} onEnded={endSession}
+      onCreated={walled ? () => setHoldSheet(true) : undefined}
+      onClose={() => { if (forced || walled) return; setAccountOpen(false); setHoldSheet(false); if (!account) dropInvite(); }} />
   ) : null;
   // Walled, nothing of the app is on the page behind the sheet: no tab key or tap reaches it, and no data leaves the phone.
   if (walled) return <div className="app" role="main">{waiting ? <div className="bands-tab"><p className="bands-tab-note">Checking…</p></div> : sheet}</div>;

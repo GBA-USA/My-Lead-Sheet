@@ -439,6 +439,24 @@ const afterCreate = (account: Account, config: AuthConfig | null): Step =>
  */
 const CONFIG_WAIT_MS = 3000;
 
+/** The add-a-password nudge's mark for this tab, so a sheet that remounts while the nudge is up shows it again. Cleared on leaving the nudge or closing the sheet. */
+const NUDGE_KEY = "mls-nudge-held";
+const nudgeHeldFor = (): string | null => {
+  try {
+    return sessionStorage.getItem(NUDGE_KEY);
+  } catch {
+    return null;
+  }
+};
+const holdNudge = (userId: string | null) => {
+  try {
+    if (userId) sessionStorage.setItem(NUDGE_KEY, userId);
+    else sessionStorage.removeItem(NUDGE_KEY);
+  } catch {
+    // No storage (a private window): the nudge simply isn't restored after a remount.
+  }
+};
+
 const added = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
 /**
@@ -456,6 +474,7 @@ export function AccountSheet({
   locked = false,
   onAccount,
   onEnded,
+  onCreated,
   onClose,
 }: {
   account: Account | null;
@@ -464,6 +483,8 @@ export function AccountSheet({
   locked?: boolean | "wall";
   onAccount: (account: Account | null) => void;
   onEnded: () => void;
+  /** Called when this sheet makes a new account (never on a plain sign-in), so App keeps the sheet open for Create's last step. */
+  onCreated?: () => void;
   onClose: () => void;
 }) {
   const titleId = useId();
@@ -520,6 +541,8 @@ export function AccountSheet({
       async (reply) => {
         if (!live || accountSet.current) return;
         onAccount(reply.account);
+        // A sheet remounted while a new account's nudge was up goes back to the nudge, not to the account screen.
+        if (returned === null && nudgeHeldFor() === reply.account?.userId) return setStep((current) => (current.name === "loading" ? { name: "nudge" } : current));
         if (returned === "new") {
           const offered = await configured;
           if (live && !accountSet.current) setStep(afterCreate(reply.account, offered));
@@ -560,6 +583,7 @@ export function AccountSheet({
   };
   const close = () => {
     if (asking) dropPhoneAsk();
+    holdNudge(null);
     onClose();
   };
   const moveSongs = async () => {
@@ -586,6 +610,7 @@ export function AccountSheet({
     setSecret("");
     setCurrent("");
     if (next.name === "make-password") setHandle((current) => current || suggestedHandle(name));
+    if (next.name !== "nudge") holdNudge(null);
     setStep(next);
   };
 
@@ -623,8 +648,11 @@ export function AccountSheet({
   };
 
   const signedIn = (reply: SignedIn, created = false) => {
+    if (created) onCreated?.();
     setAccount(reply.account);
-    go(created ? afterCreate(reply.account, config) : { name: "account" });
+    const next = created ? afterCreate(reply.account, config) : { name: "account" as const };
+    go(next);
+    if (next.name === "nudge") holdNudge(reply.account?.userId ?? null);
   };
 
   const create = (action: Action<[displayName: string]>, displayName: string) =>

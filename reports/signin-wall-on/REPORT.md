@@ -110,5 +110,5 @@ Files: band-library:225, band-move:223, band-song-dupes:119, chat-songs:190, cho
 | checks run in required mode by default | check:signin-wall "defaults" (the two `startApi` probes) | PASS | reports/signin-wall-on/logs/signin-wall.log |
 | nothing hard-coded leaked into config | check:portable | PASS | reports/signin-wall-on/logs/portable.log |
 | the other var's config check still passes | check:library-consistency | PASS | reports/signin-wall-on/logs/library-consistency.log |
-| the whole suite is green in required mode | CI Deep verify | UNPROVEN (stopped at 5 REPIN-NEEDED; 4 of the 10 named laptop checks and ux-preview-entry red) | reports/signin-wall-on/logs/{a11y-basics,song-info,ux-layout-fix,account,ux-preview-entry}*.log |
+| the whole suite is green in required mode | CI Deep verify run 50497456279 on 4bef2be (fix pass 1) | FAIL (1 red: check:ux-shell-settings, the nudge after a sign-up from the wall, an app change, see "Still red / open questions"; every other check in the 7 shards passed) | https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/50497456279 |
 | nothing deployed | REPORT statement; grep of logs finds no `wrangler deploy`/`--remote` | PASS | reports/signin-wall-on/logs/ |

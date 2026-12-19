@@ -7,6 +7,7 @@ import type { GigPack, GigPlan } from "../src/gig-pack.ts";
 import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { todayPlus } from "./gig-dates.ts";
 
 /**
  * C15, Plan a gig and download it (FABLE-PLAN C15, PLAN.md 5 `gigs`, 6, 7.14, 8.2). One case per pass condition,
@@ -193,7 +194,11 @@ try {
   assert.equal(setlist.status, 200, `Terry shares the Friday set (${js(setlist.body)})`);
   const setlistId = setlist.body.setlistId as string;
   assert.equal((await terry.call("/api/bands/settings", { bandId, scrollWithLeader: true })).status, 200, "Terry turns Scroll with the leader on");
-  const plan = (who: Phone, over: Record<string, unknown> = {}) => who.call("/api/bands/gig/plan", { bandId, setlistId, name: "Friday at the Elks", date: "2026-11-27", ...over });
+  const ELKS_DATE = todayPlus(7);
+  const DEFAULT_GIG_DATE = todayPlus(14);
+  const BARN_DATE = todayPlus(22);
+  const BRUNCH_DATE = todayPlus(30);
+  const plan = (who: Phone, over: Record<string, unknown> = {}) => who.call("/api/bands/gig/plan", { bandId, setlistId, name: "Friday at the Elks", date: DEFAULT_GIG_DATE, ...over });
   const open = (who: Phone, gigId: string) => who.call("/api/bands/gig/open", { bandId, gigId });
   const pack = (who: Phone, gigId: string) => who.call("/api/bands/gig/pack", { bandId, gigId });
   const setLineup = (who: Phone, gigId: string, lineup: string[]) => who.call("/api/bands/gig/lineup", { bandId, gigId, lineup });
@@ -221,12 +226,12 @@ try {
   let g3 = "";
   /** Friday at the Elks: the gig Sam plans on the phone in the first case, or, when that failed, one Terry plans here so the later cases still try their own claim. */
   const needG1 = async () => {
-    if (!g1) g1 = viewOf(await plan(terry, { name: "Friday at the Elks", date: "2026-11-20" }), "Terry plans Friday at the Elks").gig.gigId;
+    if (!g1) g1 = viewOf(await plan(terry, { name: "Friday at the Elks", date: ELKS_DATE }), "Terry plans Friday at the Elks").gig.gigId;
   };
   /** Sunday brunch: planned by Terry with Mike leading, so a leader who is not an admin can be told apart from both. */
   const needG3 = async (): Promise<GigView> => {
     if (g3) return viewOf(await open(mike, g3), "Mike reads Sunday brunch");
-    const third = viewOf(await plan(terry, { name: "Sunday brunch", date: "2026-12-13", leader: mike.userId }), "Terry plans Sunday brunch with Mike leading");
+    const third = viewOf(await plan(terry, { name: "Sunday brunch", date: BRUNCH_DATE, leader: mike.userId }), "Terry plans Sunday brunch with Mike leading");
     g3 = third.gig.gigId;
     return third;
   };
@@ -235,7 +240,7 @@ try {
     await planFromStep("Friday set");
     await app.until(`[...document.querySelectorAll("[role=dialog] label")].some((l) => l.textContent.trim() === "Gig name")`, "the Plan a gig form");
     await setField("Gig name", "Friday at the Elks");
-    await setField("Date", "2026-11-20");
+    await setField("Date", ELKS_DATE);
     await app.shot(shots && `${shots}/gig-plan-form.png`);
     await tap("Send to band");
     await app.until(`!!document.querySelector(".bands-sheet [data-gig], .band-page [data-gig]")`, "the gig card on the band screen", 15000);
@@ -245,7 +250,7 @@ try {
     const posted = (await mike.call("/api/chat/open", { roomId: bandId })).body.messages as ChatMessage[];
     assert.deepEqual(posted.filter((m) => m.kind === "gig").map((m) => m.ref), [g1], "the band chat holds one gig card pointing at this gig");
     const seen = viewOf(await open(mike, g1), "Mike reads the plan");
-    assert.deepEqual([seen.gig.gigId, seen.gig.bandId, seen.gig.setlistId, seen.gig.name, seen.gig.date, seen.gig.leader, seen.gig.status], [g1, bandId, setlistId, "Friday at the Elks", "2026-11-20", sam.userId, "planned"], "planned from the Friday set, with Sam leading");
+    assert.deepEqual([seen.gig.gigId, seen.gig.bandId, seen.gig.setlistId, seen.gig.name, seen.gig.date, seen.gig.leader, seen.gig.status], [g1, bandId, setlistId, "Friday at the Elks", ELKS_DATE, sam.userId, "planned"], "planned from the Friday set, with Sam leading");
     assert.deepEqual(refusal(await plan(dana)), [403, "not-allowed"], "Dana, a member, can't plan one");
     assert.deepEqual(refusal(await plan(eve)), [403, "not-a-member"], "nor can a stranger");
     assert.deepEqual(refusal(await open(eve, g1)), [403, "not-a-member"], "or read it");
@@ -264,7 +269,7 @@ try {
     assert.ok(flipped, "Dana's switch to flip off");
     await settle();
     await setField("Gig name", "Saturday at the Barn");
-    await setField("Date", "2026-12-05");
+    await setField("Date", BARN_DATE);
     await tap("Send to band");
     const gigs = await eventually(() => mike.call("/api/chat/open", { roomId: bandId }).then((r) => (r.body.messages as ChatMessage[]).filter((m) => m.kind === "gig").map((m) => m.ref as string)), (list) => list.length === 2, "a second gig card in the chat", 15000);
     g2 = gigs.find((id) => id !== g1)!;

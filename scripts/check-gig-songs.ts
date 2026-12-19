@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { BandSong, SongContent } from "../src/band-library-model.ts";
 import { candidates, reorder } from "../src/gig-plan-model.ts";
 import type { passwordPlayer } from "./app-page.ts";
+import { todayPlus } from "./gig-dates.ts";
 
 /**
  * P7, the admin edits a planned gig's songs straight on the gig (persona PERSONA-FABLE-PLAN P7). One case per pass
@@ -203,7 +204,7 @@ async function boxCases() {
     const setlistId = set.body.setlistId as string;
 
     const planApi = async (over: Record<string, unknown> = {}) => {
-      const reply = await terry.call("/api/bands/gig/plan", { bandId, setlistId, name: "Friday at the Elks", date: "2026-11-27", ...over });
+      const reply = await terry.call("/api/bands/gig/plan", { bandId, setlistId, name: "Friday at the Elks", date: todayPlus(14), ...over });
       assert.equal(reply.status, 200, `Terry plans a gig (${js(reply.body)})`);
       return reply.body.gig.gigId as string;
     };
@@ -232,10 +233,10 @@ async function boxCases() {
     assert.equal((await terry.call("/api/bands/make-admin", { bandId, userId: sam.userId })).status, 200, "Terry makes Sam an admin");
 
     const g1 = await planApi({ gigId: gigId(), name: "Friday at the Elks" });
-    const gLive = await planApi({ gigId: gigId(), name: "Saturday at the Barn", date: "2026-11-28" });
-    const gOld = await planApi({ gigId: gigId(), name: "Sunday brunch", date: "2026-11-29" });
-    const gOne = await planApi({ gigId: gigId(), name: "Acoustic slot", date: "2026-11-30" });
-    const gEnded = await planApi({ gigId: gigId(), name: "Last week", date: "2026-11-13" });
+    const gLive = await planApi({ gigId: gigId(), name: "Saturday at the Barn", date: todayPlus(15) });
+    const gOld = await planApi({ gigId: gigId(), name: "Sunday brunch", date: todayPlus(16) });
+    const gOne = await planApi({ gigId: gigId(), name: "Acoustic slot", date: todayPlus(17) });
+    const gEnded = await planApi({ gigId: gigId(), name: "Last week", date: todayPlus(2) });
     assert.equal((await terry.call("/api/bands/gig/end", { bandId, gigId: gEnded })).status, 200, "Terry ends Last week");
 
     await check("admin adds a band song to a planned gig; the gig pack and song list include it; the setlist is unchanged", async () => {

@@ -10,6 +10,7 @@ import type { GigDraft, GigView } from "../src/gig-plan-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { todayPlus } from "./gig-dates.ts";
 
 /**
  * gig-date-window (VET3 V3-2). A gig can't be planned for an absurd year. One case per pass condition, named by it.
@@ -387,6 +388,7 @@ try {
     await appCalls("/api/bands/library/share-setlist", { bandId: blue, name: "Friday set", songIds, tags: [], choice: "public", localId: null })
   ).body.setlistId as string;
   assert.ok(friday, "Sam's band has the Friday set");
+  const PAST_DATE = todayPlus(-24);
   const planAt = (date: unknown) =>
     appCalls("/api/bands/gig/plan", { bandId: blue, setlistId: friday, gigId: gigId(), name: `On ${String(date)}`, date });
 
@@ -399,7 +401,7 @@ try {
         // today + 2 years + 2 days, but a day later on a Feb 28 before a leap year, where the Worker's last day is Mar 1.
         const over = addDays(workerLast(today), 1);
         const replies: [string, Reply][] = [];
-        for (const date of ["1900-01-01", "1999-12-31", "9999-12-31", over, "2026-11-20", twoYearsOn(today)])
+        for (const date of ["1900-01-01", "1999-12-31", "9999-12-31", over, PAST_DATE, twoYearsOn(today)])
           replies.push([date, await planAt(date)]);
         if (utcToday() !== today && attempt === 1) continue;
         for (const [date, reply] of replies.slice(0, 4))
@@ -460,7 +462,7 @@ try {
   await check('"past 2026 unchanged" in the app: 2026-11-20 shows the passed-day note and still sends', async () => {
     await openPlan(blue, friday);
     await setField(blue, "Gig name", "Last Month");
-    await setField(blue, "Date", "2026-11-20");
+    await setField(blue, "Date", PAST_DATE);
     const passed = `[...(${plan(blue)}?.querySelectorAll("p") ?? [])].find((p) => p.textContent.trim() === ${js(PASSED_WORDS)})`;
     await app.until(`!!${passed}`, "the passed-day note");
     assert.equal(
@@ -476,8 +478,8 @@ try {
     );
     assert.deepEqual(
       (await gigsOf(blue)).filter((item) => item.gig.name === "Last Month").map((item) => item.gig.date),
-      ["2026-11-20"],
-      "the band has it on Nov 20",
+      [PAST_DATE],
+      `the band has it on ${PAST_DATE}`,
     );
   });
 

@@ -1,0 +1,7 @@
+bite none: control copy, no edit
+ok   sign out in another tab: both tabs signed in as A, sign out in tab 1, tab 2 shows signed out within 2 s, no reload, no data deleted
+ok   switch in another tab: A signs out and B signs in in tab 1, tab 2 shows B's avatar and songs, never A's
+ok   unrelated key: a storage event for another key changes nothing in tab 2; the mark right after it is still followed
+ok   both tabs at 360/390/768/1024/1280 px, light and dark: tab 2 follows a sign-out at every size, inside the screen, door 44 px
+exit 0
+lever none -> 0

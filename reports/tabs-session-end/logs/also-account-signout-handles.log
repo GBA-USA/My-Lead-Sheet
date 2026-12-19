@@ -1,0 +1,54 @@
+
+> lead-sheets@0.1.0 check:account-signout-handles
+> tsc -p worker && node --experimental-strip-types scripts/check-account-signout-handles.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+FAIL one tap: a password account signs out, and signs out everywhere, with one tap, no ask: timed out waiting for the account screen at http://localhost:41247/#/settings/songs
+FAIL prefill: after sign-out the @name box and the name box are empty for the next person: timed out waiting for the account screen at http://localhost:41247/#/settings/songs
+FAIL prefill: after Delete account the name and @name boxes are empty for the next person: timed out waiting for the account screen at http://localhost:41247/#/settings/songs
+FAIL prefill: a signed-out refusal (a second phone ended the session) empties the @name box for the next person: timed out waiting for the account screen at http://localhost:41247/#/settings/songs
+FAIL reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words: the player reads why @admin is refused, not a generic error ("Can't reach the server. Check your connection and try again.")
++ actual - expected
+
++ "Can't reach the server. Check your connection and try again."
+- 'That @name is kept for the app, so nobody can take it. Pick another.'
+
+FAIL no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it: timed out waiting for the Bands tab, signed in as a Preview account at http://localhost:41247/#/bands
+FAIL no way back asks: answered with the server unreachable, the ask stays and keeps the account; one tap after reconnect signs out: timed out waiting for the Bands tab, signed in as a Preview account at http://localhost:41247/#/bands
+FAIL no way back asks: a tap before the sheet's slow opening /api/me reply keeps the ask up when the reply lands: timed out waiting for the Bands tab, signed in as a Preview account at http://localhost:41247/#/bands
+FAIL no way back asks: a slow opening /api/me that comes back signed out moves the ask to Sign in, not a stuck Account: timed out waiting for the Bands tab, signed in as a Preview account at http://localhost:41247/#/bands
+FAIL no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark: timed out waiting for the Bands tab, signed in as a Preview account at http://localhost:41247/#/bands
+ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+check:account-signout-handles: 10 failed

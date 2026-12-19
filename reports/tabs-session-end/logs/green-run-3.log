@@ -1,0 +1,17 @@
+
+> lead-sheets@0.1.0 check:tabs-session-end
+> tsc -p worker && node --experimental-strip-types scripts/check-tabs-session-end.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+     tab 2 followed the sign-out in 170 ms
+ok   sign out in another tab: both tabs signed in as A, sign out in tab 1, tab 2 shows signed out within 2 s, no reload, no data deleted
+ok   switch in another tab: A signs out and B signs in in tab 1, tab 2 shows B's avatar and songs, never A's
+ok   unrelated key: a storage event for another key changes nothing in tab 2; the mark right after it is still followed
+ok   both tabs at 360/390/768/1024/1280 px, light and dark: tab 2 follows a sign-out at every size, inside the screen, door 44 px
+tabs-session-end: all passed

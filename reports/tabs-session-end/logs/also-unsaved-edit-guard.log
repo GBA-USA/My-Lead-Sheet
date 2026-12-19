@@ -1,0 +1,22 @@
+
+> lead-sheets@0.1.0 check:unsaved-edit-guard
+> node --experimental-strip-types scripts/check-unsaved-edit-guard.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   3a. B5: tabs A and B open Edit on one song; A saves, then B saves another change: B says the song changed, A's save stays until B taps Replace with mine
+ok   3b. B5: tabs A and B both change one song: B's change does not replace A's kept change (B says the song is open in another tab), and a reload of A brings back A's
+ok   7. the note fits at 360 px and 390 px: on screen, no sideways scroll, each button at least 44 px tall
+ok   8. no page errors in tab A (tab B's own are checked at the end of 3a and 3b)
+ok   9. the Edit sheet loads apart from the main script, so the main script keeps its size (check:song-import perf 1), and with no signal Edit still opens on the kept change
+ok   10. when the Edit sheet's script cannot load, Edit says so and Close leaves, and the next Edit once it can load opens the editor
+ok   11. tab B is on the song page while tab A's Edit holds an unsaved change, and B taps Discard changes: tab A keeps its change again with no keystroke, tab B's note comes back with no reload of B, and a reload of A still offers it
+ok   12. tab B takes tab A's kept change over (Keep editing, then types): A says the song is open in another tab with no keystroke and leaving A asks first; B cancels, A's change is kept again, and A's reload asks nothing and offers it
+ok   14. a full phone: the editor says it couldn't keep a copy, nothing is stored, and a reload asks first; with room again the next keystroke keeps the change, and a reload asks nothing and offers it
+ok   15. the account changes while Edit is open (to another account, and to signed out): the editor says it couldn't keep a copy, leaving asks first, and the change is never stored for the new account or the signed-out player
+ok   16. Edit opened before the phone can name its account: the editor says it couldn't keep a copy and leaving asks first; once the account is named the change is kept for it and leaving asks nothing
+ok   18. tab B stays on the song page while tab A edits: with no reload of B, its note leaves when A cancels, comes when A's next change is kept, and leaves when A saves
+ok   19. P2-1: the note is on screen and Scroll is on, at 360, 390, 768 and 1280 px: Scroll slower, the speed readout, Scroll faster, Keep editing and Discard changes are each the top element at their center, and a real tap on Scroll slower and on the readout changes the speed and keeps the unsaved change
+ok   17. the stored text of an unsaved change: 2,200 seeded made-up texts (whole ones with odd letters and extra fields, and the same cut short, with a field gone or of the wrong type, a bad keyMode, one letter changed, and noise) never make the reader throw, and it answers nothing kept or a whole change
+all passed

@@ -192,6 +192,7 @@
                     "check:version-pill":  "node --experimental-strip-types scripts/check-version-pill.ts",
                     "check:view-pill":  "node --experimental-strip-types scripts/check-view-pill.ts",
                     "check:tab-retire":  "tsc -p worker && node --experimental-strip-types scripts/check-tab-retire.ts",
+                    "check:tabs-session-end":  "tsc -p worker && node --experimental-strip-types scripts/check-tabs-session-end.ts",
                     "dev":  "vite",
                     "lint:report":  "node scripts/lint-report.mjs",
                     "preview":  "vite preview",

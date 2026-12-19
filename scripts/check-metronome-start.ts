@@ -231,7 +231,8 @@ function phoneOn(site: Site, origin: string) {
     await site.send("Page.navigate", { url: `${origin}/${at}` });
     await until(`location.hash === ${js(at)}`, `the address ${at}`);
     await site.send("Page.reload");
-    await until(`document.readyState === "complete" && !!document.querySelector(".shell-header")`, "the app", 15000);
+    // Re-pin (signin-wall-on): a phone with no account on a Worker that requires one ends on the sign-in wall instead of the app.
+    await until(`document.readyState === "complete" && (!!document.querySelector(".shell-header") || !!document.querySelector(".account-sheet[data-step]"))`, "the app, or the sign-in wall", 15000);
     await evaluate(`document.fonts.ready.then(() => true)`);
   };
   /** Stores `prefs` as the metronome object and reloads, keeping the songs, the session and everything else. */
@@ -385,6 +386,11 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
     const app = await appPage(site);
     const phone = phoneOn(site, origin);
     await phone.width(360);
+    // Re-pin (signin-wall-on): this Worker requires an account, so a new phone opens on the sign-in wall. It signs up once here;
+    // the session cookie outlives each fresh() (which clears only storage), so every case below still starts from fresh storage.
+    await site.send("Page.navigate", { url: `${origin}/#/songs` });
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone", 15000);
+    await app.signUp("Pat Player");
     await phone.seedLibrary();
 
     await check("A7 the privacy page: the entry for leadSheetsMetronome says whether the metronome starts with each song", async () => {
@@ -501,6 +507,8 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
 
     let signedIn = false;
     await check("A1 the switch, account switch: account A turns it on and signs out, account B signs in, and it is still on, like Metronome sound", async () => {
+      // Re-pin (signin-wall-on): drop the setup account's cookie so this is a phone with no account, on the wall, as the case needs.
+      await site.send("Network.clearBrowserCookies");
       await phone.fresh("#/songs", SEEDED);
       await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
       await app.signUp("Ada Alto");

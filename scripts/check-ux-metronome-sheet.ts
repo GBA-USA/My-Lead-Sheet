@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
-import { appPage, PASSWORD_PEPPER } from "./app-page.ts";
+import { appPage, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { iconState, openMetronomeSheet, setMetronome } from "./metronome-page.ts";
@@ -120,6 +120,7 @@ const PILL = ".controls .metronome-pill";
 const BEAT_PILL = "article.sheet .beat-pill";
 
 /** One phone: a Chrome tab on the app, driven the way a player taps it. */
+let freshCount = 0;
 async function phoneOn(site: Site, origin: string) {
   await site.send("Page.enable");
   await site.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE_SETUP });
@@ -146,10 +147,18 @@ async function phoneOn(site: Site, origin: string) {
     await evaluate(`document.fonts.ready.then(() => true)`);
     await sleep(400);
   };
-  /** A fresh, signed-out phone at `hash`, after `setup` runs on an empty localStorage and sessionStorage. */
+  /**
+   * A fresh phone at `hash`, after `setup` runs on an empty localStorage and sessionStorage. Re-pin (signin-wall-on): the Worker
+   * requires an account, so the phone holds the session of a new password account (its launch probe signs it in); a new one
+   * each time, so no backup of an earlier case comes back to it.
+   */
   const fresh = async (hash = `#/song/${SONG}`, setup = "") => {
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
     await until(`document.readyState === "complete"`, "the page");
+    freshCount += 1;
+    const player = await passwordPlayer(apiBase, origin, `Pat Player ${freshCount}`, `patplayer${freshCount}`);
+    const [cookieName, cookieValue] = player.cookie.split(/=(.*)/s);
+    await site.send("Network.setCookie", { name: cookieName, value: cookieValue, url: origin, httpOnly: true, secure: true, sameSite: "Lax" });
     await evaluate(`localStorage.clear(); sessionStorage.clear(); ${setup}; 0`);
     await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);
     await site.send("Page.navigate", { url: `${origin}/${hash}` });
@@ -499,7 +508,8 @@ try {
   });
 
   await check("the bpm the sheet sets is part of the song's draft", async () => {
-    const draftBpm = () => phone.evaluate<number | null>(`JSON.parse(localStorage.getItem("leadSheetsSongDraft.${SONG}") ?? "null")?.bpm ?? null`);
+    // Re-pin (signin-wall-on): the phone is signed in, so the song's draft is the account's (`leadSheetsSongDraft.<song>.<account>`, the mark names it).
+    const draftBpm = () => phone.evaluate<number | null>(`JSON.parse(localStorage.getItem("leadSheetsSongDraft.${SONG}." + localStorage.getItem("leadSheetsSignedIn")) ?? "null")?.bpm ?? null`);
     await phone.fresh();
     assert.equal(await draftBpm(), null, "no draft before a change");
     await phone.openSheet();
@@ -670,6 +680,7 @@ try {
       await site.send("Page.navigate", { url: `${origin}/#/songs` });
       await each.until(`document.readyState === "complete"`, "the page");
       await each.evaluate(`localStorage.clear(); sessionStorage.clear(); 0`);
+      await site.send("Network.clearBrowserCookies"); // Re-pin (signin-wall-on): drop fresh()'s session, so this is a new phone on the wall.
       await site.send("Page.reload");
       const app = await appPage(site);
       await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
@@ -757,6 +768,7 @@ try {
       await site.send("Page.navigate", { url: `${origin}/#/songs` });
       await each.until(`document.readyState === "complete"`, "the page");
       await each.evaluate(`localStorage.clear(); sessionStorage.clear(); 0`);
+      await site.send("Network.clearBrowserCookies"); // Re-pin (signin-wall-on): drop fresh()'s session, so this is a new phone on the wall.
       await site.send("Page.reload");
       const app = await appPage(site);
       await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");

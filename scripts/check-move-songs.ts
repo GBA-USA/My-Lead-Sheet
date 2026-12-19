@@ -740,6 +740,8 @@ async function loopCase() {
 // ---------------------------------------------------------------- the screens, in headless Chrome
 const page = await appPage(site);
 const SHEET = `document.querySelector(".account-sheet[data-step]")`;
+/** Re-pin (signin-wall-on): the sign-in screen with no ✕ and nothing of the app behind it. */
+const WALL = `${SHEET}?.dataset.step === "start" && !${SHEET}.querySelector(".account-close") && !document.querySelector(".shell-header")`;
 let script: string | null = null;
 
 /** A fresh phone: storage and cookies cleared, `set` written once before the first load, every /api/backup body kept in `__backups`. */
@@ -770,7 +772,9 @@ async function launch({ set = {}, width = 390 }: { set?: Record<string, string>;
     options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
   });
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await page.library();
+  // Re-pin (signin-wall-on): a phone with no account opens on the sign-in wall once the Worker answers that an account is required,
+  // even one that held "not required" from before (its no-account songs stay in storage, not on screen).
+  await page.until(WALL, "the sign-in wall on a phone with no account", 15000);
   await settle(400);
 }
 async function relaunch() {
@@ -798,14 +802,24 @@ function phoneLibrary(titles: string[], setlist: string | null) {
 
 /** Sign up with Face ID from Settings and stop on the account step with the sheet open. */
 async function signUpToAccount(name: string) {
-  await page.openMenu();
-  await page.pick("Sign in");
+  // Re-pin (signin-wall-on): signed out, the sign-in sheet is the wall, already open at the start screen.
+  if (!(await site.evaluate<boolean>(WALL))) {
+    await page.openMenu();
+    await page.pick("Sign in");
+  }
   await page.until(`${SHEET}?.dataset.step === "start"`, "the start screen");
   await page.click("New here? Create an account", SHEET);
   await page.type("Your name (what bandmates see)", name);
   await page.click("Sign in with Face ID or fingerprint", SHEET);
-  await page.until(`["nudge", "account"].includes(${SHEET}?.dataset.step)`, "the end of Create account", 15000);
+  await page.until(`["nudge", "account"].includes(${SHEET}?.dataset.step) || !${SHEET}`, "the end of Create account", 15000);
   if ((await step()) === "nudge") await page.click("Not now", SHEET);
+  await settle(300);
+  // Re-pin (signin-wall-on): signed up from the wall, the sheet closes itself into the app; the account step (and its ask) is then
+  // the first Account the player opens from Settings.
+  if (!(await site.evaluate<boolean>(`!!${SHEET}`))) {
+    await page.openMenu();
+    await page.pick("Account");
+  }
   await page.until(`${SHEET}?.dataset.step === "account"`, "the account step");
   await settle(600);
 }
@@ -852,7 +866,10 @@ async function screenCases() {
 
   await check(NAMES.askScreen, async () => {
     await launch({ set: phoneLibrary(three, "Friday Set") });
-    assert.deepEqual(await songTitles(), [...SAMPLES, ...three], "with no account the 3 songs list");
+    // Re-pin (signin-wall-on): with no account the wall covers the app, so no song lists; the 3 songs wait in the phone's storage.
+    assert.deepEqual(await songTitles(), [], "with no account no song lists behind the wall");
+    const stored = await site.evaluate<string>(`localStorage.getItem(${js(KEYS.library)}) ?? ""`);
+    assert.ok(three.every((title) => stored.includes(title)), "the 3 songs are on the phone");
     await signUpToAccount("Lu Mover");
     assert.equal(await step(), "account", "the ask is on the account step");
     const text = await sheetText();

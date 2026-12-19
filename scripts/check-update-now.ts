@@ -328,7 +328,11 @@ async function phonePage(name: string, served: string, zero = false) {
   };
   const loaded = () => waitFor(`${name}'s app to load`, 20000, () => evaluate<boolean>(`!!document.querySelector(".shell-header")`));
   await site.send("Page.navigate", { url: `${site_.origin}/` });
-  await loaded();
+  // Re-pin (signin-wall-on): a new phone on a Worker that requires an account (Bo's, which loads after the Worker starts) opens on the
+  // sign-in wall, not the app; signIn below then loads the app as that account.
+  await waitFor(`${name}'s app or the sign-in wall to load`, 20000, () =>
+    evaluate<boolean>(`!!document.querySelector(".shell-header") || (document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-sheet[data-step] .account-close"))`),
+  );
   /** The id the running page reported in its newest join to the gig, read from what the page itself sent. */
   const reported = (gigId: string) =>
     evaluate<unknown>(`(() => {

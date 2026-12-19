@@ -226,13 +226,15 @@ try {
   await site.evaluate("Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 20000, false))])");
   if (!(await site.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await site.send("Page.reload");
   await app.until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
+  // Re-pin (signin-wall-on): a new phone is on the sign-in wall, so Sam signs up first and then stores the two versions on the phone.
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
+  await app.signUp("Sam Rivera");
   await app.library();
   const firstId = Number(await site.evaluate<string>(`document.querySelector('a[href^="#/song/"]').getAttribute("href").match(/\\d+/)[0]`));
   const first = seed.songs.find((song) => song.id === firstId)!;
   const other = seed.songs.find((song) => song.id !== firstId)!;
   await site.evaluate(`localStorage.setItem(${js(`leadSheetsScrollVersions.${firstId}`)}, ${js(js({ versions: [VERSION_A, VERSION_B], selected: 0 }))})`);
   await reset();
-  await app.signUp("Sam Rivera");
   const sam = await me();
   assert.ok(sam, "Sam is signed in on the phone");
   for (const friend of [terry, mike]) {

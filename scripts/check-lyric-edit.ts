@@ -218,6 +218,8 @@ const SEED_LIBRARY = {
 
 const VERSIONS_KEY = (id: number) => `leadSheetsScrollVersions.${id}`;
 const DRAFT_KEY = (id: number, owner?: string) => `leadSheetsSongDraft.${id}${owner ? `.${owner}` : ""}`;
+/** Re-pin (signin-wall-on): in-page, the draft key of the account signed in on this phone (the `leadSheetsSignedIn` mark), or the signed-out key. */
+const DRAFT_HERE = (id: number) => `(${js(DRAFT_KEY(id))} + ((owner) => (owner ? "." + owner : ""))(localStorage.getItem("leadSheetsSignedIn")))`;
 const EVEN_PACE = { bpm: 100.5, marks: [{ at: 0, progress: 0 }, { at: 240, progress: 1 }] };
 
 function editedChartFor(lyric: string, chords = ORIG_CHORDS): string {
@@ -297,7 +299,46 @@ async function openHash(site: Site, hash: string) {
   await site.send("Page.navigate", { url: `${site.origin}/?n=${navSeq}${hash}` });
 }
 
-async function seedAndOpen(site: Site, page: Awaited<ReturnType<typeof appPage>>, hash: string, extraStorage: Record<string, string> = {}, keepAuth = false) {
+/** The sign-in screen with no ✕ and nothing of the app behind it: a phone with no account where one is required. */
+const WALL = `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-sheet[data-step] .account-close") && !document.querySelector(".shell-header")`;
+/** Re-pin (signin-wall-on): a new account for each fresh phone to sign in to from the wall, so no case sees another case's backup. */
+let wallPlayer: () => Promise<string> = async () => {
+  throw new Error("no Worker yet");
+};
+
+/**
+ * Password sign-in on the sign-in sheet that is already at its start screen (the wall, or one opened from Settings). Re-pin
+ * (signin-wall-on): signed in from the wall the sheet may close itself; an account screen left open is closed with ✕.
+ */
+async function passwordOnSheet(page: Awaited<ReturnType<typeof appPage>>, handle: string, password: string, movePhoneSongs: boolean) {
+  await page.click("Sign in with a password");
+  await page.until(`document.querySelector(".account-sheet")?.dataset.step === "password"`, "password step");
+  await page.type("Your @name", handle);
+  await page.type("Password", password);
+  await page.click("Sign in", `document.querySelector(".account-sheet")`);
+  await page.until(`(() => { const step = document.querySelector(".account-sheet[data-step]")?.dataset.step; return step === undefined || step === "account" || step === "nudge"; })()`, "signed in account");
+  if ((await page.text(".account-sheet[data-step]")) && (await page.texts(".account-sheet button")).includes("Not now") && !(await page.texts(".account-sheet button")).includes("Move them")) await page.click("Not now", `document.querySelector(".account-sheet")`);
+  if (movePhoneSongs) {
+    // Re-pin (signin-move-songs fix round 1): songs seeded before the account wait for Move them; tap it so they back up.
+    if (!(await page.texts(".account-sheet button")).includes("Move them")) {
+      await page.openMenu();
+      await page.pick("Account");
+      await page.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the account screen");
+    }
+    await page.click("Move them", `document.querySelector(".account-sheet")`);
+    await page.until(`![...document.querySelectorAll(".account-sheet button")].some((b) => b.textContent.trim() === "Move them")`, "the songs made before the account to move");
+  }
+  if (await page.text(".account-sheet[data-step] .account-top")) await page.click("✕", `document.querySelector(".account-sheet[data-step] .account-top")`);
+  await page.until(`!document.querySelector(".account-sheet[data-step]") && !!document.querySelector(".shell-header")`, "the app after sign-in", 15000);
+  await page.closeMenu();
+}
+
+/**
+ * Re-pin (signin-wall-on): a fresh phone (no cookie, cleared storage) opens on the sign-in wall, so it signs in to `signIn`
+ * (the shared screen-case account by default) before the song opens; `signIn` null leaves it on the wall for a case that signs
+ * in itself.
+ */
+async function seedAndOpen(site: Site, page: Awaited<ReturnType<typeof appPage>>, hash: string, extraStorage: Record<string, string> = {}, keepAuth = false, signIn: "new" | null = "new") {
   if (!keepAuth) await site.send("Network.clearBrowserCookies");
   await openHash(site, "#/songs");
   await page.until(`document.readyState === "complete" && !!document.querySelector(".app")`, "page load");
@@ -308,7 +349,18 @@ async function seedAndOpen(site: Site, page: Awaited<ReturnType<typeof appPage>>
     for (const [k, v] of Object.entries(${js(extraStorage)})) localStorage.setItem(k, v);
   })()`);
   await openHash(site, hash);
-  await page.until(`document.readyState === "complete" && !!document.querySelector(".app")`, "app mount");
+  await page.until(`document.readyState === "complete" && !!document.querySelector(".app") && (!!document.querySelector(".shell-header") || (${WALL}))`, "app mount");
+  // The launch's GET /api/me decides between the app and the wall: wait for its answer before reading which one shows.
+  await page.until(`performance.getEntriesByType("resource").some((e) => new URL(e.name).pathname === "/api/me")`, "the launch's session check", 15000);
+  await settle(300);
+  if (await site.evaluate<boolean>(WALL)) {
+    if (signIn === null) return;
+    await passwordOnSheet(page, await wallPlayer(), "violet tram 42 lantern", false);
+    // Let the new session's first backup sync land, then open the song afresh as the signed-in phone, so no case races the sign-in.
+    await triggerSync(site);
+    await openHash(site, hash);
+    await page.until(`document.readyState === "complete" && !!document.querySelector(".shell-header")`, "the app, signed in", 15000);
+  }
   if (hash.startsWith("#/song/") || hash.startsWith("#/live/") || hash.startsWith("#/band/")) {
     await page.until(`!!document.querySelector(".sheet .chart")`, "sheet chart");
     await site.evaluate(`document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
@@ -525,22 +577,14 @@ async function visibleLowerLyricPoint(site: Site): Promise<{ x: number; y: numbe
 }
 
 async function signInPassword(site: Site, page: Awaited<ReturnType<typeof appPage>>, handle: string, password = "violet tram 42 lantern", movePhoneSongs = false) {
-  await page.openMenu();
-  await page.pick("Sign in");
-  await page.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "sign-in start");
-  await page.click("Sign in with a password");
-  await page.until(`document.querySelector(".account-sheet")?.dataset.step === "password"`, "password step");
-  await page.type("Your @name", handle);
-  await page.type("Password", password);
-  await page.click("Sign in", `document.querySelector(".account-sheet")`);
-  await page.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "signed in account");
-  if (movePhoneSongs) {
-    // Re-pin (signin-move-songs fix round 1): songs seeded before the account wait for Move them; tap it so they back up.
-    await page.click("Move them", `document.querySelector(".account-sheet")`);
-    await page.until(`![...document.querySelectorAll(".account-sheet button")].some((b) => b.textContent.trim() === "Move them")`, "the songs made before the account to move");
+  // Re-pin (signin-wall-on): a phone with no account is on the sign-in wall, whose start screen is already open.
+  await page.until(`!!document.querySelector(".shell-header [aria-label=Settings]") || (${WALL})`, "the app or the sign-in wall", 15000);
+  if (!(await site.evaluate<boolean>(WALL))) {
+    await page.openMenu();
+    await page.pick("Sign in");
   }
-  await page.click("✕");
-  await page.closeMenu();
+  await page.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "sign-in start");
+  await passwordOnSheet(page, handle, password, movePhoneSongs);
 }
 
 /**
@@ -832,6 +876,8 @@ proxyBase = proxy.base;
 closers.push(proxy.close);
 
 const pageA = await setupPhone(siteA);
+let wallPlayers = 0;
+wallPlayer = async () => (await passwordPlayer(base, origin, "Lee Lyric", `leelyric${++wallPlayers}`)).handle;
 
 try {
   // ---------------------------------------------------------------------------
@@ -1031,7 +1077,7 @@ try {
     await siteA.evaluate(`(() => { const el = document.querySelector(".chart input"); el.setSelectionRange(0, el.value.length); })()`);
     await pressKey(siteA, "Backspace", "Backspace", 8);
     await clickDone(siteA);
-    const draftChart = await siteA.evaluate<string | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")?.chart ?? null`);
+    const draftChart = await siteA.evaluate<string | null>(`JSON.parse(localStorage.getItem(${DRAFT_HERE(MAIN_ID)}) ?? "null")?.chart ?? null`);
     expect(typeof draftChart === "string", "no draft chart written after emptying lyric-only line");
     if (draftChart) {
       const parsed = core.chordProToSong(draftChart);
@@ -1045,7 +1091,7 @@ try {
     await siteA.evaluate(`(() => { const el = document.querySelector(".chart input"); el.setSelectionRange(0, el.value.length); })()`);
     await pressKey(siteA, "Backspace", "Backspace", 8);
     await clickDone(siteA);
-    const draftChart2 = await siteA.evaluate<string | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")?.chart ?? null`);
+    const draftChart2 = await siteA.evaluate<string | null>(`JSON.parse(localStorage.getItem(${DRAFT_HERE(MAIN_ID)}) ?? "null")?.chart ?? null`);
     if (draftChart2) {
       const parsed = core.chordProToSong(draftChart2);
       expect(parsed.body[0].lines.length === MAIN_SONG.body[0].lines.length, `section 0 line count changed after clearing chord line`);
@@ -1096,7 +1142,7 @@ try {
     await settle(250);
     await assertClosed("Back button");
     const backAsk = await siteA.evaluate<boolean>(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`);
-    const backDraft = await siteA.evaluate<string | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")?.chart ?? null`);
+    const backDraft = await siteA.evaluate<string | null>(`JSON.parse(localStorage.getItem(${DRAFT_HERE(MAIN_ID)}) ?? "null")?.chart ?? null`);
     expect(backAsk && !!backDraft?.includes("four silver"), `Back button did not keep text and ask (${backAsk}, ${js(backDraft?.slice(0, 80))})`);
 
     // 5. history.back()
@@ -1112,7 +1158,7 @@ try {
     await settle(250);
     await assertClosed("history.back");
     const histAsk = await siteA.evaluate<boolean>(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`);
-    const histDraft = await siteA.evaluate<string | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")?.chart ?? null`);
+    const histDraft = await siteA.evaluate<string | null>(`JSON.parse(localStorage.getItem(${DRAFT_HERE(MAIN_ID)}) ?? "null")?.chart ?? null`);
     expect(histAsk && !!histDraft?.includes("five silver"), `history.back() did not keep text and ask (${histAsk}, ${js(histDraft?.slice(0, 80))})`);
 
     // 6. Window resize
@@ -1270,7 +1316,7 @@ try {
     await pageA.click("Don't save", `document.querySelector("[role=dialog]")`);
     await settle(200);
     const afterDropVersions = await siteA.evaluate<string | null>(`localStorage.getItem(${js(VERSIONS_KEY(MAIN_ID))})`);
-    const afterDropDraft = await siteA.evaluate<string | null>(`localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))})`);
+    const afterDropDraft = await siteA.evaluate<string | null>(`localStorage.getItem(${DRAFT_HERE(MAIN_ID)})`);
     expect(afterDropVersions === null && afterDropDraft === null, `Don't save left data behind (versions=${afterDropVersions}, draft=${afterDropDraft})`);
     await siteA.evaluate(`location.hash = "#/song/${MAIN_ID}"`);
     await pageA.until(`!!document.querySelector(".chart .pair .lyrics")`, "reopened after drop");
@@ -1289,7 +1335,7 @@ try {
     await siteA.send("Input.insertText", { text: "old " });
     await clickDone(siteA);
     expect((await firstPair(siteA)).lyrics === TYPED_LYRICS, `after typing line was ${js((await firstPair(siteA)).lyrics)}`);
-    const midDraft = await siteA.evaluate<{ chart?: string } | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")`);
+    const midDraft = await siteA.evaluate<{ chart?: string } | null>(`JSON.parse(localStorage.getItem(${DRAFT_HERE(MAIN_ID)}) ?? "null")`);
     expect(typeof midDraft?.chart === "string" && midDraft.chart.includes("old silver"), `draft missing edited chart before revert (${js(midDraft)})`);
 
     const sPt2 = await charCenter(siteA, ".chart .pair .lyrics", TYPED_LYRICS.indexOf("silver"));
@@ -1301,7 +1347,7 @@ try {
     await clickDone(siteA);
     const reverted = await firstPair(siteA);
     expect(reverted.lyrics === ORIG_LYRICS && reverted.chords === ORIG_CHORDS, `reverted pair was ${js(reverted)}, want Original`);
-    const revertedDraft = await siteA.evaluate<{ chart?: string } | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")`);
+    const revertedDraft = await siteA.evaluate<{ chart?: string } | null>(`JSON.parse(localStorage.getItem(${DRAFT_HERE(MAIN_ID)}) ?? "null")`);
     expect(revertedDraft !== null && revertedDraft.chart === undefined, `draft missing or still held chart after typing back to Original: ${js(revertedDraft)}`);
 
     await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
@@ -1417,7 +1463,7 @@ try {
     expect(line0After1 === TYPED_LYRICS, `editing line 1 changed line 0 to ${js(line0After1)}`);
 
     const draftAfter = await siteA.evaluate<{ chart?: string; learned?: { sections?: { heard?: unknown }[] } } | null>(
-      `JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")`,
+      `JSON.parse(localStorage.getItem(${DRAFT_HERE(MAIN_ID)}) ?? "null")`,
     );
     expect(typeof draftAfter?.chart === "string" && !!draftAfter?.learned?.sections?.[0]?.heard, `draft lost chart or learned heard data: ${js(draftAfter)}`);
     if (draftAfter?.chart) {
@@ -1972,7 +2018,8 @@ try {
   // L7 where it is off (+ Nashville and Chords only hint)
   // ---------------------------------------------------------------------------
   await test("L7 where it is off", async () => {
-    await seedAndOpen(siteA, pageA, `#/song/${MAIN_ID}`);
+    // Re-pin (signin-wall-on): this case signs in itself, so the fresh phone stays on the wall.
+    await seedAndOpen(siteA, pageA, `#/song/${MAIN_ID}`, {}, false, null);
     await signInPassword(siteA, pageA, playerA.handle);
     // Re-seed our local songs under this account and verify
     await siteA.evaluate(`localStorage.setItem("leadSheetsLibraryV2", ${js(JSON.stringify(SEED_LIBRARY))})`);
@@ -2125,7 +2172,8 @@ try {
 
   await test("L12 two phones, real Worker", async () => {
     // Phone A signs in with seeded song 901 and syncs
-    await seedAndOpen(siteA, pageA, "#/songs");
+    // Re-pin (signin-wall-on): this case signs in itself, so the fresh phone stays on the wall.
+    await seedAndOpen(siteA, pageA, "#/songs", {}, false, null);
     await signInPassword(siteA, pageA, syncUser.handle, undefined, true);
     await triggerSync(siteA);
     const serverSongBefore = await serverRow(`${core.SONG_ROW}.${MAIN_ID}`);
@@ -2150,7 +2198,6 @@ try {
 
     // Phone B (separate browser profile) signs in to same account and syncs
     await siteB.send("Page.navigate", { url: `${siteB.origin}/#/songs` });
-    await pageB.library();
     await signInPassword(siteB, pageB, syncUser.handle);
     await triggerSync(siteB);
     await siteB.send("Page.navigate", { url: `${siteB.origin}/#/songs` });
@@ -2214,7 +2261,8 @@ try {
     const mergeUser = await passwordPlayer(base, origin, "Casey Bass", "caseybass");
 
     // Phone A seeds song 901 and syncs initial state; Phone B syncs that initial state
-    await seedAndOpen(siteA, pageA, "#/songs");
+    // Re-pin (signin-wall-on): this case signs in itself, so the fresh phone stays on the wall.
+    await seedAndOpen(siteA, pageA, "#/songs", {}, false, null);
     await signInPassword(siteA, pageA, mergeUser.handle, undefined, true);
     await triggerSync(siteA);
 
@@ -2222,7 +2270,6 @@ try {
     await openHash(siteB, "#/songs");
     await siteB.evaluate(`localStorage.clear()`);
     await openHash(siteB, "#/songs");
-    await pageB.library();
     await signInPassword(siteB, pageB, mergeUser.handle);
     await triggerSync(siteB);
 
@@ -2287,7 +2334,8 @@ try {
     expect(forSend.length === 1 && !("chart" in forSend[0]) && !JSON.stringify(forSend).includes("secret silver"), `timingVersions leaked chart: ${js(forSend)}`);
 
     // Real UI send request to friendB on the real Worker
-    await seedAndOpen(siteA, pageA, "#/songs");
+    // Re-pin (signin-wall-on): this case signs in itself, so the fresh phone stays on the wall.
+    await seedAndOpen(siteA, pageA, "#/songs", {}, false, null);
     await signInPassword(siteA, pageA, playerA.handle);
     await siteA.evaluate(`(() => {
       localStorage.setItem("leadSheetsLibraryV2", ${js(JSON.stringify(SEED_LIBRARY))});

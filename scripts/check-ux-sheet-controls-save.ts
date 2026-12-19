@@ -169,10 +169,23 @@ async function load(hash: string) {
   await evaluate(`document.fonts.ready.then(() => true)`);
   await settle(400);
 }
-async function freshPhone(hash = `#/song/${CHAIN_BREAKER}`, setup = "") {
+/**
+ * Re-pin (signin-wall-on): the Worker requires an account, so until `newAccounts` is turned off each fresh phone is signed in to
+ * a new password account (`pat`), so no backup of an earlier case comes back to it; `setup` may read `pat` once it is made.
+ */
+let newAccounts = true;
+let patCount = 0;
+let pat: Awaited<ReturnType<typeof signIn>>;
+let PAT_DRAFT = "";
+async function freshPhone(hash = `#/song/${CHAIN_BREAKER}`, setup: string | (() => string) = "") {
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
   await until(`document.readyState === "complete"`, "the page");
-  await evaluate(`localStorage.clear(); ${setup}`);
+  if (newAccounts) {
+    patCount += 1;
+    pat = await signIn(`Pat Player ${patCount}`, `patplayer${patCount}`);
+    PAT_DRAFT = `${DRAFT}.${pat.userId}`;
+  }
+  await evaluate(`localStorage.clear(); ${typeof setup === "function" ? setup() : setup}`);
   await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);
   await load(hash);
 }
@@ -215,6 +228,8 @@ try {
   await site.send("Page.enable");
   await site.send("Network.enable");
   await site.send("Page.addScriptToEvaluateOnNewDocument", { source: STAND_INS });
+  // Re-pin (signin-wall-on): the sheet cases run on a phone that holds a session (freshPhone signs in a new Pat; a cleared phone's
+  // launch probe signs it back in); its drafts are Pat's, under the account's key, where a signed-out phone's were unsuffixed.
 
   await test("Delete on the only version hides the pill", async () => {
     await freshPhone();
@@ -258,12 +273,12 @@ try {
     await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [{ ...LEARNED, learned: oldHeard }], selected: 0 }))})`);
     expect(await heardRow(), "an old version's heard bars, a not-sure bar included, draw no Heard row");
     const draft = { semitones: 0, bpm: null, scrollPercent: 100, notation: "chords", plan: { bpm: LEARNED.bpm, marks: LEARNED.marks }, learned: oldHeard };
-    await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(DRAFT)}, ${js(js(draft))})`);
+    await freshPhone(`#/song/${CHAIN_BREAKER}`, () => `localStorage.setItem(${js(PAT_DRAFT)}, ${js(js(draft))})`);
     const opened = { heard: await heardRow(), broken: await evaluate<string>(`document.querySelector(".missing")?.textContent ?? ""`), asks: false };
     await go("#/songs");
     opened.asks = await asked();
     expect(opened.asks && opened.heard && opened.broken === "", `an old build's unsaved learned draft does not open as a change that asks on leaving and play its Heard row: ${js(opened)}`);
-    await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(DRAFT)}, ${js(js(draft))})`);
+    await freshPhone(`#/song/${CHAIN_BREAKER}`, () => `localStorage.setItem(${js(PAT_DRAFT)}, ${js(js(draft))})`);
     await leaveAndAnswer("Save");
     const kept = JSON.parse((await stored(VERSIONS)) ?? "{}").versions?.[0]?.learned?.sections?.[0]?.heard;
     expect(js(kept) === js(["C", null]), `Save of the old draft stored heard bars ${js(kept)}, not the names a build from before colors reads`);
@@ -279,20 +294,21 @@ try {
     await tap("Transpose up", CONTROLS);
     await tap("Transpose up", CONTROLS);
     const moved = await keyName();
-    const mine = await stored(DRAFT);
-    store.set(DRAFT, mine ?? "");
-    const draft = loadDraft(null, ref);
-    expect(draft?.semitones === 3, `the signed-out draft reads ${js(draft)}`);
+    // Re-pin (signin-wall-on): a phone in use is signed in (Pat), so the phone's own draft is Pat's, not the signed-out entry.
+    const mine = await stored(PAT_DRAFT);
+    store.set(PAT_DRAFT, mine ?? "");
+    const draft = loadDraft(pat.userId, ref);
+    expect(draft?.semitones === 3, `Pat's draft reads ${js(draft)}`);
     expect(saveDraft("user-a", ref, draft) && loadDraft("user-b", ref) === null && loadDraft("user-a", ref)?.semitones === 3, "account B sees account A's draft, or A lost it");
-    expect(loadDraft(null, ref)?.semitones === 3, "account A's save replaced the signed-out draft");
+    expect(loadDraft(pat.userId, ref)?.semitones === 3 && loadDraft(null, ref) === null, "account A's save replaced Pat's draft, or wrote the signed-out entry");
     store.clear();
     saveDraft("user-b", ref, draft);
     await putDrafts();
     await load(`#/song/${CHAIN_BREAKER}`);
-    expect((await keyName()) === original, `a signed-out phone shows another account's draft (${await keyName()}, not ${original})`);
-    await evaluate(`localStorage.setItem(${js(DRAFT)}, ${js(mine)})`);
+    expect((await keyName()) === original, `Pat's phone shows another account's draft (${await keyName()}, not ${original})`);
+    await evaluate(`localStorage.setItem(${js(PAT_DRAFT)}, ${js(mine)})`);
     await load(`#/song/${CHAIN_BREAKER}`);
-    expect((await keyName()) === moved && (await stored(DRAFT)) !== null, `the signed-out draft is gone (${await keyName()}, not ${moved})`);
+    expect((await keyName()) === moved && (await stored(PAT_DRAFT)) !== null, `Pat's draft is gone (${await keyName()}, not ${moved})`);
   });
 
   await test("a take's Done and a learn review's Save land in the draft, not in storage, until Save in the question", async () => {
@@ -303,7 +319,7 @@ try {
     await settle(1200);
     await tap("Done", `document.querySelector(".teach-bar")`);
     expect((await stored(VERSIONS)) === null, "Done stored a version");
-    expect((await stored(DRAFT)) !== null && !(await evaluate<boolean>(`!!${DIALOG}`)), "Done opened a sheet or left no draft");
+    expect((await stored(PAT_DRAFT)) !== null && !(await evaluate<boolean>(`!!${DIALOG}`)), "Done opened a sheet or left no draft");
     await leaveAndAnswer("Save");
     const taught = JSON.parse((await stored(VERSIONS)) ?? "{}");
     expect(taught.versions?.[0]?.name === "My version" && (taught.versions?.[0]?.marks?.length ?? 0) >= 2, `Save in the question stored ${js(taught)}`);
@@ -323,7 +339,7 @@ try {
     await until(`!!document.querySelector(".learn-sections")`, "the Review");
     await tap("Save", `document.querySelector(".learn")`);
     expect((await stored(VERSIONS)) === null && (await stored(`leadSheetsSongData.${CHAIN_BREAKER}`)) === null, "the review's Save stored something");
-    expect((await stored(DRAFT)) !== null && !(await evaluate<boolean>(`!!document.querySelector(".learn")`)), "the review's Save left the sheet open or left no draft");
+    expect((await stored(PAT_DRAFT)) !== null && !(await evaluate<boolean>(`!!document.querySelector(".learn")`)), "the review's Save left the sheet open or left no draft");
     await leaveAndAnswer("Save");
     const heard = JSON.parse((await stored(VERSIONS)) ?? "{}");
     expect(heard.versions?.[0]?.name === "My version" && !!heard.versions?.[0]?.learned, `Save in the question stored ${js(heard)}`);
@@ -347,7 +363,7 @@ try {
     };
     const notation = () => evaluate<string>(`document.querySelector("[role=radiogroup][aria-label='Chord view'] [aria-checked=true]")?.textContent ?? ""`);
     const start = { bpm: await bpm(), percent: await percent(), notation: await notation() };
-    const draftNow = async () => JSON.parse((await stored(DRAFT)) ?? "null") as { bpm: number | null; scrollPercent: number; notation: string } | null;
+    const draftNow = async () => JSON.parse((await stored(PAT_DRAFT)) ?? "null") as { bpm: number | null; scrollPercent: number; notation: string } | null;
     await inMetronome(() => tap("Faster metronome", DIALOG));
     const metronome = await draftNow();
     expect(metronome !== null && String(metronome.bpm) !== start.bpm && (await bpm()) === String(metronome.bpm), `a metronome change is not applied or not in the draft: ${js(metronome)}`);
@@ -374,7 +390,7 @@ try {
     expect(js(back) === js(start), `Original shows ${js(back)}, not ${js(start)}`);
     await tap("My version", HEADER);
     const again = { bpm: await bpm(), percent: await percent(), notation: await notation() };
-    expect(js(again) === js(changed) && (await stored(DRAFT)) === null, `picking My version shows ${js(again)}, not ${js(changed)}`);
+    expect(js(again) === js(changed) && (await stored(PAT_DRAFT)) === null, `picking My version shows ${js(again)}, not ${js(changed)}`);
   });
 
   for (const pixels of WIDTHS) {
@@ -553,8 +569,18 @@ try {
     });
   }
 
+  newAccounts = false; // Re-pin (signin-wall-on): from here the cases sign in Sam (and Lou) themselves, as before.
   const sam = await signIn("Sam Rivera", "samrivera");
   const mike = await passwordPlayer(base, origin, "Mike", "mikebass");
+  // Re-pin (signin-wall-on): a signed-out phone sits on the sign-in wall, so "another account has a draft" is shown with a second account
+  // (Lou) on the same phone in place of signing out; Lou's draft is the entry that was the signed-out one.
+  const lou = await passwordPlayer(base, origin, "Lou", "loukeys");
+  const LOU_DRAFT = `${DRAFT}.${lou.userId}`;
+  const asLou = async () => {
+    const [name, value] = lou.cookie.split(/=(.*)/s);
+    await site.send("Network.setCookie", { name, value, url: origin, httpOnly: true, secure: true, sameSite: "Lax" });
+    await evaluate(`localStorage.setItem("leadSheetsSignedIn", ${js(lou.userId)})`);
+  };
   await sam.call("/api/friends/request", { handle: mike.handle });
   await mike.call("/api/friends/accept", { userId: sam.userId });
   const signedIn = `localStorage.setItem("leadSheetsSignedIn", "1");`;
@@ -664,18 +690,17 @@ try {
     await tap("Transpose up", CONTROLS);
     await tap("Transpose up", CONTROLS);
     const theirs = await keyName();
-    await evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
-    // Signed out for real: with the cookie left, a launch with no mark signs back in (the session probe).
     const [samCookie, samSession] = sam.cookie.split(/=(.*)/s);
-    await site.send("Network.deleteCookies", { name: samCookie, url: origin });
+    await asLou();
     await load(`#/song/${CHAIN_BREAKER}`);
-    if ((await keyName()) !== original || (await stored(DRAFT)) !== null) throw new Failed("signed out, the phone shows the account's draft");
+    await until(`!!${buttonIn(CONTROLS, "Send")}`, "Lou's account to answer", 10000);
+    if ((await keyName()) !== original || (await stored(LOU_DRAFT)) !== null) throw new Failed("as Lou, the phone shows Sam's draft");
     await tap("Transpose down", CONTROLS);
     await evaluate(`Storage.prototype.setItem = function () { throw new DOMException("full", "QuotaExceededError"); }`);
     await leaveAndAnswer("Don't save");
-    expect(!(await asked()) && (await stored(DRAFT)) === null, `on the full phone Don't save left the question open: ${await asked()}, the draft ${await stored(DRAFT)}`);
+    expect(!(await asked()) && (await stored(LOU_DRAFT)) === null, `on the full phone Don't save left the question open: ${await asked()}, the draft ${await stored(LOU_DRAFT)}`);
     await load(`#/song/${CHAIN_BREAKER}`);
-    expect((await keyName()) === original && (await stored(DRAFT)) === null, `after a reload the key reads ${await keyName()} (want ${original}) and the draft is ${await stored(DRAFT)}`);
+    expect((await keyName()) === original && (await stored(LOU_DRAFT)) === null, `after a reload the key reads ${await keyName()} (want ${original}) and the draft is ${await stored(LOU_DRAFT)}`);
     await go("#/songs");
     expect(!(await asked()), "after a reload leaving the song asks");
     await site.send("Network.setCookie", { name: samCookie, value: samSession, url: origin, httpOnly: true, secure: true, sameSite: "Lax" });
@@ -689,10 +714,10 @@ try {
     await freshPhone(`#/song/${CHAIN_BREAKER}`, `${signedIn} localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [SUNDAY], selected: null }))})`);
     await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer", 10000);
     await tap("Transpose up", CONTROLS);
-    await evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
     const [samCookie, samSession] = sam.cookie.split(/=(.*)/s);
-    await site.send("Network.deleteCookies", { name: samCookie, url: origin });
+    await asLou();
     await load(`#/song/${CHAIN_BREAKER}`);
+    await until(`!!${buttonIn(CONTROLS, "Send")}`, "Lou's account to answer", 10000);
     const original = await keyName();
     await tap("Transpose down", CONTROLS);
     await evaluate(`(() => {
@@ -705,9 +730,9 @@ try {
     await tap("My version", HEADER);
     expect((await asked()) && (await chip()) === "Original", `the pick did not ask first: the question is open ${await asked()}, the pill reads ${await chip()}`);
     await tap("Don't save", QUESTION);
-    expect(!(await asked()) && (await chip()) === "My version" && (await keyName()) === original && (await stored(DRAFT)) === null, `after the pick the pill reads ${await chip()}, the key ${await keyName()} and the draft is ${await stored(DRAFT)}`);
+    expect(!(await asked()) && (await chip()) === "My version" && (await keyName()) === original && (await stored(LOU_DRAFT)) === null, `after the pick the pill reads ${await chip()}, the key ${await keyName()} and the draft is ${await stored(LOU_DRAFT)}`);
     await load(`#/song/${CHAIN_BREAKER}`);
-    expect((await keyName()) === original && (await stored(DRAFT)) === null, `after a reload the key reads ${await keyName()} (want ${original}) and the draft is ${await stored(DRAFT)}`);
+    expect((await keyName()) === original && (await stored(LOU_DRAFT)) === null, `after a reload the key reads ${await keyName()} (want ${original}) and the draft is ${await stored(LOU_DRAFT)}`);
     await site.send("Network.setCookie", { name: samCookie, value: samSession, url: origin, httpOnly: true, secure: true, sameSite: "Lax" });
   });
 

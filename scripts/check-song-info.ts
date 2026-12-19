@@ -252,7 +252,20 @@ try {
   };
 
   await s.send("Page.navigate", { url: `${origin}/#/songs` });
+  // Re-pin (signin-wall-on): a new phone opens on the sign-in wall, so Sam signs up here, before the phone's own-song cases (I1 to I13),
+  // which run signed in while Sam is in no band yet; I14out signs out for its signed-out case and Sam signs back in with the same passkey.
+  const WALL = `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-sheet[data-step] .account-close") && !document.querySelector(".shell-header")`;
+  await app.until(WALL, "the sign-in wall on a new phone", 15000);
+  await app.signUp("Sam Rivera");
   await app.library();
+  const signOutHere = async () => {
+    await s.evaluate(`location.hash = "#/songs"`);
+    await app.openMenu();
+    await app.pick("Account");
+    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the account screen");
+    await app.click("Sign out");
+    await app.until(WALL, "the sign-in wall after Sign out");
+  };
   if (!writer) throw new Error("src/storage.ts did not load");
   const SONGS = [
     stored(901, content("Every Field", EVERY)),
@@ -603,14 +616,32 @@ try {
   await check(NAMES.I14out, async () => {
     await openSong(908);
     await closedRow("Old Shape Song, stored the old way", ROW, SHEET, ["Kept from an older phone."]);
+    // Re-pin (signin-wall-on): the row works on the song page for an account in no band and sends no notes request; signed out,
+    // the song page is the sign-in wall: no sheet, no row and still no notes request. Sam then signs back in with the same passkey.
     await s.evaluate(`window.__notes.asked = 0`);
     await openSong(901);
-    await needRow("the song page, signed out");
+    await needRow("the song page, in no band");
     await tapRow();
-    assert.equal((await rowState())!.expanded, "true", "the row opens signed out");
+    assert.equal((await rowState())!.expanded, "true", "the row opens");
     assert.equal(await laidOut(SHEET, "Easy shuffle, laid back."), true, "and shows the fields");
     await settle(800);
     assert.equal(await s.evaluate<number>(`window.__notes.asked`), 0, "no notes request is sent");
+    await signOutHere();
+    await s.evaluate(`location.hash = "#/song/901"`);
+    await settle(800);
+    assert.ok(await s.evaluate<boolean>(WALL), "signed out, the song page is the sign-in wall");
+    assert.equal(await rowState(), null, "signed out, no Song info row shows");
+    assert.equal(await s.evaluate<number>(`window.__notes.asked`), 0, "signed out, no notes request is sent");
+    await app.click("Sign in with Face ID or fingerprint", `document.querySelector(".account-sheet[data-step]")`);
+    const step = () => s.evaluate<string | null>(`document.querySelector(".account-sheet[data-step]")?.dataset.step ?? null`);
+    await app.until(`(() => { const step = document.querySelector(".account-sheet[data-step]")?.dataset.step; return step === undefined || step === "nudge" || step === "account"; })()`, "the end of Sam's sign-in", 15000);
+    if ((await step()) === "nudge") await app.click("Not now", `document.querySelector(".account-sheet[data-step]")`);
+    if ((await step()) === "account") await app.click("✕", `document.querySelector(".account-sheet[data-step] .account-top")`);
+    await app.until(`!document.querySelector(".account-sheet[data-step]") && !!document.querySelector(".shell-header")`, "the app after Sam signs back in", 15000);
+    await app.closeMenu();
+    // The wall unmounted the sheet I10's tap listener holds; a reload drops that listener so it never reads a detached sheet.
+    await s.send("Page.reload");
+    await app.library();
   });
 
   await check(NAMES.I6editor, async () => {
@@ -670,9 +701,9 @@ try {
       return false;
     })()`);
 
+  // Re-pin (signin-wall-on): Sam signed up at the start (the wall), so the phone is already Sam's here.
   await s.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
-  await app.signUp("Sam Rivera");
+  await app.library();
   assert.equal((await appCalls("/api/bands/join", { code })).status, 200, "Sam joins The Low Tides");
   const trio = (await appCalls("/api/bands/create", { name: "Sam's Trio" })).body.bandId as string;
   const trioShared = await appCalls("/api/bands/library/share-song", { bandId: trio, song: content("Trio Song", {}, { body: chartOf("Three of us tonight") }), choice: "public" });
@@ -823,9 +854,10 @@ try {
       const kept = await s.evaluate<string>(`JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })`);
       for (const note of NOTES) assert.ok(!kept.includes(note), `${what}: ${js(note)} is not kept on the phone`);
     };
+    // Re-pin (signin-wall-on): signed out, My Songs is the sign-in wall.
     const toSongs = async () => {
       await s.evaluate(`location.hash = "#/songs"`);
-      await app.library();
+      await app.until(`!!document.querySelector(".shell-header [aria-label=Settings]") || (${WALL})`, "My Songs, or the sign-in wall signed out", 15000);
     };
     const openHarborLink = async (what: string) => {
       await toSongs();
@@ -845,9 +877,8 @@ try {
     await app.pick("Account");
     await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the account screen");
     await app.click("Sign out");
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the sign-in screen");
-    await app.click("✕");
-    await app.closeMenu();
+    // Re-pin (signin-wall-on): after Sign out the sign-in wall covers the app, with no ✕ to tap.
+    await app.until(WALL, "the sign-in wall after Sign out");
     await openHarborLink("signed out, Harbor Song's band link");
 
     await app.signUp("Pat Moreno");

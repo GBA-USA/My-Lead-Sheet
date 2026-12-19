@@ -120,6 +120,9 @@ try {
   const owlRef = `${owls}/${owlId}`;
 
   await s.send("Page.navigate", { url: `${origin}/#/songs` });
+  // Re-pin (signin-wall-on): a new phone is on the sign-in wall, so Sam signs up first and then writes the own songs and setlists.
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
+  await app.signUp("Sam Rivera");
   await app.library();
 
   // Two own songs and four own setlists, written as the phone stores them: own songs in `songIds`, every entry in `refs`.
@@ -151,9 +154,6 @@ try {
   })()`);
   await s.send("Page.reload");
   await app.library();
-  await size(360);
-
-  await app.signUp("Sam Rivera");
   await size(360);
   const sam = await s.evaluate<{ userId: string }>(`fetch("/api/me").then((r) => r.json()).then((r) => r.account)`);
   for (const bandId of [tides, owls]) {
@@ -403,14 +403,18 @@ try {
     await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "account sheet");
     await app.click("Sign out", `document.querySelector(".account-sheet")`);
     await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out");
-    await app.click("✕");
-    await app.closeMenu();
-    await app.until(`!!document.querySelector('.setlist[aria-label="Owl Set"]')`, "Setlists, signed out");
-    await app.until(`(document.querySelector('.setlist[aria-label="Owl Set"]').querySelectorAll("li")[1]?.textContent ?? "").includes(${js(MISSING)})`, "Owl Song to read Missing");
+    // Re-pin (signin-wall-on): signed out where an account is required, the sign-in wall covers the app (no ✕, no Setlists behind it),
+    // so no band song shows anywhere; the phone still holds the own song, and it is the same load.
+    const WALL = `!!document.querySelector(".account-sheet[data-step]") && !document.querySelector(".account-sheet[data-step] .account-close") && !document.querySelector(".shell-header")`;
+    await app.until(WALL, "the sign-in wall after Sign out");
+    assert.equal(await s.evaluate<boolean>(`!!document.querySelector('.setlist[aria-label="Owl Set"]')`), false, "signed out, the Owl Set does not show behind the wall");
+    assert.equal(await s.evaluate<boolean>(`document.body.innerText.includes("Owl Song")`), false, "signed out, the band song Owl Song shows nowhere");
     assert.equal(await s.evaluate<boolean>(`window.__sameLoad === true`), true, "no reload");
-    assert.equal((await rows("Owl Set"))[0].title, "Silver Lantern", "the own song stays");
+    const kept = await s.evaluate<string[]>(`(JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}").songs || []).map((x) => JSON.stringify(x))`);
+    assert.ok(kept.some((x) => x.includes("Silver Lantern")), "the own song stays on the phone");
     await s.evaluate(`location.hash = ${js(`#/live/${SETS.owlSet.id}/1`)}`);
-    await app.until(`!!document.querySelector(".missing")`, "Live signed out on a band ref");
+    await settle(400);
+    assert.ok(await s.evaluate<boolean>(WALL), "Live on a band ref, signed out, is the sign-in wall");
     assert.equal(await sheetName(), "", "Live shows no band song signed out");
   });
 

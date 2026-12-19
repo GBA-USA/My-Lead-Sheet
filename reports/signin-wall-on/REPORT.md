@@ -51,6 +51,57 @@ No file under src/. No other check edited. Local runs used the uncommitted `scri
 - check:portable passed; check:library-consistency passed (its top-level assert at :125 holds).
 - Named ten, one at a time: hold-tip, list-rows, backup, friends, chat, new-song PASS; a11y-basics, song-info, ux-layout-fix, account FAIL twice (REPIN-NEEDED above). ux-preview-entry run too (brief pin): FAIL (REPIN-NEEDED).
 
+## Fix pass 1: re-pins for required mode (CoS `m_mxuepbk201f10a4b32`)
+
+Scope: CI Deep verify run 50467344867 on ef55810e had 52 red checks that were green on base 24a382c3. This pass edits only `scripts/check-*.ts`. Nothing changed under src/, worker/, functions/, and `scripts/app-page.ts`, `scripts/api-session.ts` and `scripts/chrome.ts` are untouched (no shared-helper change was needed). Every change in code carries a `// Re-pin (signin-wall-on)` comment. No case is skipped, renamed or deleted. Nothing was deployed and wrangler was not run.
+
+Local runs: this box's Node rejects a forwarded `content-length` header, so page POSTs get a 502 (see reports/signin-flip-account "This sandbox's 502"). Local runs used an **uncommitted** one-line shim that drops that header in `scripts/chrome.ts`, plus the same drop in the own proxies of check:security-headers, check:update-now and check:lyric-edit. None of those shims are in the branch, so CI is the proof for those paths.
+
+### The common re-pin (28 call sites)
+`await app.library(); await app.signUp(name)` → `await app.until(<the sign-in sheet at step "start">, "the sign-in wall on a new phone"); await app.signUp(name)`. A new phone on a Worker that requires an account is on the wall, not the library. `signUp` already starts from an open sign-in sheet. The wait now asserts the wall, and the rest of each case is unchanged.
+Files: band-library:225, band-move:223, band-song-dupes:119, chat-songs:190, chordpro-phone:826, codes:236, display-name-clean:316, gig-date-display:394, gig-date-window:379, gig-pack-band:335, gig-songs:227, hold-band-songs:196, hold-members:185, import-setlist:421, member-confirms:151, metronome-start:505/515/529/742, removed-member-code:156, saved-links:696, share-revoke:565, share-revoke-friend:641, song-info:674, song-notes:365, ux-band-status:140, ux-collapse-everywhere:200, ux-gig-view:191, ux-layout-fix:205, ux-metronome-sheet:675/762, ux-theme-sweep:546.
+
+### Per-check re-pins
+| check:line | what changed | why the meaning is kept |
+|---|---|---|
+| ux-preview-entry:43, :152, :205 | Preview-on Workers (`PREVIEW_OPEN_ACCESS` "1") pass `ACCOUNT_REQUIRED: ""` | these cases are about Preview open access, as the brief expected; the flag-off case still runs walled |
+| account-signout-handles:78 | the `open` (Preview-on) Worker passes `ACCOUNT_REQUIRED: ""` | that Worker is the open-access one; `closed` and `bare` stay required |
+| account:47 | a new phone waits for the wall (start step, no ✕, no app header) instead of `.shell-header` | asserts what a new phone now sees |
+| account:70 | launch calls may be only GET /api/me and GET /api/auth/config (the open sheet's config read and its own session read) | still nothing else goes out before sign-in; same rule as ux-preview-entry's flag-off launch |
+| account:print | "printing the app still prints the page" moved to after sign-in | the wall has no app to print; same assert on the app |
+| account:sign-in | after Create / passkey sign-in from the wall the sheet closes itself, so Account is reopened from Settings | the same account-screen asserts |
+| account:Escape | "Escape closes the sheet" becomes "Escape leaves the sign-in wall up" | signed-out behaviour asserted as walled |
+| account:no-passkeys | the reload lands on the wall's start screen, not Settings → Sign in | same no-passkey note and buttons |
+| a11y-basics:135 | the signed-out #/songs and #/bands visits wait for the wall | each signed-out route still has exactly one main landmark |
+| band-move:219, band-settings:100, send-song:229, setlist-band-refs:123, ux-collapse-everywhere:195 | sign up from the wall first, then store the phone's private version / own songs and reload | same setup, now on a signed-in phone; later band asserts unchanged |
+| setlist-band-refs:406 | "signed out reads Missing": after Sign out the wall covers the app, no band song shows, own song stays in storage | no band song signed out; the Missing line can't show behind the wall |
+| shared-setlists:250, :444, :461 | setup under the wall; S0 opens #/setlists on the wall and asserts no "Shared with me" | S0's three asserts kept against the wall |
+| song-info:255, :619, :704, :857, :880 | sign up before I1–I13; I14out's signed-out half is the wall with no notes request; I15switch's signed-out states are the wall | signed-out "nothing of Sam's" kept as walled behaviour |
+| ux-theme-sweep:529 | signed-out stops sweep the wall; song sheets swept right after sign-up | every route and sheet still swept |
+| metronome-start:389, :234, :510 | Pat signs up once from the wall; `fresh()` clears storage only; the account-switch case clears cookies first | every case starts from fresh storage |
+| lyric-edit:221, :304, :337, :580, L7/L12/L13/L14 | draft key read with the account suffix; each fresh phone signs in a new password account; password sign-in starts from the wall | same edits on a fresh phone; L12–L14 need CI (proxy 502 locally) |
+| guest-no-account:111, :149, :210, :357 | `fresh()` waits for the wall; the pass link still lets a guest in with no account and no sign-in screen from the link on; after sign-out the wall shows | guest still joins by pass link; not turned into an account case |
+| guest-reminders:185, :627 | `fresh()` and the broken-pass launch wait for the wall | no live pass and no account means walled; reminder asserts unchanged |
+| join-links:192, :234 | `fresh()` waits for the wall; after Create from an invite accept the sheet closing itself | "You joined …" and server membership asserts unchanged |
+| move-songs:743–869 | `launch()` waits for the wall; signup from the wall then Settings → Account for the ask; "with no account the 3 songs list" becomes "nothing shows behind the wall and the 3 songs wait in phone storage" | still about songs made with no account (see Open questions) |
+| security-headers:439, :463 | boot waits for the wall; the invite sign-up accepts the sheet closing itself, so Sam has a session | header/CSP asserts unchanged; fixes the `signed-out` setup error |
+| session-security:351, :361 | start from the wall; after Make account open Account and wait for Change password | same password-form labels and errors |
+| google:215–264 | `openSheet` uses the wall; `toAccount()` after Not now and the second Google sign-in | same Google asserts |
+| ux-passkey-msg-fix:56–200 | wall start; "visitor can close the sheet" becomes "the wall has no ✕, nothing of the app behind it" | walled signed-out behaviour; same messages and links |
+| ux-shell-settings:65–393 | fresh phones hold a password account's session; signed-out cases run on the wall (offers every way in, Escape leaves it up, 44 px) | non-account cases not about accounts; signed-out cases kept as walled |
+| ux-sheet-controls-save:172–583 | each fresh phone signs in a new account; "signed out" draft owner replaced by a second account on the same phone | drafts still per account on one phone |
+| ux-metronome-sheet:150, :511, :683, :771 | fresh phones hold an account cookie; draft key with account suffix; band phones clear it and sign up from the wall | metronome cases not about accounts |
+| song-text-size:157–756 | fresh phones sign in a new account; P5 (signed-out sizes) asserts the wall on the required Worker, then runs on an `ACCOUNT_REQUIRED: ""` Worker | P5 is a signed-out case; asserted both ways |
+| tabs-session-end:28–370 | a signed-out tab is the wall, not the Guest door; `signOut` stops at the wall | each tab still follows the other's sign-out within 2 s |
+| update-now:331 | the first load waits for the app or the wall | setup only |
+
+### Still red / open questions
+- **check:ux-shell-settings "Create account ends on the add-a-password nudge": RED, real app change.** After a passkey sign-up from the wall, `walled` turns false and the sheet unmounts (src/App.tsx:268), so the nudge (src/account.tsx:433) never shows. The assert is kept; it needs an app decision (src/), outside this pass.
+- **check:move-songs, possible app gap:** from the wall the "Move N songs… into your account?" ask is not shown at sign-up; it shows on first Settings → Account. The check follows that path; whether it should show at sign-up is an app call.
+- **check:password:380:** green 3/3 locally. Its browser Worker already passed `ACCOUNT_REQUIRED: "1"` on base, so the wall doesn't change where the phone lands. The CI miss is the timing flake PR 284 saw. Not edited.
+- **check:guest-identity "readGuest" fuzz:** green locally, but it is a real Worker edge, not the wall: `fromBase64Url` (worker/bytes.ts:7-11) uses `atob`, which ignores the 2 spare bits of the last character of the 43-character signature, so an edited cookie that changes only that last character to a sibling decodes to the same bytes. Reproduced 3/3 with a probe (not in the branch). Seed 55714 can't be replayed exactly (random guest id and `Date.now()`); about 15–20% of runs hit it. The signature bytes don't change, so this is not a forgery. The fix (a canonical-encoding check) belongs in worker/, outside this pass. Not edited.
+- **check:tabs-session-end:** one local run failed with "Inspected target navigated or closed" in the widths/themes case; the next 4 passed.
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |

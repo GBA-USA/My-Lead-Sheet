@@ -212,12 +212,26 @@ async function screenChecks() {
   const click = (text: string) =>
     site.evaluate<boolean>(`(() => { const el = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${js(text)} && !b.disabled); el?.click(); return !!el; })()`);
   const sheetText = () => site.evaluate<string>(`document.querySelector(".account-sheet")?.innerText ?? ""`);
+  /** Re-pin (signin-wall-on): the sign-in screen with no ✕ and nothing of the app behind it, where a phone with no account starts. */
+  const WALL = `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-close") && !document.querySelector(".shell-header")`;
   const openSheet = async () => {
-    await until(`!!document.querySelector(".shell-header [aria-label=Settings]")`, "the library");
+    // Re-pin (signin-wall-on): signed out, the wall is the sign-in sheet, already open at the start screen.
+    await until(`(${WALL}) || !!document.querySelector(".shell-header [aria-label=Settings]")`, "the sign-in wall or the library");
+    if (await site.evaluate<boolean>(WALL)) return atStep("start");
     await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
     await until(`[...document.querySelectorAll(".settings button")].some((b) => b.textContent.trim() === "Sign in")`, "Settings");
     await click("Sign in");
     await atStep("start");
+  };
+  /** Re-pin (signin-wall-on): signed in from the wall, the sheet closes itself into the app; the account screen is then opened from Settings. */
+  const toAccount = async () => {
+    await until(`document.querySelector(".account-sheet")?.dataset.step === "account" || (!document.querySelector(".account-sheet") && !!document.querySelector(".shell-header [aria-label=Settings]"))`, "the account screen or the app");
+    if (!(await site.evaluate<boolean>(`document.querySelector(".account-sheet")?.dataset.step === "account"`))) {
+      await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
+      await until(`[...document.querySelectorAll(".settings button")].some((b) => b.textContent.trim() === "Account" && !b.disabled)`, "Settings");
+      await click("Account");
+    }
+    await atStep("account");
   };
   try {
     await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -234,7 +248,7 @@ async function screenChecks() {
     assert.equal(await site.evaluate<string>("location.search"), "", "the app drops ?google= from the address once it has read it");
     assert.ok((await sheetText()).includes("Add a password too, so you can sign in on a new phone"), "a new Google account ends on the add-a-password nudge");
     assert.ok(await click("Not now"));
-    await atStep("account");
+    await toAccount();
     const text = await sheetText();
     assert.ok(text.includes("Chrome Player") && text.includes("Google (chromeplayer@example.test)"), `Ways to sign in shows Google with the connected address (${text})`);
     assert.ok(text.includes("+ Add a password") && !text.includes("+ Connect Google"), "the account offers a password and no second Google");
@@ -247,7 +261,7 @@ async function screenChecks() {
     assert.ok(await click("Sign out"));
     await atStep("start");
     assert.ok(await click("Continue with Google"), "Continue with Google again");
-    await atStep("account");
+    await toAccount();
     assert.ok((await sheetText()).includes("Chrome Player"), "Google signs back in to the same account");
 
     await site.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0" });

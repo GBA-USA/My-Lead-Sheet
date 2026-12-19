@@ -108,6 +108,8 @@ try {
     assert.ok(tapped, `a button starting ${js(start)} to tap`);
     await settle();
   };
+  /** Re-pin (signin-wall-on): the sign-in screen with no ✕ and nothing of the app behind it, a phone with no account and no pass where one is required. */
+  const WALL = `(() => { const sheet = document.querySelector(${js(SIGN_IN)}); return sheet?.dataset.step === "start" && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`;
   const fresh = async () => {
     await site.send("Network.setBlockedURLs", { urls: [] });
     await site.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
@@ -116,7 +118,8 @@ try {
     await site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
     await site.send("Network.clearBrowserCookies");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
+    // Re-pin (signin-wall-on): a new phone with no account and no pass opens on the sign-in wall, not the library.
+    await waitFor(WALL, "the sign-in wall on a new phone");
   };
   /** Opens `url` with the server unreachable, and proves it: a call to the API gets no answer at all. */
   const openWithNoSignal = async (url: string) => {
@@ -143,7 +146,8 @@ try {
   /** A fresh phone with no account opens `link`, sees the pass sheet and joins, with no sign-in screen at any step. */
   const joinFresh = async (link: string, mark: string) => {
     await fresh();
-    await noSignIn(`${mark}: the app before the link`);
+    // Re-pin (signin-wall-on): before the link the phone is walled; from the link on (a new page) no sign-in screen shows at any step.
+    assert.ok(await site.evaluate<boolean>(WALL), `${mark}: the sign-in wall before the link`);
     await site.send("Page.navigate", { url: link });
     await waitFor(`(${passSheet}?.textContent ?? "").includes("Join Friday at the Elks as a guest") || !!document.querySelector(${js(SIGN_IN)})`, `${mark}: the pass sheet`);
     await noSignIn(`${mark}: the landing`);
@@ -203,9 +207,8 @@ try {
     // A link opened while another sheet is open: the sign-in sheet the visitor opened from Settings gives way to the pass sheet.
     const other = await world.makePass("Other sheet");
     await fresh();
-    await app.openMenu();
-    await app.pick("Sign in");
-    await waitFor(`!!document.querySelector(${js(SIGN_IN)})`, "the sign-in sheet the visitor opened");
+    // Re-pin (signin-wall-on): signed out, the open sign-in sheet is the wall itself (no Settings to open it from).
+    await waitFor(`!!document.querySelector(${js(SIGN_IN)})`, "the sign-in sheet the visitor sees");
     await site.send("Page.navigate", { url: other.link });
     await waitFor(`(${passSheet}?.textContent ?? "").includes("Join Friday at the Elks as a guest")`, "the pass sheet over the sign-in sheet");
     await noSignIn("a link opened while another sheet was open");
@@ -351,16 +354,14 @@ try {
     await waitFor(`document.querySelector(${js(SIGN_IN)})?.dataset.step === "account"`, "the account screen");
     await app.click("Sign out", `document.querySelector(${js(SIGN_IN)})`);
     await waitFor(`document.querySelector(${js(SIGN_IN)})?.dataset.step === "start"`, "signed out");
-    await app.click("✕", `document.querySelector(${js(SIGN_IN)})?.querySelector(".account-top")`);
-    await app.closeMenu();
-    await site.evaluate(`location.hash = "#/songs"`);
-    await app.library();
+    // Re-pin (signin-wall-on): signed out where an account is required, the phone is on the sign-in wall (no ✕, no library);
+    // the guest home must not come back there either.
+    await waitFor(WALL, "the sign-in wall after sign-out");
     await settle(2500);
     assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".guest-home")`)), "no guest home after sign-out: the pass went with the account");
     assert.equal(await site.evaluate<string | null>(`localStorage.getItem(${js(GUEST_KEY)})`), null, "the guest key stays gone after sign-out");
-    assert.deepEqual(await app.openMenu(), ["Sign in"], "the signed-out library shows");
+    assert.ok(await site.evaluate<boolean>(WALL), "the signed-out phone shows the sign-in wall");
     // Ann signs back in: the moved pass stayed with her account, not with the guest phone.
-    await app.pick("Sign in");
     await waitFor(`document.querySelector(${js(SIGN_IN)})?.dataset.step === "start"`, "the start screen");
     await app.click("Sign in with Face ID or fingerprint", `document.querySelector(${js(SIGN_IN)})`);
     await waitFor(`document.querySelector(${js(SIGN_IN)})?.dataset.step === "account" || !document.querySelector(${js(SIGN_IN)})`, "Ann signed back in");

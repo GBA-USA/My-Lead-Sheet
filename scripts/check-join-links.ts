@@ -189,7 +189,8 @@ try {
     await site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
     await site.send("Network.clearBrowserCookies");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
+    // Re-pin (signin-wall-on): a new browser with no account opens on the sign-in wall, not the library.
+    await waitFor(`${signInSheet}?.dataset.step === "start" && !${signInSheet}.querySelector(".account-close") && !document.querySelector(".shell-header")`, "the sign-in wall in a new browser");
   };
   let loads = 0;
   const openBand = async (bandId: string) => {
@@ -230,8 +231,9 @@ try {
     await app.click("New here? Create an account", signInSheet);
     await app.type("Your name (what bandmates see)", "Sam Rivera");
     await app.click("Sign in with Face ID or fingerprint", signInSheet);
-    await atStep("nudge");
-    await app.click("Not now", signInSheet);
+    // Re-pin (signin-wall-on): the invite opened on the wall, whose sheet closes itself after Create; the nudge shows only on an open sheet.
+    await waitFor(`!${signInSheet} || ${signInSheet}.dataset.step === "nudge"`, "the nudge or the sheet closed after Create");
+    if (await site.evaluate<boolean>(`${signInSheet}?.dataset.step === "nudge"`)) await app.click("Not now", signInSheet);
     await waitFor(`document.querySelector(".band-page .bands-notice")?.textContent === "You joined The Low Tides."`, "You joined The Low Tides.");
     assert.ok((await membersOf(terry, lowTides)).includes("Sam Rivera"), "Sam is a member on the server");
   });

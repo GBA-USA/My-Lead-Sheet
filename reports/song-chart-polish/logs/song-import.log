@@ -1,0 +1,71 @@
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   X1. kindOf names each kind from its first bytes when the extension is missing or wrong, and from the extension for plain text
+ok   X2. decodeText reads UTF-8, UTF-8 with a byte order mark, UTF-16 in both byte orders, and Windows-1252 with curly quotes
+ok   X3. a text chart and a ChordPro chart each give the title, key, tempo, headings and chords that readPaste gives for the same text pasted
+ok   X4. a ChordPro file with two {new_song} parts gives two rows
+ok   X6. an RTF file with a font table, a picture group, \'e9 and \u8217? gives the typed text
+ok   X7. a .docx built by the check, with one deflated entry, gives the typed lines, with tabs and line breaks kept
+ok   X9. a .zip of three files gives three rows named by path, and a damaged file inside gives one Couldn't read row and two good rows
+ok   X10. a file of zero bytes, a file of random bytes, an old .doc and a .docx with no word/document.xml are each refused with their own reason
+ok   X11. titleFromName gives Wagon Wheel for Wagon_Wheel-chords (1).txt, and an empty title for IMG_2041.jpg, Scan0003.pdf and 12.txt
+ok   R10. a row's title comes from the sheet's title line or {title} tag, then the file name (Ferry_Lights.txt is Ferry Lights); IMG_2041.txt and a sheet with no title stay blank
+ok   R13i. DataMuse B1 and B2 read as files give whole lyric lines under their sections, with no section per fragment, no 2 heading and L.A. sung
+ok   X12. src/song-import-model.ts and src/import-read.ts contain no fetch, XMLHttpRequest or WebSocket
+ok   X13. an RTF cut off inside a group, a hex escape and a Unicode escape, and a .docx cut off inside a tag, each end as a row, and no reader loops on them
+ok   B1. a pile of five files with one reader that throws gives four rows with sheets and one Couldn't read row, in the picked order
+ok   B2. a reader that never returns is stopped at the time limit, and the files after it are read
+ok   B3. each reason in the Couldn't read table has a file that produces it and shows its words, and no unread row shows any text from its file
+ok   B4. each cook 1 reason in the Check this table has a file that produces it
+ok   B5. a row whose title and artist match a song in My Songs is flagged and not saved by Save; Keep both adds a second song, and the first is byte-for-byte unchanged
+ok   B6t. Replace keeps the player's time and key when the file names none, takes the file's when it names them, and a new song with neither is 4/4 in C major
+ok   B7. two files with the same bytes give one ready row and one skipped row; two with the same title and different bytes give one ready row and one flagged row
+ok   B9. Stop during a pile of 20 keeps the rows that are done and reads no more
+ok   B10. file 201 of a pile gets the too-many reason, and a zip of 250 files gives 200 rows and one line that says the rest were not read
+ok   B12. addOwnSongs with one song that has no title saves the others, returns null for that one, and fires one change
+ok   B13. a file over the size limit gets the too-big reason, and no reader is called for it
+ok   B14. a zip entry that would inflate past the size limit gets too-big, unzip stops at the limit, the other entries are read, and a .docx whose document passes the limit is damaged
+     main script 264.80 KB gzipped, 7.60 KB over the branch point (825115 bytes raw)
+ok   perf 1. the main script stays within 15 KB gzipped of the branch point
+ok   X5. an HTML page with a chart in a pre, a menu and a script gives the chart alone; a page with no pre gives one line for each block
+ok   X8. a .docx in a monospace font has no doubt; the same chart in a proportional font has the doubt fonts and two readings
+ok   X13b. an HTML page cut off inside a tag ends as a row
+ok   U1. Import files shows under + Add a song for a signed-in player and is absent for a signed-out one, whose drag does nothing
+ok   U13. a pick of no files, and a picker that is closed, each leave the sheet on Choose files with no row
+ok   U2. five files of five kinds, picked at once, give five rows in the picked order, each with its mark
+ok   U8. chords sit over their syllables in the preview and on the saved sheet
+ok   U3. a row's Title field edits the title; clearing it shows Add a title and the count on the save button drops by one
+ok   U4. tapping a row shows the real sheet with its headings; Edit opens the song editor with the row's title, key and chart, and Save there marks the row saved and returns to the list
+ok   U5. Skip removes a row from the count, and Undo brings it back
+ok   U10. every control is at least 44 px tall and not clipped at 360 px and 390 px, and no row scrolls sideways
+ok   U6. Save 3 songs adds three songs to My Songs, and after a reload with the network off each opens with its chart
+ok   U8b. chords sit over their syllables in the preview and on the saved sheet, after Save
+ok   U7. a second tap on the save button, and a second Save after it finished, add no song
+ok   B11. after a save and a reload, picking the same pile again flags every saved song and adds none without a tap
+ok   B5b. on the sheet, Keep both on a flagged row saves a second song and leaves the first unchanged
+ok   B6. Replace on a song the player made keeps its id and its place in a setlist and changes its chart; Replace is not offered for a built-in song
+ok   B3b. with every file failed, the list shows each reason and the bottom button is disabled and says Nothing to save
+ok   B8. with the write refused by a full store, the saved rows are marked, the rest stay, the message shows, and a second Save after space is freed adds each remaining song once
+ok   U9. closing with unsaved rows asks once, and Escape closes through the same question
+ok   U11. a drag of two files onto My Songs opens the sheet with two rows
+ok   U14. a file dropped on My Songs while + Add a song holds a typed song is taken by the page, opens no sheet, and leaves the typed song open
+ok   U15. a change of page with unsaved rows keeps the sheet and asks first, for Open on the editor's You already have and for the phone's back; Leave then shows the page, and with nothing unsaved a change of page closes the sheet
+ok   B6c. Replace changes the chart and keeps the tempo, time and length the player set when the file has none
+ok   B6e. Edit on a row whose file names no key and no time opens the editor on C major in 4/4, and Save stores that
+ok   U16. Try the other reading swaps the row's sheet, a second tap swaps back, and Save stores the reading shown
+ok   B9b. on the sheet, Reading N of 40 shows while a pile reads, Stop keeps the rows that are done and reads no more, and a pick after it reads again
+FAIL U12. with two ready rows showing, a 401 ends the session and the sheet closes with no question; a second account then sees it closed, opens Import files on Choose files with no row, and holds no song from the pile: timed out waiting for the sheet to close when the session ends at http://127.0.0.1:39935/#/songs
+     100 text files read in 3883 ms at 4x CPU slowdown
+     Save for 100 ready rows took 223 ms on the sheet at 4x CPU slowdown
+ok   perf 2. 100 picked text files reach their last row within 5 s at 4 times CPU slowdown
+     100 addOwnSong calls 9861 ms, one addOwnSongs 85 ms, 115.6 times faster, at 4x CPU slowdown
+ok   perf 3. addOwnSongs saves 100 songs at least 5 times faster than 100 addOwnSong calls and within 2 s, at 4 times CPU slowdown
+     200 songs on top of 100: stored, library 192.4 KB
+ok   perf 4. 200 imported songs on top of 100 are stored, and the stored size is reported
+FAIL R10s. at 360 px, Import files fills each row's Title field from the sheet's title line, its {title} tag or the file name, leaves IMG_2041.txt blank, keeps a title the player edited through Edit and Save, and saves DataMuse B1, B2 and B3 as whole lines under their sections; a reload keeps every title and line: timed out waiting for My Songs, signed in at http://127.0.0.1:39935/#/songs
+ok   screen. the page threw no error while the sheet ran
+FAIL screen. when the sheet's code cannot load, Import files says why and Close returns to My Songs, and the next tap opens the sheet: timed out waiting for the Import files button at http://127.0.0.1:39935/#/songs
+FAIL screen. when the sheet's code is slow to arrive, Import files says it is opening, Close returns to My Songs, and the next tap opens the sheet: timed out waiting for the Import files button at http://127.0.0.1:39935/#/songs
+
+4 failed

@@ -1,0 +1,23 @@
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   pure search cases: case, accents, apostrophes, setlists, groups, chips, duplicate guard, other bands
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+file:///tmp/claude-0/sp/base/scripts/app-page.ts:46
+    throw new Error(`timed out waiting for ${what} at ${await site.evaluate        ("location.href")}`);
+          ^
+
+Error: timed out waiting for the end of Create account at http://localhost:39633/#/songs
+    at until (file:///tmp/claude-0/sp/base/scripts/app-page.ts:46:11)
+    at async Object.signUp (file:///tmp/claude-0/sp/base/scripts/app-page.ts:128:5)
+    at async file:///tmp/claude-0/sp/base/scripts/check-search.ts:206:3
+
+Node.js v22.23.5

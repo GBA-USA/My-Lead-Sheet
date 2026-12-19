@@ -133,12 +133,15 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /**
- * The reply's recordings, or null when the reply is not a recording list. A recording with no title is left out. They
- * stay in the catalog's order, highest score first, and recordings it scores the same are listed most released first.
+ * The reply's recordings, or null when the reply is not a recording list. A recording with no title is left out. A
+ * recording whose title is exactly what was typed ("wagon wheel" for Wagon Wheel, capitals, punctuation and a part in
+ * round brackets aside) comes first. Then they stay in the catalog's order, highest score first, and recordings it
+ * scores the same are listed most released first.
  */
-function songsOf(body: unknown): CatalogSong[] | null {
+function songsOf(body: unknown, typed = ""): CatalogSong[] | null {
   if (!isObject(body) || !Array.isArray(body.recordings)) return null;
-  const rows = body.recordings.flatMap((recording): { song: CatalogSong; score: number; released: number }[] => {
+  const wanted = plainWords(typed).join(" ");
+  const rows = body.recordings.flatMap((recording): { song: CatalogSong; exact: number; score: number; released: number }[] => {
     if (!isObject(recording) || !text(recording.id) || !text(recording.title).trim()) return [];
     const credits = Array.isArray(recording["artist-credit"]) ? recording["artist-credit"] : [];
     const artist = credits.map((credit) => (isObject(credit) ? text(credit.name) + text(credit.joinphrase) : "")).join("").trim();
@@ -147,9 +150,11 @@ function songsOf(body: unknown): CatalogSong[] | null {
     const lengthSec = typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? Math.max(1, Math.round(ms / 1000)) : null;
     const score = typeof recording.score === "number" ? recording.score : 0;
     const released = Array.isArray(recording.releases) ? recording.releases.length : 0;
-    return [{ song: { id: text(recording.id), title: text(recording.title).trim(), artist, year, lengthSec }, score, released }];
+    const title = text(recording.title).trim();
+    const exact = wanted !== "" && plainWords(title).join(" ") === wanted ? 1 : 0;
+    return [{ song: { id: text(recording.id), title, artist, year, lengthSec }, exact, score, released }];
   });
-  return rows.sort((a, b) => b.score - a.score || b.released - a.released).map((row) => row.song);
+  return rows.sort((a, b) => b.exact - a.exact || b.score - a.score || b.released - a.released).map((row) => row.song);
 }
 
 /**
@@ -207,7 +212,7 @@ export function catalogSearcher(deps: SearchDeps) {
     if (!response.ok) return { kind: "failed", query };
     let songs: CatalogSong[] | null;
     try {
-      songs = songsOf(await response.json());
+      songs = songsOf(await response.json(), query);
     } catch {
       return { kind: "failed", query };
     }

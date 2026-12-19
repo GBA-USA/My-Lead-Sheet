@@ -1,0 +1,92 @@
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   1. header facts are read and leave the chart, for each form
+ok   2. ChordPro facts, sections and comments follow the rules; an unknown directive is left out and counted
+ok   3. every heading form gives a library-style heading; a heading with chords gives the heading and a chord row
+ok   4. each pasted spelling gives its stored spelling, which passes CHORD and comes back after +2 and -2 semitones
+ok   5. a chord row with row marks keeps its chords, and the mark becomes the note
+ok   6. in a chord row over a lyric row, every chord starts over the same letter after the paste as before
+ok   6b. a chord that grows into its neighbour inside one word is warned in the editor, not moved in silence
+ok   7. tabs, no-break spaces, zero-width characters, sharps, flats and CRLF are cleaned
+ok   8. a four-line bass tab and a six-line guitar tab are left out and counted; no tab line becomes a heading
+ok   9. lines above the first section are left out of a chart, kept in words alone, and cut at the first chord row with no heading
+ok   9b. every kind of left-out line is counted under its own name, for one line and for two, and leaves the chart
+ok   10. a capo raises every chord by default, sets the note, and the switch gives the shapes back
+ok   11. keyFromChords: G major, A minor, E major, and null with no chords
+ok   12. a paste of words alone gives sections split at blank lines, and no facts
+ok   12b. a chord page with site lines gives its title and artist, Intro with its instructions as notes, and Verse and Chorus with each chord over its syllable
+ok   12c. a chord-over-words stanza gives one section with every chord over its letter, typed with columns or as a page copy
+ok   12d. a ChordPro paste among site lines keeps its title, artist, sections and inline chords, and leaves the site lines out
+ok   12e. a paste of words with site lines and a blank line after every line gives its stanzas, whole lines and no facts
+ok   12f. short lines typed with one chord each stay lines; only words that run on are a page copy
+ok   12g. blank lines inside an intro keep its instructions as notes on the intro, with no verse the page never named
+ok   12h. a typed chart with a lone chord over a line and no chord over the next stays as pasted
+ok   12i. a header's one-line by, an Artist: line, ChordPro facts over the header, and every played part's instructions
+ok   12j. a blank after an intro or solo of chords alone ends it, so the next unmarked verse stays sung
+ok   12k. a phone's copy with one chord or piece of a line on each line gives whole lyric lines under their chords, the page's own sections, no rules, and its comments as notes
+ok   12l. a phone's copy of a chord page with site lines gives its title and artist, the intro's instructions as notes, each stanza as one section, and every chord over its word
+ok   12m. a rule of dashes, equals, stars or tildes leaves the chart, a line of underscores stays, and a heading right under a row of chords alone still starts its section
+ok   12n. a phone's copy of a page with no section names keeps its stanzas, its title, a sung line that starts with A, and each line's own chords, less the page's indent
+ok   12o. a typed chart with one line of spaces under a lone chord is no page copy, and a heading under a row of chords alone starts its section with nothing else to clean
+ok   12p. a typed chart whose stanzas end on a lone chord over a line of spaces is no page copy, so its headings, stanzas and chord columns stay as typed, while a copy of a page's chords alone still is one
+ok   12q. a typed chart whose lone chord over a line of spaces leads to a one-word line no heading reader knows is no page copy, so the row of chords under that line keeps its columns
+ok   12r. a typed chart whose lyric lines keep a space at both ends is no page copy, so each lyric line stays its own line
+ok   13. readPaste is stable: its own output reads back as the same chart, and a chart the app already reads stays as pasted
+ok   14. src/song-paste.ts makes no network call
+ok   14b. a page with a title line, a by line, Key, Capo, BPM and Time gives every fact, as it sounds and as shapes, and none of those lines stays in the chart
+ok   14c. the same chart with no fact line gives no title and no artist, so those two wait for the player or a lookup
+ok   R1. the official phone fixture tiny-dancer-ug-phone.txt, unchanged, keeps Blue jean baby, L.A. lady, and seamstress for the band under their chords in its four sections through the editor's paste, Save and a reload
+ok   R2. the official phone fixture sweet-home-shape-ug-phone.txt keeps its title and artist, whole stanzas and no site lines through the editor's paste, Save and a reload
+ok   R3. an app copy of one word or chord a line, blank lines between and no column spaces, joins into whole lyric lines under their chords, with no section per word and no L.A. heading, before Save and after a reload, for LF, CRLF, no-break spaces and tabs
+ok   R4. a paste of typed chord-over-lyric rows and a stanza of one word or chord a line keeps the typed rows as typed and joins the stanza, after Save and a reload
+ok   R5. a typed chart of one chord over each short line (the 12f and 12p shapes) stays as typed after Save and a reload
+ok   R6. an empty paste and a paste of site lines alone fill no chart, give no facts and throw nothing
+ok   R7. these cases load readPaste from src/song-paste.ts, the module the editor's paste and Import files call, and the check holds no parser of its own
+ok   R8. a title line at the top fills the title: the chord page's Lantern Road Chords by The Made Up Band, a plain Lantern Road, and Title: Lantern Road, through Save and a reload; a sung first line is no title
+ok   R9. a ChordPro {title:} and {t:} tag give the title, and win over a page's title line, through Save and a reload
+ok   R13. DataMuse B1: a chord alone or one or two words a line, blank lines between, joins into whole lyric lines under their chords, with no six verse-per-fragment sections, before Save and after a reload, for LF, CRLF, no-break spaces and tabs
+ok   R14. DataMuse B2: a bare VERSE, a split VERSE then 2:, and a bare CHORUS give the real VERSE 1, VERSE 2 and CHORUS with their lines, no 2 heading and L.A. sung, before Save and after a reload
+ok   R15. DataMuse B3: a stray title line over a typed chart gives the title, Harbor Lights or Title: Harbor Lights, and no heading or sung line of it, through Save and a reload
+ok   R16. a sparse app copy whose capitalized line has no chord of its own (G, Harbor lamps, burning low, Every night, C, Carry me, home) stays one stanza of three whole lines, G over Harbor and C over Carry, bare and under Verse 1, before Save and after a reload, for LF, CRLF, no-break spaces and tabs
+     R17 shapes: {"plainTitle":67,"namedTitle":68,"chordsBy":65,"splitLabel":202,"bareStanza":325,"uncorded":428}
+ok   R17. property: 600 seeded app copies (seed 20261129) of a chord or one to four words a line, with labels, split VERSE 2: labels and a plain, Title: or Chords by title line, each read with readPaste keep every pasted word and chord in order in the chart and in Use it as pasted, one section per stanza holding that stanza's words, the title line as the title and artist and no sung line, the same chart for CRLF, no-break spaces and tabs, and a chart that reads back as itself
+ok   R18. a title line with the chart right under it, no blank between (DataMuse C7's QA TEST C7R Paste Title, all caps, more than eight words, digits, spaces around it), over a section label or a chord row, is the title through the editor's paste, Save and a reload, and no heading or sung line
+ok   R19. a line above the first section that is sung, runs on, is a site line or names a key is no title, and a chord row or a section label on the first line starts the chart, so neither is the title
+ok   15. in New song, Paste a sheet with a web chart fills Key and BPM, shows the status line, and draws VERSE 1 and CHORUS, at 360 px and 390 px
+ok   16. chords sit over their syllables in the preview and on the saved sheet
+ok   17. on a song in A minor, a pasted chart in G leaves the key alone and shows Use G major; one tap sets it
+ok   18. the capo switch changes the chords in the preview
+ok   19. Use it as pasted puts the raw text in the box
+ok   20. with the clipboard refused the editor says Paste your sheet into the box., and a keyboard paste into the empty box is cleaned
+ok   21. after Save the sheet shows the chart, and after a reload with the network off it still does
+ok   22. every new control is at least 44 px tall and not clipped at 360 px and 390 px
+     perf: typed in 63 ms, Paste a sheet 76 ms
+ok   P. perf: at 4x CPU slowdown, the tap on Paste a sheet draws a 300-line chart within 100 ms of drawing the same text typed in
+ok   23. a capo note leaves with its chart: a chart with no capo pasted into the emptied box saves with no capo note
+ok   24. a paste that leaves nothing after cleaning stays in the box as pasted, says so, and changes no field
+ok   25. Select all, then Paste over a capo chart, is a fresh paste: it is cleaned, the capo note and its status go, and Save stores no capo note
+ok   26. a capo note the player can see and remove: typed over, the paste status goes, the note shows with Remove capo note, and Edit song shows it too
+ok   27. a typed chart, then Select all and Paste the app takes, comes back with one Ctrl+Z, and the paste status goes
+ok   28. a paste with the caret at the top of a chart, or over part of its first line, is left to the box and the chart stays as typed
+ok   29. a paste scrolls the preview into view, and a capo switch or Use it as pasted leaves the screen where the player tapped
+ok   30. the status line says how many lines of each kind were left out, in the word for one line and for two
+ok   31. a paste with a title line, a by line, Key, Capo, BPM and Time fills each field from the paste, asks the catalog nothing, saves nothing, and folds the details to Lantern Road · The Made Up Band
+ok   32. a bare paste shows the catalog's title and artist as a guess: no field takes it and nothing is stored until the player taps it, and Save then stores the title, artist and length
+ok   32b. a guess the player never taps writes nothing: a typed title saves with no artist and no length from the catalog
+ok   33. an offline or failed lookup fills nothing, says so with Try again and throws nothing; the details stay open on the title, Save asks for a title and stores nothing, and a typed title then saves
+ok   34. the details fold, a guess, Add a title and Try again are at least 44 px tall and not clipped at 360 px and 390 px
+ok   35. a title typed after a bare paste keeps the details open under the player, and the guess, which was for a song with no title, goes
+ok   36. a guess tapped for a song with a typed title fills the artist and leaves the title; a title changed after the tap stores no catalog length
+ok   R1s. at 360 px, the official phone fixture pasted with Paste a sheet shows Blue jean baby, L.A. lady, and seamstress for the band under their chords in its four sections, in the preview, after Save and after a reload
+ok   R3s. at 360 px, an app copy of one word or chord a line and DataMuse B1, pasted with Paste a sheet and into the empty chart box, show whole lyric lines under their chords, no L.A. heading and no section per fragment, in the preview, after Save and after a reload
+ok   R14s. at 360 px, DataMuse B2 pasted with Paste a sheet and into the empty chart box shows VERSE 1, VERSE 2 and CHORUS with their lines and no 2 heading, after Save and after a reload; Use it as pasted puts the paste's own words in the box and its preview draws no 2 and no heading alone
+ok   R8s. at 360 px, a title line at the top (Lantern Road Chords by The Made Up Band, Lantern Road, Title: Lantern Road, and DataMuse B3's Harbor Lights in the chart box too) fills the Title field, which the player can edit, and Save and a reload keep it
+ok   R9s. at 360 px, a ChordPro {title:} tag pasted with Paste a sheet and a {t:} tag pasted into the chart box fill the Title field, a tag wins over a page title line, and Save and a reload keep it
+ok   R11s. at 360 px, a sheet with no title line and no tag leaves the Title field blank, and Save says Add a title and stores nothing
+ok   R12s. at 360 px, a title the player typed on New song stays through a paste with another title line, and through a chart-box paste with a {title} tag, after Save and after a reload
+ok   R18s. at 360 px and 390 px, a title line with the chart right under it (DataMuse C7's QA TEST C7R Paste Title, HARBOR LIGHTS, a title of more than eight words, Song 42), pasted with Paste a sheet and into the empty chart box, fills the Title field, which the player can edit; Save is not stopped for a title, and Save and a reload keep it
+ok   R19s. at 360 px, a title the player typed stays through a paste of a title line with the chart right under it, by Paste a sheet and into the empty chart box, after Save and a reload; with the network off the same paste still fills a blank Title field
+ok   R20s. at 360 px and 390 px, Paste a sheet with the clipboard refused or empty never does nothing: the chart box takes the cursor, on screen and marked as the place to paste, with words on screen under the button that say Paste your sheet into the box; a keyboard paste there is taken as the sheet and cleaned, after a chart the box already holds, and the words then go
+ok   R21s. at 360 px and 390 px, with the clipboard refused or empty, the place to paste is a change the eye sees: a screenshot shows a ring of the accent colour round the chart box, with the cursor in it, that was not there before the tap, with or without a chart in the box; the ring goes once the paste is taken
+check:song-paste: all passed

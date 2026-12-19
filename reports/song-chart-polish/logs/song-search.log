@@ -1,0 +1,76 @@
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   1a. Find chords on the web is a general search for the quoted title and artist plus chords
+ok   1b. a missing title or artist still searches with what is there, plus chords
+ok   2a. building the chords search asks no network at all
+ok   2b. this feature's files hold no lyrics site, no lyrics API and no network step but the catalog search
+ok   2c. the catalog request asks only for recordings: no lyrics, no extra includes
+ok   3a. a search is a MusicBrainz WS/2 recording search in JSON with the app's User-Agent
+ok   3b. a reply becomes songs with title, artist, year and length in seconds
+ok   3c. a blank query sends nothing and clears the list
+ok   3f. a title alone asks for the whole title as one phrase, so a title that only repeats one of its words is not listed first
+ok   3g. title plus artist in one box asks for every typed word, each in the title or the artist
+ok   3h. punctuation the catalog reads as a query operator is searched as a space
+ok   3i. a line with nothing but punctuation is No songs found, and no request leaves
+ok   3j. AND, OR and NOT typed in capitals are searched as words, not read as operators
+ok   4. no recordings is its own state, not an error and not a blank
+ok   5a. offline (navigator.onLine false) says offline and sends nothing
+ok   5b. a failed network (fetch rejects) says offline, with no rows
+ok   6a. a 5xx from the catalog says failed, with no rows
+ok   6b. a malformed reply (not JSON, or no recordings list) says failed, with no rows
+ok   6c. a reply for a query the box no longer holds is never shown
+ok   6e. a request the catalog never answers says failed within 10 s, so Try again shows, and its late reply is dropped
+ok   6f. a reply that sends its headers and then stalls mid-body also says failed within 10 s
+ok   6g. a request still out at the limit is aborted, so a hung network keeps no connection open; one that answers is not
+ok   6h. a busy catalog (503) that answers on the next try shows the songs and never says failed
+ok   6i. a catalog busy three times in a row says failed, with no rows, after three requests and inside the 8 s limit
+ok   6j. a 429 waits its Retry-After (2 s at most, 1 s when missing or unreadable, never under the 1 s floor), then asks again
+ok   6k. a new query or stop() during a busy wait ends the old search: no report and no request for it
+ok   6l. a busy reply too late to wait out inside the 8 s limit says failed at once and asks no more
+ok   6m. a retry still keeps the 1 s floor when a second box sharing it asked during the wait
+ok   7a. rapid typing sends one request, after a 400-800 ms pause
+ok   7b. a search right after a request waits for the 1 s floor, not just the debounce
+ok   7c. Try again right after a failure waits for the 1 s floor too
+ok   7d. stop() ends a pending search: no request, no report
+ok   11a. a chart with no title asks the catalog for the line it sings most, and a recording with that title comes back as a guess with its artist and length
+ok   11b. a guess is kept only when the asked line sings its whole title: a longer title and a match on the artist alone are dropped, one title and artist shows once, and three guesses at most
+ok   11c. when the first line finds no guess a second sung line is asked at least 1 s later, one line a request, and never a third
+ok   11d. offline, a failed network, a busy catalog and a malformed reply each end the lookup with no guess, no throw and no second line
+ok   11e. with a title and no artist the title is asked, never a sung line, and only recordings of that title come back
+ok   11f. with an artist and no title, only that artist's recordings are guesses
+ok   11g. a chart with no sung line and no title asks nothing and says none
+ok   11h. stop() between the two lines ends the lookup: no second request and no later report
+ok   11i. a title is asked so the catalog scores a widely released recording higher, and of the rows it scores the same the most released is the first guess
+ok   11j. a sung line keeps its apostrophes when it is asked, straight ones for curly ones, and loses its other punctuation
+ok   11k. only a sung line of 2 to 8 words is asked: a one-word line and a nine-word line never leave the phone, however often they are sung
+ok   0. signed out, My Songs has no catalog search (the same rule as + Add a song)
+ok   3d. on My Songs, a search lists title, artist, year and m:ss length
+ok   4b. no recordings says no songs were found and invites a different search
+ok   5c. offline says so, shows no rows, and Try again finds the songs once back online
+ok   6d. a catalog error or a malformed reply says so, with no rows and Try again
+ok   3e. clearing the box clears the list
+ok   9a. at 360 px and 390 px the search box and result rows fit and are glove-sized
+ok   8a. tapping a result on My Songs opens a new own song with title, artist and length
+ok   1c. the new sheet offers Find chord / lead sheet for its title and artist, and Learn this song
+ok   9b. at 360 px and 390 px Find chord / lead sheet on the new sheet fits and is glove-sized
+ok   8b. in Add a song, the same search starts the new song from a pick
+ok   1d. in Add a song, Find chords on the web follows the typed title and artist, and fits at 360 px and 390 px
+ok   7e. My Songs' box under the open Add a song still waits 1 s after the dialog's box asked, so the phone asks once a second
+ok   8c. a second tap on a result before the new sheet opens adds no second song
+ok   1e. once the player pastes a chart in, the sheet no longer says No words yet
+ok   8d. picking a song this phone already has asks first: Open goes to it, and Add anyway adds one copy
+ok   8e. when the phone refuses the write, a pick says so, adds nothing, stays on My Songs, and a later pick still works
+ok   8f. in Add a song, picking a song this phone already has asks first, and Open goes to it with nothing added
+ok   2d. across the whole flow the page asked only the catalog search, opened nothing, and stored no reply text
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   10. a player's own catalog picks send on after a friend's Private pick arrived, while the friend's Private words still stay put
+check:song-search: all ok

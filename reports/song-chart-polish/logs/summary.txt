@@ -1,0 +1,12 @@
+build exit=0 10s
+check:chordpro exit=0 1s
+check:chordpro-phone exit=1 17s
+check:song-import exit=1 80s
+check:song-paste exit=0 126s
+check:search exit=1 13s
+check:song-search exit=0 40s
+check:new-song exit=1 15s
+check:setlist-song-length exit=0 1s
+check:data exit=0 1s
+check:setlist-builder exit=1 13s
+ALLDONE

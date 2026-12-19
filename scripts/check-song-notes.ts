@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { BandLibrary, SongContent } from "../src/band-library-model.ts";
 import type { ChatMessage } from "../src/chat-model.ts";
 import type { BandFile } from "../worker/room-export.ts";
+import { todayPlus } from "./gig-dates.ts";
 
 /**
  * P5, notes on a band song. One case per pass condition, named by it. `--pure` runs only the cases that need no
@@ -441,7 +442,7 @@ try {
     await check("notes show collapsed on the band song in gig view, with no Add a note, and never cover the chart", async () => {
       const setlist = await terry.call("/api/bands/library/share-setlist", { bandId, name: "Friday", songIds: [fireAway, chainBreaker], tags: [], choice: "public" });
       assert.equal(setlist.status, 200, `Terry shares a setlist (${js(setlist.body)})`);
-      const gig = await terry.call("/api/bands/gig/plan", { bandId, setlistId: setlist.body.setlistId, name: "Friday at Lou's", date: "2026-12-04" });
+      const gig = await terry.call("/api/bands/gig/plan", { bandId, setlistId: setlist.body.setlistId, name: "Friday at Lou's", date: todayPlus(14) });
       assert.equal(gig.status, 200, `Terry plans a gig (${js(gig.body)})`);
       const gigId = gig.body.gig.gigId as string;
       await site.evaluate(`location.hash = ${js(`#/band/${bandId}?s=gigs`)}`);

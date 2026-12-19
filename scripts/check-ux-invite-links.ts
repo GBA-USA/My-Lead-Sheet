@@ -5,6 +5,7 @@ import type { SongContent } from "../src/band-library-model.ts";
 import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { todayPlus } from "./gig-dates.ts";
 import { startMockGoogle } from "./mock-google.ts";
 
 /** Signs in with PBKDF2 passwords and the mock Google, so run it under `flock /tmp/mls-auth-checks.lock`. */
@@ -352,7 +353,7 @@ try {
     const wes = (await me())!;
     ok(await inPage("/api/bands/join", { code: (await linkOf(terry, { kind: "band", bandId })).code }), "Wes joins The Low Tides");
     ok(await inPage("/api/friends/add-by-code", { code: (await linkOf(terry, { kind: "friend-link" })).code }), "Wes adds Terry");
-    const gigId = ok(await terry.call("/api/bands/gig/plan", { bandId, setlistId, name: "Harbor night", date: "2026-11-28" }), "Terry plans a gig").gig.gigId as string;
+    const gigId = ok(await terry.call("/api/bands/gig/plan", { bandId, setlistId, name: "Harbor night", date: todayPlus(14) }), "Terry plans a gig").gig.gigId as string;
     assert.ok(ok(await terry.call("/api/bands/gig/open", { bandId, gigId }), "the gig").gig.lineup.includes(wes.userId), "Wes is on the lineup");
 
     await open((await linkOf(terry, { kind: "gig", bandId, gigId })).link);

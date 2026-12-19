@@ -1,0 +1,41 @@
+
+> lead-sheets@0.1.0 check:account
+> node --experimental-strip-types scripts/check-account.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   signed-out use calls only the one GET /api/me until the sheet opens (http://localhost:43627/api/me)
+ok   printing the app still prints the page
+ok   Settings offers Sign in
+ok   Sign in offers Face ID or fingerprint
+ok   sign-in: no sideways overflow at 390px (page 390, sheet 12..378)
+ok   sign-in: links the privacy page (privacy.html)
+ok   the sheet's privacy link opens the privacy page (200 text/html)
+ok   Create an account opens
+ok   the passkey button waits for a name
+ok   create: no sideways overflow at 390px (page 390, sheet 12..378)
+ok   create: links the privacy page (privacy.html)
+ok   Face ID or fingerprint creates the account
+FAIL timed out waiting for the account screen at http://localhost:43627/#/settings/songs
+FAIL the phone holds one passkey for this site
+file:///home/user/My-Lead-Sheet/scripts/chrome.ts:125
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+                                ^
+
+Error: TypeError: Cannot read properties of null (reading 'textContent')
+    at <anonymous>:4:106
+    at <anonymous>:5:5
+    at Object.evaluate (file:///home/user/My-Lead-Sheet/scripts/chrome.ts:125:33)
+    at async file:///home/user/My-Lead-Sheet/scripts/check-account.ts:92:16
+
+Node.js v22.23.5

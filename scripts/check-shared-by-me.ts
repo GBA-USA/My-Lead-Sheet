@@ -53,7 +53,7 @@ function ok(reply: Reply, what: string) {
 let apiBase = "";
 const site = await openSite(root, "check-shared-by-me", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 
 try {
@@ -86,7 +86,8 @@ try {
       localStorage.removeItem("leadSheetsPhoneOwner");
       await new Promise((done) => { const r = indexedDB.deleteDatabase("mls-phone"); r.onsuccess = r.onerror = r.onblocked = () => done(); });
     })()`);
-    await reloadAt("#/songs");
+    await site.evaluate(`window.__beforeReload = true; location.hash = "#/songs"; location.reload()`);
+    await app.until(`!window.__beforeReload && document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall after sign-out", 20000);
   };
 
   const signInAs = async (player: Player, hash = "#/setlists") => {
@@ -158,20 +159,9 @@ try {
     await app.until(`!!document.querySelector(".shared-by-me-sheet[role=dialog]")`, "the Shared by me sheet", 15000);
   };
 
-  // Boot the app signed out first.
+  // Boot the app on the sign-in wall first.
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
-
-  await check("signed out shows no button", async () => {
-    await goSetlists();
-    await settle(300);
-    const seen = await site.evaluate<{ hasBtn: boolean; hasSheet: boolean }>(`({
-      hasBtn: [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Shared by me"),
-      hasSheet: !!document.querySelector(".shared-by-me-sheet"),
-    })`);
-    assert.equal(seen.hasBtn, false, "no Shared by me button while signed out");
-    assert.equal(seen.hasSheet, false, "no Shared by me sheet while signed out");
-  });
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall", 15000);
 
   // Create two accounts: Sam (sharer) and Mike (bandmate + friend).
   const sam = await passwordPlayer(base, origin, "Sam Rivera", "samrivera");

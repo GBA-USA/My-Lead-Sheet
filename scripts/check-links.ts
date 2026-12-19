@@ -27,7 +27,6 @@ const NO_DIRECT_WORDS = "No direct path over the internet";
 const WAITING_WORDS = "Waiting for the leader";
 const NO_SIGNAL_WORDS = "No signal";
 const NOT_IN_BAND_WORDS = "You're not in this band";
-const SIGN_IN_TO_JOIN_WORDS = "Sign in to join the gig";
 const NOT_ON_LINEUP_WORDS = "You're not on tonight's lineup";
 const LOST_FOR_MS = 30_000;
 
@@ -373,7 +372,7 @@ try {
   const thirdSite = await openSite(pageDir, "check-links-third", () => apiBase);
   sites.push(thirdSite);
   origin = leaderSite.origin;
-  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
   apiBase = base;
   stopWorker = () => worker.dispose();
 
@@ -556,18 +555,29 @@ try {
     await stopBoth();
   });
 
-  await check("8b. a phone the room refuses before its socket opens says why and stops asking (a stranger, then signed out)", async () => {
-    for (const [who, player, words] of [["the stranger", stan, NOT_IN_BAND_WORDS], ["a signed-out phone", null, SIGN_IN_TO_JOIN_WORDS]] as const) {
-      await signIn(thirdSite, player);
-      await start(thirdSite);
-      const refused = await until(`${who}'s words`, thirdSite, (v) => v.reasons.server === words, 10_000);
-      assert.equal(refused.chosen, null, `${who} has no link`);
-      await sleep(4000);
-      const later = await view(thirdSite);
-      assert.equal(later.reasons.server, words, `${who} still reads '${words}'`);
-      assert.equal(later.roomSockets, 1, `${who}'s phone asked the room once and stopped (${later.roomSockets} sockets)`);
-      await thirdSite.evaluate("window.harness.close()");
+  await check("8b. a phone the room refuses before its socket opens says why and stops asking (a stranger), and a signed-out phone sees the sign-in wall", async () => {
+    await signIn(thirdSite, stan);
+    await start(thirdSite);
+    const refused = await until("the stranger's words", thirdSite, (v) => v.reasons.server === NOT_IN_BAND_WORDS, 10_000);
+    assert.equal(refused.chosen, null, "the stranger has no link");
+    await sleep(4000);
+    const later = await view(thirdSite);
+    assert.equal(later.reasons.server, NOT_IN_BAND_WORDS, `the stranger still reads '${NOT_IN_BAND_WORDS}'`);
+    assert.equal(later.roomSockets, 1, `the stranger's phone asked the room once and stopped (${later.roomSockets} sockets)`);
+    await thirdSite.evaluate("window.harness.close()");
+
+    const wallSite = await openSite(root, "check-links-wall", () => apiBase);
+    sites.push(wallSite);
+    const gigHash = `#/gig/${bandId}/${gigId}`;
+    await wallSite.send("Page.navigate", { url: `${wallSite.origin}/${gigHash}` });
+    for (const end = Date.now() + 15_000; ; await sleep(100)) {
+      if (await wallSite.evaluate<boolean>(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`).catch(() => false)) break;
+      if (Date.now() > end) throw new Error("timed out waiting for the sign-in wall on a signed-out gig route");
     }
+    assert.equal(await wallSite.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, "the sign-in wall on a gig route has no close button");
+    assert.equal(await wallSite.evaluate<boolean>(`!!document.querySelector(".shell-header, .gig-view")`), false, "nothing of the app or gig shows behind the sign-in wall");
+    assert.equal(await wallSite.evaluate<string>("location.hash"), gigHash, "the sign-in wall keeps the gig route");
+    assert.equal((await wallSite.evaluate<string>(`document.body.textContent ?? ""`)).includes("Friday link test"), false, "nothing of the gig shows before sign-in");
   });
 
   await check("empty state: with no room reachable and no link the strip word is 'No signal'", async () => {

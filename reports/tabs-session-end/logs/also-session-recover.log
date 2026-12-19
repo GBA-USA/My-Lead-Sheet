@@ -1,0 +1,21 @@
+
+> lead-sheets@0.1.0 check:session-recover
+> node --experimental-strip-types scripts/check-session-recover.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   online restores, in the app
+ok   still offline, in the app
+ok   retry 401, in the app
+ok   late reply, in the app
+ok   offline switches, in the app
+ok   open sheet, in the app
+ok   invite sheet, in the app
+ok   online restores: a launch with a mark and no signal (or a cut-off body or a server error) asks again on the online event or on coming back to the screen; the account loads and + Add a song, Import files and the account button work with no reload
+ok   still offline: retries that get no answer change nothing (no error, no wipe, the mark and owner stay), one at a time, at most 3 per launch, then the listeners leave
+ok   retry 401: a retry refused with 401 signs out exactly as the launch's 401 does (mark gone, phone cleared once, Sign in offered)
+ok   late reply: a retry reply after its 5 second cut, a sign-in, a sign-out or another tab's change is dropped, and the first screen never waits on a retry
+ok   offline switches: coming back to the app while the phone has no signal (navigator.onLine false) sends nothing and spends no retry, so the online event after any number of switches still brings the account back
+
+12 of 12 cases ok

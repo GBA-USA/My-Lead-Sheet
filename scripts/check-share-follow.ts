@@ -930,7 +930,7 @@ await check("an old-shape phone reuses a deleted setlist id once, and phone B ta
   } finally {
     rmSync(tree, { recursive: true, force: true });
   }
-  const { worker, base } = await startApi();
+  const { worker, base } = await startApi({ ACCOUNT_REQUIRED: "1" });
   const ownStore = localStorage;
   const agentWas = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   const phoneOn = phoneOnAt(base);
@@ -1010,7 +1010,7 @@ await check("a second phone signs in with Setlists open and its follow leaves th
      export { createElement } from "react"; export { createRoot } from "react-dom/client"; export { flushSync } from "react-dom";`,
     "browser",
   );
-  const { worker, base } = await startApi();
+  const { worker, base } = await startApi({ ACCOUNT_REQUIRED: "1" });
   const ownStore = localStorage;
   const agentWas = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   const phoneOn = phoneOnAt(base);
@@ -1101,7 +1101,7 @@ await check("on a shared phone, the owner signs in while the last account's back
      export { createElement } from "react"; export { createRoot } from "react-dom/client"; export { flushSync } from "react-dom";`,
     "browser",
   );
-  const { worker, base } = await startApi();
+  const { worker, base } = await startApi({ ACCOUNT_REQUIRED: "1" });
   const ownStore = localStorage;
   const agentWas = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   const phoneOn = phoneOnAt(base);
@@ -1203,7 +1203,7 @@ await check("on a shared phone, the owner signs in while the last account's back
 let apiBase = "";
 const site = await openSite(root, "check-share-follow", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 
 type Reply = { status: number; body: Record<string, Loose> };
@@ -1288,17 +1288,7 @@ try {
   await site.evaluate("Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 20000, false))])");
   if (!(await site.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await site.send("Page.reload");
   await until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
-  await app.library();
-
-  await check("signed out, the builder has no Share with a band", async () => {
-    await openSetlists();
-    await openBuilder("Worship Set");
-    assert.ok(await site.evaluate<boolean>(`!!${button("+ Add songs")}`), "the builder is open and editable");
-    assert.equal(await site.evaluate<boolean>(`!!${button("Share with a band")}`), false, "no Share with a band while signed out");
-    await closeBuilder();
-    await site.evaluate(`location.hash = "#/songs"`);
-    await app.library();
-  });
+  await until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall", 15000);
 
   await app.signUp("Sam Rivera");
 

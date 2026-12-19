@@ -116,7 +116,7 @@ const textsIn = async (who: Player, roomId: string, after = 0) => ((await who.ca
 const send = (who: Player, roomId: string, msgId: string, text: string) => who.call("/api/chat/send", { roomId, msgId, text });
 
 async function apiChecks() {
-  const { worker, base } = await startApi();
+  const { worker, base } = await startApi({ ACCOUNT_REQUIRED: "1" });
   const sockets: WebSocket[] = [];
   try {
     const terry = await player(base, "Terry Bass");
@@ -247,7 +247,7 @@ async function appChecks() {
   let apiBase = "";
   const site = await openSite(root, "check-chat", () => apiBase);
   const origin = site.origin.replace("127.0.0.1", "localhost");
-  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
   apiBase = base;
   try {
     const app = await appPage(site);
@@ -295,9 +295,7 @@ async function appChecks() {
     await site.evaluate("Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 20000, false))])");
     if (!(await site.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await site.send("Page.reload");
     await app.until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
-    await app.library();
-    assert.deepEqual(await app.openMenu(), ["Sign in"], "signed out, Settings has no Messages");
-    await app.closeMenu();
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall");
     await app.signUp("Sam Rivera");
     assert.deepEqual(await app.openMenu(), ["Account", "Friends", "Messages"], "signed in, Messages sits after Friends");
     await app.pick("Messages");

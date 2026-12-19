@@ -31,7 +31,7 @@ const CASES = [
   "a good Save keeps its name when the follow-up read fails",
   "a Save answered late keeps the newer rev on the phone",
   "a Save answered after an account switch leaves the new account's rows",
-  "signed out is not trapped",
+  "signed out shows the sign-in wall with no close button and no band rows",
 ] as const;
 
 /** LIBRARY_MESSAGES.changed and OFFLINE, as the player reads them (src/band-library.tsx, src/bands-model.ts). */
@@ -39,7 +39,6 @@ const CHANGED = "Someone in the band changed it first. This is the latest; make 
 const OFFLINE = "Can't reach the server. Check your connection and try again.";
 const GONE = "That setlist isn't shared with you any more.";
 const BAND_NONE = "No setlists from that band are shared with you.";
-const SIGN_IN = "Sign in to see the setlists your bands share.";
 
 let failed = 0;
 const ran = new Set<string>();
@@ -67,7 +66,7 @@ let api: Awaited<ReturnType<typeof startApi>> | null = null;
 
 try {
   site = await openSite(root, "check-tab-retire", () => apiBase);
-  api = await startApi({ APP_ORIGIN: site.origin.replace("127.0.0.1", "localhost"), RP_ID: "localhost", PASSWORD_PEPPER }, stateDir);
+  api = await startApi({ APP_ORIGIN: site.origin.replace("127.0.0.1", "localhost"), RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" }, stateDir);
   apiBase = api.base;
 } catch (error) {
   for (const name of CASES) console.log(`FAIL ${name}: app or Worker did not start (${error instanceof Error ? error.message.split("\n")[0] : String(error)})`);
@@ -150,6 +149,8 @@ try {
   // Pat signs up on this phone with Porch Set under Mine, makes Tab Band and Empty Band, and shares Legacy Set (no
   // own setlist behind it) and Porch Set (followed from Mine). Mo joins Tab Band and shares Mo Set.
   await s.send("Page.navigate", { url: `${origin}/#/songs` });
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall", 15000);
+  await app.signUp("Pat Page");
   await app.library();
   await s.evaluate(`(() => {
     const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
@@ -157,7 +158,6 @@ try {
     localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
   })()`);
   await reloadAt("#/songs");
-  await app.signUp("Pat Page");
   const bandId = (await ok("/api/bands/create", { name: "Tab Band" }, "Pat makes Tab Band")).bandId as string;
   const emptyId = (await ok("/api/bands/create", { name: "Empty Band" }, "Pat makes Empty Band")).bandId as string;
   const invite = (await ok("/api/codes", { kind: "band", bandId }, "Pat's invite")).code as string;
@@ -490,8 +490,7 @@ try {
     await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the Account screen");
     await app.click("Sign out", `document.querySelector(".account-sheet")`);
     await app.until(`!localStorage.getItem("leadSheetsSignedIn")`, "signed out");
-    await s.evaluate(`document.querySelector(".account-sheet .account-close")?.click()`);
-    await app.closeMenu();
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-sheet[data-step] .account-close")`, "the sign-in wall after sign-out");
   };
 
   // The first edit-setlist save lands on the server, then its answer waits for `__releaseEdit()`. `__failLibrary` makes
@@ -586,20 +585,16 @@ try {
     }
   });
 
-  await check("signed out is not trapped", async () => {
+  await check("signed out shows the sign-in wall with no close button and no band rows", async () => {
     await signOut();
     for (const hash of [`#/band/${bandId}?s=setlists`, `#/band/${bandId}/setlists`, `#/setlists?band=${bandId}&setlist=${legacy}`]) {
-      await go(hash);
-      await app.until(onSetlists, `Setlists signed out from ${hash}`);
-      assert.equal(await s.evaluate<boolean>(`!!document.querySelector("[role=dialog], .account-backdrop")`), false, `no sheet holds ${hash}`);
+      await s.evaluate(`location.hash = ${js(hash)}`);
+      await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, `the sign-in wall at ${hash}`);
+      assert.equal(await s.evaluate<string>("location.hash"), hash, `the wall keeps ${hash}`);
+      assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, `no close button on the sign-in wall at ${hash}`);
+      assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".shell-header, .shared-setlists")`), false, `nothing of the app or Setlists shows behind the wall at ${hash}`);
       assert.equal(await s.evaluate<number>(`document.querySelectorAll(".shared-setlist-row").length`), 0, "no band row signed out");
-      await app.until(`document.querySelector(".setlists-sign-in")?.textContent.includes(${js(SIGN_IN)})`, `the sign-in words at ${hash}`);
-      await app.click("Sign in", `document.querySelector(".setlists-sign-in")`);
-      await app.until(`document.querySelector(".account-sheet")?.dataset.step !== undefined`, `the sign-in sheet from ${hash}`);
-      await s.evaluate(`document.querySelector(".account-sheet .account-close").click()`);
-      await app.until(`!document.querySelector(".account-sheet") && ${onSetlists}`, `Setlists again after closing the sheet at ${hash}`);
-      await s.evaluate(`document.querySelector("#tab-songs").click()`);
-      await app.until(`location.hash === "#/songs" && !!document.querySelector(".song-list")`, "My Songs after a tap");
+      assert.ok((await app.texts(".account-sheet[data-step] button")).includes("New here? Create an account"), `Create an account is available at ${hash}`);
     }
   });
 

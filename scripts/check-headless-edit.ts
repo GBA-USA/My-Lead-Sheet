@@ -124,9 +124,18 @@ const storedSongCount = async (page: Headless) => (await page.songs.list()).leng
 /** Every unsaved-change key a song has on this phone: the signed-out player's and each account's. */
 /** The sign-in screen with no ✕ and nothing of the app behind it (signin-flip-account). */
 const WALLED = `(() => { const sheet = document.querySelector(".account-sheet[data-step]"); return !!sheet && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`;
+/** Polls `expression` once per page frame (the page's clock, not a fixed sleep) until it is true or `ms` runs out. */
 const waitFor = async (expression: string, what: string, ms = 10000) => {
-  for (const end = Date.now() + ms; Date.now() < end; await new Promise((done) => setTimeout(done, 100))) if (await headless!.evaluate<boolean>(expression)) return;
-  throw new Error(`timed out waiting for ${what}`);
+  const met = await headless!.evaluate<boolean>(`new Promise((resolve) => {
+    const end = performance.now() + ${ms};
+    const step = () => {
+      if (${expression}) return resolve(true);
+      if (performance.now() >= end) return resolve(false);
+      requestAnimationFrame(step);
+    };
+    step();
+  })`);
+  if (!met) throw new Error(`timed out waiting for ${what}`);
 };
 const draftKey = (songId: number, owner: string | null) => `leadSheetsEditDraft.${songId}${owner === null ? "" : `.${owner}`}`;
 const draftKeys = (page: Headless, songId: number) =>

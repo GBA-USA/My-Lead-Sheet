@@ -165,6 +165,7 @@ As EC-252 notes, a wall wait in setup (routes, search, password) shows up as a r
 - **check:account-signout-handles no-way-back cases** run on the Preview-on Worker, which has no `ACCOUNT_REQUIRED` (Preview behaviour is ruled out, plan section 9 Q5). So "after a confirmed Sign out the phone is on the wall" is not shown there; those cases stay byte-identical and the wall after Sign out is shown by "one tap" and "prefill" on the required Worker.
 - **settings-panel P24** does not go red with the lever removed: its subject (a stale 401 does not sign out a later sign-in) holds walled or not. It is a "stays" case with a re-pinned setup, not a wall case.
 - **The sign-in screen sends its own GET /api/me** (and GET /api/auth/config) when it opens, beside the launch probe. The probe is still exactly one per launch (`once`, unchanged); session-probe counts the sheet's two calls apart and shows no retry. Product as designed (`src/account.tsx` AccountSheet), noted for the reviewer.
+- **Deep verify fix (PR #282, `check:headless-driver` "headless checks hold chunks by page frames, not sleeps")**: `check-headless-edit.ts` `waitFor` polled with a fixed `setTimeout(done, 100)` sleep. It now polls the expression in the page once per `requestAnimationFrame` until true or its deadline, so it follows the page's clock. After the fix: `check:headless-driver` EXIT=0; `check:headless-edit` EXIT=0 three times (6/6); HE5 bite still red by name with the stub field back at `false`; `check:portable` EXIT=0.
 - Nothing deployed. No product file changed.
 
 ## EVIDENCE

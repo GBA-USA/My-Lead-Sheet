@@ -287,13 +287,9 @@ async function screenChecks() {
       await until(`[...document.querySelectorAll(".settings button")].some((b) => b.textContent.trim() === "Account")`, "Settings");
       await site.evaluate(`[...document.querySelectorAll(".settings button")].find((b) => b.textContent.trim() === "Account").click()`);
       await atStep("account");
-      // A sheet opened just now asks /api/auth/config again; let its rows settle (unchanged for a second) before they are read.
-      let last = "";
-      for (let same = 0, end = Date.now() + 8000; same < 10 && Date.now() < end; await sleep(100)) {
-        const now = await sheetText();
-        same = now === last ? same + 1 : 0;
-        last = now;
-      }
+      // A sheet opened just now asks /api/auth/config again, and draws Change password once it answers; wait up to 15 s for
+      // that row without failing here, so the asserts below still say what is missing.
+      for (const end = Date.now() + 15000; Date.now() < end && !(await sheetText()).includes("Change password"); ) await sleep(100);
     }
     await atStep("account");
   };

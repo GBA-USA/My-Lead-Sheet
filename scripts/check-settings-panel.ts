@@ -868,10 +868,12 @@ try {
         window.fetch = function (input, init) {
           const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
           const reply = real.apply(this, arguments);
-          if (path === "/api/me" && ((init && init.method) || "GET") === "GET") return reply.then((r) => new Promise((done) => held.push(() => done(r))));
+          // Re-pin (signin-flip-account): after Sign out the sign-in screen sends its own GET /api/me; one whose reply lands
+          // after the release goes straight through instead of waiting for a release that already happened.
+          if (path === "/api/me" && ((init && init.method) || "GET") === "GET") return reply.then((r) => new Promise((done) => (window.__meReleased ? done(r) : held.push(() => done(r)))));
           if (path !== "/api/auth/sign-out") return reply;
           return reply.then((r) => {
-            setTimeout(() => { window.fetch = real; const go = held; held = []; go.forEach((each) => each()); window.__meLate = "answered " + go.length; }, 20);
+            setTimeout(() => { window.fetch = real; window.__meReleased = true; const go = held; held = []; go.forEach((each) => each()); window.__meLate = "answered " + go.length; }, 20);
             return r;
           });
         };

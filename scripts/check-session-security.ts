@@ -348,10 +348,8 @@ async function screenChecks() {
       await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
       await site.send("Page.enable");
       await site.send("Page.navigate", { url: `${origin}/#/songs` });
-      await until(`!!document.querySelector(".shell-header [aria-label=Settings]")`, "the library");
-      await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
-      await until(`[...document.querySelectorAll(".settings button")].some((b) => b.textContent.trim() === "Sign in")`, "Settings");
-      await site.evaluate(`[...document.querySelectorAll(".settings button")].find((b) => b.textContent.trim() === "Sign in").click()`);
+      // Re-pin (signin-wall-on): a new phone opens on the sign-in wall (no ✕, no app behind it), already at the start screen.
+      await until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-close") && !document.querySelector(".shell-header")`, "the sign-in wall");
       await atStep("start");
       assert.ok(await click("New here? Create an account"));
       await atStep("create");
@@ -360,7 +358,16 @@ async function screenChecks() {
       await atStep("make-password");
       await type("Password", "violet tram 42 lantern");
       assert.ok(await click("Make account"));
+      // Re-pin (signin-wall-on): made from the wall, the sheet closes itself into the app; the account screen is opened from Settings.
+      await until(`document.querySelector(".account-sheet")?.dataset.step === "account" || (!document.querySelector(".account-sheet") && !!document.querySelector(".shell-header [aria-label=Settings]"))`, "the account screen or the app");
+      if (!(await site.evaluate<boolean>(`document.querySelector(".account-sheet")?.dataset.step === "account"`))) {
+        await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
+        await until(`[...document.querySelectorAll(".settings button")].some((b) => b.textContent.trim() === "Account" && !b.disabled)`, "Settings");
+        await site.evaluate(`[...document.querySelectorAll(".settings button")].find((b) => b.textContent.trim() === "Account").click()`);
+      }
       await atStep("account");
+      // Re-pin (signin-wall-on): opened from Settings, the account screen lists its ways to sign in once GET /api/me answers.
+      await until(`[...document.querySelectorAll(".account-sheet button")].some((b) => b.textContent.trim() === "Change password" && !b.disabled)`, "Change password on the account screen");
       assert.ok(await click("Change password"));
       await atStep("set-password");
       assert.deepEqual(await labels(), ["Current password", "New password"], "Change password asks for the current password first");

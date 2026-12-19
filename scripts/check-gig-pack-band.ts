@@ -332,7 +332,7 @@ const offline = () => {
     const bea = await passwordPlayer(base, origin, "Bea Horns", "beahorns");
     await site.send("Network.enable");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
     await app.signUp("Sam Rivera");
     const sam = await me();
     assert.ok(sam, "Sam is signed in on the phone");

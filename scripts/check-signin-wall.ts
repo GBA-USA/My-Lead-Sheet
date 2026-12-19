@@ -17,8 +17,9 @@ import { openSite, type Site } from "./chrome.ts";
  * it; with the setting off, a phone already in use opens exactly as today and a brand-new phone waits once for the
  * server's answer. The phone keeps the answer in `leadSheetsAccountRequired`.
  *
- * Every case runs the built app in headless Chrome against real Workers (one with the setting off, one started with
- * `MLS_ACCOUNT_REQUIRED=1` through scripts/api-session.ts `apiVars`). A page-side stand-in replaces the network for the
+ * Every case runs the built app in headless Chrome against real Workers (one started with `ACCOUNT_REQUIRED: ""`, one
+ * with scripts/api-session.ts `apiVars`'s default "1"). "config" and "defaults" read worker/wrangler.jsonc and probe
+ * `startApi` with no browser. A page-side stand-in replaces the network for the
  * answers no real Worker gives (no reply, a reply slower than 5 seconds, a reply with no field), logs every /api/ request
  * of a launch, and samples what the screen shows from the first frame: "hold" (Checking… with no app), "wall" (the
  * sign-in sheet with no ✕ and no app), "app" (the app's header), "app+sheet" (the app with a closable sign-in sheet).
@@ -63,6 +64,8 @@ export const NAMES = {
   timing: "hold timing: with no answer the hold ends by 5 s + 250 ms, and a phone at 0 or one that held a library is never held",
   variants: "input variants: the wall on #/songs, #/bands, #/band/<id>, #/messages, a missing route, a ?google= return and a trailing slash",
   songChrome: "song chrome: signing in from the wall on #/song/10 mounts the song chrome with room under its slot, and the sheet's title is not covered by the header",
+  config: "config: the test and production configs declare ACCOUNT_REQUIRED 1 and the top-level config does not; a config with production 1 and test empty is caught by name; a Worker with the test block's vars answers accountRequired true",
+  defaults: "defaults: startApi() with no argument starts a Worker that answers accountRequired true, and startApi({ ACCOUNT_REQUIRED: \"\" }) one that answers false",
   screens: "screens: the sign-in screen at 360, 390, 768, 1024 and 1280 px, light and dark: no sideways scroll, every control 44 px, one line per button at 360 px",
 } as const;
 
@@ -173,6 +176,45 @@ const pageScript = (token: string, set: Record<string, string>, net: Net) => `((
   new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
 })()`;
 
+// ---- The setting in worker/wrangler.jsonc, and startApi's default (no browser) ---------------------------------------
+
+type Wrangler = { vars?: Record<string, string>; env: Record<string, { vars: Record<string, string> }> };
+const readWrangler = () => JSON.parse(readFileSync(join(root, "worker", "wrangler.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, "")) as Wrangler;
+/** What is wrong with a config's ACCOUNT_REQUIRED lines (cook signin-wall-on, Terry's go Dec 18 2026), one line each. */
+function configProblems(config: Wrangler): string[] {
+  const problems: string[] = [];
+  if (config.vars?.ACCOUNT_REQUIRED === "1") problems.push("the top-level config turns ACCOUNT_REQUIRED on");
+  for (const env of ["test", "production"]) if (config.env?.[env]?.vars?.ACCOUNT_REQUIRED !== "1") problems.push(`the ${env} config does not declare ACCOUNT_REQUIRED "1"`);
+  return problems;
+}
+const askConfig = async (base: string) => (await (await fetch(new URL("/api/auth/config", base))).json()) as { accountRequired?: boolean };
+
+await check(NAMES.config, async () => {
+  const config = readWrangler();
+  same(configProblems(config), [], "worker/wrangler.jsonc ACCOUNT_REQUIRED problems");
+  const wrong = structuredClone(config);
+  wrong.env.production.vars.ACCOUNT_REQUIRED = "1";
+  wrong.env.test.vars.ACCOUNT_REQUIRED = "";
+  same(configProblems(wrong), ['the test config does not declare ACCOUNT_REQUIRED "1"'], "production 1 and test empty");
+  const started = await startApi({ ...config.env.test.vars, APP_ORIGIN: "https://app.test", RP_ID: "app.test" });
+  try {
+    same((await askConfig(started.base)).accountRequired, true, "a Worker with the test block's vars, GET /api/auth/config accountRequired");
+  } finally {
+    await started.worker.dispose();
+  }
+});
+
+await check(NAMES.defaults, async () => {
+  for (const [extra, want] of [[undefined, true], [{ ACCOUNT_REQUIRED: "" }, false]] as const) {
+    const started = await startApi(extra);
+    try {
+      same((await askConfig(started.base)).accountRequired, want, `startApi(${extra ? js(extra) : ""}) GET /api/auth/config accountRequired`);
+    } finally {
+      await started.worker.dispose();
+    }
+  }
+});
+
 // ---- Workers, sites and one band world on each Worker -----------------------------------------------------------------
 
 let apiBase = "";
@@ -182,12 +224,8 @@ const site = await openSite(root, "check-signin-wall", () => apiBase).catch((err
 });
 const origin = site.origin.replace("127.0.0.1", "localhost");
 const vars = { APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER };
-const off = await startApi(vars);
-const before = process.env.MLS_ACCOUNT_REQUIRED;
-process.env.MLS_ACCOUNT_REQUIRED = "1";
+const off = await startApi({ ...vars, ACCOUNT_REQUIRED: "" });
 const required = await startApi(vars);
-if (before === undefined) delete process.env.MLS_ACCOUNT_REQUIRED;
-else process.env.MLS_ACCOUNT_REQUIRED = before;
 const workers = { off: off.base, required: required.base };
 type WorkerName = keyof typeof workers;
 

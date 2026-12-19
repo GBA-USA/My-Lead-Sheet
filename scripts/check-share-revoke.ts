@@ -562,7 +562,7 @@ try {
     const { bandId, code } = await band(terry, "Porch Band", [dana]);
     const song = await shareSong(terry, bandId, chart("Chain Breaker", "Terry Bass", "Break every chain tonight"));
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
     await app.signUp("Mike Keys");
     const joined = await site.evaluate<number>(
       `fetch("/api/bands/join", { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js({ code }))} }).then((r) => r.status)`,

@@ -362,7 +362,7 @@ try {
     };
 
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
     await app.signUp("Sam Rivera");
     assert.equal((await appCalls("/api/bands/join", { code })).status, 200, "Sam joins The Low Tides as a member");
     notes.third = await added(terry, bandId, fireAway, "Ending: hold the last chord four bars");

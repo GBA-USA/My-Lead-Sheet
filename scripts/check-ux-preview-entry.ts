@@ -40,7 +40,7 @@ let apiBase = "";
 const site = await openSite(root, "check-ux-preview-entry", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
 const browserVars = { APP_ORIGIN: origin, RP_ID: "localhost" };
-const browserOn = await startApi({ ...browserVars, PREVIEW_OPEN_ACCESS: "1" });
+const browserOn = await startApi({ ...browserVars, PREVIEW_OPEN_ACCESS: "1", ACCOUNT_REQUIRED: "" });
 // signin-flip-account: the Preview-off Worker requires an account, so a new phone there gets the sign-in screen.
 const browserOff = await startApi({ ...browserVars, ACCOUNT_REQUIRED: "1" });
 
@@ -149,7 +149,7 @@ try {
   });
 
   await check("when PREVIEW_OPEN_ACCESS is 1, a signed-out phone that opens Band is signed in with no login screen and can use Band", async () => {
-    const api = await startApi({ PREVIEW_OPEN_ACCESS: "1" });
+    const api = await startApi({ PREVIEW_OPEN_ACCESS: "1", ACCOUNT_REQUIRED: "" });
     try {
       const config = await new Phone(api.base).call("/api/auth/config");
       assert.equal(config.body.previewOpen, true, `auth config offers open access (${js(config.body)})`);
@@ -202,7 +202,7 @@ try {
   });
 
   await check("two browsers each get their own Preview account and a reload keeps the same one", async () => {
-    const api = await startApi({ PREVIEW_OPEN_ACCESS: "1" });
+    const api = await startApi({ PREVIEW_OPEN_ACCESS: "1", ACCOUNT_REQUIRED: "" });
     try {
       const [terry, brian] = [await enter(api.base, TEST_ORIGIN), await enter(api.base, TEST_ORIGIN)];
       assert.deepEqual([terry.status, brian.status], [200, 200], "both browsers enter");

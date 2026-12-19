@@ -1,0 +1,74 @@
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   config: the test and production configs declare ACCOUNT_REQUIRED 1 and the top-level config does not; a config with production 1 and test empty is caught by name; a Worker with the test block's vars answers accountRequired true
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   defaults: startApi() with no argument starts a Worker that answers accountRequired true, and startApi({ ACCOUNT_REQUIRED: "" }) one that answers false
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   new phone: required, a new phone holds on Checking…, then the sign-in screen with no ✕; Escape and a backdrop tap leave it open (360 px touch, 1280 px mouse); nothing behind it can be reached by Tab or tap
+ok   no signal: required, a new phone with no signal gets the same screen with the can't-reach words and Try again; signal back and Try again, then sign-up works
+ok   offline after sign-in: after creating an account the app opens, and a relaunch with no signal opens the app from the phone
+ok   sign out: required, Sign out returns to the sign-in screen and Sign in again opens the app; a phone signed in before this build reads 0 after its first launch, and its Sign out walls it and stores 1
+ok   link kept: a band link and a friend link on a new phone show the wall with the invite line, and after sign-up each link's action runs once
+ok   guest invite: a guest invite on a new phone opens the pass sheet, never the wall
+ok   guest pass: a phone holding a live guest pass opens the guest home, never the wall
+ok   storage cleared: a phone whose storage was cleared while its session lives opens signed in, never walled
+ok   off: a phone at 0, or a Worker that answers false, shows today's app: the page text of #/songs, #/bands and #/messages equals the base build's
+ok   in use, off: a phone in use with no answer stored opens the app at once with no signal, with a reply slower than 5 seconds and with a reply with no field; it stores 0 and every song stays
+ok   in use, required: a phone in use shows the app, then the wall when the 401 arrives; it stores 1 and after sign-up every song is still on the phone
+ok   no answer: an empty phone with no reply or a reply with no field is held, then walled (the can't-reach words when no reply), stores 1 and never shows the app; a later false opens the app and stores 0
+ok   second launch: an empty profile with a band link and no reply is walled at launch 1 and still walled at launch 2, holding the library and the kept link
+ok   launch table: each of the 16 rows of wall-launch.mjs table, driven in the browser, shows and stores what the row says
+ok   flip: the setting turns on while a no-account phone is in use: the wall at the next answer, and every song still on the phone after sign-up
+ok   session ended: a mark and the session-ended key open the locked sheet with its Sign out, exactly as session-end-keep-data left it
+ok   one request: a new phone's launch sends exactly one GET /api/me and no GET /api/auth/config until the sheet opens
+ok   hold timing: with no answer the hold ends by 5 s + 250 ms, and a phone at 0 or one that held a library is never held
+ok   input variants: the wall on #/songs, #/bands, #/band/<id>, #/messages, a missing route, a ?google= return and a trailing slash
+ok   song chrome: signing in from the wall on #/song/10 mounts the song chrome with room under its slot, and the sheet's title is not covered by the header
+ok   screens: the sign-in screen at 360, 390, 768, 1024 and 1280 px, light and dark: no sideways scroll, every control 44 px, one line per button at 360 px
+
+23 of 23 cases ok
+signin-wall exit 0

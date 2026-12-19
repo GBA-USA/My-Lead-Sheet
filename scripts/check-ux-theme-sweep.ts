@@ -526,25 +526,27 @@ try {
   };
 
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
+  // Re-pin (signin-wall-on): signed out where an account is required, every route is the sign-in wall (no ✕, nothing of the app
+  // behind it), so each signed-out stop sweeps the wall on that route in every theme and width; the Sign in sheet is the wall itself.
+  // The song page's own screens (song, settings, stage kinds) are swept signed in below; the three song sheets run right after sign-up.
+  const WALL = `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-sheet[data-step] .account-close") && !document.querySelector(".shell-header")`;
+  await app.until(WALL, "the sign-in wall on a new phone", 15000);
 
   const signedOut: Stop[] = [
-    ...SCREEN_ROUTES.map((hash): Stop => ({
-      name: `signed out ${hash}`,
-      hash,
-      ready: hash.startsWith("#/song/") && hash !== "#/song/999" ? `!!document.querySelector(".sheet")` : `!!document.querySelector(".scroll, .app h1")`,
-      kind: hash === SONG ? "song" : hash === "#/settings" ? "settings" : hash.startsWith("#/gig/") ? "stage" : undefined,
-    })),
-    { name: "signed out Settings, Sign in sheet", hash: "#/settings", ready: `!!document.querySelector(".settings")`, tap: button("Sign in", `document.querySelector(".settings [role=group][aria-label=Account]")`), opened: `!!document.querySelector(".account-sheet[data-step]")` },
-    { name: "Metronome sheet", hash: SONG, ready: `!!document.querySelector(".metronome-pill")`, hold: true, opened: `!!document.querySelector(".metronome-sheet")` },
-    { name: "Scroll sheet", hash: SONG, ready: `!!document.querySelector(".scroll-caret")`, tap: `document.querySelector(".scroll-caret")`, opened: `!!document.querySelector(".bottom-sheet")` },
-    { name: "song More menu", hash: SONG, ready: `!!document.querySelector(".shell-header [aria-label=More]")`, tap: `document.querySelector(".shell-header [aria-label=More]")`, opened: `!!document.querySelector("[role=menu]")` },
+    ...SCREEN_ROUTES.map((hash): Stop => ({ name: `signed out ${hash}`, hash, ready: WALL })),
+    { name: "signed out Settings, Sign in sheet", hash: "#/settings", ready: WALL, opened: `!!document.querySelector(".account-sheet[data-step]")` },
   ];
   for (const stop of signedOut) await sweep(stop);
 
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
   await app.signUp("Sam Rivera");
+  const songSheets: Stop[] = [
+    { name: "Metronome sheet", hash: SONG, ready: `!!document.querySelector(".metronome-pill")`, hold: true, opened: `!!document.querySelector(".metronome-sheet")` },
+    { name: "Scroll sheet", hash: SONG, ready: `!!document.querySelector(".scroll-caret")`, tap: `document.querySelector(".scroll-caret")`, opened: `!!document.querySelector(".bottom-sheet")` },
+    { name: "song More menu", hash: SONG, ready: `!!document.querySelector(".shell-header [aria-label=More]")`, tap: `document.querySelector(".shell-header [aria-label=More]")`, opened: `!!document.querySelector("[role=menu]")` },
+  ];
+  for (const stop of songSheets) await sweep(stop);
   const me = (await site.evaluate<{ account?: { userId: string } }>(`fetch("/api/me").then((r) => r.json())`)).account;
   if (!me) throw new Error("Sam is not signed in after Create account");
   const bandId = (await call("/api/bands/create", { name: "The Blue Notes" })).body.bandId as string;
@@ -604,7 +606,7 @@ try {
   await shapes({ name: "band page probes", hash: `#/band/${bandId}`, ready: bandReady }, false);
   await shapes({ name: "Save", hash: SONG, ready: `!!document.querySelector("[aria-label='Transpose up']")` }, true);
 
-  await beatPill(signedOut.find((stop) => stop.name === "Metronome sheet")!);
+  await beatPill(songSheets.find((stop) => stop.name === "Metronome sheet")!);
 
   const { identifier: bait } = await site.send("Page.addScriptToEvaluateOnNewDocument", { source: THEME_BAIT });
   await site.evaluate(`localStorage.setItem("leadSheetsTheme", ${js(DEVICE_THEME)})`);

@@ -436,7 +436,8 @@ try {
 
     await check("boots with headers: the app loads, signs in and opens a gig while the report-only CSP blocks nothing", async () => {
       await site.send("Page.navigate", { url: `${origin}/#/songs` });
-      await app.library();
+      // Re-pin (signin-wall-on): a new phone boots to the sign-in wall (accounts required), not the library; the headers are read the same.
+      await waitFor(`${signInSheet}?.dataset.step === "start" && !${signInSheet}.querySelector(".account-close") && !document.querySelector(".shell-header")`, "the sign-in wall on boot");
       const home = served.find((each) => each.path === "/");
       assert.ok(home, "the page came from the front server");
       assertSecured((name) => home.headers[name] ?? null, "the page as served");
@@ -459,8 +460,9 @@ try {
       await app.click("New here? Create an account", signInSheet);
       await app.type("Your name (what bandmates see)", "Sam Rivera");
       await app.click("Sign in with Face ID or fingerprint", signInSheet);
-      await atStep("nudge");
-      await app.click("Not now", signInSheet);
+      // Re-pin (signin-wall-on): the invite opened on the wall, whose sheet closes itself after Create; the nudge shows only on an open sheet.
+      await waitFor(`!${signInSheet} || ${signInSheet}.dataset.step === "nudge"`, "the nudge or the sheet closed after Create");
+      if (await site.evaluate<boolean>(`${signInSheet}?.dataset.step === "nudge"`)) await app.click("Not now", signInSheet);
       await waitFor(`document.querySelector(".band-page .bands-notice")?.textContent === "You joined The Low Tides."`, "You joined The Low Tides.");
       assert.ok((await membersOf(terry, bandId)).includes("Sam Rivera"), "Sam signed in and joined on the server");
       const sam = ok(await inPage("/api/me"), "Sam's account").account as { userId: string };

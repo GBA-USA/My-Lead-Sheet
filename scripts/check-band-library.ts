@@ -222,7 +222,7 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
 
   const mike = await passwordPlayer(base, origin, "Mike Keys", "mikekeys2");
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
   await app.signUp("Sam Rivera");
   await app.openBands();
   await view("list");

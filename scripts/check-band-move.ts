@@ -216,12 +216,14 @@ async function appChecks() {
     const mike = await passwordPlayer(base, origin, "Mike Keys", "mikekeys");
 
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
+    // Re-pin (signin-wall-on): a new phone is on the sign-in wall, so Sam signs up first and then stores the private version on the phone.
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
+    await app.signUp("Sam Rivera");
     await app.library();
     const firstSong = await site.evaluate<string>(`document.querySelector('a[href^="#/song/"]').getAttribute("href").match(/\\d+/)[0]`);
     await site.evaluate(`localStorage.setItem("leadSheetsScrollVersions.${firstSong}", ${JSON.stringify(JSON.stringify({ versions: [PRIVATE_VERSION], selected: 0 }))})`);
     await site.send("Page.reload");
     await app.library();
-    await app.signUp("Sam Rivera");
     await app.openBands();
     await view("list");
     await app.type("New band", "Sam's Trio");

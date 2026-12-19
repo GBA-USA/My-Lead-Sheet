@@ -33,6 +33,7 @@ export const DATA_KINDS: readonly DataKind[] = [
   },
   { key: "leadSheetsTheme", place: "phone", what: "The look you picked: stage, day, one of the two colorblind-safe looks, or high contrast." },
   { key: "leadSheetsTextScale", place: "phone", what: "The text size you picked for sheets." },
+  { key: "mls-nudge-held", place: "phone", what: "For this tab only, your account id while the add-a-password step after making an account is open, so it shows again if the page redraws. Removed when you leave that step or close the sheet." },
   { key: "leadSheetsSongTextSize", place: "phone", what: "For each account on this phone, the text size you picked for each song. Never backed up." },
   {
     key: "leadSheetsPersonal",

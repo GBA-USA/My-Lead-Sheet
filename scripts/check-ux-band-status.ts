@@ -137,7 +137,7 @@ try {
   const quiet = await newBand("Quiet Room", []);
 
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
   await app.signUp("Sam Rivera");
   const sam = await site.evaluate<{ account?: { userId: string } }>(`fetch("/api/me").then((r) => r.json())`).then((reply) => reply.account);
   assert.ok(sam, "Sam is signed in on the phone");

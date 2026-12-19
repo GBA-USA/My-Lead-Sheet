@@ -53,14 +53,23 @@ async function type(label: string, text: string) {
   await site.send("Input.insertText", { text });
 }
 const ready = () => until(`[...document.querySelectorAll(".account-sheet button")].some((b) => b.textContent.trim() === ${js(PASSKEY)} && !b.disabled)`, "the passkey button");
+/** Re-pin (signin-wall-on): the sign-in screen with no ✕ and nothing of the app behind it, where a signed-out phone starts. */
+const WALL = `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-close") && !document.querySelector(".shell-header")`;
+/** Re-pin (signin-wall-on): signed in from the wall, the sheet closes itself into the app; the account screen is then opened from Settings. */
+async function toAccount() {
+  if (!(await until(`document.querySelector(".account-sheet")?.dataset.step === "account" || (!document.querySelector(".account-sheet") && !!document.querySelector(".shell-header [aria-label=Settings]"))`, "the account screen or the app", 15000))) return false;
+  if (!(await site.evaluate<boolean>(`document.querySelector(".account-sheet")?.dataset.step === "account"`))) {
+    await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
+    await until(`[...document.querySelectorAll(".settings [role=group][aria-label=Account] button")].some((b) => b.textContent.trim() === "Account" && !b.disabled)`, "Settings");
+    await site.evaluate(`[...document.querySelectorAll(".settings [role=group][aria-label=Account] button")].find((b) => b.textContent.trim() === "Account")?.click()`);
+  }
+  return atStep("account");
+}
 async function openSignIn(url: string) {
   await site.send("Page.navigate", { url: "about:blank" });
   await site.send("Page.navigate", { url });
-  await until(`!!document.querySelector(".shell-header [aria-label=Settings]")`, "the library", 15000);
-  await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
-  await until(`!!document.querySelector(".settings")`, "Settings");
-  await site.evaluate(`[...document.querySelectorAll(".settings [role=group][aria-label=Account] button")].find((b) => b.textContent.trim() === "Sign in")?.click()`);
-  await atStep("start");
+  // Re-pin (signin-wall-on): signed out, the phone opens on the sign-in wall, already at the start screen.
+  await until(WALL, "the sign-in wall", 15000);
   await ready();
 }
 async function phoneSize(width: number) {
@@ -94,13 +103,13 @@ try {
   await atStep("create");
   await type("Your name (what bandmates see)", "Sam Rivera");
   check(await click(PASSKEY), "on the main host Face ID or fingerprint makes an account");
-  await atStep("account");
+  await toAccount();
   check((await alertText()) === "", `on the main host the passkey flow is unchanged: making the account shows no error (${await alertText()})`);
   check(await click("Sign out"), "Sign out");
   await atStep("start");
   await ready();
   check(await click(PASSKEY), "Sign in with the passkey the phone made");
-  await atStep("account");
+  await toAccount();
   const { credentials } = await site.send("WebAuthn.getCredentials", { authenticatorId });
   check(
     (await asked()).join() === "create,get" && credentials.length === 1 && credentials[0].rpId === "localhost",
@@ -165,9 +174,11 @@ try {
     (await alertText()) === WRONG_ADDRESS && (await asked()).length === 0,
     `on a host that is not the passkey rp id, the create passkey button says so before the browser prompt (${await alertText()}; browser asked ${(await asked()).length} times)`,
   );
-  check(await site.evaluate<boolean>(`(() => { document.querySelector(".account-sheet .account-close").click(); return true; })()`), "Close the sheet");
+  // Re-pin (signin-wall-on): signed out where an account is required, the sheet is the wall: it has no ✕ to close, and the
+  // visitor who sees the message is never stuck, since password and Google stay offered (checked above).
+  check(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet .account-close")`)), "the wall has no ✕ to close");
   await settle();
-  check(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet")`)), "a visitor who sees the message can close the sheet and keep using the app");
+  check(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet") && !document.querySelector(".shell-header")`), "a visitor who sees the message stays on the sign-in wall, with nothing of the app behind it");
 
   await openSignIn(`${other}/#/songs`);
   await click("New here? Create an account");
@@ -177,7 +188,7 @@ try {
   await atStep("make-password");
   await type("Password", "walking-bass-under-the-moon-42");
   check(await click("Make account"), "Make account");
-  check(await atStep("account"), "Password sign-in still works on a host that is not the passkey rp id");
+  check(await toAccount(), "Password sign-in still works on a host that is not the passkey rp id");
   check(await click("Sign out"), "Sign out of the password account");
   await atStep("start");
 
@@ -186,7 +197,8 @@ try {
 
   check(await click("Continue with Google"), "Continue with Google");
   check(
-    await until(`["account", "nudge"].includes(document.querySelector(".account-sheet")?.dataset.step) && location.host === ${js(new URL(other).host)}`, "the account Google made", 15000),
+    // Re-pin (signin-wall-on): from the wall, the sheet may close itself into the app once Google signs in.
+    await until(`(["account", "nudge"].includes(document.querySelector(".account-sheet")?.dataset.step) || (!document.querySelector(".account-sheet") && !!document.querySelector(".shell-header"))) && location.host === ${js(new URL(other).host)}`, "the account Google made", 15000),
     "Google sign-in still works on a host that is not the passkey rp id",
   );
 } finally {

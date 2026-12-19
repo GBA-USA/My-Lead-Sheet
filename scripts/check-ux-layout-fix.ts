@@ -202,7 +202,7 @@ try {
   for (const n of Array.from({ length: 24 }, (_, i) => i + 1)) await terry.call("/api/chat/send", { roomId: bandId, msgId: newId(), text: `Note ${n} about the Friday set` });
 
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
   await app.signUp("Sam Rivera");
   const sam = await site.evaluate<{ userId: string }>(`fetch("/api/me").then((r) => r.json()).then((reply) => reply.account)`);
   assert.equal((await appCalls("/api/bands/join", { code })).status, 200, "Sam joins The Low Tides");

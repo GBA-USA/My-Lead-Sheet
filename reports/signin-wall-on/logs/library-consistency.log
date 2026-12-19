@@ -1,0 +1,61 @@
+ok   condition 1, path (b): a stored own song whose key is H shows on no load and is gone from storage after the first
+ok   condition 1, path (c): 35 own songs in a stored library with no seed prints show on no load and are gone after the first
+ok   condition 1, control: the same 50 songs stored the way this build stores them show on every one of three loads
+ok   condition 3, pure: the picker's search finds nothing for After in the catalog, and an empty query lists every song
+ok   the switch is on in the test and production configs (Terry, Dec 13 2026): both declare MY_SONGS_PER_ACCOUNT as 1
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   switch off: account A's first backup holds the two songs A made on this browser
+ok   switch off, condition 4: My Songs is the same on three loads and in a second tab while A is signed in
+ok   switch off, condition 2: B's backup holds no leadSheetsSong row A made, and none of A's song settings
+ok   switch off: B's own song with the same id as A's shows on A's browser, with none of A's song data
+ok   switch off: B's own phone pulls none of A's songs after B used A's browser
+ok   switch off: the phone library still shows A's other song to B on the shared browser
+ok   switch off: back on A's browser, A has both songs and A's song data, and A's backup gained no copy and none of B's
+ok   switch off: B's backup is unchanged after A came back
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   switch on: account A's first backup holds the two songs A made on this browser
+ok   switch on, condition 4: My Songs is the same on three loads and in a second tab while A is signed in
+ok   switch on, condition 2: B's backup holds no leadSheetsSong row A made, and none of A's song settings
+ok   switch on: B's own song with the same id as A's shows on A's browser, with none of A's song data
+ok   switch on: B's own phone pulls none of A's songs after B used A's browser
+ok   switch on, condition 2: B sees only B's own songs on A's browser, on three loads and in a second tab
+ok   switch on: signed out, the shared browser shows the catalog and neither account's songs
+ok   switch on: back on A's browser, A has both songs and A's song data, and A's backup gained no copy and none of B's
+ok   switch on: B's backup is unchanged after A came back
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   condition 3b: My Songs search shows Nothing matches "After" with the query, and the line fits at every width
+ok   switch on, condition 4: My Songs shows the same songs on three reloads and in a second tab while A is signed in
+ok   condition 3a: the band Add songs picker shows No songs match "After" with no server call, and the line fits at every width
+ok   condition 3a: with no query the picker lists the catalog, A's own song and A's friend copy
+ok   switch on: signed out, the shared browser shows the sign-in screen and neither account's songs
+ok   switch on, conditions 2 and 4: after A signs out and B signs in on the same browser, B's My Songs has none of A's songs on three reloads and in a second tab
+ok   the screens raised no errors
+check:library-consistency passed: where the 50 songs went, no song crosses accounts on a shared browser with the switch off or on, the two no-results lines, and the same My Songs on every load
+library-consistency exit 0

@@ -823,7 +823,7 @@ try {
     });
 
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await appUi.library();
+    await appUi.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
     await appUi.signUp("Sam Rivera");
     const me = await site.evaluate<{ account?: { userId: string; handle: string } }>(`fetch("/api/me").then((r) => r.json())`);
     samUserId = me.account!.userId;

@@ -154,6 +154,8 @@ let apiBase = "";
 const site = await openSite(root, "check-song-text-size", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
 const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+// Re-pin (signin-wall-on): P5 is about a signed-out phone's sizes, which only a Worker with the setting off still shows; every other case runs on `base`, which requires an account.
+const openApi = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "" });
 apiBase = base;
 const app = await appPage(site);
 await site.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE_HOOKS });
@@ -213,13 +215,15 @@ async function fontOf(id: number) {
   await openSong(id);
   return sheetFont();
 }
-async function reload(hash: string) {
+/** Re-pin (signin-wall-on): the sign-in screen with no ✕ and nothing of the app behind it, a phone with no account where one is required. */
+const WALL = `(() => { const sheet = document.querySelector(".account-sheet[data-step]"); return sheet?.dataset.step === "start" && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`;
+async function reload(hash: string, ready = `!!document.querySelector(".shell-header")`) {
   await ev(`window.__before = true`);
   await site.send("Page.navigate", { url: `${origin}/${hash}` });
   await until(`location.origin === ${js(origin)} && location.hash === ${js(hash)}`, `the address to show ${hash}`);
   await ev(`window.__before = true`);
   await site.send("Page.reload");
-  await until(`!window.__before && document.readyState === "complete" && !!document.querySelector(".shell-header")`, `${hash} to load`, 20000);
+  await until(`!window.__before && document.readyState === "complete" && (${ready})`, `${hash} to load`, 20000);
   await settle(400);
 }
 async function seedSongs() {
@@ -238,13 +242,32 @@ async function seedSongs() {
  * A signed-out phone with the made-up songs, the base at `base` and the size key as `sizes` (raw text) before the app
  * reads it. `base: null` stores no base at all, as on a player's phone that never opened Settings.
  */
-async function freshPhone({ base = "1", sizes }: { base?: string | null; sizes?: string } = {}) {
+/**
+ * Re-pin (signin-wall-on): on `base` a phone in use has an account, so unless `signedOut` the phone holds the session of a new
+ * password account (`owner`; its launch probe signs it in), a new one each time so no backup of an earlier case comes back.
+ * Its sizes sit under its account id where a signed-out phone's sat under "": `sizes` may name them through `owner`.
+ */
+let owner = "";
+let freshCount = 0;
+async function freshPhone({ base = "1", sizes, signedOut = false }: { base?: string | null; sizes?: string | ((owner: string) => string); signedOut?: boolean } = {}) {
   const setBase = base === null ? `localStorage.removeItem(${js(BASE)});` : `localStorage.setItem(${js(BASE)}, ${js(base)});`;
+  await site.send("Network.enable");
+  await site.send("Network.clearBrowserCookies");
+  if (signedOut) owner = "";
+  else {
+    freshCount += 1;
+    const player = await passwordPlayer(apiBase, origin, `Pat Player ${freshCount}`, `patplayer${freshCount}`);
+    owner = player.userId;
+    const [name, value] = player.cookie.split(/=(.*)/s);
+    await site.send("Network.setCookie", { name, value, url: origin, httpOnly: true, secure: true, sameSite: "Lax" });
+  }
   await reload("#/songs");
   await ev(`localStorage.clear(); sessionStorage.clear(); ${setBase} 0`);
   await reload("#/songs");
+  if (!signedOut) await until(`localStorage.getItem("leadSheetsSignedIn") === ${js(owner)}`, "the new account signed in on this phone");
   await seedSongs();
-  await ev(`${setBase} ${sizes === undefined ? "" : `localStorage.setItem(${js(KEY)}, ${js(sizes)});`} 0`);
+  const text = typeof sizes === "function" ? sizes(owner) : sizes;
+  await ev(`${setBase} ${text === undefined ? "" : `localStorage.setItem(${js(KEY)}, ${js(text)});`} 0`);
   await reload("#/songs");
 }
 /** The same phone, signed in as it is, with the made-up songs and the size key set to `sizes` before a reload. */
@@ -262,17 +285,24 @@ async function closeAccountSheet() {
   await app.closeMenu();
 }
 async function signIn(who: Player) {
-  await go("#/songs", `!!document.querySelector(".shell-header [aria-label=Settings]")`, "My Songs");
-  await app.openMenu();
-  await app.pick("Sign in");
+  // Re-pin (signin-wall-on): signed out where an account is required, the sign-in screen is the wall, already open; a sign-in from it closes the sheet.
+  const walled = await ev<boolean>(WALL);
+  if (!walled) {
+    await go("#/songs", `!!document.querySelector(".shell-header [aria-label=Settings]")`, "My Songs");
+    await app.openMenu();
+    await app.pick("Sign in");
+  }
   await accountStep("start");
   await app.click("Sign in with a password");
   await accountStep("password");
   await app.type("Your @name", who.handle);
   await app.type("Password", PASSWORD);
   await app.click("Sign in");
-  await accountStep("account", 40000);
-  await closeAccountSheet();
+  if (walled) await until(`!document.querySelector(".account-sheet") && !!document.querySelector(".shell-header")`, "the app after signing in from the wall", 40000);
+  else {
+    await accountStep("account", 40000);
+    await closeAccountSheet();
+  }
   await until(`localStorage.getItem("leadSheetsSignedIn") === ${js(who.userId)}`, `${who.name} signed in on this phone`);
 }
 async function signOut() {
@@ -316,15 +346,16 @@ try {
 
   // -------------------------------------------------------------------------------------------- S8
   await check("S8 unreadable values", async () => {
+    // Re-pin (signin-wall-on): the phone's own entry is its account's, not "", so the unreadable values sit under it.
     for (const bad of ["garbage", "[1,2]", '{"":{"12":9}}', '{"":{"12":"2"}}', '{"":{"12":1.5}}']) {
-      await freshPhone({ sizes: bad });
+      await freshPhone({ sizes: (id) => bad.replace('{"":', `{${js(id)}:`) });
       expect((await fontOf(12)) === PX[1], `with ${bad} stored, song 12 opened at ${await sheetFont()}`);
       expect((await fontOf(801)) === PX[1], `with ${bad} stored, song 801 opened at ${await sheetFont()}`);
       await openSong(12);
       await larger(1);
       expect((await sheetFont()) === PX[2], `with ${bad} stored, A+ on song 12 shows ${await sheetFont()}`);
       const now = await stored(KEY);
-      expect(now === js({ "": { 12: 2 } }), `with ${bad} stored, the next A+ stored ${now}`);
+      expect(now === js({ [owner]: { 12: 2 } }), `with ${bad} stored, the next A+ stored ${now}`);
       const errors = [...(await ev<string[]>("window.__errors")), ...(await ev<string[]>("window.__consoleErrors"))];
       expect(errors.length === 0, `with ${bad} stored the page logged ${errors.join("; ")}`);
     }
@@ -362,7 +393,7 @@ try {
     await freshPhone();
     await openSong(802);
     await larger(1);
-    expect((await sizesStored())[""]?.["802"] === 2, `song 802 at 18.4px was not stored (${await stored(KEY)})`);
+    expect((await sizesStored())[owner]?.["802"] === 2, `song 802 at 18.4px was not stored (${await stored(KEY)})`);
     await ev(`(() => {
       const real = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
@@ -423,7 +454,7 @@ try {
     await ev(`window.__refuseSizes = false`);
     await openSong(805);
     await larger(1);
-    const own = (await sizesStored())[""] ?? {};
+    const own = (await sizesStored())[owner] ?? {};
     expect(own["805"] === 2, `once the browser takes writes again, song 805's A+ was not stored (${await stored(KEY)})`);
     expect(!("803" in own), `the deleted song 803's refused size was saved with the next write (${await stored(KEY)})`);
   });
@@ -470,7 +501,7 @@ try {
     await smaller(1);
     await openSong(802);
     await larger(1);
-    expect(JSON.parse((await stored(KEY)) ?? "{}")[""]?.["801"] === 1, `song A is not stored as sized at 16px (${await stored(KEY)})`);
+    expect(JSON.parse((await stored(KEY)) ?? "{}")[owner]?.["801"] === 1, `song A is not stored as sized at 16px (${await stored(KEY)})`);
     expect((await fontOf(803)) === PX[1], `with A at 16px and B at 18.4px a new song opened at ${await sheetFont()}, not the base 16px`);
   });
 
@@ -513,11 +544,20 @@ try {
 
   ana = await passwordPlayer(base, origin, "Ana Reed", "anareed");
   bo = await passwordPlayer(base, origin, "Bo Lane", "bolane");
+  // Re-pin (signin-wall-on): P5's two accounts live on the Worker with the setting off, where a signed-out phone still sizes songs.
+  const anaOpen = await passwordPlayer(openApi.base, origin, "Ana Reed", "anareed");
+  const boOpen = await passwordPlayer(openApi.base, origin, "Bo Lane", "bolane");
   // -------------------------------------------------------------------------------------------- P5 (signed out, then two accounts)
   await check("P5 signed out: kept, not global, never another account's", async () => {
-    if (!ana || !bo) throw new Error("the two accounts were not made");
-    if ((await stored("leadSheetsSignedIn")) !== null) await signOut();
-    await freshPhone();
+    // Re-pin (signin-wall-on): where an account is required a signed-out phone sizes nothing: it opens on the sign-in wall, with no song behind it.
+    await site.send("Network.clearBrowserCookies");
+    await ev(`localStorage.clear(); sessionStorage.clear(); 0`);
+    await reload("#/song/10", WALL);
+    expect(await ev<boolean>(`!document.querySelector("article.sheet")`), "signed out on a Worker that requires an account, a song opens behind the wall");
+    // The signed-out sizes themselves, on the Worker with the setting off (the off-switch Preview keeps).
+    apiBase = openApi.base;
+    try {
+    await freshPhone({ signedOut: true });
     await openSong(10);
     await larger(2);
     expect((await sheetFont()) === PX[3], `signed out, song 10 two steps up is ${await sheetFont()}`);
@@ -528,7 +568,7 @@ try {
     expect((await fontOf(11)) === PX[1], `signed out, after a reload song 11 opened at ${await sheetFont()}, not the base 16px`);
     const before = await stored(KEY);
     expect(before === js({ "": { 10: 3 } }), `signed out, the size key holds ${before}`);
-    await signIn(ana);
+    await signIn(anaOpen);
     expect((await stored(KEY)) === before, `signing in changed the size key from ${before} to ${await stored(KEY)}`);
     await openSong(3);
     await larger(1);
@@ -539,15 +579,22 @@ try {
     await signOut();
     expect((await fontOf(3)) === PX[1], `signed out, song 3 opened at ${await sheetFont()}, Ana's size, not the base 16px`);
     expect((await fontOf(10)) === PX[3], `signed out again, song 10 opened at ${await sheetFont()}, not 20.8px`);
-    await signIn(bo);
+    await signIn(boOpen);
     expect((await fontOf(3)) === PX[1], `Bo opened song 3 at ${await sheetFont()}, not the base 16px (Ana's is 18.4px)`);
-    expect(!(bo.userId in (await sizesStored())), `signing in as Bo stored sizes for Bo (${await stored(KEY)})`);
+    expect(!(boOpen.userId in (await sizesStored())), `signing in as Bo stored sizes for Bo (${await stored(KEY)})`);
     // From S4, whose stub-sign-in twin is check:headless-text-size HT7: through the real sign-in, an account with no
     // sizes yet opens a song at the size the signed-out player gave it, and a player's own size comes back on a sign-in.
     expect((await fontOf(10)) === PX[3], `Bo, with no sizes yet, opened song 10 at ${await sheetFont()}, not the signed-out 20.8px`);
     await signOut();
-    await signIn(ana);
+    await signIn(anaOpen);
     expect((await fontOf(3)) === PX[2], `Ana signed in again opened song 3 at ${await sheetFont()}, not her own 18.4px`);
+    } finally {
+      // Back to the Worker that requires an account, on a phone with no session: the wall, where S6 signs Ana in.
+      apiBase = base;
+      await site.send("Network.clearBrowserCookies");
+      await ev(`localStorage.clear(); sessionStorage.clear(); 0`);
+      await reload("#/songs", WALL);
+    }
   });
 
   // -------------------------------------------------------------------------------------------- S6 (Ana signed in)
@@ -706,7 +753,7 @@ try {
     await site.send("Network.enable");
     await site.send("Network.clearBrowserCookies");
     await ev(`localStorage.clear(); sessionStorage.setItem("__sent", "[]"); indexedDB.deleteDatabase("mls-phone"); localStorage.setItem(${js(BASE)}, "0"); 0`);
-    await reload("#/songs");
+    await reload("#/songs", WALL); // Re-pin (signin-wall-on): the second phone, signed out, opens on the sign-in wall.
     expect((await stored("leadSheetsSignedIn")) === null, "the second phone starts signed in");
     await signIn(ana);
     await until(`JSON.parse(sessionStorage.getItem("__sent") || "[]").some((entry) => entry.url === "/api/backup" && entry.status === 200)`, "the second phone's backup run", 20000);
@@ -722,6 +769,7 @@ try {
 } finally {
   await site.close();
   await worker.dispose();
+  await openApi.worker.dispose();
 }
 
 await check("S10 privacy line", () => {

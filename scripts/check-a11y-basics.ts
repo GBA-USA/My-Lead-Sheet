@@ -132,9 +132,11 @@ try {
   };
 
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
-  await visit("#/songs", `!!document.querySelector(".song-list")`, "My Songs, signed out");
-  await visit("#/bands", `!!document.querySelector(".bands-tab")`, "Bands, signed out");
+  // Re-pin (signin-wall-on): signed out, a new phone is on the sign-in wall on every route, so the signed-out landmark count is the wall's.
+  const WALL = `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".shell-header")`;
+  await until(WALL, "the sign-in wall on a new phone", 15000);
+  await visit("#/songs", WALL, "My Songs, signed out (the sign-in wall)");
+  await visit("#/bands", WALL, "Bands, signed out (the sign-in wall)");
 
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
   const bandId = (await terry.call("/api/bands/create", { name: "The Porch Lights" })).body.bandId as string;

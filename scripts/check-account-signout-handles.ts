@@ -75,7 +75,7 @@ const origin = site.origin.replace("127.0.0.1", "localhost");
 const vars = { APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER };
 // signin-flip-account: the Preview-off Workers require an account; the Preview-on Worker stays as it is (Preview is out of
 // this cook's scope, docs/PLAN-signin-guest.md section 9 Q5), so its no-way-back cases keep their Bands-tab entry.
-const open = await startApi({ ...vars, PREVIEW_OPEN_ACCESS: "1" });
+const open = await startApi({ ...vars, PREVIEW_OPEN_ACCESS: "1", ACCOUNT_REQUIRED: "" });
 const closed = await startApi({ ...vars, ACCOUNT_REQUIRED: "1" });
 const bare = await startApi({ PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 

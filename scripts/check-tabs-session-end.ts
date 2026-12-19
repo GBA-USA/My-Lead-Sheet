@@ -26,6 +26,12 @@ const PASSWORD = "violet tram 42 lantern"; // scripts/app-page.ts passwordPlayer
 const KEYS = { mark: "leadSheetsSignedIn", library: "leadSheetsLibraryV2" };
 // The words the Settings door shows (src/settings.tsx SettingsDoor), written here so a change to them fails this check.
 const GUEST = "Guest";
+/**
+ * Re-pin (signin-wall-on): the Worker requires an account, so a signed-out tab shows the sign-in wall (the sign-in screen with no ✕
+ * and nothing of the app behind it) where it showed the Guest door; the signed-out asserts wait for the wall.
+ */
+const WALL = `(() => { const sheet = document.querySelector(".account-sheet[data-step]"); return sheet?.dataset.step === "start" && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`;
+void GUEST;
 const FOLLOW_MS = 2000;
 
 let failed = 0;
@@ -124,10 +130,11 @@ function tab(page: Site, label: string) {
   };
   const door = () => page.evaluate<string>(`document.querySelector(".shell-header [aria-label=Settings]")?.textContent.trim() ?? ""`);
   const titles = () => page.evaluate<string[]>(`[...document.querySelectorAll(".song-list .song-title")].map((t) => t.textContent.trim())`);
+  // Re-pin (signin-wall-on): a signed-out tab is ready on the sign-in wall.
   const ready = () =>
     until(
-      `document.querySelectorAll(".song-list .song-title").length > 0 && !!document.querySelector(".shell-header [aria-label=Settings]")`,
-      "My Songs",
+      `(document.querySelectorAll(".song-list .song-title").length > 0 && !!document.querySelector(".shell-header [aria-label=Settings]")) || ${WALL}`,
+      "My Songs, or the sign-in wall signed out",
     );
   const open = async () => {
     await page.send("Page.enable");
@@ -167,6 +174,8 @@ function tab(page: Site, label: string) {
       `localStorage.getItem(${js(KEYS.mark)}) === null && document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`,
       "the sign-out",
     );
+    // Re-pin (signin-wall-on): signed out where an account is required, the sheet is the wall: no ✕ and no Settings behind it.
+    if (await page.evaluate<boolean>(`!document.querySelector(".account-sheet[data-step] .account-close")`)) return until(WALL, "the sign-in wall after Sign out");
     await tap(".account-sheet[data-step]", "✕");
     await until(`!document.querySelector(".account-sheet[data-step]")`, "the sign-in sheet to close");
     await page.evaluate(`document.querySelector(".settings") && document.querySelector(".shell-header [aria-label=Back]").click(); true`);
@@ -254,7 +263,7 @@ async function benHasSong() {
   await one.signOut();
   await two.reload();
   await two.until(
-    `document.querySelector(".shell-header [aria-label=Settings]")?.textContent.trim() === ${js(GUEST)}`,
+    WALL,
     "tab 2 signed out after setup",
   );
 }
@@ -282,7 +291,7 @@ await check(
     const started = Date.now();
     await one.signOut();
     await two.until(
-      `document.querySelector(".shell-header [aria-label=Settings]")?.textContent.trim() === ${js(GUEST)}`,
+      WALL,
       "the signed-out door in tab 2",
       FOLLOW_MS,
     );
@@ -320,7 +329,7 @@ await check("switch in another tab: A signs out and B signs in in tab 1, tab 2 s
   assert.ok((await two.kept(ADA_SONG)).length > 0, "Ada's song is still stored on this phone");
   await one.signOut();
   await two.until(
-    `document.querySelector(".shell-header [aria-label=Settings]")?.textContent.trim() === ${js(GUEST)}`,
+    WALL,
     "tab 2 signed out",
     FOLLOW_MS,
   );
@@ -341,7 +350,7 @@ await check("unrelated key: a storage event for another key changes nothing in t
   // Tab 2 still listens: the mark itself, moved right after, is followed.
   await one.signOut();
   await two.until(
-    `document.querySelector(".shell-header [aria-label=Settings]")?.textContent.trim() === ${js(GUEST)}`,
+    WALL,
     "tab 2 to follow the mark after the unrelated key",
     FOLLOW_MS,
   );
@@ -358,9 +367,11 @@ await check(
       await size(t, width);
       await t.until(`document.documentElement.clientWidth === ${width}`, `${width} px`);
       await t.page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+      // Re-pin (signin-wall-on): signed out, the tab shows the wall, not the door: its smallest button stands in for the door's 44 px.
       const box = await t.page.evaluate<{ page: number; w: number; h: number; right: number }>(`(() => {
-      const r = document.querySelector(".shell-header [aria-label=Settings]").getBoundingClientRect();
-      return { page: document.documentElement.scrollWidth, w: r.width, h: r.height, right: r.right };
+      const walled = ${WALL};
+      const rects = walled ? [...document.querySelectorAll(".account-sheet button")].map((b) => b.getBoundingClientRect()).filter((r) => r.height > 0) : [document.querySelector(".shell-header [aria-label=Settings]").getBoundingClientRect()];
+      return { page: document.documentElement.scrollWidth, w: Math.min(...rects.map((r) => r.width)), h: Math.min(...rects.map((r) => r.height)), right: Math.max(...rects.map((r) => r.right)) };
     })()`);
       assert.ok(box.page <= width, `${what} at ${width} px ${theme}: no sideways scroll (${box.page})`);
       assert.ok(box.w >= 44 && box.h >= 44, `${what} at ${width} px ${theme}: the door is 44 px (${box.w}x${box.h})`);
@@ -380,7 +391,7 @@ await check(
         await look(two, theme, width, "tab2-signed-in");
         await one.signOut();
         await two.until(
-          `document.querySelector(".shell-header [aria-label=Settings]")?.textContent.trim() === ${js(GUEST)}`,
+          WALL,
           `tab 2 signed out at ${width} px ${theme}`,
           FOLLOW_MS,
         );

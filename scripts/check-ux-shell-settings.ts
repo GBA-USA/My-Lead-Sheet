@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { startApi } from "./api-session.ts";
-import { PASSWORD_PEPPER } from "./app-page.ts";
+import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -62,12 +62,31 @@ async function load(hash: string) {
   await until(`!!document.querySelector(".shell-header") && document.readyState === "complete"`, `${hash} to load`, 15000);
   await settle(400);
 }
+/** Re-pin (signin-wall-on): the Worker requires an account, so a phone with no session sits on the sign-in wall. */
+const WALL = `(() => { const sheet = document.querySelector(".account-sheet[data-step]"); return sheet?.dataset.step === "start" && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`;
+/** Re-pin (signin-wall-on): the browser holds a session for a real account, so a cleared phone opens the app (its launch probe signs it back in). */
+async function holdSession(player: { cookie: string }) {
+  const [name, value] = player.cookie.split(/=(.*)/s);
+  await site.send("Network.setCookie", { name, value, url: origin, httpOnly: true, secure: true, sameSite: "Lax" });
+}
 async function freshPhone(hash = "#/songs") {
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
   await until(`document.readyState === "complete"`, "the page");
   await evaluate(`localStorage.clear()`);
   await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);
   await load(hash);
+}
+/** Re-pin (signin-wall-on): a new phone with no session: no cookie, nothing stored. Where an account is required that is the sign-in wall. */
+async function signedOutPhone(hash = "#/songs") {
+  await site.send("Page.navigate", { url: `${origin}/#/songs` });
+  await until(`document.readyState === "complete"`, "the page");
+  await site.send("Network.clearBrowserCookies");
+  await evaluate(`localStorage.clear()`);
+  await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);
+  await site.send("Page.navigate", { url: `${origin}/${hash}` });
+  await site.send("Page.reload");
+  await until(WALL, `the sign-in wall on ${hash}`, 15000);
+  await settle(400);
 }
 const gear = `document.querySelector(".shell-header [aria-label=Settings]")`;
 async function openSettings() {
@@ -104,6 +123,9 @@ try {
   await site.send("WebAuthn.addVirtualAuthenticator", {
     options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
   });
+  // Re-pin (signin-wall-on): the cases that are not about signing in run on a phone signed in to a password account (Pat).
+  await site.send("Network.enable");
+  await holdSession(await passwordPlayer(base, origin, "Pat Player", "patplayer"));
 
   await test("the header, document.title and the manifest say Groovist, and no screen says My Lead Sheet", async () => {
     await freshPhone("#/songs");
@@ -232,27 +254,20 @@ try {
   });
 
   await test("signed out, Settings shows Sign in and nothing is trapped", async () => {
-    await freshPhone("#/songs");
-    await openSettings();
-    expect((await settingsRows()).join() === "Sign in", `signed out the account rows are ${await settingsRows()}`);
-    await tap("Sign in", SETTINGS);
-    await until(`!!document.querySelector(".account-sheet")`, "the sign-in sheet");
-    await closeSheet();
-    expect(await evaluate<boolean>(`!document.querySelector("[role=dialog]") && location.hash.startsWith("#/settings") && !!${SETTINGS}`), "closing the sign-in sheet does not return to Settings");
-    await tap("Sign in", SETTINGS);
-    await until(`!!document.querySelector(".account-sheet")`, "the sign-in sheet again");
+    // Re-pin (signin-wall-on): signed out where an account is required, Settings is behind the sign-in wall; the wall itself
+    // is the sign-in screen, with no ✕, Escape leaves it up, and it still offers every way in (nothing is trapped).
+    await signedOutPhone("#/settings");
+    expect(!(await evaluate<boolean>(`!!${SETTINGS}`)), "signed out, Settings shows behind the sign-in wall");
+    const ways = await evaluate<string[]>(`[...document.querySelectorAll(".account-sheet button")].map((b) => b.textContent.trim())`);
+    expect(["Sign in with Face ID or fingerprint", "Sign in with a password", "New here? Create an account"].every((way) => ways.includes(way)), `signed out the wall offers ${ways}`);
     await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await settle();
-    expect(await evaluate<boolean>(`!document.querySelector("[role=dialog]")`), "Escape does not close the sign-in sheet");
-    await tap("Back", `document.querySelector(".shell-header")`);
-    await until(`location.hash === "#/songs" && !!document.querySelector(".song-row")`, "Songs after Back");
-    await openSettings();
+    expect(await evaluate<boolean>(WALL), "Escape closed the sign-in wall");
   });
 
   await test("Forgot your login? opens the placeholder and Back returns, with no network call", async () => {
-    await freshPhone("#/songs");
-    await openSettings();
-    await tap("Sign in", SETTINGS);
+    // Re-pin (signin-wall-on): signed out, the sign-in screen is the wall that is already open; no Settings row to tap first.
+    await signedOutPhone("#/songs");
     await atStep("start");
     await settle(500);
     const before = await apiCalls();
@@ -270,26 +285,35 @@ try {
     await atStep("forgot");
     await tap("Back", SHEET);
     await atStep("password");
-    await closeSheet();
+    // Re-pin (signin-wall-on): the wall has no Close; Back returns to its start screen.
+    await tap("Back", SHEET);
+    await atStep("start");
   });
 
   await test("Create account ends on the add-a-password nudge", async () => {
-    await freshPhone("#/songs");
-    await openSettings();
-    await tap("Sign in", SETTINGS);
+    // Re-pin (signin-wall-on): a new phone signs up from the wall that is already open.
+    await signedOutPhone("#/songs");
     await atStep("start");
     await tap("New here? Create an account", SHEET);
     await atStep("create");
     await typeInto("Your name (what bandmates see)", "Sam Rivera");
     await tap("Sign in with Face ID or fingerprint", SHEET);
-    await until(`["nudge", "codes", "account"].includes(document.querySelector(".account-sheet")?.dataset.step)`, "the end of Create account", 8000);
-    expect((await step()) === "nudge", `Create account ended on ${await step()}`);
-    expect((await sheetText()).includes("Add a password too, so you can sign in on a new phone"), `the nudge says ${await sheetText()}`);
-    await tap("Add a password", SHEET);
-    await atStep("set-password");
-    expect((await text(".account-sheet h2")) === "Add a password", `Add a password opened ${await text(".account-sheet h2")}`);
-    await tap("Back", SHEET);
-    await atStep("account");
+    // Re-pin (signin-wall-on): from the wall the end of Create may also be the sheet gone (the app opens); the case still asks for the nudge.
+    await until(`["nudge", "codes", "account"].includes(document.querySelector(".account-sheet")?.dataset.step) || (!document.querySelector(".account-sheet") && !!document.querySelector(".shell-header"))`, "the end of Create account", 8000);
+    expect((await step()) === "nudge", `Create account ended on ${(await step()) || "no sheet (the wall closed and the app opened)"}`);
+    if ((await step()) === "nudge") {
+      expect((await sheetText()).includes("Add a password too, so you can sign in on a new phone"), `the nudge says ${await sheetText()}`);
+      await tap("Add a password", SHEET);
+      await atStep("set-password");
+      expect((await text(".account-sheet h2")) === "Add a password", `Add a password opened ${await text(".account-sheet h2")}`);
+      await tap("Back", SHEET);
+      await atStep("account");
+    } else {
+      // Re-pin (signin-wall-on): so the next case still starts on Sam's account screen.
+      await openSettings();
+      await tap("Account", `document.querySelector(".settings [role=group][aria-label=Account]")`);
+      await atStep("account");
+    }
   });
 
   await test("no backup-code link, screen or section exists, and both backup-code routes return 404", async () => {
@@ -303,6 +327,7 @@ try {
     expect(routes.join() === "404,404", `signed in, the backup-code routes answer ${routes.join(" and ")}`);
     await tap("Sign out", SHEET);
     await atStep("start");
+    expect(await evaluate<boolean>(WALL), "after Sign out the sign-in wall covers the app"); // Re-pin (signin-wall-on)
     expect(!/backup code/i.test(await sheetText()), `the sign-in screen mentions backup codes: ${await sheetText()}`);
     await tap("Sign in with a password", SHEET);
     await atStep("password");
@@ -312,8 +337,9 @@ try {
     await tap("Back", SHEET);
     await atStep("start");
     await tap("Sign in with Face ID or fingerprint", SHEET);
-    await atStep("account");
-    await closeSheet();
+    // Re-pin (signin-wall-on): signed out, that was the wall: a sign-in from it closes the sheet and opens the app.
+    await until(`document.querySelector(".account-sheet")?.dataset.step === "account" || (!document.querySelector(".account-sheet") && !!document.querySelector(".shell-header, .settings"))`, "the app after signing back in from the wall", 8000);
+    if ((await step()) === "account") await closeSheet();
   });
 
   await test("the Account and Friends rows open their sheets, Messages opens its screen, and each closes back to Settings", async () => {
@@ -356,7 +382,15 @@ try {
 
   await test("every switch and row is 48 px", async () => {
     for (const signedIn of [true, false]) {
-      if (!signedIn) await freshPhone("#/songs");
+      if (!signedIn) {
+        // Re-pin (signin-wall-on): signed out, #/settings is the sign-in wall; its controls keep the wall's 44 px hit boxes and fit the screen.
+        await signedOutPhone("#/settings");
+        expect(!(await evaluate<boolean>(`!!${SETTINGS}`)), "signed out, Settings shows behind the sign-in wall");
+        const small = await evaluate<string[]>(`[...document.querySelectorAll(".account-sheet button, .account-sheet a")].map((el) => [el, el.getBoundingClientRect()]).filter(([, box]) => box.height > 0 && (box.height < 44 || box.left < 0 || box.right > ${WIDTH})).map(([el, box]) => (el.textContent.trim() || el.getAttribute("aria-label")) + " " + Math.round(box.width) + "x" + Math.round(box.height) + " at " + Math.round(box.left))`);
+        expect(small.length === 0, `signed out, on the wall under 44 px or off the 390 px screen: ${small.join(", ")}`);
+        expect(await evaluate<boolean>(`document.documentElement.scrollWidth <= ${WIDTH}`), "the wall scrolls sideways");
+        continue;
+      }
       await load("#/settings");
       await until(`!!${SETTINGS}`, "Settings");
       if (signedIn) await until(`/Signed in as/.test(document.querySelector(".settings").innerText)`, "the signed-in Settings");

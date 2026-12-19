@@ -182,7 +182,8 @@ try {
     await site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
     await site.send("Network.clearBrowserCookies");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
+    // Re-pin (signin-wall-on): a new phone with no account and no pass opens on the sign-in wall, not the library.
+    await waitFor(`(() => { const sheet = document.querySelector(${js(SIGN_IN)}); return sheet?.dataset.step === "start" && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`, "the sign-in wall on a new phone");
   };
 
   const joinGuest = async (link: string, targetGig = world.gigId, download = true) => {
@@ -623,7 +624,8 @@ try {
       }),
     )})`);
     await openAt("#/songs");
-    await app.library();
+    // Re-pin (signin-wall-on): with no live pass (only broken records) and no account, the phone is walled: the sign-in wall, not the library.
+    await waitFor(`(() => { const sheet = document.querySelector(${js(SIGN_IN)}); return sheet?.dataset.step === "start" && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`, "the sign-in wall with only broken pass records");
     await settle(300);
     assert.deepEqual(await site.evaluate<string[]>("window.__errors ?? []"), [], "no errors with broken pass records");
     assert.deepEqual(await reminderTexts(), [], "no reminder for broken pass records");

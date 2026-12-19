@@ -247,13 +247,16 @@ try {
   await s.evaluate("Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 20000, false))])");
   if (!(await s.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await s.send("Page.reload");
   await app.until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
-  await app.library();
+  // Re-pin (signin-wall-on): a new phone opens on the sign-in wall, not the library; the phone's setlists are written under it and the reload lands on the wall again.
+  const WALL = `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".shell-header")`;
+  await app.until(WALL, "the sign-in wall on a new phone", 15000);
   await s.evaluate(`(() => {
     const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
     lib.setlists = [...(lib.setlists || []).filter((each) => each.id < 950), { id: 951, name: "Porch Set", songIds: [] }, { id: 952, name: "Dana Copy Set", songIds: [], copy: { id: "copy-dana-952", canSendOn: true, from: { name: "Dana" } } }];
     localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
   })()`);
-  await reloadAt("#/songs");
+  await s.evaluate(`window.__beforeReload = true; location.hash = "#/songs"; location.reload()`);
+  await app.until(`!window.__beforeReload && ${WALL}`, "the sign-in wall after a reload", 20000);
 
   // ---------------------------------------------------------------------------------------------- S6 (first: a clean database)
   await check("S6 version 3 keeps version 2 data (band songs, gig packs, sync history)", async () => {
@@ -438,8 +441,10 @@ try {
 
   // ---------------------------------------------------------------------------------------------- S0
   await check("S0 signed out: Mine only, no Shared with me", async () => {
-    await goSetlists();
-    await app.until(`!!document.querySelector('section.setlist[aria-label="Porch Set"]')`, "Porch Set in Mine");
+    // Re-pin (signin-wall-on): signed out where an account is required, Setlists is the sign-in wall: no Shared with me and no
+    // section headings (nor anything of the app) on screen. Porch Set in Mine is checked right after sign-up below.
+    await s.evaluate(`location.hash = "#/setlists"`);
+    await app.until(`location.hash === "#/setlists" && ${WALL}`, "the sign-in wall on Setlists");
     await settle(300);
     const seen = await s.evaluate<{ heads: string[]; shared: boolean; text: string }>(`({
       heads: [...document.querySelectorAll(".setlists-part-head")].map((el) => el.textContent.trim()),
@@ -453,6 +458,9 @@ try {
 
   await app.signUp("Sam Rivera");
   await size(390);
+  // Re-pin (signin-wall-on): the phone's own Porch Set is in Mine once signed in (S0 read it signed out before the wall).
+  await goSetlists();
+  await app.until(`!!document.querySelector('section.setlist[aria-label="Porch Set"]')`, "Porch Set in Mine");
   const sam = await s.evaluate<{ userId: string }>(`fetch("/api/me").then((r) => r.json()).then((r) => r.account)`);
   assert.equal((await appCalls("/api/bands/join", { code: tidesCode })).status, 200, "Sam joins The Low Tides");
   const samSet = await appCalls("/api/bands/library/share-setlist", { bandId: tidesId, name: "Sam Set", songIds: [pier], tags: [], choice: "public", localId: null });

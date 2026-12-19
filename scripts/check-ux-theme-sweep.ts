@@ -543,7 +543,7 @@ try {
   for (const stop of signedOut) await sweep(stop);
 
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
   await app.signUp("Sam Rivera");
   const me = (await site.evaluate<{ account?: { userId: string } }>(`fetch("/api/me").then((r) => r.json())`)).account;
   if (!me) throw new Error("Sam is not signed in after Create account");

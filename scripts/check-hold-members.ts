@@ -182,7 +182,7 @@ try {
 
   // ---- boot: Sam signs up on this phone and makes Porch Band; Terry (made admin), Mike and Dana join it.
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
   await app.signUp("Sam Rivera");
   const samId = await site.evaluate<string>(`fetch("/api/me").then((r) => r.json()).then((body) => body.account.userId)`);
   assert.ok(samId, "Sam is signed in on this phone");

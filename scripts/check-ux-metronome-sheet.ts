@@ -672,7 +672,7 @@ try {
       await each.evaluate(`localStorage.clear(); sessionStorage.clear(); 0`);
       await site.send("Page.reload");
       const app = await appPage(site);
-      await app.library();
+      await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
       await app.signUp(name);
     }
     const call = (who: Phone, path: string, body: object) =>
@@ -759,7 +759,7 @@ try {
       await each.evaluate(`localStorage.clear(); sessionStorage.clear(); 0`);
       await site.send("Page.reload");
       const app = await appPage(site);
-      await app.library();
+      await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
       await app.signUp(name);
     }
     const call = (who: Phone, path: string, body: object) =>

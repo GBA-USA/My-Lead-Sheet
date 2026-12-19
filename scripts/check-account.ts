@@ -35,6 +35,15 @@ async function type(label: string, text: string) {
   await site.evaluate(`[...document.querySelectorAll(".account-sheet label")].find((l) => l.textContent.trim() === ${js(label)}).control.focus()`);
   await site.send("Input.insertText", { text });
 }
+/** Re-pin (signin-wall-on): the sign-in screen with no ✕ and nothing of the app behind it, a phone with no account where one is required. */
+const WALL = `(() => { const sheet = document.querySelector(".account-sheet[data-step]"); return sheet?.dataset.step === "start" && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`;
+/** Re-pin (signin-wall-on): signed in from the wall the sheet closes itself (after Not now on the nudge) and the app opens; the account screen is then opened from Settings. */
+async function accountAfterWall() {
+  await until(`(() => { const step = document.querySelector(".account-sheet")?.dataset.step; return step === undefined || step === "nudge" || step === "account"; })()`, "the end of the sign-in from the wall");
+  if ((await step()) === "nudge") check(await click("Not now"), "Not now on the nudge");
+  await until(`!!document.querySelector(".shell-header [aria-label=Settings]") || document.querySelector(".account-sheet")?.dataset.step === "account"`, "the app or the account screen after sign-in");
+  if ((await step()) !== "account") await openSheet("Account");
+}
 async function openSheet(item: string) {
   await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
   await until(`!!document.querySelector(".settings")`, "Settings");
@@ -63,17 +72,19 @@ try {
   });
 
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await until(`!!document.querySelector(".shell-header [aria-label=Settings]")`, "the library", 15000);
+  // Re-pin (signin-wall-on): a new phone on a Worker that requires an account opens on the sign-in wall, not the library.
+  check(await until(WALL, "the sign-in wall on a new phone", 15000), "a new phone opens on the sign-in screen, with no ✕ and nothing of the app behind it");
   await settle(500);
   for (const end = Date.now() + 8000; Date.now() < end && !(await site.evaluate<boolean>(`performance.getEntriesByType("resource").some((e) => new URL(e.name).pathname === "/api/me")`)); await settle(100));
   const early = await site.evaluate<string[]>(`performance.getEntriesByType("resource").map((entry) => entry.name).filter((name) => name.includes("/api/"))`);
-  check(js(early.map((name) => new URL(name).pathname)) === js(["/api/me"]), `signed-out use calls only the one GET /api/me until the sheet opens (${early.join(", ")})`);
+  const earlyPaths = early.map((name) => new URL(name).pathname);
+  // Re-pin (signin-wall-on): the sign-in sheet is open at launch, so it adds its GET /api/auth/config and its own session read (GET /api/me);
+  // as check:ux-preview-entry's flag-off launch, nothing but those two reads goes out before a sign-in.
+  check(
+    earlyPaths.includes("/api/me") && earlyPaths.every((path) => path === "/api/me" || path === "/api/auth/config"),
+    `signed-out use calls only GET /api/me and the open sign-in sheet's GET /api/auth/config (${early.join(", ")})`,
+  );
   const printed = (selector: string) => site.evaluate<boolean>(`getComputedStyle(document.querySelector(${js(selector)})).visibility === "visible"`);
-  await site.send("Emulation.setEmulatedMedia", { media: "print" });
-  check(await printed(".shell-title"), "printing the app still prints the page");
-  await site.send("Emulation.setEmulatedMedia", { media: "" });
-  await openSheet("Sign in");
-  await atStep("start");
   check((await sheetButtons()).includes("Sign in with Face ID or fingerprint"), "Sign in offers Face ID or fingerprint");
   await fitsPhone("sign-in");
   const privacy = await site.evaluate<string>(`fetch(document.querySelector(".account-sheet a.account-privacy").href).then((r) => r.status + " " + r.headers.get("content-type"))`);
@@ -85,6 +96,7 @@ try {
   await type("Your name (what bandmates see)", "Sam Rivera");
   await fitsPhone("create");
   check(await click("Sign in with Face ID or fingerprint"), "Face ID or fingerprint creates the account");
+  await accountAfterWall();
   await atStep("account");
   const { credentials } = await site.send("WebAuthn.getCredentials", { authenticatorId });
   check(credentials.length === 1 && credentials[0].isResidentCredential && credentials[0].rpId === "localhost", "the phone holds one passkey for this site");
@@ -99,9 +111,21 @@ try {
   check(await until(`document.querySelector(".account-sheet [role=status]")?.textContent.startsWith("Backed up · ")`, "the Backed up line"), "after sign-in the account sheet says Backed up");
   await fitsPhone("account");
 
+  // Re-pin (signin-wall-on): printing the app is checked once the app shows, after sign-in (the wall has no app to print).
+  check(await click("✕", `document.querySelector(".account-sheet .account-top")`), "✕ closes the account sheet");
+  await site.evaluate(`document.querySelector(".settings") && document.querySelector(".shell-header [aria-label=Back]").click()`);
+  await until(`!!document.querySelector(".shell-title")`, "the app's title");
+  await site.send("Emulation.setEmulatedMedia", { media: "print" });
+  check(await printed(".shell-title"), "printing the app still prints the page");
+  await site.send("Emulation.setEmulatedMedia", { media: "" });
+  await openSheet("Account");
+  await atStep("account");
+
   check(await click("Sign out"), "Sign out");
   await atStep("start");
+  check(await site.evaluate<boolean>(WALL), "after Sign out the sign-in wall covers the app");
   check(await click("Sign in with Face ID or fingerprint"), "Sign in with the passkey the phone made");
+  await accountAfterWall();
   await atStep("account");
   check((await site.evaluate<string>(`document.querySelector(".account-handle").textContent`)) === "@samrivera", "the passkey signs back in to the same account");
 
@@ -121,13 +145,14 @@ try {
 
   await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await settle();
-  check(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet")`)), "Escape closes the sheet");
+  // Re-pin (signin-wall-on): signed out where an account is required, the sheet is the wall: Escape leaves it up.
+  check(await site.evaluate<boolean>(WALL), "Escape leaves the sign-in wall up, with nothing of the app behind it");
 
   await site.send("Page.addScriptToEvaluateOnNewDocument", { source: "delete window.PublicKeyCredential;" });
   await site.evaluate(`location.hash = "#/songs"`);
   await site.send("Page.reload");
-  await until(`!!document.querySelector(".shell-header [aria-label=Settings]")`, "the library without passkeys");
-  await openSheet("Sign in");
+  // Re-pin (signin-wall-on): signed out, the reload opens on the wall's start screen, not the library.
+  await until(WALL, "the sign-in wall without passkeys");
   await atStep("start");
   const noPasskeys = await site.evaluate<string>(`document.querySelector(".account-sheet [role=note]")?.textContent ?? ""`);
   check(noPasskeys.includes("Open Groovist in Safari or Chrome"), `a browser without passkeys says Open in Safari or Chrome (${noPasskeys || "nothing"})`);

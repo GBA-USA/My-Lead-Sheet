@@ -671,7 +671,7 @@ try {
     })()`);
 
   await s.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
   await app.signUp("Sam Rivera");
   assert.equal((await appCalls("/api/bands/join", { code })).status, 200, "Sam joins The Low Tides");
   const trio = (await appCalls("/api/bands/create", { name: "Sam's Trio" })).body.bandId as string;

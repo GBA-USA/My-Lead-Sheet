@@ -197,7 +197,7 @@ try {
   await site.evaluate(`(() => { const stored = JSON.parse(localStorage.getItem("leadSheetsLibraryV2")); const first = stored.setlists[0]; stored.setlists = stored.setlists.filter((set) => set.id < 900).concat(${js(extra)}.map((set) => ({ ...first, ...set }))); localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(stored)); })()`);
   await site.evaluate(`window.__beforeReload = true; location.reload()`);
   await app.until(`!window.__beforeReload && !!document.querySelector(".shell-header")`, "the reload");
-  await app.library();
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
   await app.signUp("Sam Rivera");
   const sam = await site.evaluate<{ userId: string }>(`fetch("/api/me").then((r) => r.json()).then((reply) => reply.account)`);
   assert.equal((await appCalls("/api/bands/join", { code })).status, 200, "Sam joins The Low Tides");

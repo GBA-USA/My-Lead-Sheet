@@ -116,7 +116,7 @@ async function uiChecks(site: Awaited<ReturnType<typeof openSite>>, origin: stri
   const sizeOf = (size: (typeof SIZES)[number]) => site.send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: size.mobile });
 
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
   await app.signUp("Sam Rivera");
   await app.openBands();
   await view("list");

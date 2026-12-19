@@ -502,7 +502,7 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
     let signedIn = false;
     await check("A1 the switch, account switch: account A turns it on and signs out, account B signs in, and it is still on, like Metronome sound", async () => {
       await phone.fresh("#/songs", SEEDED);
-      await app.library();
+      await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
       await app.signUp("Ada Alto");
       await phone.width(360);
       await phone.toSettings("#/songs");
@@ -512,7 +512,7 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
       assert.ok(out.status < 400, `account A signs out (${out.status})`);
       await phone.go("#/songs", `!!document.querySelector(".shell-header")`, "My Songs");
       await site.send("Page.reload");
-      await app.library();
+      await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
       await app.signUp("Bo Bass");
       signedIn = true;
       await phone.width(360);
@@ -526,7 +526,7 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
       const me = await phone.evaluate<{ account?: { userId: string } }>(`fetch("/api/me").then((r) => r.json()).catch(() => ({}))`);
       if (!me.account?.userId) {
         await phone.go("#/songs", `!!document.querySelector(".shell-header")`, "My Songs");
-        await app.library();
+        await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
         await app.signUp("Bo Bass");
         await phone.width(360);
       }
@@ -739,7 +739,7 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
       const member = phoneOn(memberSite, origin);
       await member.width(360);
       await memberSite.send("Page.navigate", { url: `${origin}/#/songs` });
-      await memberApp.library();
+      await memberApp.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
       await memberApp.signUp("Mo Member");
       const leader: Phone = phone;
       const me = (who: Phone) => who.evaluate<{ account?: { userId: string } }>(`fetch("/api/me").then((r) => r.json())`).then((reply) => reply.account?.userId ?? "");

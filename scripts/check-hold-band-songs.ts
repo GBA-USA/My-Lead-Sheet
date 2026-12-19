@@ -193,7 +193,7 @@ try {
 
   // ---- boot, then Sam signs up; Terry starts Porch Band and Sam joins; Sam starts Sam Band and Terry joins.
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on a new phone");
   await app.signUp("Sam Rivera");
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
   const porch = ok(await terry.call("/api/bands/create", { name: "Porch Band" }), "Terry makes Porch Band").bandId as string;

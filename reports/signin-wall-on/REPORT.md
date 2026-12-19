@@ -136,5 +136,5 @@ After the fix, locally: privacy, metronome-start 24, song-text-size 17, ux-shell
 | checks run in required mode by default | check:signin-wall "defaults" (the two `startApi` probes) | PASS | reports/signin-wall-on/logs/signin-wall.log |
 | nothing hard-coded leaked into config | check:portable | PASS | reports/signin-wall-on/logs/portable.log |
 | the other var's config check still passes | check:library-consistency | PASS | reports/signin-wall-on/logs/library-consistency.log |
-| the whole suite is green in required mode | CI Deep verify run 50497456279 on 4bef2be (fix pass 1) | FAIL (1 red: check:ux-shell-settings, the nudge after a sign-up from the wall, an app change, see "Still red / open questions"; every other check in the 7 shards passed) | https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/50497456279 |
+| the whole suite is green in required mode | CI Deep verify run 50507973068 on a2f91b5 (fix pass 2): all 7 shards and the report job green. Earlier: 50497456279 (fix pass 1, 1 red) and 50503406248 (first fix pass 2 push, 3 red, fixed) | PASS | https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/50507973068 |
 | nothing deployed | REPORT statement; grep of logs finds no `wrangler deploy`/`--remote` | PASS | reports/signin-wall-on/logs/ |

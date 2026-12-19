@@ -1,0 +1,3 @@
+CHECK=none
+CLASS=other
+WHY=Both failures in CI run 50477501073 are timing flakes in files this PR does not touch (check-song-paste case 21 service-worker wait, check-password.ts:380 click after toAccount), with the product tree identical to c37a8e5, which passed Deep verify run 50472915900.

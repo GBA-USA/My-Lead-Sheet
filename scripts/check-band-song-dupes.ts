@@ -7,6 +7,7 @@ import { startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { downloadBandFile, importBandFile } from "./band-move.ts";
 import { openSite } from "./chrome.ts";
+import { todayPlus } from "./gig-dates.ts";
 import { appShareBody, chartText, reproBandDupes } from "./repro-band-dupes.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -314,7 +315,7 @@ async function gigPlaysSurvivor(terry: Player) {
   const gamma = await share(gammaSong);
   const setlist = await terry.call("/api/bands/library/share-setlist", { bandId, name: "Tonight", songIds: [beta.songId, gamma.songId, alpha.songId], tags: [], choice: "public", localId: null });
   const setlistId = (setlist.body as BandSetlist).setlistId;
-  const plan = (name: string) => terry.call("/api/bands/gig/plan", { bandId, setlistId, name, date: "2026-12-05" });
+  const plan = (name: string) => terry.call("/api/bands/gig/plan", { bandId, setlistId, name, date: todayPlus(14) });
   const open = (gigId: string) => terry.call("/api/bands/gig/open", { bandId, gigId });
   const early = await plan("Early gig");
   assert.equal(early.status, 200, `the gig is planned before the charts match (${JSON.stringify(early.body)})`);
@@ -358,7 +359,7 @@ async function phonePicksUpCollapsedPack(terry: Player) {
   const beta = await share(betaSong);
   const setlist = await terry.call("/api/bands/library/share-setlist", { bandId, name: "Pack set", songIds: [beta.songId, alpha.songId], tags: [], choice: "public", localId: null });
   const setlistId = (setlist.body as BandSetlist).setlistId;
-  const planned = await terry.call("/api/bands/gig/plan", { bandId, setlistId, name: "Saturday", date: "2026-12-05" });
+  const planned = await terry.call("/api/bands/gig/plan", { bandId, setlistId, name: "Saturday", date: todayPlus(14) });
   assert.equal(planned.status, 200, `the gig is planned (${JSON.stringify(planned.body)})`);
   const gigId = (planned.body.gig as { gigId: string }).gigId;
   const held = await terry.call("/api/bands/gig/pack", { bandId, gigId });
@@ -409,7 +410,7 @@ async function packRevMonotonic(terry: Player) {
   });
   const setlistId = (setlist.body as BandSetlist).setlistId;
   const plan = async (name: string) => {
-    const reply = await terry.call("/api/bands/gig/plan", { bandId, setlistId, name, date: "2026-12-06" });
+    const reply = await terry.call("/api/bands/gig/plan", { bandId, setlistId, name, date: todayPlus(15) });
     assert.equal(reply.status, 200, `${name} is planned (${JSON.stringify(reply.body)})`);
     return (reply.body.gig as { gigId: string }).gigId;
   };

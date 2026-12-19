@@ -16,6 +16,7 @@ import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { todayPlus } from "./gig-dates.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -385,7 +386,7 @@ try {
   for (const member of [fran, ben]) assert.equal((await member.call("/api/bands/join", { code: invite })).status, 200, `${member.name} joins`);
   const shared = await lee.call("/api/bands/library/share-song", { bandId, song, choice: "public", localId: null });
   const setlist = await lee.call("/api/bands/library/share-setlist", { bandId, name: "Link set", songIds: [shared.body.songId], tags: [], choice: "public", localId: null });
-  const planned = await lee.call("/api/bands/gig/plan", { bandId, setlistId: setlist.body.setlistId, name: "Friday link test", date: "2026-11-27", lineup: [lee.userId, fran.userId], leader: lee.userId });
+  const planned = await lee.call("/api/bands/gig/plan", { bandId, setlistId: setlist.body.setlistId, name: "Friday link test", date: todayPlus(14), lineup: [lee.userId, fran.userId], leader: lee.userId });
   assert.equal(planned.status, 200, `Lee plans the gig (${js(planned.body)})`);
   const gigId = planned.body.gig.gigId as string;
   const lineup = (people: Player[]) => lee.call("/api/bands/gig/lineup", { bandId, gigId, lineup: people.map((p) => p.userId) });

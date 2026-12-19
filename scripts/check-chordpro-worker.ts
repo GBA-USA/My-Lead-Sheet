@@ -9,6 +9,7 @@ import { build } from "esbuild";
 import type { SongContent } from "../src/band-library-model.ts";
 import type { ChatMessage } from "../src/chat-model.ts";
 import { Phone, startApi } from "./api-session.ts";
+import { todayPlus } from "./gig-dates.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const BASE = "61f18be";
@@ -317,7 +318,7 @@ try {
       bandId,
       setlistId: setlist.body.setlistId,
       name: "W5 Gig",
-      date: "2026-12-10",
+      date: todayPlus(14),
     });
     assert.equal(gig.status, 200);
     const gigId = gig.body.gig.gigId as string;

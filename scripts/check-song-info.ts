@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { SongContent } from "../src/band-library-model.ts";
+import { todayPlus } from "./gig-dates.ts";
 
 /**
  * Song info: on every sheet the title is followed by the Key / Time / Tempo line, then one Song info row, closed, then
@@ -776,7 +777,7 @@ try {
   });
 
   assert.equal(setlist.status, 200, `Terry shares a setlist (${js(setlist.body)})`);
-  const gig = await terry.call("/api/bands/gig/plan", { bandId, setlistId: setlist.body.setlistId, name: "Friday at Lou's", date: "2026-12-04" });
+  const gig = await terry.call("/api/bands/gig/plan", { bandId, setlistId: setlist.body.setlistId, name: "Friday at Lou's", date: todayPlus(14) });
   assert.equal(gig.status, 200, `Terry plans a gig (${js(gig.body)})`);
   const gigId = gig.body.gig.gigId as string;
   await s.evaluate(`location.hash = ${js(`#/band/${bandId}?s=gigs`)}`);

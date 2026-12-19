@@ -7,6 +7,7 @@ import { build, type Plugin } from "esbuild";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { todayPlus } from "./gig-dates.ts";
 import type { BandLibrary, BandSetlist, SongContent } from "../src/band-library-model.ts";
 import { packKey } from "../src/data-kinds.ts";
 import type { StoredGigPack } from "../src/gig-pack.ts";
@@ -200,7 +201,7 @@ try {
       bandId,
       setlistId: friday.setlistId,
       name: "Friday at the Elks",
-      date: "2026-12-31",
+      date: todayPlus(14),
       lineup: [mike.userId],
       leader: mike.userId,
     });
@@ -312,7 +313,7 @@ try {
       bandId,
       setlistId: saturday.setlistId,
       name: "Saturday at the Elks",
-      date: "2026-12-30",
+      date: todayPlus(13),
       lineup: [mike.userId],
       leader: mike.userId,
     });
@@ -353,7 +354,7 @@ try {
       bandId,
       setlistId: set.setlistId,
       name: "Station bar",
-      date: "2026-12-29",
+      date: todayPlus(12),
       lineup: [mike.userId],
       leader: mike.userId,
     });
@@ -395,7 +396,7 @@ try {
       bandId,
       setlistId: set.setlistId,
       name: "Closing night",
-      date: "2026-12-26",
+      date: todayPlus(9),
       lineup: [mike.userId],
       leader: mike.userId,
     });
@@ -627,7 +628,7 @@ try {
       bandId,
       setlistId: set.setlistId,
       name: "Sunday brunch",
-      date: "2026-12-27",
+      date: todayPlus(10),
       lineup: [mikeId],
       leader: mikeId,
     });
@@ -668,7 +669,7 @@ try {
       bandId,
       setlistId: set.setlistId,
       name: "Late show",
-      date: "2026-12-28",
+      date: todayPlus(11),
       lineup: [terry.userId, mikeId],
       leader: terry.userId,
     });

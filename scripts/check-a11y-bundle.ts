@@ -54,13 +54,20 @@ try {
   const app = await appPage(site);
   await site.send("DOM.enable");
   await site.send("Accessibility.enable");
-  /** Stub out external catalog lookups so no request leaves this machine. */
+  /**
+   * Stub out external catalog lookups so no request leaves this machine. `sessionStorage.a11yFail` maps an API path to
+   * "offline" (the fetch rejects, as with no signal) or a status the server answers with, and lasts across reloads.
+   */
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `(() => {
       const realFetch = window.fetch.bind(window);
       window.fetch = (input, init = {}) => {
         const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (new URL(href, location.href).origin === location.origin) return realFetch(input, init);
+        const url = new URL(href, location.href);
+        const fail = JSON.parse(sessionStorage.getItem("a11yFail") || "{}")[url.pathname];
+        if (url.origin === location.origin && fail === "offline") return Promise.reject(new TypeError("Failed to fetch"));
+        if (url.origin === location.origin && fail) return Promise.resolve(new Response(JSON.stringify({ error: "unavailable" }), { status: fail, headers: { "content-type": "application/json" } }));
+        if (url.origin === location.origin) return realFetch(input, init);
         return Promise.resolve(new Response(JSON.stringify({ created: "2026-12-15T00:00:00.000Z", count: 0, offset: 0, recordings: [], results: [] }), { status: 200, headers: { "content-type": "application/json" } }));
       };
     })();`,
@@ -126,24 +133,40 @@ try {
       await settle(80);
     }
   };
+  /** Types up to and past `max`, reads the field's status line at each step, then empties the field so its counter cannot answer for the next one. */
   const probeCounter = async (scopeExpr: string, inputExpr: string, max: number) => {
     const threshold = Math.ceil(max * 0.8);
+    const status = (count: number) =>
+      `[...((${scopeExpr})?.querySelectorAll("[role=status]") ?? [])].find((el) => el.textContent.trim().startsWith(${js(`${count}/${max}`)}))`;
     await clearAndType(inputExpr, "a".repeat(threshold - 1));
-    const belowText = await site.evaluate<string>(`${scopeExpr}?.textContent ?? ""`);
+    const shownBelow80 = await site.evaluate<boolean>(`!!${status(threshold - 1)}`);
     await site.send("Input.insertText", { text: "b" });
     await settle(80);
-    const at80Text = await site.evaluate<string>(`${scopeExpr}?.textContent ?? ""`);
+    const shownAt80 = await site.evaluate<boolean>(`!!${status(threshold)}`);
     await site.send("Input.insertText", { text: "c".repeat(max - threshold + 6) });
     await settle(80);
-    const atMax = await site.evaluate<{ len: number; text: string }>(`({ len: (${inputExpr})?.value.length ?? -1, text: ${scopeExpr}?.textContent ?? "" })`);
+    const atMax = await site.evaluate<{ len: number; text: string; fits: string }>(`(() => {
+      const el = ${status(max)};
+      const scope = (${scopeExpr})?.getBoundingClientRect();
+      const r = el?.getBoundingClientRect();
+      const fits = !el ? "" : [
+        r.left < -0.5 || r.right > window.innerWidth + 0.5 ? "outside the screen" : "",
+        scope && (r.left < scope.left - 0.5 || r.right > scope.right + 0.5) ? "outside its sheet" : "",
+        el.scrollWidth > el.clientWidth + 1 ? "text clipped" : "",
+        document.documentElement.scrollWidth > window.innerWidth + 0.5 ? "page scrolls sideways" : "",
+      ].filter(Boolean).join(", ");
+      return { len: (${inputExpr})?.value.length ?? -1, text: el?.textContent ?? "", fits };
+    })()`);
+    await clearAndType(inputExpr, "");
     return {
       threshold,
       max,
-      shownBelow80: belowText.includes(`${threshold - 1}/${max}`),
-      shownAt80: at80Text.includes(`${threshold}/${max}`),
+      shownBelow80,
+      shownAt80,
       atMaxLen: atMax.len,
-      shownAtMax: atMax.text.includes(`${max}/${max}`),
+      shownAtMax: atMax.text.length > 0,
       limitWords: /limit|full|max/i.test(atMax.text),
+      fits: atMax.fits,
     };
   };
 
@@ -314,63 +337,75 @@ try {
   // =========================================================================
   // 2. Visible length counters
   // =========================================================================
-  await check("counter: text fields show length counter from 80% and a limit message when full without silent cut in light and dark", async () => {
+  await check("counter: all ten text fields show length counter from 80% and a limit message when full, inside the screen, at five widths in light and dark", async () => {
     const assertCounter = (name: string, r: Awaited<ReturnType<typeof probeCounter>>) => {
       assert.equal(r.shownBelow80, false, `${name}: no counter below 80% (${r.threshold - 1}/${r.max})`);
       assert.equal(r.shownAt80, true, `${name}: counter shows at 80% (${r.threshold}/${r.max})`);
       assert.equal(r.atMaxLen, r.max, `${name}: value stops at limit ${r.max}, got ${r.atMaxLen}`);
       assert.equal(r.shownAtMax, true, `${name}: counter shows ${r.max}/${r.max} at limit`);
       assert.equal(r.limitWords, true, `${name}: limit message shows at ${r.max}/${r.max}`);
+      assert.equal(r.fits, "", `${name}: counter at ${r.max}/${r.max} fits (${r.fits})`);
     };
 
     assertCounter("Account display name (create)", accountNameCounter);
 
     try {
-      await screen(390);
-      for (const [look, themeName] of Object.entries(THEMES)) {
-        await setTheme(themeName);
+      for (const width of WIDTHS) {
+        await screen(width);
+        for (const [theme, themeName] of Object.entries(THEMES)) {
+          await setTheme(themeName);
+          const look = `${width} px ${theme}`;
 
-        // New setlist name (limit 60)
-        await site.evaluate(`location.hash = "#/setlists"`);
-        await until(`!!document.querySelector(".setlists-new-btn")`, `${look}: + New setlist`);
-        await site.evaluate(`document.querySelector(".setlists-new-btn").click()`);
-        const builder = `document.querySelector(".setlist-builder[role=dialog]")`;
-        await until(`!!${builder}?.querySelector("input")`, `${look}: New setlist dialog`, 15000);
-        assertCounter(`${look} New setlist name`, await probeCounter(builder, `${builder}.querySelector("input")`, 60));
-        await key("Escape");
-        await until(`!${builder}`, `${look}: New setlist closed`);
+          // New setlist name (limit 60), then the rename box on the setlist it makes (limit 60)
+          await site.evaluate(`location.hash = "#/setlists"`);
+          await until(`!!document.querySelector(".setlists-new-btn")`, `${look}: + New setlist`);
+          await site.evaluate(`document.querySelector(".setlists-new-btn").click()`);
+          const builder = `document.querySelector(".setlist-builder[role=dialog]")`;
+          const nameBox = `${builder}.querySelector("input.setlist-builder-name")`;
+          await until(`!!${builder}?.querySelector("input")`, `${look}: New setlist dialog`, 15000);
+          assertCounter(`${look} New setlist name`, await probeCounter(builder, nameBox, 60));
+          await clearAndType(nameBox, "Rename me");
+          await site.evaluate(`${builder}.querySelector("form.account-form button[type=submit]").click()`);
+          await until(`!!${builder} && !${builder}.querySelector("form.account-form") && ${nameBox}?.value === "Rename me"`, `${look}: the new setlist opens for editing`);
+          assertCounter(`${look} Setlist rename`, await probeCounter(builder, nameBox, 60));
+          await key("Escape");
+          await until(`!${builder}`, `${look}: New setlist closed`);
 
-        // Song editor Title & Artist (limit 200)
-        await site.evaluate(`location.hash = "#/songs"`);
-        const addBtn = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "+ Add a song")`;
-        await until(`!!${addBtn}`, `${look}: + Add a song`);
-        await site.evaluate(`${addBtn}.click()`);
-        const editor = `document.querySelector(".song-editor[role=dialog]")`;
-        await until(`!!${editor}`, `${look}: Song editor`);
-        const editorField = (label: string) => `[...${editor}.querySelectorAll("label")].find((l) => l.textContent.trim() === ${js(label)})?.control`;
-        assertCounter(`${look} Song editor Title`, await probeCounter(editor, editorField("Title"), 200));
-        assertCounter(`${look} Song editor Artist`, await probeCounter(editor, editorField("Artist"), 200));
-        // Close song editor without saving
-        await app.click("Cancel", editor);
-        const ask = `${editor}?.querySelector(".song-editor-ask")`;
-        if (await site.evaluate<boolean>(`!!${ask}`)) {
-          await site.evaluate(`[...${ask}.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith("Discard"))?.click()`);
+          // Song editor Title & Artist (limit 200), chart (limit 12000)
+          await site.evaluate(`location.hash = "#/songs"`);
+          const addBtn = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "+ Add a song")`;
+          await until(`!!${addBtn}`, `${look}: + Add a song`);
+          await site.evaluate(`${addBtn}.click()`);
+          const editor = `document.querySelector(".song-editor[role=dialog]")`;
+          await until(`!!${editor}`, `${look}: Song editor`);
+          const editorField = (label: string) => `[...${editor}.querySelectorAll("label")].find((l) => l.textContent.trim() === ${js(label)})?.control`;
+          assertCounter(`${look} Song editor Title`, await probeCounter(editor, editorField("Title"), 200));
+          assertCounter(`${look} Song editor Artist`, await probeCounter(editor, editorField("Artist"), 200));
+          assertCounter(`${look} Song editor chart`, await probeCounter(editor, `${editor}.querySelector("textarea.song-editor-text")`, 12000));
+          // Close song editor without saving
+          await app.click("Cancel", editor);
+          const ask = `${editor}?.querySelector(".song-editor-ask")`;
+          if (await site.evaluate<boolean>(`!!${ask}`)) {
+            await site.evaluate(`[...${ask}.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith("Discard"))?.click()`);
+          }
+          await until(`!${editor}`, `${look}: Song editor closed`);
+
+          // Gig plan fields (Gig name 60, Venue 120, Address 120, Notes 500)
+          await site.evaluate(`location.hash = ${js(`#/band/${bandId}/plan/${planGigId}?setlist=${setlistId}`)}`);
+          const planForm = `document.querySelector(".plan-gig .gig-plan")`;
+          await until(`!!${planForm}`, `${look}: Gig plan form`, 15000);
+          const planField = (label: string) => `[...${planForm}.querySelectorAll("label")].find((l) => l.textContent.trim() === ${js(label)})?.control`;
+          assertCounter(`${look} Gig plan name`, await probeCounter(planForm, planField("Gig name"), 60));
+          assertCounter(`${look} Gig plan Venue`, await probeCounter(planForm, planField("Venue"), 120));
+          assertCounter(`${look} Gig plan Address`, await probeCounter(planForm, planField("Address"), 120));
+          assertCounter(`${look} Gig plan Notes`, await probeCounter(planForm, planField("Notes"), 500));
+          await app.click("Cancel", planForm);
+          await until(`!${planForm}`, `${look}: Gig plan cancelled`);
         }
-        await until(`!${editor}`, `${look}: Song editor closed`);
-
-        // Gig plan fields (Gig name 60, Venue 120, Notes 500)
-        await site.evaluate(`location.hash = ${js(`#/band/${bandId}/plan/${planGigId}?setlist=${setlistId}`)}`);
-        const planForm = `document.querySelector(".plan-gig .gig-plan")`;
-        await until(`!!${planForm}`, `${look}: Gig plan form`, 15000);
-        const planField = (label: string) => `[...${planForm}.querySelectorAll("label")].find((l) => l.textContent.trim() === ${js(label)})?.control`;
-        assertCounter(`${look} Gig plan name`, await probeCounter(planForm, planField("Gig name"), 60));
-        assertCounter(`${look} Gig plan Venue`, await probeCounter(planForm, planField("Venue"), 120));
-        assertCounter(`${look} Gig plan Notes`, await probeCounter(planForm, planField("Notes"), 500));
-        await app.click("Cancel", planForm);
-        await until(`!${planForm}`, `${look}: Gig plan cancelled`);
       }
     } finally {
       await setTheme("stage");
+      await screen(390);
     }
   });
 
@@ -719,6 +754,104 @@ try {
       await screen(390);
     }
     assert.deepEqual(problems, [], problems.join(" | "));
+  });
+
+  // =========================================================================
+  // 8. Gig link when gig/open cannot answer: a member keeps Get ready, a non-member hears the denial when the signal returns
+  // =========================================================================
+  await check("gig unreachable: a member with no pack keeps Get ready offline, after reconnecting and on a 503, never a bare page, and a non-member gets the denial as the signal returns", async () => {
+    await site.send("Network.enable");
+    const offline = (on: boolean) => site.send("Network.emulateNetworkConditions", { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    const failing = (paths: Record<string, "offline" | number>) => site.evaluate(`sessionStorage.setItem("a11yFail", ${js(js(paths))})`);
+    const offGigId = (
+      await terry.call("/api/bands/gig/plan", { bandId, setlistId, gigId: newGigId(), name: "Rain Date", date: dayFromNow(4), lineup: [terry.userId, sam.userId], leader: terry.userId })
+    ).body.gig.gigId as string;
+    const view = `document.querySelector(${js(`.gig-view[data-gig="${offGigId}"]`)})`;
+    const getReady = `[...(${view}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Get ready")`;
+    /** Opens the gig from My Songs and records every moment its page shows neither Loading, nor Get ready, nor a denial. */
+    const openWatched = async (band: string, gigId: string) => {
+      await site.evaluate(`location.hash = "#/songs"`);
+      await until(`!!document.querySelector(".song-list")`, "My Songs");
+      await site.evaluate(`(() => {
+        window.__bare = [];
+        window.__gigWatch?.disconnect();
+        const scan = () => {
+          const view = document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)});
+          if (!view) return;
+          const ready = [...view.querySelectorAll("button")].some((b) => b.textContent.trim() === "Get ready");
+          if (!ready && !view.textContent.includes("Loading") && !view.querySelector("[role=alert]")) window.__bare.push(view.textContent.trim().slice(0, 60));
+        };
+        window.__gigWatch = new MutationObserver(scan);
+        window.__gigWatch.observe(document.body, { childList: true, subtree: true, characterData: true });
+      })()`);
+      await site.evaluate(`location.hash = ${js(`#/gig/${band}/${gigId}`)}`);
+    };
+    const bare = () => site.evaluate<string[]>(`window.__bare`);
+
+    try {
+      // Load the gig screen once with a signal, so going offline later cannot stop the app's own files.
+      await site.evaluate(`location.hash = ${js(`#/gig/${bandId}/${fridayGigId}`)}`);
+      await until(`!!document.querySelector(${js(`.gig-view[data-gig="${fridayGigId}"]`)})`, "the gig screen loaded online", 15000);
+
+      await offline(true);
+      await until(`!navigator.onLine`, "the phone offline");
+      await openWatched(bandId, offGigId);
+      await until(`${getReady} && ${view}.textContent.includes("Needs a connection")`, "offline: Needs a connection and Get ready", 6000);
+      await settle(2000);
+      assert.equal(await site.evaluate<boolean>(getReady), true, "offline: Get ready still shows 2 s later");
+      await offline(false);
+      await until(`navigator.onLine`, "the phone online");
+      await settle(1500);
+      assert.equal(await site.evaluate<boolean>(getReady), true, "back online: Get ready shows 1.5 s after reconnecting");
+      assert.deepEqual(await bare(), [], "offline and reconnect: the gig page is never bare");
+
+      await failing({ "/api/bands/gig/open": 503 });
+      await openWatched(bandId, offGigId);
+      await until(getReady, "503: Get ready", 6000);
+      await settle(1500);
+      assert.equal(await site.evaluate<boolean>(getReady), true, "503: Get ready still shows 1.5 s later");
+      assert.deepEqual(await bare(), [], "503: the gig page is never bare");
+      await failing({});
+
+      await offline(true);
+      await until(`!navigator.onLine`, "the phone offline for the non-member");
+      await openWatched(secretBandId, secretGigId);
+      await until(`!!document.querySelector(${js(`.gig-view[data-gig="${secretGigId}"]`)})`, "offline non-member: gig screen", 6000);
+      await settle(500);
+      await offline(false);
+      await until(`!!document.querySelector(${js(`.gig-view[data-gig="${secretGigId}"] [role=alert]`)})`, "non-member: the denial within 4 s of the signal returning", 4000);
+    } finally {
+      await failing({});
+      await offline(false);
+      await site.evaluate(`window.__gigWatch?.disconnect()`);
+    }
+  });
+
+  // =========================================================================
+  // 9. DM header when the chat list cannot be read: the other person's name from the messages, else "Chat"
+  // =========================================================================
+  await check("dm header fallback: with the chat list unreadable the DM header names the sender from the messages, and a DM with no messages reads Chat", async () => {
+    const heading = (roomId: string) => site.evaluate<string>(`document.querySelector(${js(`.room[data-room="${roomId}"] .room-top h2`)})?.textContent.trim() ?? ""`);
+    const openRoom = async (roomId: string) => {
+      await site.send("Page.navigate", { url: `${origin}/#/messages/${roomId}` });
+      await until(`!!document.querySelector(${js(`.room[data-room="${roomId}"] .chat-composer textarea`)})`, `room ${roomId}`, 15000);
+    };
+    try {
+      await site.evaluate(`sessionStorage.setItem("a11yFail", ${js(js({ "/api/chat": "offline" }))})`);
+      await openRoom(terryDm);
+      await until(`${js("Terry Bass")} === document.querySelector(${js(`.room[data-room="${terryDm}"] .room-top h2`)})?.textContent.trim()`, "Terry DM header", 8000).catch(() => {});
+      const terryHeading = await heading(terryDm);
+      assert.equal(terryHeading, "Terry Bass", `chat list unreadable: Terry's DM header names Terry from the messages, not ${js(terryHeading)}`);
+      const annDm = (await appCalls("/api/chat/dm", { userId: ann.userId })).body.roomId as string;
+      await openRoom(annDm);
+      await settle(1000);
+      const annHeading = await heading(annDm);
+      assert.equal(annHeading, "Chat", `chat list unreadable, no messages: the DM header reads Chat, not ${js(annHeading)}`);
+    } finally {
+      await site.evaluate(`sessionStorage.removeItem("a11yFail")`);
+      await site.send("Page.navigate", { url: `${origin}/#/songs` });
+      await until(`!!document.querySelector(".song-list")`, "My Songs after the DM header case", 15000);
+    }
   });
 
   const errors = await app.errors();

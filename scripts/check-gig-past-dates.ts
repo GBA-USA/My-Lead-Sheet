@@ -26,8 +26,10 @@ import { todayPlus } from "./gig-dates.ts";
  *   `BAND_MESSAGES["gig-date-past"]` maps to "Pick today or a later day.".
  * - Year (`gigLine`): optional `now` appends `, YYYY` when the gig's date is outside `now`'s year ("Gig · Fri Jan 8, 2027");
  *   same year or omitted `now` shows no year. Phone cards and gig view pass `now`; Worker chat text does not.
- * - V4-21 ("live reset"): after the leader starts a gig, refreshing or losing session mid-gig does not reset the strip
- *   to "Hold to start the gig".
+ * - V4-21 ("live reset"): after the leader starts a gig, a refresh, or a session end mid-gig followed by signing back in,
+ *   never shows "Hold to start the gig" and comes back to leading.
+ * - V4-7 ("zero songs"): a gig planned from a 3-song setlist says 3 songs on the next-gig card, the Gigs tab and the gig
+ *   view, before and after a refresh, and never "0 songs".
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -539,8 +541,19 @@ try {
     await sweep("gig-view-year", viewLine);
   });
 
-  await check('"live reset" (V4-21): live gig does not reset to Hold to start after refresh or 401 session end mid-gig', async () => {
-    const liveId = newGigId();
+  const liveId = newGigId();
+  const strip = (state: string) => `document.querySelector(".gig-strip")?.dataset.strip === ${js(state)}`;
+  const reload = async (label: string) => {
+    await site.evaluate("window.__beforeReload = true; location.reload()");
+    await app.until("!window.__beforeReload && document.readyState === 'complete'", label, 15000);
+  };
+  /** What the strip showed since this page loaded, if it ever offered "Hold to start the gig"; null when it never did. */
+  const heldFlash = async (label: string) => {
+    const seen = await site.evaluate<(string | null)[]>("window.__strips");
+    return seen.some((s) => s?.includes("Hold to start the gig")) ? `Hold to start flashed ${label}: ${js(seen)}` : null;
+  };
+
+  await check('"live reset" (V4-21): live gig does not reset to Hold to start after refresh', async () => {
     assert.equal((await appCalls("/api/bands/gig/plan", { bandId: blue, setlistId: friday, gigId: liveId, name: "Live Persist Gig", date: todayPlus(0) })).status, 200);
     await site.evaluate(`location.hash = ${js(`#/gig/${blue}/${liveId}`)}`);
     await app.until(`[...document.querySelectorAll(".gig-view button")].some((b) => b.textContent.trim() === "Get ready")`, "Get ready", 15000);
@@ -551,38 +564,61 @@ try {
     await site.evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Hold to start the gig")?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }))`);
     await app.until(`!!document.querySelector(".gig-question")`, "click question", 10000);
     await app.click("Click out loud", `document.querySelector(".gig-question")`);
-    await app.until(`document.querySelector(".gig-strip")?.dataset.strip === "leading"`, "leading strip", 15000);
+    await app.until(strip("leading"), "leading strip", 15000);
     await sleep(500);
 
-    // 1. Refresh mid-gig: must never show Hold to start the gig and must return to leading
-    await site.evaluate("window.__beforeReload = true; location.reload()");
-    await app.until("!window.__beforeReload && document.readyState === 'complete'", "reloaded mid-gig", 15000);
-    await app.until(`document.querySelector(".gig-strip")?.dataset.strip === "leading"`, "back to leading after refresh", 15000);
-    const afterRefresh = await site.evaluate<(string | null)[]>("window.__strips");
-    assert.ok(!afterRefresh.some((s) => s?.includes("Hold to start the gig")), `Hold to start flashed on refresh: ${js(afterRefresh)}`);
+    await reload("reloaded mid-gig");
+    await app.until(strip("leading"), "back to leading after refresh", 15000);
+    assert.equal(await heldFlash("on refresh"), null);
+  });
 
-    // 2. Session ended (cookie gone / 401) mid-gig + refresh: must not reset to Hold to start the gig
+  await check('"live reset" (V4-21): session ends (401) mid-gig, the leader signs back in, and the strip never shows Hold to start', async () => {
+    await app.until(strip("leading"), "leading before the session ends", 15000);
     const cookies = (await site.send("Network.getCookies", { urls: [origin] })).cookies as { name: string; value: string; domain: string; path: string; secure: boolean; httpOnly: boolean }[];
     const samCookie = cookies.find((c) => c.name === "mls_session");
+    assert.ok(samCookie, "the leader's session cookie is there to end");
     await site.send("Network.deleteCookies", { name: "mls_session", url: origin });
+    let whileEnded: string | null = null;
     try {
-      await site.evaluate("window.__beforeReload = true; location.reload()");
-      await app.until("!window.__beforeReload && document.readyState === 'complete'", "reloaded after 401", 15000);
+      await reload("reloaded after 401");
+      await app.until(`localStorage.getItem("leadSheetsSessionEnded") !== null && location.hash.startsWith(${js(`#/gig/${blue}/${liveId}`)})`, "session ended with the gig still on screen", 15000);
       await sleep(1500);
-      const after401 = await site.evaluate<(string | null)[]>("window.__strips");
-      assert.ok(!after401.some((s) => s?.includes("Hold to start the gig")), `Hold to start appeared after 401 reload: ${js(after401)}`);
+      whileEnded = await heldFlash("while the session was ended");
     } finally {
-      if (samCookie) {
-        await site.send("Network.setCookie", {
-          name: samCookie.name,
-          value: samCookie.value,
-          domain: samCookie.domain,
-          path: samCookie.path,
-          secure: samCookie.secure,
-          httpOnly: samCookie.httpOnly,
-        });
-      }
+      await site.send("Network.setCookie", {
+        name: samCookie.name,
+        value: samCookie.value,
+        domain: samCookie.domain,
+        path: samCookie.path,
+        secure: samCookie.secure,
+        httpOnly: samCookie.httpOnly,
+        sameSite: "Lax",
+      });
     }
+    await reload("signed back in");
+    await app.until(`${strip("leading")} && localStorage.getItem("leadSheetsSessionEnded") === null`, "signed back in and leading again", 15000);
+    assert.deepEqual([whileEnded, await heldFlash("after signing back in")], [null, null]);
+  });
+
+  await check('"zero songs" (V4-7): a gig from a 3-song setlist says 3 songs on the next-gig card, the Gigs tab and the gig view, also after a refresh', async () => {
+    const zeroSongs = /(^|\D)0 songs/;
+    await site.evaluate(`location.hash = ${js(`#/band/${blue}`)}`);
+    await onPage(blue);
+    const nextCard = `${page(blue)}?.querySelector(".next-gig[data-next-gig]")`;
+    await app.until(`/^3 songs/.test([...(${nextCard}?.querySelectorAll("p") ?? [])].map((p) => p.textContent.trim()).find((t) => / songs? /.test(t)) ?? "")`, "next-gig card says 3 songs", 15000);
+    assert.ok(!zeroSongs.test(await site.evaluate<string>(`${page(blue)}.textContent`)), "band page never says 0 songs");
+
+    await site.evaluate(`location.hash = ${js(`#/band/${blue}?s=gigs`)}`);
+    await onPage(blue);
+    await app.until(`!!${page(blue)}?.querySelector(".gig-card")`, "gig cards on the Gigs tab");
+    const cards = await site.evaluate<string[]>(`[...${page(blue)}.querySelectorAll(".gig-card")].map((card) => card.textContent)`);
+    assert.ok(!cards.some((text) => zeroSongs.test(text)), `a Gigs tab card says 0 songs: ${js(cards)}`);
+
+    const count = `document.querySelector(${js(`.gig-view[data-gig="${liveId}"] .gig-count`)})?.textContent.trim()`;
+    await site.evaluate(`location.hash = ${js(`#/gig/${blue}/${liveId}`)}`);
+    await app.until(`${count} === "3 songs on this phone"`, "gig view says 3 songs on this phone", 15000);
+    await reload("gig view refreshed");
+    await app.until(`${count} === "3 songs on this phone"`, "gig view says 3 songs on this phone after a refresh", 15000);
   });
 
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "no page errors"));

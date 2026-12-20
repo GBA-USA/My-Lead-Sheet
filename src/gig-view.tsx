@@ -262,7 +262,7 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
             },
           )
       : null,
-    [me, bandId, gigId, pack, shut],
+    [me, bandId, gigId, pack, shut, online],
   );
   // The reminder bar's Create account opens the sign-in screen through this, on stage too.
   useSignInAsk(bandId, gigId, onSignIn);
@@ -373,8 +373,8 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
         </div>
       ) : null}
       {line ? <p className="account-note gig-line">{line}</p> : null}
-      {pack === undefined || (pack === null && !opened && !checked) ? <p className="account-note">Loading…</p> : null}
-      {pack === null && opened ? (
+      {pack === undefined || (pack === null && !checked) ? <p className="account-note">Loading…</p> : null}
+      {pack === null && checked ? (
         <>
           <p className="account-note">{GETTING_READY}</p>
           <button type="button" className="account-primary" disabled={busy} onClick={getReady}>

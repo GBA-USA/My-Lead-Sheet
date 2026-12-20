@@ -11,6 +11,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { FieldCounter } from "./account";
 import { CloseMark } from "./close-mark";
 import { BackIcon } from "./controls";
 import { trapTab, useEscape, useKeyboardInset } from "./hooks";
@@ -68,7 +69,6 @@ const MESSAGES = {
   builtInNote: "Built-in setlists can't be deleted.",
   emptyName: "Give the setlist a name.",
   tooLongName: "Use 60 characters or fewer.",
-  limitReached: "Limit reached",
   saveFailed: "This phone couldn't save the setlist. Free some space and try again.",
   readOnly: "A read-only link. Only the person who shared it can change it.",
   shareWithBand: "Share with a band",
@@ -694,12 +694,7 @@ export function SetlistBuilder({
                   if (error) setError("");
                 }}
               />
-              {nameDraft.length >= Math.ceil(MAX_SETLIST_NAME * 0.8) ? (
-                <p className={nameDraft.length >= MAX_SETLIST_NAME ? "field-counter is-full" : "field-counter"} role="status">
-                  {nameDraft.length}/{MAX_SETLIST_NAME}
-                  {nameDraft.length >= MAX_SETLIST_NAME ? ` · ${MESSAGES.limitReached}` : ""}
-                </p>
-              ) : null}
+              <FieldCounter value={nameDraft} max={MAX_SETLIST_NAME} />
             </div>
             <div className="setlist-builder-footer">
               <button type="submit" className="account-primary">
@@ -833,12 +828,7 @@ export function SetlistBuilder({
                   onBlur={onNameBlur}
                   onKeyDown={onNameKeyDown}
                 />
-                {nameDraft.length >= Math.ceil(MAX_SETLIST_NAME * 0.8) ? (
-                  <p className={nameDraft.length >= MAX_SETLIST_NAME ? "field-counter is-full" : "field-counter"} role="status">
-                    {nameDraft.length}/{MAX_SETLIST_NAME}
-                    {nameDraft.length >= MAX_SETLIST_NAME ? ` · ${MESSAGES.limitReached}` : ""}
-                  </p>
-                ) : null}
+                <FieldCounter value={nameDraft} max={MAX_SETLIST_NAME} />
               </div>
             )}
 

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { Owner } from "./account";
+import { FieldCounter, type Owner } from "./account";
 import { content } from "./band-library";
 import { tempoChoices } from "./bpm-detect";
 import { dropKeptEdit, loadKeptEdit, NEW_SONG, typedNew, useKeptEdit, useKeptEditElsewhere, type Form } from "./editor-draft";
@@ -38,17 +38,6 @@ const IMPORT_NOTE = {
 };
 
 const NOT_SAVED = "This phone couldn't save the song. Free some space and try again.";
-const LIMIT_REACHED = "Limit reached";
-function FieldCounter({ value, max }: { value: string; max: number }) {
-  if (value.length < Math.ceil(max * 0.8)) return null;
-  const full = value.length >= max;
-  return (
-    <p className={full ? "field-counter is-full" : "field-counter"} role="status">
-      {value.length}/{max}
-      {full ? ` · ${LIMIT_REACHED}` : ""}
-    </p>
-  );
-}
 const BAD_BPM = "BPM must be a whole number the metronome can play";
 const BAD_TIME = "Time signature must be beats over 1, 2, 4, 8, 16 or 32, like 4/4 or 6/8";
 /** The note values a time signature counts in. */

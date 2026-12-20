@@ -832,9 +832,11 @@ try {
   // =========================================================================
   await check("dm header fallback: with the chat list unreadable the DM header names the sender from the messages, and a DM with no messages reads Chat", async () => {
     const heading = (roomId: string) => site.evaluate<string>(`document.querySelector(${js(`.room[data-room="${roomId}"] .room-top h2`)})?.textContent.trim() ?? ""`);
+    /** A hash-only Page.navigate stays in the same document and keeps the inbox already read, so reload for real. */
     const openRoom = async (roomId: string) => {
-      await site.send("Page.navigate", { url: `${origin}/#/messages/${roomId}` });
-      await until(`!!document.querySelector(${js(`.room[data-room="${roomId}"] .chat-composer textarea`)})`, `room ${roomId}`, 15000);
+      await site.evaluate(`location.hash = ${js(`#/messages/${roomId}`)}; window.__beforeReload = true`);
+      await site.send("Page.reload", {});
+      await until(`!window.__beforeReload && !!document.querySelector(${js(`.room[data-room="${roomId}"] .chat-composer textarea`)})`, `room ${roomId} after a reload`, 15000);
     };
     try {
       await site.evaluate(`sessionStorage.setItem("a11yFail", ${js(js({ "/api/chat": "offline" }))})`);

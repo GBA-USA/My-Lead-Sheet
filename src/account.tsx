@@ -367,7 +367,8 @@ const MESSAGES: Record<string, string> = {
   "limit-reached": "Limit reached",
 };
 
-function FieldCounter({ value, max }: { value: string; max: number }) {
+/** From 80% of a field's maxLength, its count, and "Limit reached" once full. `max` is the field's own maxLength. */
+export function FieldCounter({ value, max }: { value: string; max: number }) {
   if (value.length < Math.ceil(max * 0.8)) return null;
   const full = value.length >= max;
   return (

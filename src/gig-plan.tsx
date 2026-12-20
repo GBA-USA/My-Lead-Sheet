@@ -28,6 +28,7 @@ import {
   todayOf,
   type KeptDraft,
 } from "./gig-plan-model";
+import { FieldCounter } from "./account";
 import { useMetronome } from "./metronome-view";
 import { toBase64Url } from "./password";
 import { bandPlanHref } from "./route";
@@ -49,17 +50,6 @@ export const shownDate = (date: string, now = new Date()) =>
 
 /** Under the Date field when the day picked is before today. Send to band stays off until today or a later day is picked. */
 export const PASSED_DAY = "Pick today or a later day.";
-const LIMIT_REACHED = "Limit reached";
-function FieldCounter({ value, max }: { value: string; max: number }) {
-  if (value.length < Math.ceil(max * 0.8)) return null;
-  const full = value.length >= max;
-  return (
-    <p className={full ? "field-counter is-full" : "field-counter"} role="status">
-      {value.length}/{max}
-      {full ? ` · ${LIMIT_REACHED}` : ""}
-    </p>
-  );
-}
 
 /** Keeps an unsent plan on this phone for this account, or drops it. A refused write leaves the form as it is. */
 export const keepDraft = (owner: string, kept: KeptDraft) => writeRaw(gigDraftKey(owner, kept.gigId), JSON.stringify(kept));

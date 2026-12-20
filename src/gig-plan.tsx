@@ -47,8 +47,8 @@ const daysUntil = (date: string) => Math.round((dayOf(date).getTime() - new Date
 export const shownDate = (date: string, now = new Date()) =>
   dayOf(date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", ...(dayOf(date).getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
 
-/** Under the Date field when the day picked is before today. Send to band still sends it: the band may log a gig after the fact. */
-export const PASSED_DAY = "That day has passed.";
+/** Under the Date field when the day picked is before today. Send to band stays off until today or a later day is picked. */
+export const PASSED_DAY = "Pick today or a later day.";
 
 /** Keeps an unsent plan on this phone for this account, or drops it. A refused write leaves the form as it is. */
 export const keepDraft = (owner: string, kept: KeptDraft) => writeRaw(gigDraftKey(owner, kept.gigId), JSON.stringify(kept));
@@ -131,7 +131,7 @@ export function GigPlanForm({
   const passed = /^\d{4}-\d{2}-\d{2}$/.test(draft.date) && draft.date < today;
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!problem) onSend(draft);
+    if (!problem && !passed) onSend(draft);
   };
 
   useEffect(() => {
@@ -269,7 +269,7 @@ export function GigPlanForm({
           Reload
         </button>
       ) : null}
-      <button type="submit" className="account-primary" disabled={busy || problem !== null}>
+      <button type="submit" className="account-primary" disabled={busy || problem !== null || passed}>
         Send to band
       </button>
       <button type="button" className="account-link" onClick={onCancel}>
@@ -337,7 +337,7 @@ export function GigCard({
   return (
     <section className="gig-card" data-gig={gig.gigId} aria-label={gig.name}>
       <h3>
-        {gig.name} <small>{gigLine(gig)}</small>
+        {gig.name} <small>{gigLine(gig, new Date())}</small>
       </h3>
       {pack && pack.packRev < view.packRev ? <p className="account-note">Set changed · {plural(view.songCount, "song")}</p> : null}
       {gig.address ? <p className="account-note">{gig.address}</p> : null}
@@ -416,7 +416,7 @@ export function PastGigCard({ view, band, onPlanAgain }: { view: GigView; band: 
   return (
     <section className="gig-card gig-card-past" data-gig={gig.gigId} aria-label={gig.name}>
       <h3>
-        {gig.name} <small>{gigLine(gig)}</small>
+        {gig.name} <small>{gigLine(gig, new Date())}</small>
       </h3>
       <p className="account-note">
         {plural(view.songCount, "song")} · {gig.lineup.map(nameOf).join(", ")}

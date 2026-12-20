@@ -27,6 +27,7 @@ const ROOM_REFUSALS = {
   "not-allowed": 403,
   "not-on-lineup": 403,
   "is-leader": 400,
+  "gig-date-past": 400,
   "gig-ended": 409,
   "set-locked": 409,
   guest: 403,

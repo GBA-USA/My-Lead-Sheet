@@ -64,10 +64,12 @@ const clock = (time: string) => `${Number(time.slice(0, 2)) % 12 || 12}:${time.s
 /**
  * The one line the gig card, the band chat's gig card and the live screen show under the name, so they never drift:
  * "Rehearsal · Sat Nov 21 · 7:00 PM (call 6:15) · Elks Lodge". The day is read from the date itself, not the phone's clock.
+ * When `now` is given and the date is outside `now`'s year, the year joins the day: "Gig · Fri Jan 8, 2027".
  */
-export function gigLine(plan: Pick<GigPlan, "date" | keyof GigDetails>): string {
+export function gigLine(plan: Pick<GigPlan, "date" | keyof GigDetails>, now?: Date): string {
   const day = new Date(`${plan.date}T00:00:00Z`);
-  const parts = [KIND_WORDS[plan.kind ?? "gig"], `${DAYS[day.getUTCDay()]} ${MONTHS[day.getUTCMonth()]} ${day.getUTCDate()}`];
+  const year = now && day.getUTCFullYear() !== now.getFullYear() ? `, ${day.getUTCFullYear()}` : "";
+  const parts = [KIND_WORDS[plan.kind ?? "gig"], `${DAYS[day.getUTCDay()]} ${MONTHS[day.getUTCMonth()]} ${day.getUTCDate()}${year}`];
   const { startTime: start, callTime: call } = plan;
   if (start) parts.push(`${clock(start)} ${half(start)}${call ? ` (call ${clock(call)}${half(call) === half(start) ? "" : ` ${half(call)}`})` : ""}`);
   else if (call) parts.push(`Call ${clock(call)} ${half(call)}`);

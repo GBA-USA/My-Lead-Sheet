@@ -29,6 +29,7 @@ export const BAND_MESSAGES: Record<string, string> = {
   "not-found": "That isn't in the band any more.",
   "bad-gig-name": "Give the gig a name of up to 60 letters.",
   "bad-date": "Pick the date of the gig.",
+  "gig-date-past": "Pick today or a later day.",
   "is-leader": "The backup leader has to be someone other than the leader.",
   "gig-ended": "That gig is over.",
 };

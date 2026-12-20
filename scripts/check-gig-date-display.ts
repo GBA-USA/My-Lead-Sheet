@@ -29,7 +29,7 @@ import { openSite } from "./chrome.ts";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.SHOTS;
 const js = (value: unknown) => JSON.stringify(value);
-const PASSED_WORDS = "That day has passed.";
+const PASSED_WORDS = "Pick today or a later day.";
 const NO_BAND_SETLIST = "No setlist in this band yet. Share a setlist first.";
 
 let failed = 0;
@@ -284,7 +284,7 @@ await check("a day before today shows the passed-day note under the Date field; 
     "right under the Date field",
   );
   assert.match(/<input[^>]*type="date"[^>]*>/.exec(passed)?.[0] ?? "", /aria-describedby="[^"]+"/, "the field points at the note");
-  assert.ok(!/<button type="submit"[^>]*disabled/.test(passed), "Send to band stays on");
+  assert.ok(/<button type="submit"[^>]*disabled/.test(passed), "Send to band stays off");
   assert.ok(!formHtml("2027-01-01", "2027-01-01").includes(PASSED_WORDS), "today: no note");
   assert.ok(!formHtml("2027-03-01", "2027-01-01").includes(PASSED_WORDS), "later: no note");
 });
@@ -417,7 +417,7 @@ try {
     assert.equal(await site.evaluate<boolean>(`${plan(blue)}.querySelector("form").noValidate`), true, "the form leaves the min as a hint");
   });
 
-  await check("a past date typed in the form still sends with Send to band, and the passed-day note shows", async () => {
+  await check("a past date typed in the form shows the passed-day note and keeps Send to band off", async () => {
     await openPlan(blue, friday);
     await app.until(`!!${plan(blue)}?.querySelector("form")`, "the Plan gig form");
     await setField(blue, "Gig name", "New Year's Eve");
@@ -430,18 +430,13 @@ try {
     await app.until(`!${note}`, "no note for today");
     await setField(blue, "Date", "2026-12-31");
     await app.until(`!!${note}`, "the note again");
-    await app.click("Send to band", plan(blue));
-    await app.until(
-      `(document.querySelector(".bands-notice")?.textContent ?? "").includes("Sent New Year's Eve to the band.")`,
-      "Sent New Year's Eve to the band.",
-      15000,
+    assert.equal(
+      await site.evaluate<boolean>(`Boolean(${plan(blue)}.querySelector('button[type="submit"]')?.disabled)`),
+      true,
+      "Send to band stays off for a past day",
     );
     const sent = (await gigsOf(blue)).filter((item) => item.gig.name === "New Year's Eve");
-    assert.deepEqual(
-      sent.map((item) => item.gig.date),
-      ["2026-12-31"],
-      "the band has it on Dec 31",
-    );
+    assert.deepEqual(sent, [], "the band has no past-day gig");
   });
 
   // The Low Tides: two gigs planned straight to the API before the phone's day, Dec 20 and Dec 30 2026, and none after.

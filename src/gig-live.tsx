@@ -151,7 +151,7 @@ type Args = {
  */
 export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, onOpen, deps }: Args): Live {
   const use = useMemo(() => ({ ...APP_DEPS, ...deps }), [deps]);
-  const [gigs, setGigs] = useState<GigPlan[]>([]);
+  const [gigs, setGigs] = useState<GigPlan[] | null>(null);
   const [joining, setJoining] = useState<Joining | null>(null);
   const [joined, setJoined] = useState<Joined | null>(null);
   const [ended, setEnded] = useState<GigPlan | null>(null);
@@ -172,7 +172,7 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
   joinedGig.current = joined?.gig.gigId ?? null;
 
   useEffect(() => {
-    setGigs([]);
+    setGigs(null);
     if (!me) return;
     let live = true;
     const load = () => void use.gigs().then((list) => live && setGigs(list), () => {});
@@ -218,7 +218,7 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
 
   const session = joined?.session ?? null;
   const state = session?.view().state ?? null;
-  const listed = joined ? gigs.find((gig) => gig.gigId === joined.gig.gigId) : undefined;
+  const listed = joined ? gigs?.find((gig) => gig.gigId === joined.gig.gigId) : undefined;
   const over = !!joined && (state?.status === "ended" || listed?.status === "ended");
 
   useEffect(() => {
@@ -384,9 +384,9 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
   }, [version, joined, me]);
   useEffect(() => setUpdateRefused(false), [ledBy]);
 
-  const liveGigNow = gigs.find((gig) => gig.status === "live" && !dismissed.includes(gig.gigId));
-  // The held pack says planned until it is fetched again, so a listing that is live or ended wins over it.
-  const startable = stage && stage.gig.status === "planned" && stage.gig.leader === me && !gigs.some((gig) => gig.gigId === stage.gig.gigId && gig.status !== "planned") ? stage : null;
+  const liveGigNow = gigs?.find((gig) => gig.status === "live" && !dismissed.includes(gig.gigId));
+  // The held pack says planned until it is fetched again, so wait for `gigs` to answer and let a live or ended listing win over it.
+  const startable = stage && stage.gig.status === "planned" && stage.gig.leader === me && gigs !== null && !gigs.some((gig) => gig.gigId === stage.gig.gigId && gig.status !== "planned") ? stage : null;
   const gig = joined?.gig ?? joining?.gig ?? (ended && !dismissed.includes(ended.gigId) ? ended : null) ?? liveGigNow ?? startable?.gig ?? null;
   const phase: StripPhase | null = joined
     ? "joined"

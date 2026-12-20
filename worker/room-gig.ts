@@ -255,6 +255,7 @@ export const gigRoom = {
     const text = `${fields.name} · ${gigLine(fields)}`;
     const made = gigRow(band.sql, fields.gigId);
     if (made) return { view: viewOf(band, made), posted: chatRoom.post(band, planner, fields.gigId, text, now, card) };
+    requireNotPastDate(fields.date, now);
     const setlist = band.sql.exec<{ song_ids: string }>(`SELECT song_ids FROM band_setlists WHERE setlist_id = ?`, fields.setlistId).toArray()[0];
     if (!setlist) throw refused("not-found");
     const leader = fields.leader ?? planner.userId;
@@ -475,6 +476,14 @@ export function dateIn(value: unknown, now = Date.now()): string {
   }
   if (value < FIRST_GIG_DATE || value > lastGigDate(new Date(now + 86_400_000).toISOString().slice(0, 10))) throw new Refused("bad-date");
   return value;
+}
+
+/** The earliest `YYYY-MM-DD` day a new gig may be planned for at `now`: the UTC day of `now - 12 h` (UTC-12), so no phone is ever refused its own today. */
+export const earliestGigDate = (now = Date.now()): string => new Date(now - 12 * 3_600_000).toISOString().slice(0, 10);
+
+/** Refuses a new gig dated before the UTC day of `now - 12 h` with `gig-date-past` (400). Exported for check:gig-past-dates. */
+export function requireNotPastDate(date: string, now = Date.now()): void {
+  if (date < earliestGigDate(now)) throw refused("gig-date-past");
 }
 
 /** A blank optional field is null. */

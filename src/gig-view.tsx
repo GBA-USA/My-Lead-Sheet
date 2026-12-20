@@ -342,7 +342,7 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
       <header className="gig-top">
         <div className="gig-head">
           <h2 id={titleId}>{gig?.name ?? "Gig"}</h2>
-          {gig ? <p className="gig-line">{gigLine(gig)}</p> : null}
+          {gig ? <p className="gig-line">{gigLine(gig, new Date())}</p> : null}
         </div>
         {mayEnd && !asking ? (
           <button type="button" className="account-secondary" disabled={busy || !online} onClick={() => setAsking(true)}>

@@ -32,7 +32,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.SHOTS;
 const js = (value: unknown) => JSON.stringify(value);
 const WINDOW_WORDS = "Pick a date within the next two years.";
-const PASSED_WORDS = "That day has passed.";
+const PASSED_WORDS = "Pick today or a later day.";
 
 let failed = 0;
 async function check(name: string, run: () => Promise<void> | void) {
@@ -225,12 +225,12 @@ await check('"form 9999" (pure): 9999-01-01 shows the words and Send to band sta
   assert.match(input, /\smin="2026-12-14"/, `the picker's min is still today (${input})`);
 });
 
-await check('"past 2026 unchanged" (pure): 2026-11-20 seen on 2026-12-14 keeps the passed-day note and Send to band on', () => {
+await check('"past 2026 unchanged" (pure): 2026-11-20 seen on 2026-12-14 shows the passed-day note and keeps Send to band off', () => {
   assert.equal(m.draftProblem(ready("2026-11-20"), "2026-12-14"), null, "no problem");
   const html = formHtml("2026-11-20", "2026-12-14");
   assert.ok(html.includes(PASSED_WORDS), "the passed-day note");
   assert.ok(!html.includes(WINDOW_WORDS), "no window words");
-  assert.ok(!sendOff(html), "Send to band stays on");
+  assert.ok(sendOff(html), "Send to band stays off");
 });
 
 await check(
@@ -406,9 +406,10 @@ try {
         if (utcToday() !== today && attempt === 1) continue;
         for (const [date, reply] of replies.slice(0, 4))
           assert.deepEqual([reply.status, reply.body.error], [400, "bad-date"], `${date} (UTC today ${today})`);
-        for (const [date, reply] of replies.slice(4)) assert.equal(reply.status, 200, `${date} plans (UTC today ${today}): ${js(reply.body)}`);
+        assert.deepEqual([replies[4][1].status, replies[4][1].body.error], [400, "gig-date-past"], `${PAST_DATE} (UTC today ${today})`);
+        assert.equal(replies[5][1].status, 200, `${twoYearsOn(today)} plans (UTC today ${today}): ${js(replies[5][1].body)}`);
         const dates = (await gigsOf(blue)).map((item) => item.gig.date);
-        assert.ok(!dates.some((date) => date < "2000-01-01" || date > workerLast(today)), `no gig outside the window was kept (${js(dates)})`);
+        assert.ok(!dates.some((date) => date < "2000-01-01" || date > workerLast(today) || date === PAST_DATE), `no gig outside the window or in the past was kept (${js(dates)})`);
         break;
       }
     },
@@ -459,7 +460,7 @@ try {
     },
   );
 
-  await check('"past 2026 unchanged" in the app: 2026-11-20 shows the passed-day note and still sends', async () => {
+  await check('"past 2026 unchanged" in the app: past date shows the passed-day note and keeps Send to band off', async () => {
     await openPlan(blue, friday);
     await setField(blue, "Gig name", "Last Month");
     await setField(blue, "Date", PAST_DATE);
@@ -470,16 +471,15 @@ try {
       false,
       "no window words",
     );
-    await app.click("Send to band", plan(blue));
-    await app.until(
-      `(document.querySelector(".bands-notice")?.textContent ?? "").includes("Sent Last Month to the band.")`,
-      "Sent Last Month to the band.",
-      15000,
+    assert.equal(
+      await site.evaluate<boolean>(`Boolean(${plan(blue)}.querySelector('button[type="submit"]')?.disabled)`),
+      true,
+      "Send to band stays off",
     );
     assert.deepEqual(
-      (await gigsOf(blue)).filter((item) => item.gig.name === "Last Month").map((item) => item.gig.date),
-      [PAST_DATE],
-      `the band has it on ${PAST_DATE}`,
+      (await gigsOf(blue)).filter((item) => item.gig.name === "Last Month"),
+      [],
+      `the band does not have Last Month on ${PAST_DATE}`,
     );
   });
 

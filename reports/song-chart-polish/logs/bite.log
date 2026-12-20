@@ -1,0 +1,80 @@
+=== mutation: length guard: parseRuntime takes any two digits (src/song-data-editor.tsx: '([0-5]\d)' -> '(\d\d)')
+FAIL length: Song timing takes 3:45 for a hand-added song, keeps it through a chart edit and shows 3:45; 3:75 is refused: 3:75 is refused
+ok   total: a setlist of 318 minutes reads 5 h 18 min, never 318:00
+ok   exact title: searching wagon wheel lists the recording titled exactly Wagon Wheel first
+ok   verse heading: VERSE 1 reads as one heading, typed, pasted and through ChordPro
+ok   single line: a 2,000-character chart on one line is one section that saves
+ok   small items: BPM 0 is refused with the BPM message
+ok   small items: a time signature such as 99/99 is refused with a message
+ok   fuzz: 500 seeded random chart texts go through every reader without throwing
+check:song-chart-polish: 1 failed
+=== mutation: verse heading guard: every start_of_ writes its label again (src/chordpro.ts: '      labelled = true;' -> '')
+ok   length: Song timing takes 3:45 for a hand-added song, keeps it through a chart edit and shows 3:45; 3:75 is refused
+ok   total: a setlist of 318 minutes reads 5 h 18 min, never 318:00
+ok   exact title: searching wagon wheel lists the recording titled exactly Wagon Wheel first
+FAIL verse heading: VERSE 1 reads as one heading, typed, pasted and through ChordPro: ChordPro and back keeps one VERSE 1
+ok   single line: a 2,000-character chart on one line is one section that saves
+ok   small items: BPM 0 is refused with the BPM message
+ok   small items: a time signature such as 99/99 is refused with a message
+ok   fuzz: 500 seeded random chart texts go through every reader without throwing
+check:song-chart-polish: 1 failed
+=== mutation: single line guard: a lyric line is dropped (src/song-text.ts: 'else if (row.kind === "lyric") add({ lyrics: row.text });' -> 'else if (row.kind === "lyric") current = null;')
+ok   length: Song timing takes 3:45 for a hand-added song, keeps it through a chart edit and shows 3:45; 3:75 is refused
+ok   total: a setlist of 318 minutes reads 5 h 18 min, never 318:00
+ok   exact title: searching wagon wheel lists the recording titled exactly Wagon Wheel first
+ok   verse heading: VERSE 1 reads as one heading, typed, pasted and through ChordPro
+FAIL single line: a 2,000-character chart on one line is one section that saves: one section for porch light on the h...
+ok   small items: BPM 0 is refused with the BPM message
+ok   small items: a time signature such as 99/99 is refused with a message
+ok   fuzz: 500 seeded random chart texts go through every reader without throwing
+check:song-chart-polish: 1 failed
+=== mutation: total fix reverted (src/setlist-builder-model.ts: 'const timed = totalText(totalSec);' -> 'const timed = formatMmSs(totalSec);')
+ok   length: Song timing takes 3:45 for a hand-added song, keeps it through a chart edit and shows 3:45; 3:75 is refused
+FAIL total: a setlist of 318 minutes reads 5 h 18 min, never 318:00: Expected values to be strictly equal:
+ok   exact title: searching wagon wheel lists the recording titled exactly Wagon Wheel first
+ok   verse heading: VERSE 1 reads as one heading, typed, pasted and through ChordPro
+ok   single line: a 2,000-character chart on one line is one section that saves
+ok   small items: BPM 0 is refused with the BPM message
+ok   small items: a time signature such as 99/99 is refused with a message
+ok   fuzz: 500 seeded random chart texts go through every reader without throwing
+check:song-chart-polish: 1 failed
+=== mutation: exact title fix reverted (src/song-search-model.ts: 'b.exact - a.exact || ' -> '')
+ok   length: Song timing takes 3:45 for a hand-added song, keeps it through a chart edit and shows 3:45; 3:75 is refused
+ok   total: a setlist of 318 minutes reads 5 h 18 min, never 318:00
+FAIL exact title: searching wagon wheel lists the recording titled exactly Wagon Wheel first: exact titles first, the rest in the catalog's order
+ok   verse heading: VERSE 1 reads as one heading, typed, pasted and through ChordPro
+ok   single line: a 2,000-character chart on one line is one section that saves
+ok   small items: BPM 0 is refused with the BPM message
+ok   small items: a time signature such as 99/99 is refused with a message
+ok   fuzz: 500 seeded random chart texts go through every reader without throwing
+check:song-chart-polish: 1 failed
+=== mutation: 99/99 fix reverted (src/song-editor.tsx: '  if (meter && ' -> '  if (false && meter && ')
+ok   length: Song timing takes 3:45 for a hand-added song, keeps it through a chart edit and shows 3:45; 3:75 is refused
+ok   total: a setlist of 318 minutes reads 5 h 18 min, never 318:00
+ok   exact title: searching wagon wheel lists the recording titled exactly Wagon Wheel first
+ok   verse heading: VERSE 1 reads as one heading, typed, pasted and through ChordPro
+ok   single line: a 2,000-character chart on one line is one section that saves
+ok   small items: BPM 0 is refused with the BPM message
+FAIL small items: a time signature such as 99/99 is refused with a message: 99/99
+ok   fuzz: 500 seeded random chart texts go through every reader without throwing
+check:song-chart-polish: 1 failed
+=== mutation: BPM 0 refusal removed (src/song-editor.tsx: '  if (form.bpm.trim() && parseBpm(form.bpm) == null) return BAD_BPM;' -> '')
+ok   length: Song timing takes 3:45 for a hand-added song, keeps it through a chart edit and shows 3:45; 3:75 is refused
+ok   total: a setlist of 318 minutes reads 5 h 18 min, never 318:00
+ok   exact title: searching wagon wheel lists the recording titled exactly Wagon Wheel first
+ok   verse heading: VERSE 1 reads as one heading, typed, pasted and through ChordPro
+ok   single line: a 2,000-character chart on one line is one section that saves
+FAIL small items: BPM 0 is refused with the BPM message: Expected values to be strictly equal:
+ok   small items: a time signature such as 99/99 is refused with a message
+ok   fuzz: 500 seeded random chart texts go through every reader without throwing
+check:song-chart-polish: 1 failed
+=== mutation: fuzz guard: readPaste throws on some inputs (src/song-paste.ts: 'export function readPaste(text: string, view: CapoView = CAPO_VIEW): Pasted {' -> 'export function readPaste(text: string, view: CapoView = CAPO_VIEW): Pasted { if (text.length > 3 && text.charCodeAt(3) % 7 === 0) throw new Error("x");')
+ok   length: Song timing takes 3:45 for a hand-added song, keeps it through a chart edit and shows 3:45; 3:75 is refused
+ok   total: a setlist of 318 minutes reads 5 h 18 min, never 318:00
+ok   exact title: searching wagon wheel lists the recording titled exactly Wagon Wheel first
+ok   verse heading: VERSE 1 reads as one heading, typed, pasted and through ChordPro
+FAIL single line: a 2,000-character chart on one line is one section that saves: x
+ok   small items: BPM 0 is refused with the BPM message
+ok   small items: a time signature such as 99/99 is refused with a message
+FAIL fuzz: 500 seeded random chart texts go through every reader without throwing: seed 7 threw x: "[Bridge]LA\n[ LA [Am]CG Bars: | G |#C   ] # G{start_of_verse}#{start_of_verse} it’s Note: x[Bridge]“quoted”\n\n  wa[G]gon \\it’s\t\t D/F#\n[Bridge]D/F#VERSE 1 \\|Chorus:lo[C]veBars: | G | [Am]G {end_of_verse}wa[G]gon\n [Bridge][Bridge]CBars: | G |"
+check:song-chart-polish: 2 failed

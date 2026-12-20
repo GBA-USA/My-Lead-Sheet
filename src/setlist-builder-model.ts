@@ -20,12 +20,20 @@ export function songLengthText(sec: unknown): string | null {
   return formatMmSs(sec);
 }
 
+/** A setlist's whole running time: m:ss under an hour, then hours and minutes ("5 h 18 min"), never "318:00". */
+function totalText(totalSec: number): string {
+  const seconds = Math.max(0, Math.floor(totalSec));
+  if (seconds < 3600) return formatMmSs(seconds);
+  return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`;
+}
+
 function untimedPhrase(count: number): string {
   return `${count} song${count === 1 ? "" : "s"} untimed`;
 }
 
 /**
- * Running time for a setlist from each row's length. Missing rows and songs without a length count as untimed.
+ * Running time for a setlist from each row's length, as m:ss under an hour and "5 h 18 min" from an hour on. Missing
+ * rows and songs without a length count as untimed.
  * Returns null when the setlist has no songs.
  */
 export function setlistRuntimeLabel(
@@ -41,7 +49,7 @@ export function setlistRuntimeLabel(
     else untimed += 1;
   }
   if (untimed === refs.length) return untimedPhrase(untimed);
-  const timed = formatMmSs(totalSec);
+  const timed = totalText(totalSec);
   if (untimed === 0) return timed;
   return `${timed} + ${untimedPhrase(untimed)}`;
 }

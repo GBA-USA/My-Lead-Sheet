@@ -39,6 +39,22 @@ const IMPORT_NOTE = {
 
 const NOT_SAVED = "This phone couldn't save the song. Free some space and try again.";
 const BAD_BPM = "BPM must be a whole number the metronome can play";
+const BAD_TIME = "Time signature must be beats over 1, 2, 4, 8, 16 or 32, like 4/4 or 6/8";
+/** The note values a time signature counts in. */
+const BEAT_NOTES = new Set([1, 2, 4, 8, 16, 32]);
+const MAX_BEATS = 32;
+
+/**
+ * Why the folded details can't be saved, or null: a BPM the metronome can't play, or a time signature whose numbers no
+ * bar holds (99/99, 4/3). A time signature that starts with words, or that adds words after its numbers ("7/4 on the
+ * verse riff"), keeps its words; only the numbers it starts with are checked.
+ */
+export function detailsProblem(form: Pick<Form, "bpm" | "timeSignature">): string | null {
+  if (form.bpm.trim() && parseBpm(form.bpm) == null) return BAD_BPM;
+  const meter = /^\s*(\d+)\s*\/\s*(\d+)/.exec(form.timeSignature);
+  if (meter && !(Number(meter[1]) >= 1 && Number(meter[1]) <= MAX_BEATS && BEAT_NOTES.has(Number(meter[2])))) return BAD_TIME;
+  return null;
+}
 const SECTION_BUTTONS = ["Verse", "Chorus", "Bridge"] as const;
 
 /** The fields under Song details, which fold away once the song has a title. */
@@ -528,13 +544,13 @@ function SongEditor({
   };
 
   const save = (anyway = false) => {
-    const refusal = sheetProblem(meta, parsed.sections) ?? (form.bpm.trim() && tempo == null ? BAD_BPM : null);
+    const refusal = sheetProblem(meta, parsed.sections) ?? detailsProblem(form);
     if (refusal) {
       setProblem(refusal);
       setShort(false);
-      // The field the message is about comes into view: the title with the caret in it, or the folded BPM.
+      // The field the message is about comes into view: the title with the caret in it, or the folded BPM or time signature.
       if (untitled) pointAtTitle();
-      else if (refusal === BAD_BPM) setDetailsWanted(true);
+      else if (refusal === BAD_BPM || refusal === BAD_TIME) setDetailsWanted(true);
       return;
     }
     const same = song || anyway ? undefined : songYouHave(songs, meta);

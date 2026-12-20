@@ -1,0 +1,46 @@
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   1a. a parsed two-section song has each chord on the syllable it was typed over, and the phone keeps it as a song
+ok   2a. pasted two-line text and pasted bracket text parse to the same sections and anchors
+ok   2a. bracket chords land on the syllable after each bracket, and a chord name too long for the gap moves the later words right at a word boundary
+ok   2a. a collision inside a word yields the warning and keeps the lyric
+ok   2a. blank lines split sections and headings are kept
+ok   2a. every library song written as editor text parses back to the same chart
+ok   2a. an own song with odd lines opens in the editor as text that saves back unchanged, so an untouched Edit rewrites nothing
+ok   3. only a song the player made counts as made here
+ok   6. removeOwnSong removes the song from My Songs, from the player's own setlists and from its per-song settings
+ok   6. a song written after the newest own song is deleted gets a new id, so nothing kept under the old id passes to it
+ok   7. the write path refuses a song with no title: addOwnSong and replaceOwnSong write nothing for a blank or spaces-only title, a real title still saves, and a title-less song stored earlier still loads
+ok   7b. a song from another phone whose title is no text is refused the same way: no throw, and nothing written
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   4. an own song survives reload and backs up and restores with the account
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   PROBE second phone: a deleted own song's id is not handed out again on a phone that restores the backup
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+FAIL the phone checks ran in headless Chrome: timed out waiting for the end of Create account at http://localhost:45627/#/songs
+check:new-song: 1 failed

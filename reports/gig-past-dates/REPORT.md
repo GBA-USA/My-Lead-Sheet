@@ -93,8 +93,8 @@ Product code is `b37acb7`. The check is the fix commit's.
 - `check:gig-past-dates` run 1: exit=0 (`F/20261219-213643-1729-green1.log`)
 - run 2: exit=0 (`F/20261219-213711-1773-green2.log`)
 - run 3: exit=0 (`F/20261219-213736-1803-green3.log`)
-- `check:gig-date-window`: GDW_RESULT
-- `check:gig-date-display`: GDD_RESULT
+- `check:gig-date-window`: exit=0, 13 ok, 0 FAIL (`F/20261219-213802-1842-gig-date-window.log`)
+- `check:gig-date-display`: exit=0, 16 ok, 0 FAIL (`F/20261219-213823-1872-gig-date-display.log`)
 
 Per the fix brief, no other checks were run in this round. The original brief's "Also run" list is for the merge gate.
 
@@ -131,4 +131,4 @@ No table, column, index or row is added, changed or rewritten. The new refusal o
 | past days disabled in the form | check:gig-past-dates "form" (pure) and "form" at five widths, light and dark; red on base :51, :69 | PASS | F/20261219-213643-1729-green1.log (same 3 green runs); red F/20261219-213533-1032-v47-base-newcheck.log |
 | year shown when needed | check:gig-past-dates "year" and "year" in app; red on base :44, :70 | PASS | F/20261219-213643-1729-green1.log (same 3 green runs); red F/20261219-213533-1032-v47-base-newcheck.log |
 | V4-21 and V4-7 settled | check:gig-past-dates "live reset" after refresh and "live reset" session ends mid-gig (each red on base `src/gig-live.tsx` by itself); "zero songs" (V4-7 not reproduced, steps above) | PASS | F/20261219-213412-1993-both-oldlive-newcheck4.log (red), F/20261219-213351-1968-p25-reviewer-repro-oldlive.log (P2-5 repro), F/20261219-213533-1032-v47-base-newcheck.log:87 (V4-7 ok on base), F/20261219-213643-1729-green1.log (same 3 green runs) |
-| CoS re-pins logged and green | Rule flips table; check:gig-date-window, check:gig-date-display at head | GDW_GDD_STATUS | GDW_LOG, GDD_LOG |
+| CoS re-pins logged and green | Rule flips table; check:gig-date-window, check:gig-date-display at head | PASS | F/20261219-213802-1842-gig-date-window.log, F/20261219-213823-1872-gig-date-display.log |

@@ -1,0 +1,10 @@
+ok   L1 every row shows its length (builder, read-only builder, band setlist, shared setlist)
+ok   L2 no length reads -:-- in the warning colour, heavier, named No length
+ok   L3 500 seeded lengths (0, null, negative, NaN, 59.9, over 3600, ...) read m:ss or -:--, in the model and on the band screen
+ok   L4 rows fit at every width: 360, 390, 768, 1024, 1280 px, light and dark, nothing clipped, 44 px hit boxes
+ok   L5 a song not on this phone shows neither a length nor -:--
+ok   L6 none missing shows no -:--; all missing shows -:-- on every row; the running total stays
+ok   L7 old saved data: a song with no length field, or a text length, loads and reads -:--
+ok   L8 a length added elsewhere, and a reorder from another phone, show with no reload or remount
+ok   L9 the length is its own element, not a control, and the picker shows none
+ok   setlist song length: 9 cases

@@ -1,0 +1,9 @@
+ok   length: Song timing takes 3:45 for a hand-added song, keeps it through a chart edit and shows 3:45; 3:75 is refused
+FAIL total: a setlist of 318 minutes reads 5 h 18 min, never 318:00: Expected values to be strictly equal:
+FAIL exact title: searching wagon wheel lists the recording titled exactly Wagon Wheel first: exact titles first, the rest in the catalog's order
+ok   verse heading: VERSE 1 reads as one heading, typed, pasted and through ChordPro
+ok   single line: a 2,000-character chart on one line is one section that saves
+FAIL small items: BPM 0 is refused with the BPM message: the editor's detail limits are exported
+FAIL small items: a time signature such as 99/99 is refused with a message: the editor's detail limits are exported
+ok   fuzz: 500 seeded random chart texts go through every reader without throwing
+check:song-chart-polish: 4 failed

@@ -1,0 +1,33 @@
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+(node:1466) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ok   P1: library and backup state under old keys copy byte-for-byte to V2 keys and old keys stay unchanged
+ok   P3: edited built-in song is stored as text and removing the edit brings the built-in song back
+ok   P4: taking in old-tab saves skips taken items, keeps added ids, moves edited songs with settings and setlists and leadSheetsLeftBy
+ok   P5: bundled 61f18be runs loadLibrary, save, and backup after new build opens; V2 keys unchanged, 0 removals, new build takes in old save
+ok   P6: two phones on one account, one holding old shape and one new, sync both ways with no second copy and no unedited upload
+ok   P8: account switch with mixed shapes sets aside and restores exact bytes, hides from next account, deletes old keys, and 61f18be sends no backup
+P12 timing: 500 songs first load 19.68 ms (500 parses), second load 12.81 ms (0 parses)
+ok   P12: opening a library of 500 made-up songs parses each text once and a second loadLibrary parses none
+ok   P17: full phone with room for one library moves keys in place (61f18be sends nothing); write-locked phone leaves old keys untouched
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+file:///home/user/My-Lead-Sheet/scripts/app-page.ts:46
+    throw new Error(`timed out waiting for ${what} at ${await site.evaluate        ("location.href")}`);
+          ^
+
+Error: timed out waiting for the end of Create account at http://localhost:36973/#/songs
+    at until (file:///home/user/My-Lead-Sheet/scripts/app-page.ts:46:11)
+    at async Object.signUp (file:///home/user/My-Lead-Sheet/scripts/app-page.ts:128:5)
+    at async file:///home/user/My-Lead-Sheet/scripts/check-chordpro-phone.ts:827:5
+
+Node.js v22.23.5

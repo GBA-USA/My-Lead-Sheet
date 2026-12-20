@@ -1,0 +1,18 @@
+ok   C1: all 31 songs of library and export keep promises 1, 2 and 4
+ok   C2: Worker printOf matches before and after across all 31 songs
+ok   C3: chord inside word, past end of words, and leading-space chord row keep exact columns
+ok   C4: worked example is written byte-for-byte and reads back as described
+ok   C5: all 16 mixes of the four line fields match plan bytes and read back
+ok   C6: section examples match plan bytes and preserve mixed, empty-lines, and empty-heading sections
+ok   C7: non-chord tokens are starred only when isChord refuses them and read back in place
+ok   C8: every character in escaping table round-trips in every field
+ok   C9: each fact alone round-trips with expected directive
+ok   C10: kept lines ride along through edits and invalid kept entries are omitted
+ok   C11: 2,000 seeded made-up songs keep promises 1, 2 and 4
+ok   C12: reader never throws across 711 broken/truncated inputs
+ok   C13: src/chordpro.ts imports only types/song-text and names no DOM/storage globals
+C14 sizes — library (15): JSON 66518 chars (67246 B), {id,chordpro} 53607 chars (54335 B), text 52071 chars | export (16): JSON 73250 chars (73990 B), {id,chordpro} 53168 chars (53902 B), text 51626 chars
+ok   C14: ChordPro text and {id, chordpro} totals are smaller than JSON for both library and export
+ok   N11 (guard): saved new, edited built-in, and band-added songs store ChordPro text under leadSheetsLibraryV2 and parse cleanly
+ok   N12 (guard): unedited 61f18be library has 0 own songs in this build, and an edited built-in song keeps its exact bytes
+all passed

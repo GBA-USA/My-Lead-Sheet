@@ -155,7 +155,7 @@ export function GigPlanForm({
   };
 
   return (
-    // noValidate: the picker's min is a hint, and a past day still sends (the Worker takes any real day from 2000 to two years on).
+    // noValidate: show our own date notes and disable Send instead of browser validation popups.
     <form className="account-form gig-plan" onSubmit={submit} noValidate>
       <p className="account-note">From {setlistName}</p>
       <div className="gig-plan-kind" role="radiogroup" aria-label="Gig or rehearsal">

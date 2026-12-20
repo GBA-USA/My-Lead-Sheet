@@ -682,6 +682,45 @@ try {
     }
   });
 
+  // =========================================================================
+  // 7. High-contrast borders on Plan gig controls (regression for check:ux-theme-sweep)
+  // =========================================================================
+  await check("high contrast borders: every visible control on Plan gig keeps a 2 px border and >= 44 px hit box in high contrast at 390, 768 and 1280 px", async () => {
+    const problems: string[] = [];
+    try {
+      await site.evaluate(`location.hash = ${js(`#/band/${bandId}/plan/${planGigId}?setlist=${setlistId}`)}`);
+      await until(`!!document.querySelector(".plan-gig .gig-plan")`, "Gig plan form for high contrast", 15000);
+      await setTheme("contrast");
+      for (const width of [390, 768, 1280]) {
+        await screen(width);
+        const found = await site.evaluate<string[]>(`(() => {
+          const scope = document.querySelector(".plan-gig");
+          if (!scope) return ["missing .plan-gig"];
+          const controls = [...scope.querySelectorAll('button, input:not([type="hidden"]), select, textarea, [role="button"]:not(button), [role="switch"]:not(button)')];
+          const bad = [];
+          for (const el of controls) {
+            if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+            const box = el.getBoundingClientRect();
+            if (box.width <= 1 || box.height <= 1) continue;
+            const style = getComputedStyle(el);
+            const sides = ["Top", "Right", "Bottom", "Left"].filter((side) => parseFloat(style["border" + side + "Width"]) < 2 || style["border" + side + "Style"] === "none");
+            const label = (el.getAttribute("aria-label") || el.textContent.trim() || el.getAttribute("type") || el.tagName.toLowerCase()).slice(0, 30);
+            if (sides.length) bad.push("border:" + el.tagName.toLowerCase() + "(" + label + ")");
+            if (el.matches("button, input[type=checkbox], input[type=radio]") && (box.width < 43.5 || box.height < 43.5)) {
+              bad.push("size:" + el.tagName.toLowerCase() + "(" + label + ")=" + Math.round(box.width) + "x" + Math.round(box.height));
+            }
+          }
+          return bad;
+        })()`);
+        if (found.length) problems.push(`@${width}: ${found.join(", ")}`);
+      }
+    } finally {
+      await setTheme("stage");
+      await screen(390);
+    }
+    assert.deepEqual(problems, [], problems.join(" | "));
+  });
+
   const errors = await app.errors();
   assert.deepEqual(errors, [], `no page errors in run (${js(errors.slice(0, 5))})`);
 } catch (error) {

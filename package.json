@@ -55,6 +55,7 @@
                     "check:gig-date-window":  "tsc -p worker && node --experimental-strip-types scripts/check-gig-date-window.ts",
                     "check:gig-end-first-open":  "tsc -p worker && node --experimental-strip-types scripts/check-gig-end-first-open.ts",
                     "check:gig-pack-band":  "tsc -p worker && node --experimental-strip-types scripts/check-gig-pack-band.ts",
+                    "check:gig-past-dates":  "tsc -p worker && node --experimental-strip-types scripts/check-gig-past-dates.ts",
                     "check:gig-plan":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-gig-plan.ts",
                     "check:gig-plan-record":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-gig-plan-record.ts",
                     "check:gig-songs":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-gig-songs.ts",

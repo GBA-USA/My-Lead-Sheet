@@ -1,5 +1,7 @@
 .settings {
+  width: 100%;
   max-width: 560px;
+  box-sizing: border-box;
   margin: 0 auto;
   padding: 4px 16px 40px;
   color: var(--text);
@@ -36,6 +38,7 @@
 
 .settings-chips button,
 .settings-row {
+  min-width: 44px;
   min-height: 48px;
   height: auto;
   border: 1px solid var(--border);
@@ -45,6 +48,7 @@
   font: inherit;
   font-size: 15px;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .settings-chips button[aria-pressed="true"] {
@@ -69,6 +73,7 @@
 
 .settings-sample-chords {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   font-weight: 500;
@@ -111,6 +116,7 @@
 
 .settings-step {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
@@ -150,8 +156,10 @@
 
 .settings-text-sample {
   order: 3;
+  min-width: 0;
   margin: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .settings-rows {
@@ -197,6 +205,7 @@
   position: fixed;
   inset: 0;
   z-index: 35;
+  overflow: hidden;
 }
 
 .settings-dim {
@@ -318,6 +327,7 @@ label.settings-line-row {
 
 .settings-pill-row .settings-pill {
   grid-column: 2 / -1;
+  max-width: 100%;
   margin-top: 8px;
 }
 

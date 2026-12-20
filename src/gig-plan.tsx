@@ -49,6 +49,17 @@ export const shownDate = (date: string, now = new Date()) =>
 
 /** Under the Date field when the day picked is before today. Send to band stays off until today or a later day is picked. */
 export const PASSED_DAY = "Pick today or a later day.";
+const LIMIT_REACHED = "Limit reached";
+function FieldCounter({ value, max }: { value: string; max: number }) {
+  if (value.length < Math.ceil(max * 0.8)) return null;
+  const full = value.length >= max;
+  return (
+    <p className={full ? "field-counter is-full" : "field-counter"} role="status">
+      {value.length}/{max}
+      {full ? ` · ${LIMIT_REACHED}` : ""}
+    </p>
+  );
+}
 
 /** Keeps an unsent plan on this phone for this account, or drops it. A refused write leaves the form as it is. */
 export const keepDraft = (owner: string, kept: KeptDraft) => writeRaw(gigDraftKey(owner, kept.gigId), JSON.stringify(kept));
@@ -177,6 +188,7 @@ export function GigPlanForm({
         value={draft.name}
         onChange={(event) => dispatch({ type: "name", name: event.target.value })}
       />
+      <FieldCounter value={draft.name} max={60} />
       <label className="account-field" htmlFor={dateId}>
         Date
       </label>
@@ -198,12 +210,14 @@ export function GigPlanForm({
       {DETAIL_FIELDS.map(({ field, label, input, placeholder }) => {
         const id = `${formId}-${field}`;
         const props = { id, className: "account-input", value: draft[field], placeholder, onChange: (event: { target: { value: string } }) => dispatch({ type: "detail", field, value: event.target.value }) };
+        const max = input === "time" ? null : DETAIL_LIMITS[field as "venue" | "address" | "notes"];
         return (
           <Fragment key={field}>
             <label className="account-field" htmlFor={id}>
               {label}
             </label>
             {input === "notes" ? <textarea {...props} rows={3} maxLength={DETAIL_LIMITS.notes} /> : input === "time" ? <input {...props} type="time" /> : <input {...props} maxLength={DETAIL_LIMITS[field as "venue" | "address"]} />}
+            {max !== null ? <FieldCounter value={draft[field]} max={max} /> : null}
           </Fragment>
         );
       })}

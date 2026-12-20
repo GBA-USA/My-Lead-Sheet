@@ -21,6 +21,10 @@
   color: var(--text);
 }
 
+.account-sheet:focus {
+  outline: none;
+}
+
 .account-form {
   display: grid;
   gap: 12px;
@@ -73,6 +77,7 @@
 
 .account-primary,
 .account-secondary {
+  min-width: 44px;
   min-height: 44px;
   padding: 0 16px;
   border: var(--control-border);
@@ -97,7 +102,12 @@
 }
 
 .account-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
+  padding: 0 8px;
   border: 0;
   background: transparent;
   color: var(--accent-text);
@@ -118,10 +128,27 @@
 }
 
 .account-privacy {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
   justify-self: center;
   padding: 8px;
   color: var(--text-dim);
   font-size: 13px;
+}
+
+.field-counter {
+  margin: -4px 0 0;
+  color: var(--text-dim);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.field-counter.is-full {
+  color: var(--danger);
+  font-weight: 700;
 }
 
 .account-section {

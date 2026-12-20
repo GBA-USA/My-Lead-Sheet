@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useRef, useState, useSyncExter
 import type { BackupResult } from "./backup";
 import { ACCOUNT_REQUIRED_KEY, APP_NAME, PRIVACY_HREF, SESSION_ENDED_KEY } from "./data-kinds";
 import { handleFromName, reservedHandle } from "./handle";
-import { useEscape } from "./hooks";
+import { trapTab, useEscape } from "./hooks";
 import { commonPasswords, MIN_PASSWORD_LENGTH, passwordProblem } from "./password";
 import { clearPhone } from "./phone-db";
 import {
@@ -364,7 +364,19 @@ const MESSAGES: Record<string, string> = {
   "bad-confirm": "Type DELETE in capitals to confirm.",
   "wrong-current": "That current password isn't right. Try again.",
   "reauth-needed": "For your safety, sign out, sign back in, then try again.",
+  "limit-reached": "Limit reached",
 };
+
+function FieldCounter({ value, max }: { value: string; max: number }) {
+  if (value.length < Math.ceil(max * 0.8)) return null;
+  const full = value.length >= max;
+  return (
+    <p className={full ? "field-counter is-full" : "field-counter"} role="status">
+      {value.length}/{max}
+      {full ? ` · ${MESSAGES["limit-reached"]}` : ""}
+    </p>
+  );
+}
 
 /** The words of the ask and the row for songs made on this phone with no account (docs/cooks/signin-move-songs.md). */
 const MOVE_WORDS = {
@@ -492,6 +504,8 @@ export function AccountSheet({
   const handleId = useId();
   const currentId = useId();
   const secretId = useId();
+  const sheetRef = useRef<HTMLElement>(null);
+  const [opener] = useState(() => document.activeElement);
   const [chosen, setStep] = useState<Step>(account ? { name: "account" } : { name: "loading" });
   // The account can arrive from outside the sheet (the launch's retry), so a signed-out screen never shows beside one.
   const step: Step = account && SIGNED_OUT_STEPS.has(chosen.name) ? { name: "account" } : chosen;
@@ -600,6 +614,21 @@ export function AccountSheet({
   };
 
   useEscape(close);
+
+  useEffect(() => {
+    sheetRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [opener]);
+
+  useEffect(() => {
+    if (sheetRef.current && !sheetRef.current.contains(document.activeElement)) {
+      sheetRef.current.focus({ preventScroll: true });
+    }
+  }, [step.name]);
 
   useEffect(() => {
     if (invite && account && step.name === "account") close();
@@ -774,6 +803,7 @@ export function AccountSheet({
               Your name (what bandmates see)
             </label>
             <input id={nameId} className="account-input" autoComplete="name" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} />
+            <FieldCounter value={name} max={40} />
             {browserNote}
             {usable.map((method) => (
               <button key={method.kind} type="button" className="account-primary" disabled={busy || !typed} onClick={() => create(method.create, typed)}>
@@ -1028,7 +1058,7 @@ export function AccountSheet({
 
   return (
     <div className="account-backdrop" onClick={close}>
-      <section className="account-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} data-step={step.name} onClick={(event) => event.stopPropagation()}>
+      <section ref={sheetRef} tabIndex={-1} className="account-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} data-step={step.name} onKeyDown={trapTab} onClick={(event) => event.stopPropagation()}>
         <header className="account-top">
           <h2 id={titleId}>{title}</h2>
           {locked ? null : (

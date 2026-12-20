@@ -38,6 +38,17 @@ const IMPORT_NOTE = {
 };
 
 const NOT_SAVED = "This phone couldn't save the song. Free some space and try again.";
+const LIMIT_REACHED = "Limit reached";
+function FieldCounter({ value, max }: { value: string; max: number }) {
+  if (value.length < Math.ceil(max * 0.8)) return null;
+  const full = value.length >= max;
+  return (
+    <p className={full ? "field-counter is-full" : "field-counter"} role="status">
+      {value.length}/{max}
+      {full ? ` · ${LIMIT_REACHED}` : ""}
+    </p>
+  );
+}
 const BAD_BPM = "BPM must be a whole number the metronome can play";
 const BAD_TIME = "Time signature must be beats over 1, 2, 4, 8, 16 or 32, like 4/4 or 6/8";
 /** The note values a time signature counts in. */
@@ -664,6 +675,7 @@ function SongEditor({
                   value={form.title}
                   onChange={(event) => set("title")(event.target.value)}
                 />
+                <FieldCounter value={form.title} max={200} />
               </div>
               <div className="song-data-field">
                 <label htmlFor={ids.artist}>Artist</label>
@@ -674,6 +686,7 @@ function SongEditor({
                   value={form.artist}
                   onChange={(event) => set("artist")(event.target.value)}
                 />
+                <FieldCounter value={form.artist} max={200} />
               </div>
               <div className="song-data-field">
                 <label htmlFor={ids.key}>Key</label>
@@ -747,6 +760,7 @@ function SongEditor({
                   document.execCommand("insertText", false, chart);
                 }}
               />
+              <FieldCounter value={form.chart} max={12000} />
               {parsed.warnings.length > 0 ? (
                 <ul className="song-editor-warnings">
                   {parsed.warnings.map((warning) => (

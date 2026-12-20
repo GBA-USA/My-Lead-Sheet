@@ -33,6 +33,12 @@
   gap: 8px;
 }
 
+.friends-actions button,
+.friends-actions a {
+  min-width: 44px;
+  min-height: 44px;
+}
+
 .friends-notice {
   color: var(--text);
 }

@@ -7,6 +7,7 @@
 }
 
 .setlists-new-btn {
+  min-width: 44px;
   min-height: 44px;
   padding: 8px 16px;
   border: var(--control-border);
@@ -36,6 +37,7 @@
 .setlist-name-btn {
   display: inline-flex;
   align-items: center;
+  min-width: 44px;
   min-height: 44px;
   max-width: 100%;
   padding: 6px 8px 6px 0;
@@ -115,6 +117,10 @@
 .setlist-builder-name-wrap {
   display: grid;
   gap: 6px;
+}
+
+.setlist-builder-name-wrap .field-counter {
+  margin: 0;
 }
 
 .setlist-builder-name {
@@ -316,6 +322,7 @@
 }
 
 .setlist-builder-danger {
+  min-width: 44px;
   min-height: 44px;
   padding: 0 16px;
   border: var(--control-border);

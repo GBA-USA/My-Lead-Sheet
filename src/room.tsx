@@ -178,13 +178,14 @@ function Composer({ onSend, band }: { onSend: (text: string, card?: BandSongCard
           + Song
         </button>
       ) : null}
-      <label htmlFor={inputId} hidden>
+      <label htmlFor={inputId} className="chat-composer-label">
         Message
       </label>
       <textarea
         id={inputId}
         ref={boxRef}
         className="account-input"
+        aria-label="Message"
         rows={1}
         maxLength={MAX_MESSAGE_CHARS}
         placeholder="Message"
@@ -225,10 +226,31 @@ export function Room({
 }) {
   const { messages, waiting, newLineAt, error, failed, send } = useRoomSocket({ me, roomId, entry, onEntry, onGone, onSignedOut });
   const [menu, setMenu] = useState(false);
+  const [fetchedTitle, setFetchedTitle] = useState("");
   const listRef = useRef<HTMLOListElement>(null);
   const keyboard = useKeyboardInset();
   const now = Date.now();
   const muted = entry ? isMuted(entry, now) : false;
+
+  useEffect(() => {
+    setFetchedTitle("");
+    if (inline || entry?.title) return;
+    let live = true;
+    api<{ chats: ChatEntry[] }>("/api/chat").then(
+      (reply) => {
+        if (!live) return;
+        const found = reply.chats.find((c) => c.roomId === roomId)?.title?.trim();
+        if (found) setFetchedTitle(found);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [inline, roomId, entry?.title]);
+
+  const otherName = roomId.startsWith("dm_") ? messages?.find((m) => m.fromId !== me && m.fromName.trim())?.fromName.trim() : undefined;
+  const heading = entry?.title?.trim() || fetchedTitle || otherName || "Chat";
 
   /** Card songs the band's songs lack. A collapsed id names the survivor, so it is not gone while that row is listed. A miss may be a song shared since they loaded, so each one asks for them once, and reads as gone only if that fetch lacks it too. */
   const aliases = band?.aliases ?? {};
@@ -259,7 +281,7 @@ export function Room({
     <section className="room" data-room={roomId} data-inline={inline ? "" : undefined} style={{ "--keyboard": `${keyboard}px` } as CSSProperties}>
       {inline ? null : (
         <header className="room-top">
-          <h2>{entry?.title ?? "Chat"}</h2>
+          <h2>{heading}</h2>
           {muted ? <small>Muted</small> : null}
           <Menu button={<DotsIcon />} label="More" className="more-btn room-more" open={menu} onToggle={() => setMenu((open) => !open)} onClose={() => setMenu(false)}>
             {MUTE_CHOICES.map((choice) => (

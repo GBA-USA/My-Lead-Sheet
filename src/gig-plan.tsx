@@ -28,6 +28,7 @@ import {
   todayOf,
   type KeptDraft,
 } from "./gig-plan-model";
+import { FieldCounter } from "./account";
 import { useMetronome } from "./metronome-view";
 import { toBase64Url } from "./password";
 import { bandPlanHref } from "./route";
@@ -177,6 +178,7 @@ export function GigPlanForm({
         value={draft.name}
         onChange={(event) => dispatch({ type: "name", name: event.target.value })}
       />
+      <FieldCounter value={draft.name} max={60} />
       <label className="account-field" htmlFor={dateId}>
         Date
       </label>
@@ -198,12 +200,14 @@ export function GigPlanForm({
       {DETAIL_FIELDS.map(({ field, label, input, placeholder }) => {
         const id = `${formId}-${field}`;
         const props = { id, className: "account-input", value: draft[field], placeholder, onChange: (event: { target: { value: string } }) => dispatch({ type: "detail", field, value: event.target.value }) };
+        const max = input === "time" ? null : DETAIL_LIMITS[field as "venue" | "address" | "notes"];
         return (
           <Fragment key={field}>
             <label className="account-field" htmlFor={id}>
               {label}
             </label>
             {input === "notes" ? <textarea {...props} rows={3} maxLength={DETAIL_LIMITS.notes} /> : input === "time" ? <input {...props} type="time" /> : <input {...props} maxLength={DETAIL_LIMITS[field as "venue" | "address"]} />}
+            {max !== null ? <FieldCounter value={draft[field]} max={max} /> : null}
           </Fragment>
         );
       })}

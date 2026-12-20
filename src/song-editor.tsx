@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { Owner } from "./account";
+import { FieldCounter, type Owner } from "./account";
 import { content } from "./band-library";
 import { tempoChoices } from "./bpm-detect";
 import { dropKeptEdit, loadKeptEdit, NEW_SONG, typedNew, useKeptEdit, useKeptEditElsewhere, type Form } from "./editor-draft";
@@ -664,6 +664,7 @@ function SongEditor({
                   value={form.title}
                   onChange={(event) => set("title")(event.target.value)}
                 />
+                <FieldCounter value={form.title} max={200} />
               </div>
               <div className="song-data-field">
                 <label htmlFor={ids.artist}>Artist</label>
@@ -674,6 +675,7 @@ function SongEditor({
                   value={form.artist}
                   onChange={(event) => set("artist")(event.target.value)}
                 />
+                <FieldCounter value={form.artist} max={200} />
               </div>
               <div className="song-data-field">
                 <label htmlFor={ids.key}>Key</label>
@@ -747,6 +749,7 @@ function SongEditor({
                   document.execCommand("insertText", false, chart);
                 }}
               />
+              <FieldCounter value={form.chart} max={12000} />
               {parsed.warnings.length > 0 ? (
                 <ul className="song-editor-warnings">
                   {parsed.warnings.map((warning) => (

@@ -29,6 +29,7 @@ const ONE_COPY: { what: string; pattern: RegExp; home: string | string[]; dir?: 
   { what: "the @name made from a display name", pattern: /normalize\("NFKD"\)/, home: "src/handle.ts" },
   { what: "the app's name", pattern: /"Groovist"/, home: "src/data-kinds.ts", dir: "src/" },
   { what: "the room view: messages, composer and mute, on its screen and on the band page", pattern: /function Room\b/, home: "src/room.tsx" },
+  { what: "the length counter under a text field", pattern: /\b(?:function|const)\s+FieldCounter\b|"Limit reached"|field-counter is-full/, home: "src/account.tsx", dir: "src/" },
   {
     what: "the room socket, chat's and the gig's own line (a 4404 lineup close ends the gig line, not chat)",
     pattern: /new WebSocket\(/,

@@ -39,6 +39,8 @@ const NOT_ON_PHONE = "This song isn't on this phone.";
 const GETTING_READY = "Getting this gig ready";
 // A guest's way in is the pass, not the band, so a guest whose pass is over is told so and offered no way to the band.
 const PASS_OVER = new Set([MESSAGES["pass-revoked"], MESSAGES["pass-ended"], MESSAGES.guest]);
+// Non-members have no band page to go back to either: show the denial only.
+const NO_BAND_LINK = new Set([...PASS_OVER, MESSAGES["not-a-member"], MESSAGES["no-band"]]);
 
 const unreachable = (error: unknown) => error instanceof ApiError && (error.reason === "offline" || error.status >= 500);
 const message = (error: unknown) => (error instanceof ApiError && MESSAGES[error.reason]) || "Something went wrong. Try again.";
@@ -212,6 +214,7 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
   const titleId = useId();
   const online = useOnline();
   const [opened, setOpened] = useState<(GigView & { guest?: GuestOpens }) | null>(null);
+  const [checked, setChecked] = useState(false);
   const [band, setBand] = useState<BandView | null>(null);
   const [problem, setProblem] = useState("");
   const [asking, setAsking] = useState(false);
@@ -232,7 +235,7 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
         return dropPass(bandId, gigId);
       })
       .catch(() => {});
-    if (!unreachable(ended) && ended instanceof ApiError && MESSAGES[ended.reason]) setProblem(MESSAGES[ended.reason]);
+    if (!unreachable(ended) && ended instanceof ApiError) setProblem(message(ended));
   };
 
   // Asked again when the pack changes or the room shuts a guest's Band chat, so a guest whose pass just ended hears why, and a
@@ -247,11 +250,19 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
     me
       ? (alive) =>
           api<GigView & { guest?: GuestOpens }>("/api/bands/gig/open", { bandId, gigId }).then(
-            (view) => alive() && take(view),
-            (caught) => alive() && refused(caught),
+            (view) => {
+              if (!alive()) return;
+              setChecked(true);
+              take(view);
+            },
+            (caught) => {
+              if (!alive()) return;
+              setChecked(true);
+              refused(caught);
+            },
           )
       : null,
-    [me, bandId, gigId, pack, shut],
+    [me, bandId, gigId, pack, shut, online],
   );
   // The reminder bar's Create account opens the sign-in screen through this, on stage too.
   useSignInAsk(bandId, gigId, onSignIn);
@@ -308,7 +319,7 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
         <p className="account-note" role="alert">
           {problem}
         </p>
-        {opened?.guest || PASS_OVER.has(problem) ? null : (
+        {opened?.guest || NO_BAND_LINK.has(problem) ? null : (
           <a className="account-link" href={bandHref(bandId)}>
             Back to the band
           </a>
@@ -362,8 +373,8 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
         </div>
       ) : null}
       {line ? <p className="account-note gig-line">{line}</p> : null}
-      {pack === undefined ? <p className="account-note">Loading…</p> : null}
-      {pack === null ? (
+      {pack === undefined || (pack === null && !checked) ? <p className="account-note">Loading…</p> : null}
+      {pack === null && checked ? (
         <>
           <p className="account-note">{GETTING_READY}</p>
           <button type="button" className="account-primary" disabled={busy} onClick={getReady}>

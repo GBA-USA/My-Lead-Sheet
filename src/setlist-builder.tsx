@@ -11,9 +11,10 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { FieldCounter } from "./account";
 import { CloseMark } from "./close-mark";
 import { BackIcon } from "./controls";
-import { useEscape, useKeyboardInset } from "./hooks";
+import { trapTab, useEscape, useKeyboardInset } from "./hooks";
 import { matchingSongs } from "./search";
 import {
   HOLD_MS,
@@ -146,6 +147,8 @@ export function SetlistBuilder({
 
   const nameInputRef = useRef<HTMLInputElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
+  const [opener] = useState(() => document.activeElement);
+  const handedOffRef = useRef(false);
   const pressedBackdropRef = useRef(false);
   const listRef = useRef<HTMLOListElement>(null);
   const dragRef = useRef<DragState>(IDLE_DRAG);
@@ -198,6 +201,19 @@ export function SetlistBuilder({
   useEffect(() => {
     if (editId !== null) sheetRef.current?.focus({ preventScroll: true });
   }, [editId]);
+
+  useEffect(() => () => {
+    if (handedOffRef.current || document.querySelector("[role=dialog][aria-modal=true]")) return;
+    if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
+      opener.focus({ preventScroll: true });
+    }
+  }, [opener]);
+
+  useEffect(() => {
+    if (sheetRef.current && !sheetRef.current.contains(document.activeElement)) {
+      sheetRef.current.focus({ preventScroll: true });
+    }
+  }, [view]);
 
   // Sync draft name when opening or updating an existing setlist, but never over a name the player is typing:
   // a rename from another phone that lands mid-typing leaves the box alone, and leaving the box saves what was typed
@@ -622,6 +638,7 @@ export function SetlistBuilder({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        onKeyDown={trapTab}
         onClick={(event) => event.stopPropagation()}
       >
         <header className="account-top">
@@ -677,6 +694,7 @@ export function SetlistBuilder({
                   if (error) setError("");
                 }}
               />
+              <FieldCounter value={nameDraft} max={MAX_SETLIST_NAME} />
             </div>
             <div className="setlist-builder-footer">
               <button type="submit" className="account-primary">
@@ -810,6 +828,7 @@ export function SetlistBuilder({
                   onBlur={onNameBlur}
                   onKeyDown={onNameKeyDown}
                 />
+                <FieldCounter value={nameDraft} max={MAX_SETLIST_NAME} />
               </div>
             )}
 
@@ -911,6 +930,7 @@ export function SetlistBuilder({
                   <CodeOfferButton
                     offer={codeOffer(setlist.songRefs.length, setlist.copy?.canSendOn !== false)}
                     onShow={() => {
+                      handedOffRef.current = true;
                       onClose();
                       onShowCode(setlist);
                     }}

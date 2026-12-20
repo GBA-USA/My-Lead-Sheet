@@ -344,6 +344,26 @@ html[data-theme="contrast"] .band-tabs [role="tab"][aria-selected="true"] {
   transform: translateX(20px);
 }
 
+html[data-theme="contrast"] .plan-gig .gig-plan-lineup input[type="checkbox"] {
+  border: var(--control-border);
+  border-radius: 999px;
+  background: var(--bg);
+}
+
+html[data-theme="contrast"] .plan-gig .gig-plan-lineup input[type="checkbox"]:checked {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+html[data-theme="contrast"] .plan-gig .gig-plan-lineup input[type="checkbox"]::before {
+  display: none;
+}
+
+html[data-theme="contrast"] .plan-gig .gig-plan-lineup input[type="checkbox"]::after {
+  top: 9px;
+  left: 5px;
+}
+
 .plan-gig .gig-plan-route input[type="radio"] {
   appearance: none;
   -webkit-appearance: none;
@@ -375,6 +395,21 @@ html[data-theme="contrast"] .band-tabs [role="tab"][aria-selected="true"] {
   border-color: var(--accent);
   background: var(--accent);
   box-shadow: inset 0 0 0 4px var(--bg);
+}
+
+html[data-theme="contrast"] .plan-gig .gig-plan-route input[type="radio"] {
+  border: var(--control-border);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+html[data-theme="contrast"] .plan-gig .gig-plan-route input[type="radio"]:checked {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 8px var(--bg);
+}
+
+html[data-theme="contrast"] .plan-gig .gig-plan-route input[type="radio"]::before {
+  display: none;
 }
 
 .plan-gig .account-input {

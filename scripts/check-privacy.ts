@@ -194,11 +194,11 @@ const plain = mkdtempSync(join(tmpdir(), "privacy-plain-"));
 await build({ root, logLevel: "silent", build: { outDir: plain, emptyOutDir: true } });
 const plainPage = join(plain, PRIVACY_HREF);
 const plainHtml = existsSync(plainPage) ? readFileSync(plainPage, "utf8") : "";
-check(plainHtml.includes(`<p id="contact">${CONTACT_PLACEHOLDER}</p>`) && !plainHtml.includes("@"), "a build without VITE_PRIVACY_CONTACT shows placeholder text, not an address");
+check(plainHtml.includes(`<p id="contact">${CONTACT_PLACEHOLDER}</p>`), "a build without VITE_PRIVACY_CONTACT shows the support contact");
 const plainContact = /<p id="contact">([^<]*)<\/p>/.exec(plainHtml)?.[1] ?? "";
 check(
-  /\bBrian Pruitt\b/.test(plainContact) && /\b(?:to be added|pending)\b/.test(plainContact) && !plainContact.includes("@") && !CONTACT_PLACEHOLDER.includes("@"),
-  `a build without VITE_PRIVACY_CONTACT names Brian Pruitt as the contact with details still to be added, and no address (reads "${plainContact}")`,
+  /\bBrian Pruitt\b/.test(plainContact) && plainContact.includes("support@getgroovist.com") && CONTACT_PLACEHOLDER.includes("support@getgroovist.com"),
+  `a build without VITE_PRIVACY_CONTACT names Brian Pruitt with the support address (reads "${plainContact}")`,
 );
 rmSync(plain, { recursive: true, force: true });
 

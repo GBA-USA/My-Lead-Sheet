@@ -139,7 +139,12 @@ try {
 
     // Check every text asset in the built bundle for Prewitt and "Brian's name".
     for (const rel of files.filter((file) => /\.(?:js|json|html|css|webmanifest)$/i.test(file))) {
-      const text = readFileSync(join(built.dir, rel), "utf8");
+      let text = readFileSync(join(built.dir, rel), "utf8");
+      // The privacy page's contact line names the app's contact person on purpose (Terry, Dec 21);
+      // strip only that paragraph, so the rest of privacy.html is still scanned.
+      if (rel === "privacy.html") {
+        text = text.replace(/<p id="contact">[^<]*<\/p>/g, "");
+      }
       assert.doesNotMatch(text, /prewitt/i, `built ${rel} must not mention Prewitt`);
       assert.doesNotMatch(text, /brian's name/i, `built ${rel} must not mention "Brian's name"`);
     }

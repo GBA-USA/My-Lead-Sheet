@@ -346,7 +346,7 @@ function runDocCases() {
 }
 
 const TERMS_FILE = "legal/TERMS-DRAFT.md";
-const TERMS_CONTACT = "Brian Pruitt (contact details to be added)";
+const TERMS_CONTACT = "Brian Prewitt (contact details to be added)";
 const count = (text: string, part: string) => text.split(part).length - 1;
 
 function runTermsCases() {

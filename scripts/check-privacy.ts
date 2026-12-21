@@ -197,8 +197,8 @@ const plainHtml = existsSync(plainPage) ? readFileSync(plainPage, "utf8") : "";
 check(plainHtml.includes(`<p id="contact">${CONTACT_PLACEHOLDER}</p>`), "a build without VITE_PRIVACY_CONTACT shows the support contact");
 const plainContact = /<p id="contact">([^<]*)<\/p>/.exec(plainHtml)?.[1] ?? "";
 check(
-  /\bBrian Pruitt\b/.test(plainContact) && plainContact.includes("support@getgroovist.com") && CONTACT_PLACEHOLDER.includes("support@getgroovist.com"),
-  `a build without VITE_PRIVACY_CONTACT names Brian Pruitt with the support address (reads "${plainContact}")`,
+  /\bBrian Prewitt\b/.test(plainContact) && plainContact.includes("support@getgroovist.com") && CONTACT_PLACEHOLDER.includes("support@getgroovist.com"),
+  `a build without VITE_PRIVACY_CONTACT names Brian Prewitt with the support address (reads "${plainContact}")`,
 );
 rmSync(plain, { recursive: true, force: true });
 

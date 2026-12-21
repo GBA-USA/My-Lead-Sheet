@@ -4,7 +4,7 @@
 
 Last updated: November 16, 2026
 
-These terms are a working draft for the My-Lead-Sheet build. They are not in force. Nobody is being charged yet, and the App has not had a commercial launch. Placeholders such as [COMPANY NAME], Brian Pruitt (contact details to be added), and [STATE] will be filled in before any launch. An attorney should review this draft before it is used.
+These terms are a working draft for the My-Lead-Sheet build. They are not in force. Nobody is being charged yet, and the App has not had a commercial launch. Placeholders such as [COMPANY NAME], Brian Prewitt (contact details to be added), and [STATE] will be filled in before any launch. An attorney should review this draft before it is used.
 
 The App is operated by [COMPANY NAME] ("we," "us," or "our"). By creating an account or using My-Lead-Sheet (the "App"), you agree to these Terms. If you do not agree, do not use the App.
 
@@ -35,7 +35,7 @@ This license does not cover lyrics or other copyrighted song text, which we do n
 
 ## 5. Copyright complaints and takedown (DMCA)
 
-If you believe material available through the App infringes your copyright, send a notice to Brian Pruitt (contact details to be added) that includes:
+If you believe material available through the App infringes your copyright, send a notice to Brian Prewitt (contact details to be added) that includes:
 
 1. Your physical or electronic signature.
 2. Identification of the copyrighted work claimed to have been infringed.
@@ -44,11 +44,11 @@ If you believe material available through the App infringes your copyright, send
 5. A statement that you have a good-faith belief that the use is not authorized by the copyright owner, its agent, or the law.
 6. A statement, under penalty of perjury, that the information in the notice is accurate and that you are the copyright owner or authorized to act on the owner's behalf.
 
-This follows the notice requirements of 17 U.S.C. § 512(c)(3) (the DMCA). Our designated copyright agent can be reached at Brian Pruitt (contact details to be added).
+This follows the notice requirements of 17 U.S.C. § 512(c)(3) (the DMCA). Our designated copyright agent can be reached at Brian Prewitt (contact details to be added).
 
 **How we act on a valid notice.** We will promptly review it. Because we do not host lyrics, most lyric complaints will concern user accounts, shared metadata, or other data we do control. We will remove or disable access to identified infringing material that is on our systems, and we may notify the user who posted or shared it. We may also disable related shares or metadata if that is needed to stop the infringement. If a notice is incomplete, we may ask for the missing information before acting.
 
-**Counter-notice.** If you believe material was removed by mistake or misidentification, you may send a counter-notice to Brian Pruitt (contact details to be added) that includes: your signature; identification of the removed material and where it appeared; a statement under penalty of perjury that you have a good-faith belief it was removed by mistake or misidentification; your name, address, and phone number; and a statement that you consent to the jurisdiction of the federal district court for the district in which your address is located (or, if you live outside the United States, for [STATE]), and that you will accept service of process from the person who filed the original notice or their agent. As the DMCA provides, we may restore the material if the original complainant does not seek a court order within about 10 to 14 business days.
+**Counter-notice.** If you believe material was removed by mistake or misidentification, you may send a counter-notice to Brian Prewitt (contact details to be added) that includes: your signature; identification of the removed material and where it appeared; a statement under penalty of perjury that you have a good-faith belief it was removed by mistake or misidentification; your name, address, and phone number; and a statement that you consent to the jurisdiction of the federal district court for the district in which your address is located (or, if you live outside the United States, for [STATE]), and that you will accept service of process from the person who filed the original notice or their agent. As the DMCA provides, we may restore the material if the original complainant does not seek a court order within about 10 to 14 business days.
 
 ## 6. Repeat-infringer policy
 
@@ -68,7 +68,7 @@ Some places do not allow these limits, so they may not apply to you. We are not 
 
 ## 9. Account termination
 
-You may stop using the App and delete your account at any time by contacting Brian Pruitt (contact details to be added) or using any in-app account deletion we provide.
+You may stop using the App and delete your account at any time by contacting Brian Prewitt (contact details to be added) or using any in-app account deletion we provide.
 
 We may suspend or terminate your account if you break these Terms, if we are required to by law, or if we reasonably believe it is necessary to protect the App, other users, or rights holders. We may also stop offering the App, with reasonable notice when we can.
 
@@ -84,4 +84,4 @@ These Terms are governed by the laws of the State of [STATE], without regard to 
 
 ## 12. Contact
 
-Questions about these Terms, and copyright notices, can be sent to Brian Pruitt (contact details to be added).
+Questions about these Terms, and copyright notices, can be sent to Brian Prewitt (contact details to be added).

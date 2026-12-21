@@ -13,7 +13,8 @@ import { openSite } from "./chrome.ts";
 
 /**
  * gig-date-display (VET2 D9, D32). One case per pass condition, named by it. The clock is always injected: the pure part
- * passes `now` / `today`, and the browser part fixes the page's clock and time zone. Nothing reads the real date.
+ * passes `now` / `today`, and the browser part fixes the page's clock and time zone. Only the browser part's gig dates
+ * planned straight to the API, and the page clock set ahead of them, follow the run day (the Worker keeps its real clock).
  *
  * - The Plan gig form's Date picker has `min` = this phone's day, and the form is `noValidate`, so a past day typed in
  *   still sends with Send to band. A day before today shows "That day has passed." under the field.
@@ -296,10 +297,20 @@ const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { s
 const content = (song: SongContent & { id: number }): SongContent =>
   Object.fromEntries(Object.entries(song).filter(([key]) => key !== "id")) as SongContent;
 const gigId = () => `gig_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
-/** The page's clock: Dec 31 2026 10:30 UTC, which is Jan 1 2027 00:30 in Kiritimati (UTC+14). */
-const PAGE_NOW = Date.parse("2026-12-31T10:30:00Z");
+/**
+ * The Low Tides' two passed gigs are planned straight to the API on the run day and the day after. The Worker
+ * (gig-past-dates) refuses a new gig before the run day, and it keeps its own real clock, so these follow the run day.
+ */
+const RUN_DAY = new Date().toISOString().slice(0, 10);
+const OLDER_DAY = RUN_DAY;
+const LATEST_DAY = addDays(RUN_DAY, 1);
+/** The page's clock is moved ahead of both, to Jan 1 of the next year, 10:30 UTC on Dec 31, which is Jan 1 00:30 in Kiritimati (UTC+14). */
+const PAGE_YEAR = Number(LATEST_DAY.slice(0, 4)) + 1;
+const PAGE_NOW = Date.parse(`${PAGE_YEAR - 1}-12-31T10:30:00Z`);
 const PAGE_ZONE = "Pacific/Kiritimati";
-const PAGE_TODAY = "2027-01-01";
+const PAGE_TODAY = `${PAGE_YEAR}-01-01`;
+const PAGE_EVE = addDays(PAGE_TODAY, -1);
+const SOON_DAY = `${PAGE_YEAR}-01-09`;
 const WIDTHS = [360, 390, 768, 1024, 1280];
 const THEMES = ["day", "stage"];
 if (shots) mkdirSync(shots, { recursive: true });
@@ -421,14 +432,14 @@ try {
     await openPlan(blue, friday);
     await app.until(`!!${plan(blue)}?.querySelector("form")`, "the Plan gig form");
     await setField(blue, "Gig name", "New Year's Eve");
-    await setField(blue, "Date", "2026-12-31");
+    await setField(blue, "Date", PAGE_EVE);
     const note = `[...(${plan(blue)}?.querySelectorAll("p") ?? [])].find((p) => p.textContent.trim() === ${js(PASSED_WORDS)})`;
     await app.until(`!!${note}`, "the passed-day note");
     assert.equal(await site.evaluate<boolean>(`${note}.previousElementSibling === ${dateField(blue)}`), true, "right under the Date field");
     await sweep("passed-note", note);
-    await setField(blue, "Date", "2027-01-01");
+    await setField(blue, "Date", PAGE_TODAY);
     await app.until(`!${note}`, "no note for today");
-    await setField(blue, "Date", "2026-12-31");
+    await setField(blue, "Date", PAGE_EVE);
     await app.until(`!!${note}`, "the note again");
     assert.equal(
       await site.evaluate<boolean>(`Boolean(${plan(blue)}.querySelector('button[type="submit"]')?.disabled)`),
@@ -439,7 +450,7 @@ try {
     assert.deepEqual(sent, [], "the band has no past-day gig");
   });
 
-  // The Low Tides: two gigs planned straight to the API before the phone's day, Dec 20 and Dec 30 2026, and none after.
+  // The Low Tides: two gigs planned straight to the API on the run day and the next, both before the phone's day, and none after.
   const tides = (await appCalls("/api/bands/create", { name: "The Low Tides" })).body.bandId as string;
   const tideSongs: string[] = [];
   for (const song of seed.songs.slice(3, 6).map(content))
@@ -460,15 +471,19 @@ try {
     assert.equal(planned.status, 200, `Sam plans ${name} on ${date} (${js(planned.body)})`);
     return id;
   };
-  const older = await tidePlan("Pier night", "2026-12-20");
-  const latest = await tidePlan("Boxing week", "2026-12-30");
+  const older = await tidePlan("Pier night", OLDER_DAY);
+  const latest = await tidePlan("Boxing week", LATEST_DAY);
 
   await check("only passed gigs: the next-gig card shows the latest with Date passed, its year and Start gig", async () => {
     await openBand(tides);
     await app.until(`${nextCard(tides)}?.dataset.nextGig === ${js(latest)}`, "the latest passed gig on the card", 15000);
     const text = await textOf(nextCard(tides));
     assert.match(text, /Date passed/, `marked Date passed (${text})`);
-    assert.match(await textOf(`${nextCard(tides)}.querySelector("small")`), /2026/, "Dec 30 seen on Jan 1 2027 names 2026");
+    assert.match(
+      await textOf(`${nextCard(tides)}.querySelector("small")`),
+      new RegExp(LATEST_DAY.slice(0, 4)),
+      `${LATEST_DAY} seen on ${PAGE_TODAY} names ${LATEST_DAY.slice(0, 4)}`,
+    );
     assert.deepEqual(await buttonsIn(nextCard(tides)), ["Start gig", "Plan gig"], "today's buttons");
     await sweep("next-gig-passed", nextCard(tides));
   });
@@ -495,9 +510,13 @@ try {
   });
 
   await check("a gig still ahead takes Next from the passed ones, and this year's date names no year", async () => {
-    const soon = await tidePlan("Saturday at the Pier", "2027-01-09");
+    const soon = await tidePlan("Saturday at the Pier", SOON_DAY);
     await openBand(tides);
-    await app.until(`${nextCard(tides)}?.dataset.nextGig === ${js(soon)}`, `Jan 9 on the card, not Dec 20 (${older}) or Dec 30 (${latest})`, 15000);
+    await app.until(
+      `${nextCard(tides)}?.dataset.nextGig === ${js(soon)}`,
+      `${SOON_DAY} on the card, not ${OLDER_DAY} (${older}) or ${LATEST_DAY} (${latest})`,
+      15000,
+    );
     const text = await textOf(nextCard(tides));
     assert.ok(!text.includes("Date passed"), `not passed (${text})`);
     const day = await textOf(`${nextCard(tides)}.querySelector("small")`);

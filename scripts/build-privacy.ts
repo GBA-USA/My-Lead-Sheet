@@ -1,7 +1,7 @@
 import type { Plugin } from "vite";
 import { APP_NAME, DATA_KINDS, PRIVACY_HREF, type DataPlace } from "../src/data-kinds.ts";
 
-export const CONTACT_PLACEHOLDER = "Brian Pruitt (contact details to be added).";
+export const CONTACT_PLACEHOLDER = "Brian Pruitt (support@getgroovist.com).";
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => ESCAPES[char]);

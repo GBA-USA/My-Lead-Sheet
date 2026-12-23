@@ -81,11 +81,173 @@ Counts are `^ok ` and `^FAIL` lines, recounted from the logs. check:password pri
 `ok` lines, so its row is judged on exit code and that line. Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_bands-checks-nav-helpers_20261222-212703\tool-logs
 (s0/s1) and C:\Users\guard\cooks\runs\My-Lead-Sheet_bands-checks-nav-helpers-s2_20261222-232236\tool-logs (s2).
 
-TABLE_PENDING
+| Check | Base ok/FAIL | After ok/FAIL | Same ok count | Base log | After log |
+|---|---|---|---|---|---|
+| nav-helpers | - | 9/0 | - |  | 20261223-002507-29637-solo-nav-helpers.log |
+| account-signout-handles | 13/1 | 13/1 | yes | 20261222-213258-17122-base-account-signout-handles.log | 20261223-003037-30741-s2-account-signout-handles.log |
+| join-links | 14/0 | 14/0 | yes | 20261222-213437-17186-base-join-links.log | 20261222-225051-21733-after-join-links.log |
+| ux-preview-entry | 3/0 | 3/0 | yes | 20261222-213623-17265-base-ux-preview-entry.log | 20261222-225216-21883-after-ux-preview-entry.log |
+| routes | 38/0 | 38/0 | yes | 20261222-213733-17311-base-routes.log | 20261222-225317-21967-after-routes.log |
+| tab-retire | 12/0 | 12/0 | yes | 20261222-213843-17365-base-tab-retire.log | 20261222-225411-22049-after-tab-retire.log |
+| ux-plan-gig-route | 13/0 | 13/0 | yes | 20261222-213957-17433-base-ux-plan-gig-route.log | 20261222-225524-22154-after-ux-plan-gig-route.log |
+| setlist-code | 11/0 | 11/0 | yes | 20261222-214056-17484-base-setlist-code.log | 20261222-225635-22248-after-setlist-code.log |
+| chord-edit | 25/0 | 25/0 | yes | 20261222-214217-17542-base-chord-edit.log | 20261222-225756-22341-after-chord-edit.log |
+| lyric-edit | 27/0 | 27/0 | yes | 20261222-214405-17605-base-lyric-edit.log | 20261223-001511-29028-solo-lyric-edit.log |
+| edit-cleanup | 9/0 | 9/0 | yes | 20261222-215110-17761-base-edit-cleanup.log | 20261223-002112-29384-solo-edit-cleanup.log |
+| save-on-exit | 47/0 | 47/0 | yes | 20261222-215134-17807-base-save-on-exit.log | 20261222-230910-22699-after-save-on-exit.log |
+| metronome-start | 24/0 | 24/0 | yes | 20261222-215615-17876-base-metronome-start.log | 20261222-231504-22829-after-metronome-start.log |
+| band-move | 7/0 | 7/0 | yes | 20261222-215956-17918-base-band-move.log | 20261222-232001-22871-after-band-move.log |
+| band-settings | 6/0 | 6/0 | yes | 20261222-220035-17960-base-band-settings.log | 20261222-232112-22957-after-band-settings.log |
+| bands | 12/0 | 12/0 | yes | 20261222-220107-18002-base-bands.log | 20261222-232216-23043-after-bands.log |
+| friends | 15/0 | 15/0 | yes | 20261222-220223-18044-base-friends.log | 20261222-232353-23123-after-friends.log |
+| search | 14/0 | 14/0 | yes | 20261222-220258-18086-base-search.log | 20261223-002136-29426-solo-search.log |
+| a11y-basics | 9/0 | 9/0 | yes | 20261222-220340-18128-base-a11y-basics.log | 20261222-232546-23314-after-a11y-basics.log |
+| band-library | 14/0 | 14/0 | yes | 20261222-220419-18170-base-band-library.log | 20261222-232642-23385-after-band-library.log |
+| band-song-dupes | 15/0 | 15/0 | yes | 20261222-220452-18212-base-band-song-dupes.log | 20261222-232724-23503-after-band-song-dupes.log |
+| chat | 17/0 | 17/0 | yes | 20261222-220526-18254-base-chat.log | 20261222-232805-23587-after-chat.log |
+| chordpro-phone | 18/0 | 18/0 | yes | 20261222-220621-18296-base-chordpro-phone.log | 20261223-002220-29468-solo-chordpro-phone.log |
+| e2e-walks | 22/0 | 22/0 | yes | 20261222-220725-18339-base-e2e-walks.log | 20261222-233014-24583-after-e2e-walks.log |
+| gig-date-display | 16/0 | 16/0 | yes | 20261222-220843-18381-base-gig-date-display.log | 20261222-233201-24714-after-gig-date-display.log |
+| gig-plan-record | 18/0 | 18/0 | yes | 20261222-220922-18423-base-gig-plan-record.log | 20261222-233257-24812-after-gig-plan-record.log |
+| gig-plan | 12/0 | 12/0 | yes | 20261222-221110-18467-base-gig-plan.log | 20261222-233516-25783-after-gig-plan.log |
+| gig-songs | 8/0 | 8/0 | yes | 20261222-221150-18509-base-gig-songs.log | 20261222-233621-25869-after-gig-songs.log |
+| guest-pass-revoke | 8/0 | 8/0 | yes | 20261222-221236-18551-base-guest-pass-revoke.log | 20261222-233728-25980-after-guest-pass-revoke.log |
+| guest-week | 11/0 | 11/0 | yes | 20261222-221316-18593-base-guest-week.log | 20261222-233819-26206-after-guest-week.log |
+| guest | 26/7 | 26/7 | yes | 20261222-221405-18635-base-guest.log | 20261223-002704-30692-s2-guest.log |
+| import-setlist | 34/0 | 34/0 | yes | 20261222-221736-18679-base-import-setlist.log | 20261222-234419-26735-after-import-setlist.log |
+| removed-member-code | 8/0 | 8/0 | yes | 20261222-222251-18723-base-removed-member-code.log | 20261223-002321-29511-solo-removed-member-code.log |
+| security-headers | 7/0 | 7/0 | yes | 20261222-222344-18765-base-security-headers.log | 20261222-235039-27015-after-security-headers.log |
+| shared-setlists | 14/0 | 14/0 | yes | 20261222-222410-18807-base-shared-setlists.log | 20261222-235136-27067-after-shared-setlists.log |
+| ux-band-page | 21/0 | 21/0 | yes | 20261222-222539-18849-base-ux-band-page.log | 20261222-235315-27167-after-ux-band-page.log |
+| ux-collapse-everywhere | 6/0 | 6/0 | yes | 20261222-222645-18891-base-ux-collapse-everywhere.log | 20261222-235435-27267-after-ux-collapse-everywhere.log |
+| ux-layout-fix | 11/0 | 11/0 | yes | 20261222-222944-18933-base-ux-layout-fix.log | 20261222-235750-27383-after-ux-layout-fix.log |
+| ux-theme-sweep | 10/0 | 10/0 | yes | 20261222-223145-18975-base-ux-theme-sweep.log | 20261223-000010-27543-after-ux-theme-sweep.log |
+| hold-members | 29/0 | 29/0 | yes | 20261222-223514-19017-base-hold-members.log | 20261223-000406-27713-after-hold-members.log |
+| member-confirms | 6/0 | 6/0 | yes | 20261222-223743-19059-base-member-confirms.log | 20261223-000641-27896-after-member-confirms.log |
+| password | 0/0 | 0/0 | yes | 20261222-223914-19101-base-password.log | 20261223-003148-30785-s2-password.log |
+
+**Every converted check has the same ok count as base**, except check:guest, which is red at base on this laptop (see below).
+"After" is the latest HEAD run of each check: the s1 runner's row where that run was clean, or an s2 run alone (`solo-*`, `s2-*`) where s1's
+row went red. Before s2 reruns, lyric-edit (26/1, L13), edit-cleanup (8/1, R5), search (13/1), chordpro-phone (17/1) and
+removed-member-code (7/1) were red in s1's after run. Back then that runner, the bite-proof runner and the salvage verify were all running Workers
+and Chrome at once, and a different case failed each time (lyric-edit went red on L4 in the salvage verify and on L13 in the runner). Each
+one, run alone in s2 on a quiet box, matched its base count exactly with 0 FAIL. A red caused by the change would not clear on a quiet
+rerun. edit-cleanup R5 is check:one-copy, which had read another check's live `worker/.wrangler/tmp` bundle (one-copy alone: 42 ok, 0 FAIL).
+
+chordpro-phone's s1 red is worth naming: `no Songs tab on .band-page to tap at #/band/...?s=members`. While a band page loads, it draws
+`.band-page[data-view=band]` with no tabs (`src/band-page.tsx:625`). The check waits for that and taps at once. The base
+`app.click("Songs")` taps in the same instant and would throw `a Songs button to tap`, so this race was there before the change. The helper keeps
+the exact one-try tap the brief asks for. A later cook could have the check wait for `bandPageReady` first.
+
+**s2 alone, the checks red at base or flock-family** (logs in C:/Users/guard/cooks/runs/My-Lead-Sheet_bands-checks-nav-helpers-s2_20261222-232236/tool-logs):
+- check:guest: exit 1, 26 ok / 7 FAIL, the **same 7 FAIL lines as base** (all "Get ready" to tap / tonight's charts). It is red at base
+  on this laptop, the change does not touch it, and check:guest's taps (`openBandSection(..., "Gigs")`) passed. Goal item 1 is **not met** for it.
+  s1's after row was 27/6, one fewer flaky FAIL than base. (20261223-002704-30692-s2-guest.log)
+- check:account-signout-handles: exit 1, 13 ok / 1 FAIL, the same `prefill ... TypeError: Cannot read properties of undefined (reading
+  'control')` as base. It is red at base, and goal item 1 is **not met** for it. (20261223-003037-30741-s2-account-signout-handles.log)
+- check:password: exit 0, `check:password passed: ...`, run alone (this Windows box has no `flock`, so nothing else was running).
+  Base was also exit 0. (20261223-003148-30785-s2-password.log)
+- check:one-copy (not briefed, but check:edit-cleanup R5 runs it): exit 0, 42 ok. (20261223-002540-29679-solo-one-copy.log)
+
+
 
 ## Bite proofs
 
-BITES_PENDING
+Each helper's one `tapFound(...)` call was swapped for a no-op (`(async () => {})`) in a scratch worktree of HEAD
+(`%TEMP%\mls-nav-bite`, restored and clean after each, script `%TEMP%\mls-nav-run\bites.sh`). Then every converted check that
+imports that helper was run. The brief asks for three bites; a fourth (`openBandInvite` + `resetBandLink`) was added. Logs are in the
+s0/s1 tool-logs folder.
+
+**Red lists.** `openSection`: account-signout-handles, e2e-walks, join-links, setlist-code, ux-preview-entry (5 of 5).
+`leaveScreen`: chat, chord-edit, e2e-walks, edit-cleanup, gig-plan, lyric-edit, routes, save-on-exit (8 of 8).
+`openBandSection`: a11y-basics, band-library, band-song-dupes, chordpro-phone, e2e-walks, gig-date-display, gig-plan,
+guest-pass-revoke, guest-week, guest, import-setlist, search, setlist-code, ux-band-page, ux-collapse-everywhere, ux-layout-fix,
+ux-plan-gig-route (17 of 21). invite: band-move, member-confirms, removed-member-code, security-headers, bands (5 of 5).
+account-signout-handles and guest are red at base too (1 and 7 FAILs). Under the bite they gain new FAILs: account-signout-handles
+goes 1 to 5 ("no way back asks ... timed out"), and guest gets "the pass screen says plainly that a screenshot can't be stopped: timed
+out waiting for tonight's gig card", which base never fails.
+
+**Green under a bite, examined by hand.**
+- a11y-basics under `openSection`: expected. Its local `openSection` is a band-tab function built on `openBandSection`, and it
+  went red under that bite.
+- band-settings, bands, chat, shared-setlists under `openBandSection`: each one's band-tab tap is a **Members** tap on a band page
+  that was just opened. A band page opens on its last section, else Members (`src/route.ts` `sectionOf`), so the tap lands where
+  the page already is. The old `app.click("Members", ...)` was just as redundant; a no-op tap shows it. bands still goes red
+  under the invite bite, and check:nav-helpers proves `openBandSection` lands on all four sections from other sections.
+  (Proposed EDGE-CASES row EC-NEW-1.)
+
+**Green in all three required bites, by design** (they import no tapping helper the three bites touch):
+- gig-plan-record, gig-songs, tab-retire, ux-plan-gig-route (reads only): they read `bandSectionSelected` / `sectionSelected` /
+  `bandSectionNames` expressions. ux-plan-gig-route also taps through `openBandSection` and went red under that bite.
+- ux-theme-sweep: its sweep table takes `bandSectionTab`, `bandSectionSelected`, `bandInviteButton("qr")` and `inviteShown()` as
+  expressions and taps through its own sweep driver, so a no-op `tapFound` does not reach it.
+- metronome-start (`BACK_ARROW`), hold-members (`bandInviteButton`), removed-member-code (`RESET_LINK_BUTTON`): real touches,
+  kept on purpose. They take only the element from the helper; removed-member-code went red under the invite bite.
+- band-move, member-confirms, security-headers: they use only `openBandInvite` / `resetBandLink` / `inviteShown`, and all
+  went red under the invite bite.
+- friends, password: no conversion. Their only "Back" taps are sheet Backs (see above).
+
+### `openSection` made a no-op
+
+| Check | Exit | ok/FAIL | Red? | First FAIL | Log |
+|---|---|---|---|---|---|
+| a11y-basics | 0 | 9/0 | green |  | 20261222-225152-21812-bite-openSection-a11y-basics.log |
+| account-signout-handles | 1 | 9/5 | RED | FAIL no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it: timed out  | 20261222-225303-21925-bite-openSection-account-signout-handles.log |
+| e2e-walks | 1 | 12/10 | RED | FAIL walk 2 song @ Fold 7 folded 344x882: the My Songs tab opens the list | 20261222-225453-22103-bite-openSection-e2e-walks.log |
+| join-links | 1 | 12/2 | RED | FAIL Copy link puts the server's link on the clipboard on the Invite page and every Share link page: timed out waiting for the built-in Wors | 20261222-225603-22200-bite-openSection-join-links.log |
+| setlist-code | 1 | 7/4 | RED | FAIL opening a band shows Songs, Setlists, Chat, Gigs and Members, and band songs are not added to My Songs: timed out waiting for Setlists  | 20261222-225755-22315-bite-openSection-setlist-code.log |
+| ux-preview-entry | 1 | 1/2 | RED | FAIL when PREVIEW_OPEN_ACCESS is 1, a signed-out phone that opens Band is signed in with no login screen and can use Band: timed out waiting | 20261222-230008-22430-bite-openSection-ux-preview-entry.log |
+
+### `leaveScreen` made a no-op
+
+| Check | Exit | ok/FAIL | Red? | First FAIL | Log |
+|---|---|---|---|---|---|
+| chat | 1 | 15/0 | RED |  | 20261222-230220-22479-bite-leaveScreen-chat.log |
+| chord-edit | 1 | 24/1 | RED | FAIL C10 saved, Original untouched: timed out waiting for save prompt at http://127.0.0.1:51348/?n=42#/song/931 | 20261222-230428-22523-bite-leaveScreen-chord-edit.log |
+| e2e-walks | 1 | 18/4 | RED | FAIL walk 4 live @ Fold 7 folded 344x882: ending Live returns to Setlists | 20261222-230641-22567-bite-leaveScreen-e2e-walks.log |
+| edit-cleanup | 1 | 6/4 | RED | FAIL setup: timed out waiting for the save question at http://127.0.0.1:58470/#/song/8801 | 20261222-230832-22655-bite-leaveScreen-edit-cleanup.log |
+| gig-plan | 1 | 11/1 | RED | FAIL a lineup phone downloads the pack, goes offline and opens every song: timed out waiting for back on the gig view at http://localhost:54 | 20261222-230917-22743-bite-leaveScreen-gig-plan.log |
+| lyric-edit | 1 | 21/6 | RED | FAIL L4 every way to end: Back button: input or Done still up ({"count":1,"focused":true,"value":"Paper boats on a four silver tide","start" | 20261222-231041-22787-bite-leaveScreen-lyric-edit.log |
+| routes | 1 | 37/1 | RED | FAIL 9b. #/setlists/nope/ opened fresh (a reload, signed in) is the same missing page, and the header's Back opens Setlists | 20261222-232016-22915-bite-leaveScreen-routes.log |
+| save-on-exit | 1 | 15/32 | RED | FAIL X2 Back asks once: the list shows with one question naming the song and exactly Save and Don't save; an untouched or undone song asks n | 20261222-232211-23001-bite-leaveScreen-save-on-exit.log |
+
+### `openBandSection` made a no-op
+
+| Check | Exit | ok/FAIL | Red? | First FAIL | Log |
+|---|---|---|---|---|---|
+| a11y-basics | 1 | 8/1 | RED | FAIL band tabs DOM: every [role=tab] is a button the tablist holds directly, nothing interactive inside a tab, exactly one aria-selected=tru | 20261222-232542-23270-bite-openBandSection-a11y-basics.log |
+| band-library | 1 | 9/0 | RED |  | 20261222-232643-23409-bite-openBandSection-band-library.log |
+| band-settings | 0 | 6/0 | green |  | 20261222-232714-23461-bite-openBandSection-band-settings.log |
+| band-song-dupes | 1 | 10/0 | RED |  | 20261222-232752-23545-bite-openBandSection-band-song-dupes.log |
+| bands | 0 | 12/0 | green |  | 20261222-232818-23631-bite-openBandSection-bands.log |
+| chat | 0 | 17/0 | green |  | 20261222-232946-24182-bite-openBandSection-chat.log |
+| chordpro-phone | 1 | 17/1 | RED | FAIL P11: share to a band, send to a friend, and mint a copy code each send { chordpro }: a + Add songs button to tap | 20261222-233106-24650-bite-openBandSection-chordpro-phone.log |
+| e2e-walks | 1 | 20/2 | RED | FAIL walk 5 band @ Fold 7 folded 344x882: the band page is on songs | 20261222-233211-24758-bite-openBandSection-e2e-walks.log |
+| gig-date-display | 1 | 15/1 | RED | FAIL an existing past gig still opens and edits: Edit songs on its card saves a new order: timed out waiting for the passed gig's card in Gi | 20261222-233340-24867-bite-openBandSection-gig-date-display.log |
+| gig-plan | 1 | 6/6 | RED | FAIL an admin or the leader plans a gig from a band setlist and the card is pinned in the band chat: a Plan a gig button to tap | 20261222-233436-25248-bite-openBandSection-gig-plan.log |
+| guest-pass-revoke | 1 | 2/6 | RED | FAIL "end line date" in app: passes ending today, tomorrow and in 7 days each show a calendar date: timed out waiting for tonight's gig card | 20261222-233547-25827-bite-openBandSection-guest-pass-revoke.log |
+| guest-week | 1 | 10/1 | RED | FAIL panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at | 20261222-233706-25927-bite-openBandSection-guest-week.log |
+| guest | 1 | 26/7 | RED | FAIL the pass screen says plainly that a screenshot can't be stopped: timed out waiting for tonight's gig card at http://localhost:57101/?b= | 20261222-233816-26164-bite-openBandSection-guest.log |
+| import-setlist | 1 | 4/30 | RED | FAIL no setlists shows only Create: timed out waiting for the Gigs section at http://localhost:51633/#/band/band_YCBHVUk8kP6CEu670U6sjw?s=me | 20261222-234303-26677-bite-openBandSection-import-setlist.log |
+| search | 1 | 1/0 | RED |  | 20261222-234800-26813-bite-openBandSection-search.log |
+| setlist-code | 1 | 10/1 | RED | FAIL opening a band shows Songs, Setlists, Chat, Gigs and Members, and band songs are not added to My Songs: timed out waiting for the band' | 20261222-234840-26863-bite-openBandSection-setlist-code.log |
+| shared-setlists | 0 | 14/0 | green |  | 20261222-234946-26963-bite-openBandSection-shared-setlists.log |
+| ux-band-page | 1 | 12/9 | RED | FAIL Band songs stay here shows and Add songs opens the My Songs picker: timed out waiting for the Songs section at http://localhost:51740/# | 20261222-235147-27111-bite-openBandSection-ux-band-page.log |
+| ux-collapse-everywhere | 1 | 2/4 | RED | FAIL a band song sheet folds its top on scroll down and unfolds on scroll up or a bar tap, like My songs: timed out waiting for the Songs se | 20261222-235415-27221-bite-openBandSection-ux-collapse-everywhere.log |
+| ux-layout-fix | 1 | 9/2 | RED | FAIL the last item on every main page is fully visible or reachable by scrolling, including with a realistic iPhone safe-area-inset-bottom,  | 20261222-235602-27325-bite-openBandSection-ux-layout-fix.log |
+| ux-plan-gig-route | 1 | 8/5 | RED | FAIL Plan gig opens at its route from the next-gig card and from a setlist row with that setlist named: timed out waiting for the Gigs secti | 20261222-235805-27431-bite-openBandSection-ux-plan-gig-route.log |
+
+### `invite` made a no-op
+
+| Check | Exit | ok/FAIL | Red? | First FAIL | Log |
+|---|---|---|---|---|---|
+| band-move | 1 | 5/0 | RED |  | 20261222-235942-27497-bite-invite-band-move.log |
+| member-confirms | 1 | 5/1 | RED | FAIL remove sentence: timed out waiting for Show as QR at http://localhost:53808/#/band/band_FgV_Q9UDNeHIYs51wsG0Sw?s=members | 20261223-000035-27591-bite-invite-member-confirms.log |
+| removed-member-code | 1 | 4/4 | RED | FAIL reset asks: timed out waiting for Show as QR with Reset link at http://localhost:58835/#/band/band_AWLspVZTlt6A0Buc1y2KKw?s=members | 20261223-000234-27655-bite-invite-removed-member-code.log |
+| security-headers | 1 | 6/1 | RED | FAIL share link (/c/...) and the QR landing page keep working with the headers: timed out waiting for the QR code at http://localhost:49540/ | 20261223-000410-27757-bite-invite-security-headers.log |
+| bands | 1 | 8/0 | RED |  | 20261223-000503-27813-bite-invite-bands.log |
+
+
 
 ## CI Deep verify
 
@@ -94,4 +256,11 @@ run it and paste the link here.
 
 ## EVIDENCE
 
-EVIDENCE_PENDING
+| Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
+|---|---|---|---|
+| helpers land where they say | check:nav-helpers green x3 in s2 (exit 0, 9 ok / 0 FAIL each), plus once in s1 | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_bands-checks-nav-helpers-s2_20261222-232236/tool-logs/20261223-002413-29553-solo-nav-helpers.log, -002440-29595-, -002507-29637- |
+| no check lost a case | ok-line table above: 40 of 41 converted or classified checks have the same ok count as base. check:guest (red at base, the same 7 FAIL lines, 26 ok both in s2 and at base) and check:password (judged on exit 0 and its passed line) are the exceptions. No assert removed (Rule flips list every changed one) | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_bands-checks-nav-helpers_20261222-212703/tool-logs/*-base-*.log, *-after-*.log; C:/Users/guard/cooks/runs/My-Lead-Sheet_bands-checks-nav-helpers-s2_20261222-232236/tool-logs/*-solo-*.log, *-s2-*.log |
+| helpers are really used | three bite proofs (plus an invite bite): openSection 5/5 red, leaveScreen 8/8 red, openBandSection 17/21 red; the 4 greens are Members taps on a page already on Members (explained); green-in-all-three checks explained by hand | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_bands-checks-nav-helpers_20261222-212703/tool-logs/*-bite-*.log; %TEMP%/mls-nav-run/bite-*.tsv |
+| product untouched | `git diff --name-only origin/mls-int-20261113...HEAD`: scripts/ (42 files: 39 converted checks, nav-shell.ts, nav-band.ts, check-nav-helpers.ts), package.json (one `check:nav-helpers` line), and this report folder only | PASS | git (command in this report) |
+| full set green | CI Deep verify: no run. The branch is not pushed (the cook never pushes). check:guest and check:account-signout-handles are red here at base too | UNPROVEN | none |
+

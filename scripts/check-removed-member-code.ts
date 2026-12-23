@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { bandPageReady, inviteShown, openBandInvite, RESET_LINK_BUTTON } from "./nav-band.ts";
 
 /**
  * check:removed-member-code — a removed player who opens the band invite they had before Remove is told the truth:
@@ -146,7 +147,7 @@ try {
   /** After any way out of the ask: it is gone, and Reset link is back, enabled and focused. */
   const askClosedOnReset = (what: string) =>
     until(
-      `!(${askNode}) && !(${pageButton(WORDS.yes)}) && !!(${pageButton(WORDS.resetLink)}) && !(${pageButton(WORDS.resetLink)}).disabled && document.activeElement === ${pageButton(WORDS.resetLink)}`,
+      `!(${askNode}) && !(${pageButton(WORDS.yes)}) && !!(${RESET_LINK_BUTTON}) && !(${RESET_LINK_BUTTON}).disabled && document.activeElement === ${RESET_LINK_BUTTON}`,
       what,
       10000,
     );
@@ -177,9 +178,9 @@ try {
     await site.evaluate(`location.hash = "#/songs"`);
     await until(`!document.querySelector(".band-page")`, "the band page to close");
     await site.evaluate(`location.hash = ${js(`#/band/${porch}`)}`);
-    await until(`document.querySelector(".band-page")?.dataset.band === ${js(porch)} && !!document.querySelector(".band-page .band-tabs")`, "Porch Band's page", 15000);
-    await app.click("Show as QR", `document.querySelector(".band-page-top")`);
-    await until(`document.querySelector(".band-page")?.dataset.view === "invite" && !!(${pageButton(WORDS.resetLink)})`, "Show as QR with Reset link", 15000);
+    await until(bandPageReady(porch), "Porch Band's page", 15000);
+    await openBandInvite(site, "qr");
+    await until(`${inviteShown()} && !!(${RESET_LINK_BUTTON})`, "Show as QR with Reset link", 15000);
   };
 
   await check("removed old link", async () => {
@@ -242,22 +243,22 @@ try {
     const oldCode = ok(await appCalls("/api/codes", { kind: "band", bandId: porch }), "Porch Band's invite").code as string;
     const sent = await resets();
 
-    await tap(pageButton(WORDS.resetLink), "Reset link");
+    await tap(RESET_LINK_BUTTON, "Reset link");
     await until(`!!(${askNode})`, "the Reset the link? ask", 5000);
     assert.equal(await site.evaluate<boolean>(`!!(${pageButton(WORDS.yes)}) && !!(${pageButton(WORDS.cancel)})`), true, "the ask offers Yes, reset and Cancel");
     assert.equal(await site.evaluate<boolean>(`document.activeElement === ${pageButton(WORDS.cancel)}`), true, "focus moves to Cancel when the ask opens");
-    assert.equal(await site.evaluate<boolean>(`!!(${pageButton(WORDS.resetLink)})`), false, "Reset link itself has turned into the question");
+    assert.equal(await site.evaluate<boolean>(`!!(${RESET_LINK_BUTTON})`), false, "Reset link itself has turned into the question");
     await settle(500);
     assert.equal(await resets(), sent, "asking sent no reset");
 
     await tap(pageButton(WORDS.cancel), "Cancel");
-    await until(`!(${askNode}) && !!(${pageButton(WORDS.resetLink)})`, "Cancel to take the ask away", 5000);
+    await until(`!(${askNode}) && !!(${RESET_LINK_BUTTON})`, "Cancel to take the ask away", 5000);
     await settle(300);
     assert.equal(await resets(), sent, "Cancel sent no reset");
-    assert.equal(await site.evaluate<boolean>(`document.activeElement === ${pageButton(WORDS.resetLink)}`), true, "focus is back on Reset link");
+    assert.equal(await site.evaluate<boolean>(`document.activeElement === ${RESET_LINK_BUTTON}`), true, "focus is back on Reset link");
     ok(await ann.call("/api/bands/join", { code: oldCode }), "after Cancel the old link still works");
 
-    await tap(pageButton(WORDS.resetLink), "Reset link again");
+    await tap(RESET_LINK_BUTTON, "Reset link again");
     await until(`!!(${askNode})`, "the ask again", 5000);
     await tap(pageButton(WORDS.yes), "Yes, reset");
     await noticeHas("Link reset.", "the Link reset notice");
@@ -268,7 +269,7 @@ try {
     assert.notEqual(fresh, oldCode, "and Show as QR has a new one");
     ok(await dana.call("/api/bands/join", { code: fresh }), "which works");
     assert.equal(await site.evaluate<boolean>(`!!(${askNode})`), false, "the ask is gone after Yes");
-    await until(`document.activeElement === ${pageButton(WORDS.resetLink)}`, "focus back on Reset link after Yes", 5000);
+    await until(`document.activeElement === ${RESET_LINK_BUTTON}`, "focus back on Reset link after Yes", 5000);
   });
 
   await check("reset ask screens 360-1280 px, day and stage", async () => {
@@ -284,7 +285,7 @@ try {
           const vw = await site.evaluate<number>("innerWidth");
           const reset = await box(pageButton(WORDS.resetLink));
           assert.ok(reset && reset.h >= 44 && reset.w >= 44 && reset.lines === 1 && reset.left >= 0 && reset.right <= vw, `Reset link is a one-line 44 px target at ${where} (${js(reset)})`);
-          await tap(pageButton(WORDS.resetLink), `Reset link at ${where}`);
+          await tap(RESET_LINK_BUTTON, `Reset link at ${where}`);
           await until(`!!(${askNode})`, `the ask at ${where}`, 5000);
           const ask = await box(askNode);
           assert.ok(ask && ask.left >= 0 && ask.right <= vw && ask.h > 0, `the ask is on screen at ${where} (${js(ask)})`);
@@ -310,7 +311,7 @@ try {
     await openInvite();
     const held = ok(await appCalls("/api/codes", { kind: "band", bandId: porch }), "Porch Band's invite before the Yes").code as string;
     const sent = await resets();
-    await tap(pageButton(WORDS.resetLink), "Reset link");
+    await tap(RESET_LINK_BUTTON, "Reset link");
     await until(`!!(${askNode})`, "the ask", 5000);
     await offline(true);
     try {
@@ -325,7 +326,7 @@ try {
     assert.equal(await resets(), sent + 1, "one reset was tried, and nothing is resent when the signal comes back");
     ok(await lee.call("/api/bands/join", { code: held }), "the old link still works, since nothing was reset");
 
-    await tap(pageButton(WORDS.resetLink), "Reset link once the signal is back");
+    await tap(RESET_LINK_BUTTON, "Reset link once the signal is back");
     await until(`!!(${askNode}) && !(${pageButton(WORDS.yes)}).disabled`, "the ask again, ready for a tap", 5000);
     await tap(pageButton(WORDS.cancel), "Cancel");
     await askClosedOnReset("Cancel to close the ask");
@@ -336,13 +337,13 @@ try {
     const annCode = ok(await ann.call("/api/codes", { kind: "band", bandId: porch }), "Ann's invite").code as string;
     await openInvite();
     const sent = await resets();
-    await tap(pageButton(WORDS.resetLink), "Reset link");
+    await tap(RESET_LINK_BUTTON, "Reset link");
     await until(`!!(${askNode})`, "the ask", 5000);
     ok(await ann.call("/api/bands/remove-admin", { bandId: porch, userId: samId }), "Ann, on her phone, makes Sam a member");
     try {
       await tap(pageButton(WORDS.yes), "Yes, reset after the role is gone");
       await until(`(${pageAlert}).includes(${js(WORDS.notAdmin)})`, "the server's refusal", 15000);
-      await until(`!(${askNode}) && !(${pageButton(WORDS.yes)}) && !(${pageButton(WORDS.resetLink)})`, "the ask and Reset link to go away", 10000);
+      await until(`!(${askNode}) && !(${pageButton(WORDS.yes)}) && !(${RESET_LINK_BUTTON})`, "the ask and Reset link to go away", 10000);
       assert.ok(!(await site.evaluate<string>(pageNotice)).includes(WORDS.linkReset), "no Link reset notice");
       assert.equal(await resets(), sent + 1, "one reset was asked for");
       ok(await terry.call("/api/bands/join", { code: annCode }), "Ann's link was not stopped");

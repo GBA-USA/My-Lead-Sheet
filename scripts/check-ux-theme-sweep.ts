@@ -6,6 +6,7 @@ import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import { openMetronomeSheet, setMetronome } from "./metronome-page.ts";
+import { BAND_SECTION_NAMES, bandInviteButton, type BandSectionName, bandSectionSelected, bandSectionTab, inviteShown } from "./nav-band.ts";
 
 /**
  * U8, the theme sweep (UX-PLAN U8). One case per pass condition, named by its text. The walk visits every route in the
@@ -571,12 +572,12 @@ try {
   await site.evaluate(`document.querySelector(".room .chat-composer button[type=submit]").click()`);
   await app.until(`[...document.querySelectorAll(".chat-bubble")].some((b) => b.textContent.includes("Soundcheck at six"))`, "the message in the room", 15000);
 
-  const sectionStop = (label: string): Stop => ({
+  const sectionStop = (label: BandSectionName): Stop => ({
     name: `band page ${label}`,
     hash: `#/band/${bandId}`,
     ready: bandReady,
-    tap: button(label, `${bandPage}?.querySelector(".band-tabs")`),
-    opened: `[...${bandPage}.querySelectorAll(".band-tabs [role=tab]")].some((tab) => tab.getAttribute("aria-selected") === "true" && tab.textContent.includes(${js(label)}))`,
+    tap: bandSectionTab(bandId, label),
+    opened: bandSectionSelected(bandId, label),
     kind: "band",
   });
   const signedIn: Stop[] = [
@@ -590,10 +591,10 @@ try {
     { name: "Send sheet", hash: SONG, ready: `!!document.querySelector(".send-btn")`, tap: `document.querySelector(".send-btn")`, opened: `!!document.querySelector(".send-song-sheet")` },
     { name: "song with a change", hash: SONG, ready: `!!document.querySelector("[aria-label='Transpose up']")`, tap: `document.querySelector("[aria-label='Transpose up']")`, opened: `location.hash === ${js(SONG)} ? ((location.hash = "#/songs"), false) : !!${QUESTION}` },
     // Four band tabs; the band's setlists open under Setlists > Shared with me by the old link (cook band-setlists-tab-retire).
-    ...["Songs", "Chat", "Gigs", "Members"].map(sectionStop),
+    ...BAND_SECTION_NAMES.map(sectionStop),
     { name: "band Setlists in Shared with me", hash: `#/band/${bandId}?s=setlists`, ready: `!!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row[aria-current=true]")` },
     { name: "band status panel", hash: `#/band/${bandId}`, ready: `${bandReady} && !!document.querySelector(".band-status-face")`, tap: `document.querySelector(".band-status-face")`, opened: `!!document.querySelector(".band-status-sheet")` },
-    { name: "band invite QR", hash: `#/band/${bandId}`, ready: bandReady, tap: button("Show as QR", bandPage), opened: `${bandPage}?.dataset.view === "invite"` },
+    { name: "band invite QR", hash: `#/band/${bandId}`, ready: bandReady, tap: bandInviteButton("qr"), opened: inviteShown() },
     { name: "plan gig", hash: `#/band/${bandId}/plan/${gigId}?setlist=${setlistId}`, ready: `!!document.querySelector(".plan-gig")` },
     { name: "gig view", hash: `#/gig/${bandId}/${gigId}`, ready: `!!document.querySelector(${js(`.gig-view[data-gig="${gigId}"] .gig-now`)}) && !!document.querySelector(".gig-view .band-status-face")`, kind: "gig" },
     { name: "gig sheet", hash: `#/gig/${bandId}/${gigId}/0`, ready: `!!document.querySelector(".sheet .sheet-name")`, kind: "stage" },

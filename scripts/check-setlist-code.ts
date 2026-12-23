@@ -8,6 +8,8 @@ import type { ChatMessage } from "../src/chat-model.ts";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { BAND_SECTION_NAMES, bandSectionNames, openBandSection, type BandSectionName } from "./nav-band.ts";
+import { openSection, SECTION_NAMES, sectionNames, type SectionName } from "./nav-shell.ts";
 
 /**
  * C13b, setlist codes and the Bands tab (FABLE-PLAN C13b, PLAN.md 9.3, 8.1). One case per pass condition, named by
@@ -145,7 +147,7 @@ try {
     site.evaluate<Reply>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
   const bandsView = (name: string) =>
     app.until(`document.querySelector(".bands-sheet, .band-page")?.dataset.view === ${js(name)} && !document.querySelector(".bands-sheet, .band-page").textContent.includes("Loading")`, `the ${name} view`, 15000);
-  const bandTab = (name: string) => app.click(name, `document.querySelector(".band-tabs")`);
+  const bandTab = (name: BandSectionName) => openBandSection(site, null, name);
   // A band setlist's row is in Setlists > Shared with me (cook band-setlists-tab-retire); Show code is in its opened view.
   const setlistRow = (setlistId: string) => `document.querySelector(${js(`.shared-setlists .shared-setlist-row[data-key$="/${setlistId}"]`)})`;
   const openView = `document.querySelector(".shared-setlist-open")`;
@@ -179,9 +181,21 @@ try {
     return link.split("/c/")[1];
   };
   const finishSignUp = (name: string) => app.signUp(name);
-  const topTab = async (name: string) => {
-    await site.evaluate(`document.getElementById(${js(`tab-${name}`)}).click()`);
-    await settle();
+  // Landing a setlist code marks Shared with me's row and scrollIntoView folds the list chrome, which hides `.tabs`.
+  // A player scrolls back to the top (or taps the folded bar) so the tabs show, then taps one. `openSection` refuses a tab with no box.
+  const topTab = async (name: SectionName) => {
+    await site.evaluate(`(() => {
+      const el = document.getElementById("sheet-scroll");
+      if (!el) return false;
+      el.scrollTop = 0;
+      el.dispatchEvent(new Event("scroll"));
+      return true;
+    })()`);
+    await app.until(
+      `(() => { const el = document.getElementById(${js(`tab-${name}`)}); return !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden"; })()`,
+      `the ${name} top tab`,
+    );
+    await openSection(site, name);
   };
   const openBandFromTab = async () => {
     await topTab("bands");
@@ -238,7 +252,7 @@ try {
     await app.shot(shots && `${shots}/bands-tab-signed-out.png`);
     await finishSignUp("Sam Rivera");
     await app.library();
-    assert.deepEqual(await app.texts(".tabs [role=tab]"), ["My Songs", "Setlists", "Bands"], "three tabs: My Songs, Setlists, Bands");
+    assert.deepEqual(await sectionNames(site), Object.values(SECTION_NAMES), "three tabs: My Songs, Setlists, Bands");
     ok(await appCalls("/api/bands/join", { code: pInvite }), "Sam joins The Blue Notes");
     await topTab("songs");
     await topTab("bands");
@@ -252,7 +266,7 @@ try {
   await check("opening a band shows Songs, Setlists, Chat, Gigs and Members, and band songs are not added to My Songs", async () => {
     const before = await stored();
     await openBandFromTab();
-    assert.deepEqual(await app.texts(".band-tabs [role=tab]"), ["Songs", "Chat", "Gigs", "Members"], "the band page sections");
+    assert.deepEqual(await bandSectionNames(site), BAND_SECTION_NAMES, "the band page sections");
     await bandTab("Songs");
     await app.until(`document.querySelectorAll(".band-library-songs li").length === 3`, "the band's three songs");
     assert.deepEqual((await app.texts(".band-library-songs .band-library-name")).sort(), BAND_SONGS.map((song) => song.title).sort(), "Songs lists the band's charts");

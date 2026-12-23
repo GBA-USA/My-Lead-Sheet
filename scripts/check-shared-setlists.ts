@@ -9,6 +9,7 @@ import type { LibraryFile, Song } from "../src/types.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { openBandSection } from "./nav-band.ts";
 
 /**
  * Setlists in two sections (cook setlists-two-sections): Mine, and Shared with me with each band setlist this account
@@ -724,7 +725,7 @@ try {
     await waitShared(["Owl Set", "Bay Set", "Sam Set"], "Bea sees both bands' setlists");
     await s.evaluate(`window.__noReload = true; location.hash = ${js(`#/band/${tidesId}`)}`);
     await app.until(`document.querySelector(".band-page")?.dataset.view === "band" && !document.querySelector(".band-page").textContent.includes("Loading")`, "The Low Tides page", 15000);
-    await app.click("Members", `document.querySelector(".band-tabs")`);
+    await openBandSection(s, tidesId, "Members");
     await app.click("Leave band");
     await app.click("Yes, leave The Low Tides");
     await app.until(`location.hash === "#/bands"`, "the Bands tab after leaving", 15000);

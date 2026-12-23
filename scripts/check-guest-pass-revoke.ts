@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { appPage, readQr, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { bandPageReady, openBandSection } from "./nav-band.ts";
 
 /**
  * guest-pass-revoke (VET2 D10, D11, D12 revoke half). UI-only check; one case per pass condition, named by it.
@@ -278,8 +279,8 @@ try {
   const openGuests = async () => {
     await site.send("Network.setBlockedURLs", { urls: [] });
     await site.send("Page.navigate", { url: `${origin}/?r=${(navSeq += 1)}#/band/${BAND_ID}` });
-    await waitFor(`!!document.querySelector(${js(`.band-page[data-band="${BAND_ID}"] .band-tabs`)})`, "the band page");
-    await app.click("Gigs", `document.querySelector(".band-tabs")`);
+    await waitFor(bandPageReady(BAND_ID), "the band page");
+    await openBandSection(site, BAND_ID, "Gigs");
     await waitFor(`!!${card}`, "tonight's gig card");
     await clickIn(card, "Guests");
     await waitFor(`!!${guestsPanel}`, "the Guests panel");

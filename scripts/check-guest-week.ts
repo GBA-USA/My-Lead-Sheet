@@ -9,6 +9,7 @@ import { build, type Plugin } from "esbuild";
 import { startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { bandPageReady, openBandSection } from "./nav-band.ts";
 
 /**
  * signin-guest-week (docs/PLAN-signin-guest.md 3.5; Terry decisions 3 and 7, Q1 and Q10): every guest pass runs a flat
@@ -392,8 +393,8 @@ try {
       await site.send("Network.setCookie", { name, value, url: origin, path: "/", secure: true, httpOnly: true });
       await site.evaluate(`localStorage.setItem("leadSheetsSignedIn", ${js(terry.userId)})`);
       await site.send("Page.navigate", { url: `${origin}/?as=terry#/band/${bandId}` });
-      await waitFor(`!!document.querySelector(${js(`.band-page[data-band="${bandId}"] .band-tabs`)})`, "the band page", 15000);
-      await app.click("Gigs", `document.querySelector(".band-tabs")`);
+      await waitFor(bandPageReady(bandId), "the band page", 15000);
+      await openBandSection(site, bandId, "Gigs");
       await waitFor(`!!${card}`, "tonight's gig card");
       await tap("Guests", card);
       await waitFor(`!!${card}?.querySelector(".guest-passes li")`, "the Guests list");

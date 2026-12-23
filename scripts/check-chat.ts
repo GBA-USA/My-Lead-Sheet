@@ -20,6 +20,8 @@ import {
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { openBandSection } from "./nav-band.ts";
+import { leaveScreen } from "./nav-shell.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save the Messages screens at phone size. */
@@ -264,7 +266,7 @@ async function appChecks() {
       await site.evaluate(`location.hash = "#/songs"`);
       await app.library();
     };
-    const back = () => site.evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
+    const back = () => leaveScreen(site);
     const bubbles = () => app.texts(".chat-bubble");
     const waiting = () => site.evaluate<number>(`document.querySelectorAll(".chat-waiting").length`);
     const fitsPhone = async (what: string) => {
@@ -368,7 +370,7 @@ async function appChecks() {
     await app.openBands();
     await app.until(`document.querySelector(".bands-sheet")?.dataset.view === "list" && document.querySelectorAll(".bands-list li").length > 0`, "the Bands list");
     await app.click("Open");
-    await app.click("Members", `document.querySelector(".band-tabs")`);
+    await openBandSection(site, null, "Members");
     await app.until(`document.querySelectorAll(".bands-members li").length === 2`, "the Members list");
     await app.click("Message", `[...document.querySelectorAll(".bands-members li")].find((li) => li.textContent.startsWith("Terry Bass"))`);
     await onDm("Terry Bass");

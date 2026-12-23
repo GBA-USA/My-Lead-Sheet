@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { bandInviteButton } from "./nav-band.ts";
 
 /**
  * check:hold-members — the hold menu on a band's Members rows (src/band-page.tsx, src/hold-menu.tsx). A half-second
@@ -666,7 +667,7 @@ try {
     }
   });
 
-  const inviteButton = `[...document.querySelectorAll(".band-page-top button")].find((b) => b.textContent.trim() === "Invite")`;
+  const inviteButton = bandInviteButton("share");
   const noticeText = () => site.evaluate<string>(`document.querySelector(".bands-notice")?.textContent ?? ""`);
   /** A phone with no share sheet: Invite copies, and the copied text is kept in `__copied`. */
   const copyOnly = () =>
@@ -746,7 +747,7 @@ try {
   const viewName = () => site.evaluate<string>(`document.querySelector(".band-page")?.dataset.view ?? ""`);
   /** Sam opens Show as QR and his code shows; Ann's phone opens the shown link, so its payload is a live Porch Band code. */
   const openQr = async () => {
-    await tap(showButton("Show as QR"), "Show as QR");
+    await tap(bandInviteButton("qr"), "Show as QR");
     await until(`!!(${showButton("Copy link")}) && !!document.querySelector(".band-page .codes-link")`, "Sam's code on Show as QR", 10000);
     const link = await site.evaluate<string>(`document.querySelector(".band-page .codes-link").textContent.trim()`);
     const code = link.split("/c/")[1] ?? "";

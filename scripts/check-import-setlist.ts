@@ -8,6 +8,7 @@ import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { type BandSectionName, bandSectionSelected, openBandSection } from "./nav-band.ts";
 
 /**
  * import-setlist: Plan a gig opens a Setlist step first (cook brief import-setlist). One case per pass condition, named by it.
@@ -299,12 +300,9 @@ try {
     await site.evaluate(`location.hash = ${js(`#/band/${bandId}`)}`);
     await onPage(bandId);
   };
-  const section = async (bandId: string, name: string) => {
-    await app.click(name, `${page(bandId)}?.querySelector(".band-tabs")`);
-    await app.until(
-      `${page(bandId)}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`,
-      `the ${name} section`,
-    );
+  const section = async (bandId: string, name: BandSectionName) => {
+    await openBandSection(site, bandId, name);
+    await app.until(bandSectionSelected(bandId, name), `the ${name} section`);
   };
   /** The band's setlists, under Setlists > Shared with me since the band tab went (cook band-setlists-tab-retire); the old link lands there. */
   const sharedOf = async (bandId: string) => {

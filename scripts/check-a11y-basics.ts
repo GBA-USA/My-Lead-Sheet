@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { type BandSectionName, bandSectionTab, openBandSection } from "./nav-band.ts";
 
 /**
  * Screen-reader basics (VET3 V3-21, V3-22, V3-23). Real headless Chrome (`CHROME`) against the built app and a local Worker.
@@ -152,11 +153,9 @@ try {
       "the band page",
       15000,
     );
-  const openSection = async (name: string) => {
-    const tapped = await site.evaluate<boolean>(
-      `(() => { const tab = [...(${page}?.querySelectorAll(".band-tabs [role=tab]") ?? [])].find((t) => t.textContent.trim().startsWith(${js(name)})); const target = tab?.tagName === "BUTTON" ? tab : tab?.querySelector("button"); target?.click(); return !!target; })()`,
-    );
-    assert.ok(tapped, `a ${name} tab to tap`);
+  const openSection = async (name: BandSectionName) => {
+    assert.ok(await site.evaluate<boolean>(`!!(${bandSectionTab(bandId, name)})`), `a ${name} tab to tap`);
+    await openBandSection(site, bandId, name);
     await until(
       `(${page}?.querySelector(".band-tabs [aria-selected=true]")?.textContent ?? "").trim().startsWith(${js(name)})`,
       `the ${name} section`,
@@ -228,7 +227,7 @@ try {
       await screen(390);
       await openBand();
       assertTabDom(await tabDom(), "Songs", "Songs open");
-      for (const name of ["Members", "Gigs", "Chat", "Songs"]) {
+      for (const name of ["Members", "Gigs", "Chat", "Songs"] as const) {
         await openSection(name);
         assertTabDom(await tabDom(), name, `${name} open`);
       }

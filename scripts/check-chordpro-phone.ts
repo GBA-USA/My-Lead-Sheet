@@ -12,6 +12,7 @@ import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { openBandSection } from "./nav-band.ts";
 
 /**
  * Cook 3 (`chordpro-phone`): cases P1 to P17 of docs/PLAN-chordpro-backbone.md section 3,
@@ -1218,7 +1219,7 @@ try {
     await ui.type("New band", "P11 Band");
     await ui.click("Create band");
     await ui.until(`document.querySelector(".band-page")?.dataset.view === "band"`, "P11 Band page", 15000);
-    await ui.click("Songs", `document.querySelector(".band-tabs")`);
+    await openBandSection(s, null, "Songs");
     await ui.click("+ Add songs");
     const firstBuiltInTitle = seed.songs[0].title;
     await s.evaluate(`[...document.querySelectorAll(".band-library-pick-row")].find((b) => b.textContent.includes(${js(firstBuiltInTitle)}) && !b.disabled).click()`);

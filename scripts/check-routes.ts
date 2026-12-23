@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { Attempt, Link } from "../src/links/link.ts";
 import type { LinkRoute, RouteChoice } from "../src/routes.ts";
+import { BACK_ARROW, leaveScreen } from "./nav-shell.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const js = (value: unknown) => JSON.stringify(value);
@@ -500,7 +501,7 @@ const MISSING_SONG = "That song isn't in this library.";
 /** What the scroll area shows: the missing page's words and links, and which library screen, if any, is drawn. */
 const SCREEN = `(() => {
   const missing = document.querySelector("#sheet-scroll .missing");
-  const back = document.querySelector(".shell-header [aria-label=Back]");
+  const back = ${BACK_ARROW};
   return {
     missing: missing ? missing.innerText.replace(/\\s+/g, " ").trim() : null,
     links: missing ? [...missing.querySelectorAll("a")].map((a) => ({ name: a.textContent.trim(), href: a.getAttribute("href"), height: a.getBoundingClientRect().height, width: a.getBoundingClientRect().width })) : [],
@@ -548,7 +549,7 @@ async function missingCases(site: Site, page: ReturnType<typeof pageTools>, load
     await settle(400);
     truly((await page.evaluate<string | null>("localStorage.getItem('leadSheetsSignedIn')")) !== null, "this phone is signed in");
     isMissing(await screen(), MISSING_PAGE, "setlists", "#/setlists/nope/ after a reload");
-    await page.evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
+    await leaveScreen(page);
     await page.until(`document.querySelector("#sheet-scroll .setlists-actions")`, "Setlists after the header's Back");
     same((await screen()).missing, null, "no missing page left on Setlists");
   });

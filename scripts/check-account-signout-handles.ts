@@ -6,6 +6,7 @@ import { newSalt, passwordKey } from "../src/password.ts";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { openSection } from "./nav-shell.ts";
 
 /**
  * Sign out asks first when the account has no way back in, the next person on the phone sees a blank @name, and
@@ -319,7 +320,7 @@ try {
     "no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it",
     async () => {
       await fresh(open);
-      await site.evaluate(`document.getElementById("tab-bands").click()`);
+      await openSection(site, "bands");
       await app.until(
         `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`,
         "the Bands tab, signed in as a Preview account",
@@ -356,7 +357,7 @@ try {
       // A new launch on the Bands tab enters a new Preview account (once per launch); its plain Sign out asks too, and the answer signs it out.
       await site.send("Page.reload");
       await app.library();
-      await site.evaluate(`document.getElementById("tab-bands").click()`);
+      await openSection(site, "bands");
       await app.until(
         `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`,
         "the Bands tab as a new Preview account",
@@ -380,7 +381,7 @@ try {
     "no way back asks: answered with the server unreachable, the ask stays and keeps the account; one tap after reconnect signs out",
     async () => {
       await fresh(open);
-      await site.evaluate(`document.getElementById("tab-bands").click()`);
+      await openSection(site, "bands");
       await app.until(
         `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`,
         "the Bands tab, signed in as a Preview account",
@@ -420,7 +421,7 @@ try {
 
   await check("no way back asks: a tap before the sheet's slow opening /api/me reply keeps the ask up when the reply lands", async () => {
     await fresh(open);
-    await site.evaluate(`document.getElementById("tab-bands").click()`);
+    await openSection(site, "bands");
     await app.until(
       `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`,
       "the Bands tab, signed in as a Preview account",
@@ -468,7 +469,7 @@ try {
 
   await check("no way back asks: a slow opening /api/me that comes back signed out moves the ask to Sign in, not a stuck Account", async () => {
     await fresh(open);
-    await site.evaluate(`document.getElementById("tab-bands").click()`);
+    await openSection(site, "bands");
     await app.until(
       `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`,
       "the Bands tab, signed in as a Preview account",
@@ -515,7 +516,7 @@ try {
 
   await check("no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark", async () => {
     await fresh(open);
-    await site.evaluate(`document.getElementById("tab-bands").click()`);
+    await openSection(site, "bands");
     await app.until(
       `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`,
       "the Bands tab, signed in as a Preview account",

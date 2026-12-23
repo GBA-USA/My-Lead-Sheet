@@ -10,6 +10,7 @@ import { passwordKey } from "../src/password.ts";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { bandPageReady, openBandSection } from "./nav-band.ts";
 
 /**
  * C21c: a guest pass lets a fill-in player who isn't in the band open tonight's setlist and follow the gig for as long
@@ -613,14 +614,14 @@ try {
       const empty = ok(await terry.call("/api/bands/create", { name: "No Gigs Yet" }), "a band with no gig planned").bandId as string;
       await signedInAs(terry);
       await site.send("Page.navigate", { url: `${origin}/?b=1#/band/${empty}` });
-      await waitFor(`!!document.querySelector(${js(`.band-page[data-band="${empty}"] .band-tabs`)})`, "the empty band page");
-      await app.click("Gigs", `document.querySelector(".band-tabs")`);
+      await waitFor(bandPageReady(empty), "the empty band page");
+      await openBandSection(site, empty, "Gigs");
       await settle(800);
       assert.ok(!(await hasButton("Guests")), "with no gig planned there is no Guests button");
 
       await site.send("Page.navigate", { url: `${origin}/?b=2#/band/${bandId}` });
-      await waitFor(`!!document.querySelector(${js(`.band-page[data-band="${bandId}"] .band-tabs`)})`, "the band page");
-      await app.click("Gigs", `document.querySelector(".band-tabs")`);
+      await waitFor(bandPageReady(bandId), "the band page");
+      await openBandSection(site, bandId, "Gigs");
       const card = `document.querySelector(${js(`.band-page [data-gig="${gigId}"]`)})`;
       await waitFor(`!!${card}`, "tonight's gig card");
       await tap("Guests", card);
@@ -650,6 +651,7 @@ try {
       await signedInAs(quinn);
       await site.send("Page.navigate", { url: `${origin}/?q=1#/gig/${bandId}/${gigId}` });
       await waitFor(`!!document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`, "the guest's gig view");
+      await waitFor(`[...document.querySelectorAll(".gig-view button")].some((b) => b.textContent.trim() === "Get ready" && !b.disabled)`, "Get ready");
       await tap("Get ready");
       await waitFor(`document.body.textContent.includes("Elks Opener")`, "tonight's songs on the phone");
       const held = (await packsOnPhone()).find((pack) => pack.gig.gigId === gigId);
@@ -795,6 +797,7 @@ try {
       await signedInAs(who);
       await site.send("Page.navigate", { url: `${origin}/?${mark}=1#/gig/${bandId}/${gigId}` });
       await waitFor(`!!document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`, "the guest's gig view");
+      await waitFor(`[...document.querySelectorAll(".gig-view button")].some((b) => b.textContent.trim() === "Get ready" && !b.disabled)`, "Get ready");
       await tap("Get ready");
       await waitFor(`document.body.textContent.includes("Elks Opener")`, "tonight's songs on the phone");
       assert.equal(await packsFor(), 1, "the pack is on the guest's phone");

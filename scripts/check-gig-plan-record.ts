@@ -8,6 +8,7 @@ import type { ChatMessage } from "../src/chat-model.ts";
 import { againDraft, draftChanged, draftProblem, draftReducer, fitDraft, gigDraftKey, gigLine, newDraft, planBody, type GigDraft, type GigPlan } from "../src/gig-plan-model.ts";
 import type { passwordPlayer } from "./app-page.ts";
 import { gigDay, todayPlus } from "./gig-dates.ts";
+import { bandSectionSelected } from "./nav-band.ts";
 
 /**
  * P2, gigs and rehearsals become real plans and real records (persona PERSONA-FABLE-PLAN P2). One case per pass
@@ -216,7 +217,7 @@ async function boxCases() {
       await app.until(`!!document.querySelector(".bands-tab")`, "the Bands tab");
       await site.evaluate(`location.hash = ${js(`#/band/${bandId}?s=gigs`)}`);
       await onPage(bandId);
-      await app.until(`${page(bandId)}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === "Gigs" && !${page(bandId)}.textContent.includes("Loading")`, "the Gigs section", 15000);
+      await app.until(`${bandSectionSelected(bandId, "Gigs")} && !${page(bandId)}.textContent.includes("Loading")`, "the Gigs section", 15000);
     };
     const card = (bandId: string, id: string) => `${page(bandId)}?.querySelector(${js(`[data-gig="${id}"]`)})`;
     const cardText = (bandId: string, id: string) => site.evaluate<string>(`${card(bandId, id)}?.textContent ?? ""`);

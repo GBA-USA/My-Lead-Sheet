@@ -14,6 +14,7 @@ import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { leaveScreen } from "./nav-shell.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.LYRIC_EDIT_SHOTS;
@@ -889,7 +890,7 @@ try {
     await doubleTap(siteA, sPt.x, sPt.y, 120);
     const state = await inputState(siteA);
     if (state.count > 0) await clickDone(siteA);
-    await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await leaveScreen(siteA);
     await settle(250);
     const asked = await siteA.evaluate<boolean>(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`);
     const draftKeys = await siteA.evaluate<string[]>(`Object.keys(localStorage).filter((k) => k.startsWith("leadSheetsSongDraft"))`);
@@ -1138,7 +1139,7 @@ try {
 
     // 4. Back button
     await startEdit("four ");
-    await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await leaveScreen(siteA);
     await settle(250);
     await assertClosed("Back button");
     const backAsk = await siteA.evaluate<boolean>(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`);
@@ -1267,7 +1268,7 @@ try {
       "top",
       async () => {
         await siteA.send("Input.insertText", { text: "warm " });
-        await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+        await leaveScreen(siteA);
         await settle(250);
         const askUp = await siteA.evaluate<boolean>(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`);
         expect(askUp, "Back with keyboard up did not show save prompt");
@@ -1289,7 +1290,7 @@ try {
     await doubleTap(siteA, sPt.x, sPt.y, 120);
     if ((await inputState(siteA)).count !== 1) throw new Failed("double-tap did not open typing");
     await siteA.send("Input.insertText", { text: "old " });
-    await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await leaveScreen(siteA);
     await pageA.until(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`, "save prompt");
     await pageA.click("Save", `document.querySelector("[role=dialog]")`);
     await settle(200);
@@ -1311,7 +1312,7 @@ try {
     const sPt2 = await charCenter(siteA, ".chart .pair .lyrics", ORIG_LYRICS.indexOf("silver"));
     await doubleTap(siteA, sPt2.x, sPt2.y, 120);
     await siteA.send("Input.insertText", { text: "dropped " });
-    await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await leaveScreen(siteA);
     await pageA.until(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`, "save prompt for drop");
     await pageA.click("Don't save", `document.querySelector("[role=dialog]")`);
     await settle(200);
@@ -1350,7 +1351,7 @@ try {
     const revertedDraft = await siteA.evaluate<{ chart?: string } | null>(`JSON.parse(localStorage.getItem(${DRAFT_HERE(MAIN_ID)}) ?? "null")`);
     expect(revertedDraft !== null && revertedDraft.chart === undefined, `draft missing or still held chart after typing back to Original: ${js(revertedDraft)}`);
 
-    await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await leaveScreen(siteA);
     await settle(250);
     const askedDone = await siteA.evaluate<boolean>(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`);
     const hashDone = await siteA.evaluate<string>(`location.hash`);
@@ -1368,7 +1369,7 @@ try {
     const sPt4 = await charCenter(siteA, ".chart .pair .lyrics", TYPED_LYRICS.indexOf("silver"));
     await doubleTap(siteA, sPt4.x, sPt4.y, 120);
     for (let i = 0; i < 4; i += 1) await pressKey(siteA, "Backspace", "Backspace", 8);
-    await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await leaveScreen(siteA);
     await settle(250);
     const askedDirect = await siteA.evaluate<boolean>(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`);
     const hashDirect = await siteA.evaluate<string>(`location.hash`);
@@ -1568,7 +1569,7 @@ try {
     await clickDone(siteA);
 
     // Save and reload
-    await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await leaveScreen(siteA);
     await pageA.until(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`, "save prompt");
     await pageA.click("Save", `document.querySelector("[role=dialog]")`);
     await settle(200);
@@ -1632,7 +1633,7 @@ try {
     if ((await inputState(siteA)).count !== 1) throw new Failed("double-tap did not open typing while transposed");
     await siteA.send("Input.insertText", { text: "old " });
     await clickDone(siteA);
-    await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await leaveScreen(siteA);
     await pageA.until(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`, "save prompt");
     await pageA.click("Save", `document.querySelector("[role=dialog]")`);
     await settle(200);
@@ -2187,7 +2188,7 @@ try {
     if ((await inputState(siteA)).count !== 1) throw new Failed("Phone A double-tap did not open typing");
     await siteA.send("Input.insertText", { text: "old " });
     await clickDone(siteA);
-    await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await leaveScreen(siteA);
     await pageA.until(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`, "A save prompt");
     await pageA.click("Save", `document.querySelector("[role=dialog]")`);
     await settle(200);
@@ -2223,7 +2224,7 @@ try {
     if ((await inputState(siteB)).count !== 1) throw new Failed("Phone B offline double-tap did not open");
     await siteB.send("Input.insertText", { text: "bright " });
     await clickDone(siteB);
-    await siteB.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await leaveScreen(siteB);
     await pageB.until(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`, "B offline save prompt");
     await pageB.click("Save", `document.querySelector("[role=dialog]")`);
     await settle(200);

@@ -4,6 +4,7 @@ import { readPayload } from "../src/code-link.ts";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { BAND_SECTION_NAMES, bandSectionNames, openBandInvite, openBandSection, resetBandLink } from "./nav-band.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save the Bands screens at phone size. */
@@ -185,7 +186,7 @@ async function appChecks() {
     const view = (name: string) => app.until(`document.querySelector(".bands-sheet, .band-page")?.dataset.view === ${JSON.stringify(name)} && !document.querySelector(".bands-sheet, .band-page").textContent.includes("Loading")`, `the ${name} view`, 15000);
     const noticed = (pattern: string) => app.until(`new RegExp(${JSON.stringify(pattern)}).test(document.querySelector(".bands-notice")?.textContent ?? "")`, `the notice ${pattern}`);
     const members = async () => {
-      await app.click("Members", `document.querySelector(".band-page .band-tabs")`);
+      await openBandSection(site, null, "Members");
       return app.texts(".bands-members li > span:first-child");
     };
     const fitsPhone = async (what: string) => {
@@ -215,7 +216,7 @@ async function appChecks() {
     await app.signUp("Sam Rivera");
     await view("band");
     assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step], .bands-sheet")`)), "after sign-up the sign-in sheet closes itself, with no Join step on the way");
-    assert.deepEqual(await app.texts(".band-page .band-tabs [role=tab]"), ["Songs", "Chat", "Gigs", "Members"], "the band page's sections are Songs, Chat, Gigs and Members, in that order");
+    assert.deepEqual(await bandSectionNames(site), BAND_SECTION_NAMES, "the band page's sections are Songs, Chat, Gigs and Members, in that order");
     await noticed("You joined The Blue Notes\\.");
     assert.deepEqual(await members(), ["Terry BassAdmin", "Sam Rivera"], "Sam is in the band, with Terry as its admin");
     assert.deepEqual(await namesIn(terry, blueNotes), ["Terry Bass (admin)", "Sam Rivera"], "and Terry's phone sees Sam joined");
@@ -233,7 +234,7 @@ async function appChecks() {
     await view("band");
     assert.deepEqual(await members(), ["Sam RiveraAdmin"], "a new band has its maker as admin");
     await fitsPhone("a band");
-    await app.click("Show as QR");
+    await openBandInvite(site, "qr");
     await view("invite");
     assert.equal(await app.text(".band-page .codes-words"), "Join Sam's Trio", "Invite says what the code does");
     const firstLink = await shownLink();
@@ -247,7 +248,7 @@ async function appChecks() {
     assert.equal((await dana.call("/api/bands/join", { code: codeIn(firstLink) })).status, 200, "so does Dana");
     pass("New band and Invite show a working band code");
 
-    await app.click("Reset link");
+    await resetBandLink(site);
     await app.click("Yes, reset");
     await noticed("Link reset");
     const secondLink = await shownLink();
@@ -258,7 +259,7 @@ async function appChecks() {
 
     await app.click("Back");
     await view("band");
-    await app.click("Members", `document.querySelector(".band-page .band-tabs")`);
+    await openBandSection(site, null, "Members");
     const trioNames = ["Sam RiveraAdmin", "Dana Drums", "Mike Keys"];
     await app
       .until(`(() => { const shown = [...document.querySelectorAll(".bands-members li > span:first-child")].map((el) => el.textContent.trim()); return ${JSON.stringify(trioNames)}.every((n) => shown.includes(n)); })()`, "Mike and Dana on Sam's Members", 20000)
@@ -287,7 +288,7 @@ async function appChecks() {
     await app.click("Open", `[...document.querySelectorAll(".bands-list li")].find((li) => li.textContent.startsWith("The Blue Notes"))`);
     await view("band");
     assert.equal(await app.text(".band-page h2"), "The Blue Notes", "Open goes to that band");
-    await app.click("Members", `document.querySelector(".band-page .band-tabs")`);
+    await openBandSection(site, null, "Members");
     await app.click("Leave band");
     await app.click("Yes, leave The Blue Notes");
     await app.until(`location.hash === "#/bands"`, "the Bands tab after leaving");

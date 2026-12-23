@@ -7,6 +7,7 @@ import type { BandSong, SongContent } from "../src/band-library-model.ts";
 import { candidates, reorder } from "../src/gig-plan-model.ts";
 import type { passwordPlayer } from "./app-page.ts";
 import { todayPlus } from "./gig-dates.ts";
+import { bandSectionSelected } from "./nav-band.ts";
 
 /**
  * P7, the admin edits a planned gig's songs straight on the gig (persona PERSONA-FABLE-PLAN P7). One case per pass
@@ -157,7 +158,7 @@ async function boxCases() {
       await app.until(`!!document.querySelector(".bands-tab")`, "the Bands tab");
       await site.evaluate(`location.hash = ${js(`#/band/${bandId}?s=gigs`)}`);
       await app.until(`!!${page(bandId)} && !${page(bandId)}.textContent.includes("Loading")`, "the band page", 15000);
-      await app.until(`${page(bandId)}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === "Gigs" && !${page(bandId)}.textContent.includes("Loading")`, "the Gigs section", 15000);
+      await app.until(`${bandSectionSelected(bandId, "Gigs")} && !${page(bandId)}.textContent.includes("Loading")`, "the Gigs section", 15000);
     };
     const reload = async () => {
       await site.evaluate(`window.__beforeReload = true; location.reload()`);

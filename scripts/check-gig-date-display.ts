@@ -10,6 +10,7 @@ import type { GigDraft, GigPlan, GigStatus, GigView } from "../src/gig-plan-mode
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { openBandSection } from "./nav-band.ts";
 
 /**
  * gig-date-display (VET2 D9, D32). One case per pass condition, named by it. The clock is always injected: the pure part
@@ -490,7 +491,7 @@ try {
 
   await check("an existing past gig still opens and edits: Edit songs on its card saves a new order", async () => {
     await openBand(tides);
-    await app.click("Gigs", `${page(tides)}?.querySelector(".band-tabs")`);
+    await openBandSection(site, tides, "Gigs");
     const gigCard = `${page(tides)}?.querySelector(${js(`.gig-card[data-gig="${latest}"]`)})`;
     await app.until(`!!${gigCard}`, "the passed gig's card in Gigs", 15000);
     await app.until(

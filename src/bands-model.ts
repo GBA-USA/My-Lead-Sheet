@@ -1,10 +1,10 @@
 export type Role = "admin" | "member";
 /** `handle` is filled by the Directory (worker/room-members.ts `withHandles`); the Room itself keeps none. */
-export type Member = { userId: string; name: string; role: Role; handle?: string };
+export type Member = { userId: string; name: string; role: Role; handle?: string; creator?: true };
 
-export type BandSummary = { bandId: string; name: string; role: Role; members: number };
+export type BandSummary = { bandId: string; name: string; role: Role; members: number; created?: boolean; setlists?: number };
 
-export type BandView = { bandId: string; name: string; role: Role; members: Member[]; scrollWithLeader: boolean };
+export type BandView = { bandId: string; name: string; role: Role; members: Member[]; scrollWithLeader: boolean; createdBy?: string; created?: boolean };
 
 export type BandPreview = { name: string; invitedBy: string; member: boolean };
 

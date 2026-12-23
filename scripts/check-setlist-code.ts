@@ -181,7 +181,22 @@ try {
     return link.split("/c/")[1];
   };
   const finishSignUp = (name: string) => app.signUp(name);
-  const topTab = (name: SectionName) => openSection(site, name);
+  // Landing a setlist code marks Shared with me's row and scrollIntoView folds the list chrome, which hides `.tabs`.
+  // A player scrolls back to the top (or taps the folded bar) so the tabs show, then taps one. `openSection` refuses a tab with no box.
+  const topTab = async (name: SectionName) => {
+    await site.evaluate(`(() => {
+      const el = document.getElementById("sheet-scroll");
+      if (!el) return false;
+      el.scrollTop = 0;
+      el.dispatchEvent(new Event("scroll"));
+      return true;
+    })()`);
+    await app.until(
+      `(() => { const el = document.getElementById(${js(`tab-${name}`)}); return !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden"; })()`,
+      `the ${name} top tab`,
+    );
+    await openSection(site, name);
+  };
   const openBandFromTab = async () => {
     await topTab("bands");
     await app.until(`[...document.querySelectorAll(".bands-tab button")].some((b) => b.textContent.startsWith("The Blue Notes"))`, "The Blue Notes on the Bands tab", 15000);

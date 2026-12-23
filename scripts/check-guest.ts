@@ -651,6 +651,7 @@ try {
       await signedInAs(quinn);
       await site.send("Page.navigate", { url: `${origin}/?q=1#/gig/${bandId}/${gigId}` });
       await waitFor(`!!document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`, "the guest's gig view");
+      await waitFor(`[...document.querySelectorAll(".gig-view button")].some((b) => b.textContent.trim() === "Get ready" && !b.disabled)`, "Get ready");
       await tap("Get ready");
       await waitFor(`document.body.textContent.includes("Elks Opener")`, "tonight's songs on the phone");
       const held = (await packsOnPhone()).find((pack) => pack.gig.gigId === gigId);
@@ -796,6 +797,7 @@ try {
       await signedInAs(who);
       await site.send("Page.navigate", { url: `${origin}/?${mark}=1#/gig/${bandId}/${gigId}` });
       await waitFor(`!!document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`, "the guest's gig view");
+      await waitFor(`[...document.querySelectorAll(".gig-view button")].some((b) => b.textContent.trim() === "Get ready" && !b.disabled)`, "Get ready");
       await tap("Get ready");
       await waitFor(`document.body.textContent.includes("Elks Opener")`, "tonight's songs on the phone");
       assert.equal(await packsFor(), 1, "the pack is on the guest's phone");

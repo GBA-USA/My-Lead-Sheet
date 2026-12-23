@@ -1,3 +1,3 @@
-CHECK=check:nav-helpers
+CHECK=check:setlist-code
 CLASS=other
-WHY=Every helper tap goes through one rule, TAPPABLE in scripts/nav-shell.ts tapOnce (has a box, not visibility:hidden, not disabled or aria-disabled), and four check:nav-helpers cases (hidden Back arrow, hidden top tab, hidden band-tabs bar, aria-disabled band tab) fail at f4ad445 and pass with the rule.
+WHY=Landing a setlist code marks Shared with me's row and scrollIntoView folds the list chrome, which hides .tabs (display:none, no client rects). openSection refuses that unseen tab. The check now scrolls #sheet-scroll to the top and waits until the top tab has a box, as a player would, then taps it. check:guest's readyAs waits for Get ready after the gig view mounts, because the view can still be Loading. Proof: npm run check:setlist-code, npm run check:guest, npm run check:nav-helpers.

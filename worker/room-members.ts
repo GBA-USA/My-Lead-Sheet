@@ -90,11 +90,20 @@ type Band = RoomStore;
 
 function view({ sql, bandId }: Band, userId: string): BandView {
   const { meta, me } = inRoom(sql, userId);
+  if (meta.kind !== "band") throw refused("no-band");
   const members = sql
     .exec<MemberRow>(`SELECT * FROM members WHERE state = 'active' ORDER BY role = 'admin' DESC, display_name COLLATE NOCASE, user_id`)
     .toArray()
-    .map((row): Member => ({ userId: row.user_id, name: row.display_name, role: row.role }));
-  return { bandId, name: meta.name, role: me.role, members, scrollWithLeader: meta.scroll_with_leader === 1 };
+    .map((row): Member => ({ userId: row.user_id, name: row.display_name, role: row.role, ...(row.user_id === meta.created_by ? { creator: true as const } : {}) }));
+  return {
+    bandId,
+    name: meta.name,
+    role: me.role,
+    members,
+    scrollWithLeader: meta.scroll_with_leader === 1,
+    createdBy: meta.created_by,
+    created: meta.created_by === userId,
+  };
 }
 
 function setState(sql: SqlStorage, userId: string, state: MemberState, now: number) {
@@ -113,9 +122,10 @@ export const bandRoom = {
   summary({ sql, bandId }: Band, userId: string): BandSummary | null {
     const meta = metaOf(sql);
     const me = memberOf(sql, userId);
-    if (!meta || me?.state !== "active") return null;
+    if (!meta || meta.kind !== "band" || me?.state !== "active") return null;
     const members = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM members WHERE state = 'active'`).one().n;
-    return { bandId, name: meta.name, role: me.role, members };
+    const setlists = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM band_setlists`).one().n;
+    return { bandId, name: meta.name, role: me.role, members, created: meta.created_by === userId, setlists };
   },
 
   view,

@@ -29,8 +29,9 @@ import { openSite } from "./chrome.ts";
  * - `waitingPlayers(players)`: a live gig this phone has no feed for yet. Each player is `{ kind: "waiting" }`, so no
  *   row shows a route, bars, In time or Heard, and the panel reads "Live sync and timing will show once players are
  *   connected." The live Room feed itself is p6-gig-check-in's work, not this check's.
- * - `BandStatusFaces({ players, status, admin, live })`, with `live = { leader, statuses(), now() }`, re-reads both getters
- *   about once a second. Faces carry `band-status-face-steady`, `-amber` or `-grey`, the leader `-leader`. Rows carry
+ * - `BandStatusDoor({ players, status, admin, live })`, with `live = { leader, statuses(), now() }`, re-reads both getters
+ *   about once a second. Only the admin and the leader see the button during a live gig (everyone else sees nothing).
+ *   When any row is amber, the button carries `band-status-door-amber` (`--band-status-amber-mark`). Rows carry
  *   `band-status-amber` or `band-status-grey`. A player not heard for 10 s is amber. A player who never joined reads
  *   "Not joined" in grey. The leader with no one heard yet reads "Just you so far".
  */
@@ -120,36 +121,40 @@ await test("the planned panel shows the live-gig line, marks the leader and you,
   assert.ok(/Mike Keys.*?Leader/.test(html) && /Sam Rivera.*?You/.test(html), html);
   assert.ok(!html.includes("style=") && !html.includes("□") && !html.includes("band-status-amber"), html);
 });
-await test("with no players the strip renders nothing", () => assert.equal(m.renderToStaticMarkup(m.createElement(m.BandStatusFaces, { players: [], status: "planned" })), ""));
+await test("with no players the door renders nothing", () => assert.equal(m.renderToStaticMarkup(m.createElement(m.BandStatusDoor, { players: [], status: "planned", admin: false })), ""));
 
 /** Friday gone live with Dana as the backup. Terry is the band's admin, Mike leads, Sam is a member. No feed yet. */
 const liveView = { ...view, gig: { ...view.gig, status: "live", backup: "u-dana" } } as GigView;
 const adminBand: BandView = { ...band, role: "admin" };
-const faceTags = (html: string) => [...html.matchAll(/<(button|span)[^>]*class="band-status-face[^"]*"/g)].map((match) => match[1]);
-const noFeedStrip = (me: string, admin: boolean) =>
-  faceTags(m.renderToStaticMarkup(m.createElement(m.BandStatusFaces, { players: m.playersFrom(liveView, admin ? adminBand : band, me), status: "live", admin })));
+const doorCount = (html: string) => (html.match(/<button[^>]*class="[^"]*\bband-status-door\b/g) ?? []).length;
+const noFeedDoor = (me: string, admin: boolean) =>
+  m.renderToStaticMarkup(m.createElement(m.BandStatusDoor, { players: m.playersFrom(liveView, admin ? adminBand : band, me), status: "live", admin }));
 const nextGigCard = (viewer: BandView, me: string, gig: GigView) =>
   m.renderToStaticMarkup(m.createElement(m.NextGigCard, { band: viewer, me, gigs: [gig], packs: {}, library: null, busy: false, onStart: () => {}, onOpen: () => {}, onPlan: () => {} }));
-await test("the next-gig card's strip during a live gig does not open Band status for a member", () => {
-  assert.deepEqual([...new Set(faceTags(nextGigCard(band, "u-sam", view)))], ["button"], "before the gig goes live, Sam may open the panel");
-  assert.deepEqual([...new Set(faceTags(nextGigCard(band, "u-sam", liveView)))], ["span"], "once it is live, Sam's faces are pictures");
+await test("the next-gig card renders no circles and no Band status door", () => {
+  for (const [viewer, me, gig] of [[band, "u-sam", view], [band, "u-sam", liveView], [adminBand, "u-terry", liveView], [band, "u-mike", liveView]] as const) {
+    const html = nextGigCard(viewer, me, gig);
+    assert.ok(!html.includes("band-status-face"), "no circles on the next-gig card");
+    assert.equal(doorCount(html), 0, "no door on the next-gig card");
+  }
 });
 
 await test("F1 on a live gig with no feed, the admin can open Band status", () => {
   assert.equal(m.opensBandStatus("live", "u-terry", { admin: true, leader: "u-mike" }), true, "the rule");
-  assert.deepEqual([...new Set(noFeedStrip("u-terry", true))], ["button"], "Terry's faces are buttons");
-  assert.deepEqual([...new Set(faceTags(nextGigCard(adminBand, "u-terry", liveView)))], ["button"], "on the next-gig card too");
+  const html = noFeedDoor("u-terry", true);
+  assert.equal(doorCount(html), 1, "Terry gets one Band status button");
+  assert.ok(html.includes("Band status") && !html.includes("band-status-face") && !html.includes("band-status-door-amber"), html);
 });
 await test("F2 on a live gig with no feed, the leader can open Band status", () => {
   assert.equal(m.opensBandStatus("live", "u-mike", { admin: false, leader: "u-mike" }), true, "the rule");
-  assert.deepEqual([...new Set(noFeedStrip("u-mike", false))], ["button"], "Mike's faces are buttons");
-  assert.deepEqual([...new Set(faceTags(nextGigCard(band, "u-mike", liveView)))], ["button"], "on the next-gig card too");
+  const html = noFeedDoor("u-mike", false);
+  assert.equal(doorCount(html), 1, "Mike gets one Band status button");
+  assert.ok(html.includes("Band status") && !html.includes("band-status-face") && !html.includes("band-status-door-amber"), html);
 });
 await test("F3 on a live gig with no feed, a regular member cannot open Band status, and the backup cannot either", () => {
   for (const [who, me] of [["Sam, a member", "u-sam"], ["Dana, the backup", "u-dana"]] as const) {
     assert.equal(m.opensBandStatus("live", me, { admin: false, leader: "u-mike" }), false, `${who}: the rule`);
-    assert.deepEqual([...new Set(noFeedStrip(me, false))], ["span"], `${who}: faces are pictures`);
-    assert.deepEqual([...new Set(faceTags(nextGigCard(band, me, liveView)))], ["span"], `${who}: on the next-gig card too`);
+    assert.equal(noFeedDoor(me, false), "", `${who}: no door rendered`);
   }
   assert.equal(m.opensBandStatus("live", "u-sam", { admin: false, leader: undefined }), false, "no one leads, so no one but the admin");
   assert.equal(m.opensBandStatus("live", undefined, { admin: false, leader: undefined }), false, "a phone off the lineup is not the leader");
@@ -167,8 +172,8 @@ await test("F4 with no feed the panel shows the waiting line and invents no play
   assert.ok(!/Heard|In time|Out of sync|■|□|band-status-amber|band-status-grey|Not joined|Just you so far/.test(html), html);
   assert.ok(!html.includes("Sync and timing show during a live gig."), "not the planned-gig line");
   for (const word of [...Object.values(ROUTE_WORDS), CHOICE_WORDS.band_wifi.name]) assert.ok(!html.includes(word), `no route word ${word}`);
-  const strip = m.renderToStaticMarkup(m.createElement(m.BandStatusFaces, { players: m.playersFrom(liveView, adminBand, "u-terry"), status: "live", admin: true }));
-  assert.ok(!/band-status-face-(steady|amber|grey)/.test(strip), `no status rings with no feed (${strip})`);
+  const door = m.renderToStaticMarkup(m.createElement(m.BandStatusDoor, { players: m.playersFrom(liveView, adminBand, "u-terry"), status: "live", admin: true }));
+  assert.ok(doorCount(door) === 1 && !door.includes("band-status-door-amber") && !door.includes("band-status-face"), `no amber mark or circles with no feed (${door})`);
 });
 
 // ---------------------------------------------------------------- the U7 cases from mls-int-20261113, by their names
@@ -201,10 +206,11 @@ await test("the panel marks the leader and you", () => assert.ok(/Mike Keys.*?Le
 await test("with sync data the panel renders one amber row, Out of sync, In time ✓ and Heard", () =>
   assert.ok((u7Fed.match(/band-status-amber/g) ?? []).length === 1 && u7Fed.includes("Out of sync") && u7Fed.includes("In time ✓") && u7Fed.includes("Heard 2 s ago"), u7Fed));
 await test("with sync data the amber row carries no inline style", () => assert.ok(!u7Fed.includes("style="), u7Fed));
-await test("with sync data the faces mark the amber player by class", () => {
+await test("with sync data the door carries the amber mark class when a player is amber", () => {
   const feed = { leader: "u-terry", statuses: () => [{ id: "u-mike", route: "wifi", spreadMs: 1.5, p99Ms: 3, lateRate: 0, inTime: true, heardAt: 8_000 }, { id: "u-dana", route: "wifi", spreadMs: 11, p99Ms: 15, lateRate: 0.05, inTime: false, heardAt: 5_000 }], now: () => 10_000 };
-  const html = m.renderToStaticMarkup(m.createElement(m.BandStatusFaces, { players: [pureById["u-mike"], pureById["u-dana"]], status: "live", admin: true, live: feed }));
-  assert.equal((html.match(/band-status-face-amber/g) ?? []).length, 1, html);
+  const html = m.renderToStaticMarkup(m.createElement(m.BandStatusDoor, { players: [pureById["u-mike"], pureById["u-dana"]], status: "live", admin: true, live: feed }));
+  assert.equal((html.match(/band-status-door-amber/g) ?? []).length, 1, html);
+  assert.ok(!html.includes("band-status-face"), html);
 });
 await test("syncBars(1.5) === 4", () => assert.equal(m.syncBars(1.5), 4));
 await test("syncBars(2) === 4", () => assert.equal(m.syncBars(2), 4));
@@ -387,7 +393,7 @@ const harness = await build({
     contents: `
       import { createElement } from "react";
       import { createRoot } from "react-dom/client";
-      import { BandStatusFaces } from "./src/band-status.tsx";
+      import { BandStatusDoor } from "./src/band-status.tsx";
       let root = null;
       window.__statuses = [];
       window.__now = 0;
@@ -404,7 +410,7 @@ const harness = await build({
       window.__render = (props) => {
         const live = props.live && { ...props.live, statuses: () => window.__statuses, now: () => window.__now };
         const admin = props.admin ?? props.live?.admin ?? false;
-        root.render(createElement(BandStatusFaces, { players: props.players, status: "live", admin, live }));
+        root.render(createElement(BandStatusDoor, { players: props.players, status: "live", admin, live }));
       };`,
     resolveDir: root,
     loader: "tsx",
@@ -413,7 +419,8 @@ const harness = await build({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 
-const FACE = "#harness .band-status-faces .band-status-face";
+const DOOR = "#harness button.band-status-door";
+const FACE = "#harness .band-status-face";
 const SHEET = "#harness [role=dialog].band-status-sheet";
 const site = await openSite(root, "check-band-status");
 try {
@@ -433,13 +440,13 @@ try {
   await site.send("Emulation.setScriptExecutionDisabled", { value: false });
   await site.evaluate(`${harness.outputFiles[0].text}; true`);
 
-  const mount = async (me: string, live: { leader: string; admin: boolean }, list = statuses, now = NOW) => {
+  const mount = async (me: string, live: { leader: string; admin: boolean }, list = statuses, now = NOW, expectDoor = true) => {
     await site.evaluate(`window.__statuses = ${js(list)}; window.__now = ${now}; window.__mount(${js({ players: lineupFor(me), live })}); true`);
-    await until(`document.querySelectorAll(${js(FACE)}).length === 5`, "five faces");
+    if (expectDoor) await until(`!!document.querySelector(${js(DOOR)})`, "the Band status door");
+    else await until(`!!document.getElementById("harness")`, "the harness");
   };
-  const face = (name: string) => `[...document.querySelectorAll(${js(FACE)})].find((el) => el.getAttribute("aria-label").startsWith(${js(name)}))`;
   const row = (name: string) => `[...document.querySelectorAll(${js(`${SHEET} .band-status-row`)})].find((el) => el.querySelector(".band-status-name").textContent.trim() === ${js(name)})`;
-  const tap = (name: string) => site.evaluate(`${face(name)}.click(); true`);
+  const tap = () => site.evaluate(`document.querySelector(${js(DOOR)}).click(); true`);
   const isOpen = () => site.evaluate<boolean>(`!!document.querySelector(${js(SHEET)})`);
   const close = async () => {
     await site.evaluate(`document.querySelector(${js(`${SHEET} [aria-label=Close]`)}).click(); true`);
@@ -458,7 +465,7 @@ try {
 
   await test("the out-of-sync player is amber and the text is at least 16 px", async () => {
     await mount(ids.terry, asAdmin);
-    await tap("Terry Bass");
+    await tap();
     await until(`!!document.querySelector(${js(SHEET)})`, "the panel");
     const danger = await token("--danger");
     const text = await token("--text");
@@ -474,78 +481,69 @@ try {
     await close();
   });
 
-  await test("the faces strip shows one ring per player colored by status", async () => {
+  await test("the door shows the amber mark when any row is amber and clears when none is", async () => {
     await mount(ids.terry, asAdmin);
-    const faces = await site.evaluate<{ label: string; classes: string[]; ring: string; style: string }[]>(
-      `[...document.querySelectorAll(${js(FACE)})].map((el) => ({ label: el.getAttribute("aria-label"), classes: [...el.classList], ring: getComputedStyle(el).borderTopColor, style: getComputedStyle(el).borderTopStyle }))`,
+    assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(FACE)}).length`), 0, "no circles");
+    const info = await site.evaluate<{ text: string; amber: boolean; mark: string; color: string; inline: string | null }>(
+      `(() => { const el = document.querySelector(${js(DOOR)}); return { text: el.textContent.trim(), amber: el.classList.contains("band-status-door-amber"), mark: getComputedStyle(el, "::before").content, color: getComputedStyle(el).color, inline: el.getAttribute("style") }; })()`,
     );
-    assert.equal(faces.length, 5, "one face per lineup player");
-    const kind = (label: string) => faces.find((f) => f.label.startsWith(label))!;
-    const count = (cls: string) => faces.filter((f) => f.classes.includes(cls)).length;
-    assert.deepEqual([count("band-status-face-steady"), count("band-status-face-amber"), count("band-status-face-leader")], [3, 1, 1], js(faces));
-    assert.ok(kind("Dana Drums").classes.includes("band-status-face-amber"), "Dana's face is amber");
-    assert.ok(kind("Mike Keys").classes.includes("band-status-face-leader"), "Mike's face is the leader's");
-    assert.equal(kind("Dana Drums").ring, await token("--danger", "borderTopColor"), "an amber ring is the danger token");
-    assert.equal(kind("Mike Keys").ring, await token("--accent", "borderTopColor"), "the leader's ring is the accent token");
-    assert.equal(kind("Sam Rivera").ring, await token("--text", "borderTopColor"), "a steady ring is the text token");
-    assert.ok(faces.every((f) => f.style !== "none"), "every face has a ring");
-    assert.equal(new Set([kind("Dana Drums").ring, kind("Mike Keys").ring, kind("Sam Rivera").ring]).size, 3, "the three statuses ring in three colors");
-    await mount(ids.terry, asAdmin, statuses.filter((s) => s.id !== ids.ana));
-    const ana = await site.evaluate<{ classes: string[]; ring: string }>(`(() => { const el = ${face("Ana Lee")}; return { classes: [...el.classList], ring: getComputedStyle(el).borderTopColor }; })()`);
-    assert.ok(ana.classes.includes("band-status-face-grey"), `Ana, never joined, is grey (${js(ana.classes)})`);
-    assert.equal(ana.ring, await token("--text-dim", "borderTopColor"), "a grey ring is the dim text token");
+    assert.equal(info.text, "Band status", "one text button Band status");
+    assert.ok(info.amber, "the door carries band-status-door-amber when Dana is amber");
+    assert.equal(info.mark, '"!"', "the door shows --band-status-amber-mark");
+    assert.equal(info.color, await token("--danger"), "amber door paints --danger");
+    assert.equal(info.inline, null, "no inline style on the door");
+    const steadyOnly = statuses.filter((s) => s.id !== ids.dana);
+    await mount(ids.terry, asAdmin, steadyOnly);
+    const cleared = await site.evaluate<{ amber: boolean; mark: string }>(
+      `(() => { const el = document.querySelector(${js(DOOR)}); return { amber: el.classList.contains("band-status-door-amber"), mark: getComputedStyle(el, "::before").content }; })()`,
+    );
+    assert.deepEqual(cleared, { amber: false, mark: "none" }, "no amber mark when no row is amber");
   });
 
   await test("only the admin and the leader see Band status", async () => {
-    await mount(ids.sam, { leader: ids.mike, admin: false });
-    await tap("Mike Keys");
-    await new Promise((done) => setTimeout(done, 600));
-    assert.equal(await isOpen(), false, "Sam, a member, taps and nothing opens");
-    await mount(ids.mike, { leader: ids.dana, admin: false }, statuses.filter((s) => s.id !== ids.dana).concat(status(ids.mike, { heardAt: NOW })));
-    await tap("Dana Drums");
-    await new Promise((done) => setTimeout(done, 600));
-    assert.equal(await isOpen(), false, "Mike, once Dana has taken the lead, taps and nothing opens");
+    await mount(ids.sam, { leader: ids.mike, admin: false }, statuses, NOW, false);
+    await new Promise((done) => setTimeout(done, 200));
+    assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(DOOR)}).length`), 0, "Sam, a member, sees no door");
+    await mount(ids.mike, { leader: ids.dana, admin: false }, statuses.filter((s) => s.id !== ids.dana).concat(status(ids.mike, { heardAt: NOW })), NOW, false);
+    await new Promise((done) => setTimeout(done, 200));
+    assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(DOOR)}).length`), 0, "Mike, once Dana has taken the lead, sees no door");
     await mount(ids.mike, { leader: ids.mike, admin: false });
-    await tap("Sam Rivera");
+    await tap();
     await until(`!!document.querySelector(${js(SHEET)})`, "the panel for the leader");
     await close();
     await mount(ids.terry, asAdmin);
-    await tap("Sam Rivera");
+    await tap();
     await until(`!!document.querySelector(${js(SHEET)})`, "the panel for the admin");
     await close();
   });
 
-  await test("a member's strip shows no one's sync status", async () => {
-    const STATUS = ["band-status-face-steady", "band-status-face-amber", "band-status-face-grey"];
+  await test("a member gets no door and sees no one's sync status", async () => {
     for (const [feed, list] of [["the full feed", statuses], ["an empty feed", []]] as const) {
-      await mount(ids.sam, { leader: ids.mike, admin: false }, list);
-      const faces = await site.evaluate<{ label: string; classes: string[]; ring: string; style: string }[]>(
-        `[...document.querySelectorAll(${js(FACE)})].map((el) => ({ label: el.getAttribute("aria-label"), classes: [...el.classList], ring: getComputedStyle(el).borderTopColor, style: getComputedStyle(el).borderTopStyle }))`,
-      );
-      const marked = faces.filter((f) => f.classes.some((c) => STATUS.includes(c)));
-      assert.deepEqual(marked.map((f) => f.label), [], `with ${feed}, no face carries a status class (${js(marked)})`);
-      const others = faces.filter((f) => !f.classes.includes("band-status-face-leader"));
-      assert.equal(new Set(others.map((f) => `${f.ring} ${f.style}`)).size, 1, `with ${feed}, every non-leader face rings alike (${js(others)})`);
+      await mount(ids.sam, { leader: ids.mike, admin: false }, list, NOW, false);
+      await new Promise((done) => setTimeout(done, 200));
+      assert.equal(await site.evaluate<string>(`document.getElementById("harness").innerHTML`), "", `with ${feed}, Sam sees nothing`);
     }
   });
 
   await test("a lead handed off and back does not reopen Band status untapped", async () => {
     await mount(ids.mike, { leader: ids.mike, admin: false });
-    await tap("Sam Rivera");
+    await tap();
     await until(`!!document.querySelector(${js(SHEET)})`, "the panel for the leader");
     await site.evaluate(`window.__render(${js({ players: lineupFor(ids.mike), live: { leader: ids.dana, admin: false } })}); true`);
     await until(`!document.querySelector(${js(SHEET)})`, "the panel to close when Dana takes the lead");
+    assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(DOOR)}).length`), 0, "the door hides while Dana leads");
     await site.evaluate(`window.__render(${js({ players: lineupFor(ids.mike), live: { leader: ids.mike, admin: false } })}); true`);
+    await until(`!!document.querySelector(${js(DOOR)})`, "the door to return when Mike leads again");
     await new Promise((done) => setTimeout(done, 600));
     assert.equal(await isOpen(), false, "the lead comes back to Mike and the panel stays shut");
-    await tap("Sam Rivera");
+    await tap();
     await until(`!!document.querySelector(${js(SHEET)})`, "the panel on Mike's next tap");
     await close();
   });
 
   await test("the panel draws each player's sync bars as filled and empty boxes", async () => {
     await mount(ids.terry, asAdmin);
-    await tap("Terry Bass");
+    await tap();
     await until(`!!document.querySelector(${js(SHEET)})`, "the panel");
     for (const want of Object.values(expected)) {
       const bars = await site.evaluate<{ text: string; label: string | null } | null>(
@@ -559,8 +557,10 @@ try {
   });
 
   await test("'Heard 2 s ago' updates from the leader's last ping, and a player not heard for 10 s shows amber", async () => {
-    await mount(ids.terry, asAdmin);
-    await tap("Sam Rivera");
+    const steadyStatuses = statuses.filter((s) => s.id !== ids.dana);
+    await mount(ids.terry, asAdmin, steadyStatuses);
+    assert.ok(!(await site.evaluate<boolean>(`document.querySelector(${js(DOOR)}).classList.contains("band-status-door-amber")`)), "door starts steady");
+    await tap();
     await until(`!!document.querySelector(${js(SHEET)})`, "the panel");
     const heard = (name: string) => site.evaluate<string>(`${row(name)}.querySelector(".band-status-heard").textContent.trim()`);
     assert.equal(await heard("Sam Rivera"), "Heard 2 s ago");
@@ -570,59 +570,60 @@ try {
     await site.evaluate(`window.__now = ${NOW + 8_000}; true`);
     await until(`${row("Sam Rivera")}.classList.contains("band-status-amber")`, "Sam's row amber at 10 s");
     assert.equal(await heard("Sam Rivera"), "Heard 10 s ago");
-    assert.ok(await site.evaluate<boolean>(`${face("Sam Rivera")}.classList.contains("band-status-face-amber")`), "Sam's face goes amber too");
+    assert.ok(await site.evaluate<boolean>(`document.querySelector(${js(DOOR)}).classList.contains("band-status-door-amber")`), "the door goes amber too");
     await site.evaluate(`window.__statuses = window.__statuses.map((s) => s.id === ${js(ids.sam)} ? { ...s, heardAt: ${NOW + 8_000} } : s); true`);
     await until(`!${row("Sam Rivera")}.classList.contains("band-status-amber")`, "Sam steady again after a fresh ping");
     assert.equal(await heard("Sam Rivera"), "Heard 0 s ago");
-    assert.ok(await site.evaluate<boolean>(`${face("Sam Rivera")}.classList.contains("band-status-face-steady")`), "Sam's face is steady again");
+    await site.evaluate(`window.__statuses = window.__statuses.map((s) => ({ ...s, heardAt: ${NOW + 8_000} })); true`);
+    await until(`!document.querySelector(${js(DOOR)}).classList.contains("band-status-door-amber")`, "the door clears amber once all players are heard");
     await close();
   });
 
   await test("a player who never joined reads Not joined in grey, and the leader alone reads Just you so far", async () => {
     await mount(ids.mike, { leader: ids.mike, admin: false }, []);
-    await tap("Mike Keys");
+    await tap();
     await until(`!!document.querySelector(${js(SHEET)})`, "the panel");
     const ana = await site.evaluate<{ grey: boolean; route: string; color: string }>(`(() => { const el = ${row("Ana Lee")}; return { grey: el.classList.contains("band-status-grey"), route: el.querySelector(".band-status-route").textContent.trim(), color: getComputedStyle(el.querySelector(".band-status-name")).color }; })()`);
     assert.deepEqual(ana, { grey: true, route: "Not joined", color: await token("--text-dim") }, "Ana's row");
     assert.deepEqual(await site.evaluate<string[]>(`[...document.querySelectorAll(${js(`${SHEET} .band-status-line`)})].map((el) => el.textContent.trim())`), ["Just you so far"]);
     await close();
-    assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(FACE)}).length`), 5, "the strip stays after the panel closes");
+    assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(DOOR)}).length`), 1, "the door stays after the panel closes");
   });
 
   // A live gig this phone has no feed for yet: the Room feed is p6-gig-check-in's work, so today every phone is here.
-  const mountNoFeed = async (me: string, admin: boolean) => {
+  const mountNoFeed = async (me: string, admin: boolean, expectDoor = true) => {
     await site.evaluate(`window.__statuses = []; window.__now = ${NOW}; window.__mount(${js({ players: lineupFor(me), admin })}); true`);
-    await until(`document.querySelectorAll(${js(FACE)}).length === 5`, "five faces");
+    if (expectDoor) await until(`!!document.querySelector(${js(DOOR)})`, "the Band status door");
+    else await until(`!!document.getElementById("harness")`, "the harness");
   };
   const WAITING = "Live sync and timing will show once players are connected.";
 
   await test("F1 on a live gig with no feed, the admin's tap opens Band status", async () => {
     await mountNoFeed(ids.terry, true);
-    await tap("Sam Rivera");
+    await tap();
     await until(`!!document.querySelector(${js(SHEET)})`, "the panel for the admin with no feed");
     await close();
   });
 
   await test("F2 on a live gig with no feed, the leader's tap opens Band status", async () => {
     await mountNoFeed(ids.mike, false);
-    await tap("Sam Rivera");
+    await tap();
     await until(`!!document.querySelector(${js(SHEET)})`, "the panel for the leader with no feed");
     await close();
   });
 
-  await test("F3 on a live gig with no feed, a member's tap opens nothing", async () => {
+  await test("F3 on a live gig with no feed, a member has no door", async () => {
     for (const [who, me] of [["Sam", ids.sam], ["Dana", ids.dana], ["Ana", ids.ana]] as const) {
-      await mountNoFeed(me, false);
-      assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(`${FACE}:is(button)`)}).length`), 0, `${who}'s faces are not buttons`);
-      await tap("Mike Keys");
-      await new Promise((done) => setTimeout(done, 600));
-      assert.equal(await isOpen(), false, `${who} taps and nothing opens`);
+      await mountNoFeed(me, false, false);
+      await new Promise((done) => setTimeout(done, 200));
+      assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(DOOR)}).length`), 0, `${who} sees no door`);
+      assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(FACE)}).length`), 0, `${who} sees no circles`);
     }
   });
 
   await test("F4 the open panel with no feed shows the waiting line, the lineup, and no route, bars or Heard", async () => {
     await mountNoFeed(ids.terry, true);
-    await tap("Terry Bass");
+    await tap();
     await until(`!!document.querySelector(${js(SHEET)})`, "the panel");
     assert.deepEqual(await site.evaluate<string[]>(`[...document.querySelectorAll(${js(`${SHEET} .band-status-line`)})].map((el) => el.textContent.trim())`), [WAITING]);
     assert.deepEqual(
@@ -634,14 +635,13 @@ try {
     assert.equal(drawn, 0, "no route, bars, In time, Heard, amber or grey");
     const text = await site.evaluate<string>(`document.querySelector(${js(SHEET)}).textContent`);
     assert.ok(!/Heard|In time|Out of sync|Not joined|Just you so far/.test(text), text);
-    const rings = await site.evaluate<string[]>(`[...document.querySelectorAll(${js(FACE)})].flatMap((el) => [...el.classList]).filter((c) => /^band-status-face-(steady|amber|grey)$/.test(c))`);
-    assert.deepEqual(rings, [], "no face carries a status ring");
+    assert.ok(!(await site.evaluate<boolean>(`document.querySelector(${js(DOOR)}).classList.contains("band-status-door-amber")`)), "door is not amber with no feed");
     await close();
   });
 
   await test("F5 a feed arriving under the open panel draws route words, bars, ratings and amber for out of sync", async () => {
     await mountNoFeed(ids.terry, true);
-    await tap("Terry Bass");
+    await tap();
     await until(`!!document.querySelector(${js(SHEET)})`, "the panel with no feed");
     const pair = statuses.filter((s) => s.id === ids.sam || s.id === ids.dana);
     await site.evaluate(`window.__statuses = ${js(pair)}; window.__render(${js({ players: lineupFor(ids.terry), admin: true, live: { leader: ids.mike } })}); true`);
@@ -655,7 +655,7 @@ try {
     assert.deepEqual(await read("Dana Drums"), { route: `${ROUTE_WORDS.wifi} · Not steady`, bars: "Out of sync", amber: true, heard: "Heard 4 s ago" }, "Dana, out of sync");
     assert.deepEqual(await site.evaluate<string[]>(`[...document.querySelectorAll(${js(`${SHEET} .band-status-amber .band-status-name`)})].map((el) => el.textContent.trim())`), ["Dana Drums"], "Dana is the only amber row");
     assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(`${SHEET} .band-status-line`)}).length`), 0, "the waiting line is gone once players are heard");
-    assert.ok(await site.evaluate<boolean>(`${face("Dana Drums")}.classList.contains("band-status-face-amber")`), "Dana's face rings amber");
+    assert.ok(await site.evaluate<boolean>(`document.querySelector(${js(DOOR)}).classList.contains("band-status-door-amber")`), "the door shows the amber mark");
     await close();
   });
 } finally {

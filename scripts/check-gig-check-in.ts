@@ -538,8 +538,8 @@ const panelRows = () =>
 const rowFor = (rows: PanelRow[], who: Player) => rows.find((row) => row.name === who.name);
 const openPanel = async () => {
   if (await has(SHEET)) return;
-  await until(`!!document.querySelector(".gig-view .band-status-slot button.band-status-face")`, "a face Lee can tap on the gig's screen");
-  await evaluate(`document.querySelector(".gig-view .band-status-slot button.band-status-face").click()`);
+  await until(`!!document.querySelector(".gig-view .band-status-slot button.band-status-door")`, "the Band status button on the gig's screen");
+  await evaluate(`document.querySelector(".gig-view .band-status-slot button.band-status-door").click()`);
   await until(`!!document.querySelector(${js(SHEET)})`, "Band status to open");
 };
 const closePanel = async () => {
@@ -1001,11 +1001,10 @@ try {
     await closePanel();
     await pageAs(mo);
     await openGigScreen(band, gigId);
-    await until(`document.querySelectorAll(".gig-view .band-status-slot .band-status-face").length > 0`, "the faces on Mo's gig screen");
-    assert.ok(!(await has(".gig-view .band-status-slot button.band-status-face")), "Mo's faces are pictures, not buttons");
-    await evaluate(`document.querySelector(".gig-view .band-status-slot .band-status-face").click()`);
     await pause(600);
-    assert.ok(!(await has(SHEET)), "Mo's tap opens nothing");
+    assert.ok(!(await has(".gig-view .band-status-slot .band-status-face")), "Mo sees no circles on the gig screen");
+    assert.ok(!(await has(".gig-view .band-status-slot .band-status-door")), "Mo has no Band status door");
+    assert.ok(!(await has(SHEET)), "Band status is not open");
     await endGig(band, gigId);
     await closeAll();
   });
@@ -1394,10 +1393,12 @@ try {
     await waitFor("Lee's socket to hear Ada lead", 5000, () => lead.heard.find((m) => m.kind === "gig-state" && m.state?.leader === ada.userId));
     await waitFor("the warning on Ada's strip, now the leader's", 8000, async () => /\d+ not ready/.test(await warningText()));
     await openGigScreen(band, gigId);
-    const leaderFace = () => evaluate<string>(`${gigView(gigId)}.querySelector(".band-status-face-leader")?.getAttribute("aria-label") ?? ""`);
-    await waitFor("Ada's faces to name her the leader", 5000, async () => (await leaderFace()) === `${ada.name}, leader`).catch(async () => {
-      throw new Error(`the leader's face reads ${js(await leaderFace())}, not Ada`);
+    await openPanel();
+    const leaderRow = () => evaluate<string>(`[...document.querySelectorAll(${js(`${SHEET} .band-status-row`)})].find((row) => [...row.querySelectorAll(".band-status-tag")].some((t) => t.textContent.trim() === "Leader"))?.querySelector(".band-status-name")?.textContent.trim() ?? ""`);
+    await waitFor("Ada's panel to name her the leader", 5000, async () => (await leaderRow()) === ada.name).catch(async () => {
+      throw new Error(`the panel's Leader row reads ${js(await leaderRow())}, not ${ada.name}`);
     });
+    await closePanel();
     await endPageGig(band, gigId);
     await closeAll();
   });

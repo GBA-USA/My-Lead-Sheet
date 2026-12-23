@@ -14,15 +14,15 @@ import { openSite } from "./chrome.ts";
  * U7, the band status strip and panel wired to real people (UX-PLAN U7, SCREEN-MAP 4 and 5). One case per pass
  * condition, named by it. The cases fix this contract.
  *
- * The strip is `.band-status-faces` inside a `.band-status-slot`: on the band page under `.next-gig`, and on the gig
- * view `.gig-view`. It holds one `button.band-status-face` per lineup player who is a member of the band, showing their
- * initials, with `aria-label` the member's name, and `"<name>, leader"` for tonight's leader. With no live or planned gig
- * there is no strip. Tapping a face opens the panel, a `[role=dialog].band-status-sheet` bottom sheet with one
- * `.band-status-row` per face: `.band-status-name` (the member's name), `.band-status-route` (the gig's route word from
- * `src/routes.ts` `CHOICE_WORDS`), `.band-status-downloaded` ("Downloaded ✓" when the player's receipt is for the
- * current pack rev, else "Not yet") and `.band-status-heard` ("Heard —" until a live gig feeds it). Under the rows the
- * line "Sync and timing show during a live gig." Its ✕ is `[aria-label=Close]`; Escape closes it too. Amber is the
- * `.band-status-amber` row and `.band-status-face-amber` face, colored by the `--danger` token.
+ * On the gig view `.gig-view`, the `.band-status-slot` holds one `button.band-status-door` ("Band status") for whoever
+ * `opensBandStatus` allows: before a gig is live, anyone in the band; while it is live, only the band's admin and the
+ * leader. Everyone else (plain members and guests on a live gig) sees nothing there, and the band page has neither
+ * circles nor a door. Tapping the door opens the panel, a `[role=dialog].band-status-sheet` bottom sheet with one
+ * `.band-status-row` per lineup player: `.band-status-name` (the member's name), `.band-status-route` (the gig's route
+ * word from `src/routes.ts` `CHOICE_WORDS`), `.band-status-downloaded` ("Downloaded ✓" when the player's receipt is for
+ * the current pack rev, else "Not yet") and `.band-status-heard` ("Heard —" until a live gig feeds it). Under the rows
+ * the line "Sync and timing show during a live gig." Its ✕ is `[aria-label=Close]`; Escape closes it too. Amber is the
+ * `.band-status-amber` row and `.band-status-door-amber` button (`--band-status-amber-mark`), colored by `--danger`.
  */
 
 type Reply = { status: number; body: Record<string, any> };
@@ -41,7 +41,8 @@ const dayFromNow = (days: number) => {
 const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
 const LIVE_LINE = "Sync and timing show during a live gig.";
-const STRIP = ".band-status-slot .band-status-faces";
+const DOOR = ".band-status-slot .band-status-door";
+const FACE = ".band-status-face";
 const SHEET = "[role=dialog].band-status-sheet";
 
 let failed = 0;
@@ -89,20 +90,20 @@ try {
   const openGigView = (band: string, id: string) =>
     go(`#/gig/${band}/${id}`, `!!${gigViewOf(id)} && !${gigViewOf(id)}.textContent.includes("Loading")`, `the gig view for ${id}`);
   const openPanel = async () => {
-    await app.until(`!!document.querySelector(${js(`${STRIP} .band-status-face`)})`, "a face in the strip");
-    await site.evaluate(`document.querySelector(${js(`${STRIP} .band-status-face`)}).click()`);
+    await app.until(`!!document.querySelector(${js(DOOR)})`, "the Band status door");
+    await site.evaluate(`document.querySelector(${js(DOOR)}).click()`);
     await app.until(`!!document.querySelector(${js(SHEET)})`, "the band status panel");
   };
   const closePanel = async () => {
     await site.evaluate(`document.querySelector(${js(`${SHEET} [aria-label=Close]`)})?.click()`);
     await app.until(`!document.querySelector(${js(SHEET)})`, "the panel to close");
   };
-  /** The computed color a `var(--token)` resolves to where the strip sits, so the check reads the theme, not a hex. */
+  /** The computed color a `var(--token)` resolves to where the door sits, so the check reads the theme, not a hex. */
   const tokenColor = (token: string, property: "color" | "borderTopColor" = "color") =>
     site.evaluate<string>(`(() => {
       const probe = document.createElement("span");
       probe.style.${property === "color" ? "color" : "borderTop"} = ${js(property === "color" ? `var(${token})` : `1px solid var(${token})`)};
-      document.querySelector(${js(STRIP)}).appendChild(probe);
+      (document.querySelector(${js(DOOR)}) ?? document.body).appendChild(probe);
       const value = getComputedStyle(probe)[${js(property)}];
       probe.remove();
       return value;
@@ -173,21 +174,23 @@ try {
   );
   await openBand(blue.bandId);
 
-  await check("the strip shows one face per lineup member with the leader marked, and every name is a real member", async () => {
-    await app.until(`document.querySelectorAll(${js(`${STRIP} .band-status-face`)}).length > 0`, "the strip on the band page");
-    const faces = await labels(`${STRIP} .band-status-face`);
-    assert.equal(faces.length, lineup.length, `one face per lineup player, not per band member (${js(faces)})`);
-    assert.deepEqual(faces.filter((label) => label?.endsWith(", leader")), ["Mike Keys, leader"], "only Mike's face is marked leader");
-    assert.deepEqual(faces.map((label) => label?.replace(/, leader$/, "")).sort(), [...lineupNames].sort(), "every face is a real lineup member's name");
-    assert.ok(!faces.some((label) => label?.startsWith("Ray Fox")), "Ray, in the band but not on the lineup, has no face");
-    for (const initials of await texts(`${STRIP} .band-status-face`)) assert.match(initials, /^\p{Lu}{1,2}$/u, "a face shows initials");
+  await check("no circles and no door on the band page, and the gig view door opens the real lineup panel", async () => {
+    assert.ok(!(await has(`.band-page ${FACE}`)), "no circles on the band page");
+    assert.ok(!(await has(".band-page .band-status-faces")), "no faces container on the band page");
+    assert.ok(!(await has(`.band-page ${DOOR}`)), "no door on the band page");
+    await openGigView(blue.bandId, friday);
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "the Band status door on the gig view");
+    assert.deepEqual(await texts(`.gig-view ${DOOR}`), ["Band status"], "one text button Band status");
+    assert.ok(!(await has(`.gig-view ${FACE}`)), "no circles on the gig view");
     await openPanel();
     assert.deepEqual((await texts(`${SHEET} .band-status-name`)).sort(), [...lineupNames].sort(), "the panel names are the same real members");
     assert.match((await texts(`${SHEET} .band-status-row`)).find((row) => row.includes("Mike Keys")) ?? "", /Leader/, "Mike's row says Leader");
+    assert.ok(!(await texts(`${SHEET} .band-status-name`)).includes("Ray Fox"), "Ray, off the lineup, has no row");
     await closePanel();
   });
 
   await check("a member whose receipt matches the pack rev shows Downloaded ✓ in the panel and the others Not yet", async () => {
+    await openGigView(blue.bandId, friday);
     await openPanel();
     const rows = await site.evaluate<{ name: string; downloaded: string }[]>(
       `[...document.querySelectorAll(${js(`${SHEET} .band-status-row`)})].map((row) => ({ name: row.querySelector(".band-status-name").textContent.trim(), downloaded: row.querySelector(".band-status-downloaded")?.textContent.trim() ?? "" }))`,
@@ -201,22 +204,24 @@ try {
   });
 
   await check("with no sync data there are no bars, no In time, no amber, and the live-gig line shows", async () => {
+    await openGigView(blue.bandId, friday);
     await openPanel();
     const sheet = await texts(SHEET);
     assert.ok(!(await has(`${SHEET} .band-status-bars-boxes`)) && !sheet[0].includes("□"), "no sync bars");
     assert.ok(!sheet[0].includes("In time") && !sheet[0].includes("Out of sync"), `no In time and no Out of sync (${sheet[0]})`);
-    assert.ok(!(await has(".band-status-amber")) && !(await has(".band-status-face-amber")), "no amber row or face");
+    assert.ok(!(await has(".band-status-amber")) && !(await has(".band-status-door-amber")) && !(await has(FACE)), "no amber row, door mark or circles");
     assert.deepEqual([...new Set(await texts(`${SHEET} .band-status-heard`))], ["Heard —"], "Heard is blank");
     assert.deepEqual(await texts(`${SHEET} .band-status-line`), [LIVE_LINE], "the one live-gig line under the rows");
     await closePanel();
   });
 
   await check("the route word comes from routes.ts", async () => {
+    await openGigView(blue.bandId, friday);
     await openPanel();
     assert.equal(ROUTE_WORDS.wifi, CHOICE_WORDS.band_wifi.name, "the band Wi-Fi choice is spelled by the live link word");
     assert.deepEqual([...new Set(await texts(`${SHEET} .band-status-route`))], [CHOICE_WORDS.band_wifi.name], "Friday's rows read the band Wi-Fi word");
     await closePanel();
-    await openBand(tide.bandId);
+    await openGigView(tide.bandId, lowTide.gigId);
     await openPanel();
     assert.deepEqual([...new Set(await texts(`${SHEET} .band-status-route`))], [CHOICE_WORDS[lowTide.route].name], "Pier night's rows read the Auto word");
     await closePanel();
@@ -226,33 +231,28 @@ try {
     assert.match(model, /from "\.\/routes"/, "the model reads the words from src/routes.ts");
   });
 
-  await check("the strip hides with no planned gig", async () => {
+  await check("no circles or door on the band page with or without a planned gig, and none on an ended gig", async () => {
     await openBand(tide.bandId);
-    await app.until(`document.querySelectorAll(${js(`${STRIP} .band-status-face`)}).length === 2`, "Low Tide's strip while Pier night is planned");
+    assert.ok(!(await has(".band-status-faces")) && !(await has(FACE)) && !(await has(DOOR)), "Low Tide band page has no circles or door while planned");
     await openBand(quiet.bandId);
     await app.until(`/No gig planned/.test(${bandPage(quiet.bandId)}.textContent)`, "Quiet Room says No gig planned");
-    assert.ok(!(await has(".band-status-faces")), "no strip with no gig");
-    assert.ok(!(await has(".band-status-face")), "no faces with no gig");
+    assert.ok(!(await has(".band-status-faces")) && !(await has(FACE)) && !(await has(DOOR)), "Quiet Room has no circles or door");
     assert.equal((await terry.call("/api/bands/gig/end", { bandId: tide.bandId, gigId: lowTide.gigId })).status, 200, "Terry ends Pier night");
     await openBand(tide.bandId);
     await app.until(`/No gig planned/.test(${bandPage(tide.bandId)}.textContent)`, "Low Tide has no gig left");
-    assert.ok(!(await has(".band-status-faces")), "no strip once the only gig is over");
+    assert.ok(!(await has(".band-status-faces")) && !(await has(FACE)) && !(await has(DOOR)), "Low Tide has no circles or door once the only gig is over");
   });
 
-  await check("the strip shows on the band page under the next-gig card and on the gig view", async () => {
+  await check("no circles or door on the band page, and the gig view shows the Band status door", async () => {
     await openBand(blue.bandId);
-    await app.until(`!!document.querySelector(${js(STRIP)})`, "the strip on the band page");
-    const card = await box(".band-page .next-gig");
-    const strip = await box(STRIP);
-    assert.ok(card && strip && strip.y >= card.bottom - 0.5, `the strip sits under the next-gig card (card ${js(card)}, strip ${js(strip)})`);
+    assert.ok(!(await has(`.band-page ${DOOR}`)) && !(await has(`.band-page ${FACE}`)), "no circles or door on the band page");
     await openGigView(blue.bandId, friday);
-    await app.until(`document.querySelectorAll(${js(`.gig-view ${STRIP} .band-status-face`)}).length === ${lineup.length}`, "the strip on the gig view");
-    const faces = await labels(`.gig-view ${STRIP} .band-status-face`);
-    assert.deepEqual(faces.map((label) => label?.replace(/, leader$/, "")).sort(), [...lineupNames].sort(), "the gig view shows the same lineup");
-    assert.ok(faces.includes("Mike Keys, leader"), "the gig view marks the leader too");
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "the Band status door on the gig view");
+    assert.equal((await texts(`.gig-view ${DOOR}`))[0], "Band status", "the door reads Band status");
+    assert.ok(!(await has(`.gig-view ${FACE}`)), "no circles on the gig view");
   });
 
-  await check("tapping a face opens the panel and ✕ closes it", async () => {
+  await check("tapping the Band status door opens the panel and ✕ closes it", async () => {
     await openPanel();
     assert.equal(await site.evaluate<string>(`document.querySelector(${js(SHEET)}).getAttribute("aria-modal")`), "true", "the panel is a modal sheet");
     const size = await site.evaluate<number>(`parseFloat(getComputedStyle(document.querySelector(${js(`${SHEET} .band-status-row`)})).fontSize)`);
@@ -261,58 +261,54 @@ try {
     await openPanel();
     await site.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
     await app.until(`!document.querySelector(${js(SHEET)})`, "Escape closes the panel");
-    await openBand(blue.bandId);
-    await openPanel();
-    await closePanel();
-    assert.ok(await has(STRIP), "the strip stays after the panel closes");
+    assert.ok(await has(DOOR), "the door stays after the panel closes");
   });
 
-  await check("faces are 48 px and the strip never overlaps the section tabs", async () => {
+  await check("the Band status door is at least 44 px and the band tabs fit without overlap", async () => {
     for (const where of ["band page", "gig view"]) {
       if (where === "gig view") await openGigView(blue.bandId, friday);
       else await openBand(blue.bandId);
-      await app.until(`document.querySelectorAll(${js(`${STRIP} .band-status-face`)}).length === ${lineup.length}`, `the faces on the ${where}`);
       await site.evaluate(`document.fonts.ready.then(() => true)`);
-      const faces = await boxes(`${STRIP} .band-status-face`);
-      for (const face of faces) {
-        assert.ok(Math.abs(face.w - 48) <= 0.5 && Math.abs(face.h - 48) <= 0.5, `${where}: a face is 48 px (${js(face)})`);
-        assert.ok(face.x >= 0 && face.right <= WIDTH, `${where}: a face fits across a ${WIDTH} px phone (${js(face)})`);
-      }
       assert.ok(await site.evaluate<boolean>(`document.documentElement.scrollWidth <= ${WIDTH}`), `${where}: the page does not scroll sideways`);
       if (where === "band page") {
         const tabs = await box(".band-page .band-tabs");
-        const strip = await box(STRIP);
-        assert.ok(tabs && strip, "the strip and the tabs are both on the band page");
-        assert.ok(strip.bottom <= tabs.y + 0.5, `the strip ends above the section tabs (strip ${js(strip)}, tabs ${js(tabs)})`);
-        for (const face of faces) assert.ok(face.bottom <= tabs.y + 0.5, `${where}: no face runs into the tabs (${js(face)})`);
+        assert.ok(tabs, "the section tabs are on the band page");
+        assert.ok(!(await has(`.band-page ${DOOR}`)) && !(await has(`.band-page ${FACE}`)), "no door or circles on the band page");
+      } else {
+        await app.until(`!!document.querySelector(${js(DOOR)})`, "the Band status door on the gig view");
+        const door = await box(DOOR);
+        assert.ok(door && door.h >= 44 && door.w >= 44, `${where}: the door is at least 44 px (${js(door)})`);
+        assert.ok(door.x >= 0 && door.right <= WIDTH, `${where}: the door fits across a ${WIDTH} px phone (${js(door)})`);
       }
     }
   });
 
   await check("the old amber inline style is gone", async () => {
-    await openBand(blue.bandId);
+    await openGigView(blue.bandId, friday);
     await openPanel();
-    const inline = await site.evaluate<string[]>(`[...document.querySelectorAll(".band-status-faces [style], .band-status-sheet [style]")].map((el) => el.getAttribute("style"))`);
-    assert.deepEqual(inline, [], "no inline styles on the strip or the panel");
+    const inline = await site.evaluate<string[]>(`[...document.querySelectorAll(".band-status-slot [style], .band-status-sheet [style]")].map((el) => el.getAttribute("style"))`);
+    assert.deepEqual(inline, [], "no inline styles on the door or the panel");
     const text = await tokenColor("--text");
     const danger = await tokenColor("--danger");
     const dangerBorder = await tokenColor("--danger", "borderTopColor");
     assert.notEqual(text, danger, "the theme's text and danger tokens differ");
     assert.equal(await site.evaluate<string>(`getComputedStyle(document.querySelector(${js(`${SHEET} .band-status-row`)})).color`), text, "a steady row is the text token");
-    const amber = await site.evaluate<{ row: string; face: string }>(`(() => {
+    const amber = await site.evaluate<{ row: string; doorColor: string; doorBorder: string; mark: string }>(`(() => {
       const row = document.querySelector(${js(`${SHEET} .band-status-row`)}).cloneNode(true);
       row.classList.add("band-status-amber");
       document.querySelector(${js(SHEET)}).appendChild(row);
-      const face = document.querySelector(${js(`${STRIP} .band-status-face`)}).cloneNode(true);
-      face.classList.add("band-status-face-amber");
-      document.querySelector(${js(STRIP)}).appendChild(face);
-      const seen = { row: getComputedStyle(row).color, face: getComputedStyle(face).borderTopColor };
+      const door = document.querySelector(${js(DOOR)}).cloneNode(true);
+      door.classList.add("band-status-door-amber");
+      document.querySelector(".band-status-slot").appendChild(door);
+      const seen = { row: getComputedStyle(row).color, doorColor: getComputedStyle(door).color, doorBorder: getComputedStyle(door).borderTopColor, mark: getComputedStyle(door, "::before").content };
       row.remove();
-      face.remove();
+      door.remove();
       return seen;
     })()`);
     assert.equal(amber.row, danger, `an amber row is the --danger token (${amber.row})`);
-    assert.equal(amber.face, dangerBorder, `an amber face's ring is the --danger token (${amber.face})`);
+    assert.equal(amber.doorColor, danger, `an amber door paints --danger (${amber.doorColor})`);
+    assert.equal(amber.doorBorder, dangerBorder, `an amber door's border is --danger (${amber.doorBorder})`);
+    assert.equal(amber.mark, '"!"', `an amber door shows --band-status-amber-mark (${amber.mark})`);
     await closePanel();
   });
 
@@ -341,7 +337,7 @@ try {
       ws.close();
     }
   };
-  const faceTags = () => site.evaluate<string[]>(`[...new Set([...document.querySelectorAll(${js(`.gig-view ${STRIP} .band-status-face`)})].map((el) => el.tagName.toLowerCase()))]`);
+  const doorCount = () => site.evaluate<number>(`document.querySelectorAll(${js(`.gig-view ${DOOR}`)}).length`);
 
   await check("F1 on the gig view of a live gig with no feed, the admin's tap opens Band status", async () => {
     const own = (await appCalls("/api/bands/create", { name: "Sam's Trio" })).body.bandId as string;
@@ -356,11 +352,12 @@ try {
     ).gig.gigId;
     await goLive(terry, sam.userId, own, planned);
     await openGigView(own, planned);
-    await app.until(`document.querySelectorAll(${js(`.gig-view ${STRIP} .band-status-face`)}).length === 2`, "two faces on the gig view");
-    assert.deepEqual(await faceTags(), ["button"], "Sam, the admin, gets faces that open the panel");
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "the Band status door on the gig view");
+    assert.equal(await doorCount(), 1, "Sam, the admin, gets one Band status door");
     await openPanel();
     assert.deepEqual(await texts(`${SHEET} .band-status-line`), ["Live sync and timing will show once players are connected."], "the panel waits for players");
     await closePanel();
+    await terry.call("/api/bands/gig/end", { bandId: own, gigId: planned });
   });
 
   await check("F3 a member on the gig view when the gig goes live loses Band status without a reload", async () => {
@@ -369,21 +366,24 @@ try {
       "Terry plans Quiet night",
     ).gig.gigId;
     await openGigView(quiet.bandId, planned);
-    await app.until(`document.querySelectorAll(${js(`.gig-view ${STRIP} .band-status-face`)}).length === 2`, "two faces on the gig view");
-    assert.deepEqual(await faceTags(), ["button"], "before the gig goes live, Sam may open the panel");
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "the Band status door on the gig view");
+    assert.equal(await doorCount(), 1, "before the gig goes live, Sam may open the panel");
     await openPanel();
     await goLive(terry, terry.userId, quiet.bandId, planned);
     await app.until(`!document.querySelector(${js(SHEET)})`, "the open panel to shut once the gig is live", 25000);
-    assert.deepEqual(await faceTags(), ["span"], "Sam's faces are pictures now");
-    await site.evaluate(`document.querySelector(${js(`.gig-view ${STRIP} .band-status-face`)}).click()`);
-    await new Promise((done) => setTimeout(done, 600));
-    assert.ok(!(await has(SHEET)), "a tap opens nothing");
+    await app.until(`!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "the door to hide once the gig is live", 5000);
+    assert.equal(await doorCount(), 0, "Sam sees no door on the live gig");
+    assert.ok(!(await has(`.gig-view ${FACE}`)), "no circles on the live gig");
+    await terry.call("/api/bands/gig/end", { bandId: quiet.bandId, gigId: planned });
   });
 
-  // The band page is the other mount of the strip. These cases keep Sam on it, or on a gig view, while Terry's phone
-  // changes the gig, with no reload: the page must hear the change by itself.
-  const WAITING_LINE = "Live sync and timing will show once players are connected.";
-  const bandFaceTags = () => site.evaluate<string[]>(`[...new Set([...document.querySelectorAll(${js(`.band-page ${STRIP} .band-status-face`)})].map((el) => el.tagName.toLowerCase()))]`);
+  // The band page no longer renders circles or a Band status door (wave 2).
+  const noBandStatusOnPage = async (bandId: string, who: string) => {
+    await openBand(bandId);
+    assert.ok(!(await has(`.band-page ${FACE}`)), `${who}: no circles on the band page`);
+    assert.ok(!(await has(`.band-page .band-status-faces`)), `${who}: no faces container on the band page`);
+    assert.ok(!(await has(`.band-page ${DOOR}`)), `${who}: no door on the band page`);
+  };
   /** A band with a gig tonight that Terry leads and Sam plays, Sam the band's admin, a member or the gig's backup. */
   const tonight = async (name: string, role: "admin" | "member" | "backup") => {
     let bandId: string;
@@ -412,53 +412,42 @@ try {
     assert.equal(gig.backup, backup, `${name}: the gig's backup is ${backup ? "Sam" : "nobody"}`);
     return { bandId, gigId: gig.gigId, admin: role === "admin" ? sam.userId : terry.userId };
   };
-  /** Sam on the band page of `bandId` with Band status open while the gig is still planned. */
-  const panelOnBandPage = async (bandId: string) => {
-    await openBand(bandId);
-    await app.until(`document.querySelectorAll(${js(`.band-page ${STRIP} .band-status-face`)}).length === 2`, "two faces on the band page");
-    assert.deepEqual(await bandFaceTags(), ["button"], "before the gig goes live, Sam may open the panel");
-    await openPanel();
-    assert.deepEqual(await texts(`${SHEET} .band-status-line`), [LIVE_LINE], "the panel reads the planned gig's line");
-  };
-  const losesBandStatus = async (who: string) => {
-    await app.until(`!document.querySelector(${js(SHEET)})`, `${who}'s open panel to shut once the gig is live`, 20000);
-    assert.deepEqual(await bandFaceTags(), ["span"], `${who}'s faces are pictures now`);
-    await site.evaluate(`document.querySelector(${js(`.band-page ${STRIP} .band-status-face`)}).click()`);
-    await new Promise((done) => setTimeout(done, 600));
-    assert.ok(!(await has(SHEET)), "a tap opens nothing");
-  };
 
-  await check("T1 a member on the band page when the gig goes live loses Band status without a reload", async () => {
+  await check("T1 a member on the band page sees no circles and no door before or after the gig goes live", async () => {
     const gig = await tonight("Member Night", "member");
-    await panelOnBandPage(gig.bandId);
+    await noBandStatusOnPage(gig.bandId, "Sam the member before live");
     await goLive(terry, gig.admin, gig.bandId, gig.gigId);
-    await losesBandStatus("Sam the member");
+    await new Promise((done) => setTimeout(done, 500));
+    assert.ok(!(await has(`.band-page ${FACE}`)) && !(await has(`.band-page ${DOOR}`)), "no circles or door after live");
+    await terry.call("/api/bands/gig/end", { bandId: gig.bandId, gigId: gig.gigId });
   });
 
-  await check("T2 the backup on the band page when the gig goes live loses Band status without a reload", async () => {
+  await check("T2 the backup on the band page sees no circles and no door before or after the gig goes live", async () => {
     const gig = await tonight("Backup Night", "backup");
-    await panelOnBandPage(gig.bandId);
+    await noBandStatusOnPage(gig.bandId, "Sam the backup before live");
     await goLive(terry, gig.admin, gig.bandId, gig.gigId);
-    await losesBandStatus("Sam the backup");
+    await new Promise((done) => setTimeout(done, 500));
+    assert.ok(!(await has(`.band-page ${FACE}`)) && !(await has(`.band-page ${DOOR}`)), "no circles or door after live");
+    await terry.call("/api/bands/gig/end", { bandId: gig.bandId, gigId: gig.gigId });
   });
 
-  await check("T3 the admin on the band page when the gig goes live keeps Band status", async () => {
+  await check("T3 the admin on the band page sees no circles and no door before or after the gig goes live", async () => {
     const gig = await tonight("Admin Night", "admin");
-    await panelOnBandPage(gig.bandId);
+    await noBandStatusOnPage(gig.bandId, "Sam the admin before live");
     await goLive(terry, gig.admin, gig.bandId, gig.gigId);
-    await app.until(`[...document.querySelectorAll(${js(`${SHEET} .band-status-line`)})].map((el) => el.textContent.trim()).join() === ${js(WAITING_LINE)}`, "the admin's open panel to read the live gig's waiting line", 20000);
-    assert.deepEqual(await bandFaceTags(), ["button"], "Sam, the admin, keeps faces that open the panel");
-    await closePanel();
-    await openPanel();
-    assert.deepEqual(await texts(`${SHEET} .band-status-line`), [WAITING_LINE], "the panel opens again on the live gig");
-    await closePanel();
+    await new Promise((done) => setTimeout(done, 500));
+    assert.ok(!(await has(`.band-page ${FACE}`)) && !(await has(`.band-page ${DOOR}`)), "no circles or door on the band page");
+    await openGigView(gig.bandId, gig.gigId);
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "Sam the admin still has the door on the live gig view");
+    await terry.call("/api/bands/gig/end", { bandId: gig.bandId, gigId: gig.gigId });
   });
 
   await check("T4 a member on the gig view when the leader ends the gig reads That gig is over and a way back", async () => {
     const gig = await tonight("Last Call", "member");
     await goLive(terry, gig.admin, gig.bandId, gig.gigId);
     await openGigView(gig.bandId, gig.gigId);
-    await app.until(`document.querySelectorAll(${js(`.gig-view ${STRIP} .band-status-face`)}).length === 2`, "two faces on the live gig view");
+    await new Promise((done) => setTimeout(done, 300));
+    assert.ok(!(await has(`.gig-view ${DOOR}`)) && !(await has(`.gig-view ${FACE}`)), "a member on a live gig sees no door or circles");
     assert.ok(!(await texts(".gig-view"))[0].includes("That gig is over."), "the live gig is not over yet");
     assert.equal((await terry.call("/api/bands/gig/end", { bandId: gig.bandId, gigId: gig.gigId })).status, 200, "Terry ends the gig");
     await app.until(`(${gigViewOf(gig.gigId)}?.textContent ?? "").includes("That gig is over.")`, "the gig view to say the gig is over", 20000);
@@ -468,7 +457,7 @@ try {
     );
     assert.ok(back, "a Back to the band link");
     assert.equal(back.href, `#/band/${gig.bandId}`, "the link goes to this gig's band");
-    assert.ok(!(await has(`.gig-view ${STRIP}`)), "the ended gig shows no Band status");
+    assert.ok(!(await has(`.gig-view ${DOOR}`)) && !(await has(`.gig-view ${FACE}`)), "the ended gig shows no Band status");
   });
 
   await check("T5 coming back to the app makes the band page ask for its gigs again, with the 15 s refresh held off", async () => {
@@ -551,6 +540,245 @@ try {
     } finally {
       await site.evaluate(`(window.__failPack = false, window.fetch = window.__fetch, window.setInterval = window.__setInterval, true)`);
     }
+  });
+
+  await check("F1 no band-status-face element exists on band page, gig screen or gig sheet for admin, leader, member and guest", async () => {
+    const noFace = async (where: string) => {
+      assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(FACE)}).length`), 0, `${where}: no .band-status-face`);
+      assert.equal(await site.evaluate<number>(`document.querySelectorAll(".band-status-faces").length`), 0, `${where}: no .band-status-faces`);
+    };
+    // Member (Sam on blue)
+    await openBand(blue.bandId);
+    await noFace("member band page");
+    await openGigView(blue.bandId, friday);
+    await noFace("member planned gig view");
+    await go(`#/gig/${blue.bandId}/${friday}/0`, `!!document.querySelector(".sheet")`, "member gig sheet");
+    await noFace("member gig sheet");
+    // Admin (Sam on admin band) & Leader (Sam leading)
+    const adminBand = (await appCalls("/api/bands/create", { name: "F1 Admin Band" })).body.bandId as string;
+    const adminCode = (await appCalls("/api/codes", { kind: "band", bandId: adminBand })).body.code as string;
+    assert.equal((await terry.call("/api/bands/join", { code: adminCode })).status, 200, "Terry joins F1 Admin Band");
+    const song = await appCalls("/api/bands/library/share-song", { bandId: adminBand, song: content(seed.songs[0]), choice: "public", localId: null });
+    const set = await appCalls("/api/bands/library/share-setlist", { bandId: adminBand, name: "Set", songIds: [song.body.songId], tags: [], choice: "public", localId: null });
+    const adminGig = viewOf(
+      await appCalls("/api/bands/gig/plan", { bandId: adminBand, setlistId: set.body.setlistId, gigId: gigId(), name: "F1 Admin Gig", date: dayFromNow(0), lineup: [sam.userId, terry.userId], leader: terry.userId }),
+      "plan F1 Admin Gig",
+    ).gig.gigId;
+    const leaderGig = viewOf(
+      await appCalls("/api/bands/gig/plan", { bandId: adminBand, setlistId: set.body.setlistId, gigId: gigId(), name: "F1 Leader Gig", date: dayFromNow(1), lineup: [sam.userId, terry.userId], leader: sam.userId }),
+      "plan F1 Leader Gig",
+    ).gig.gigId;
+    await openBand(adminBand);
+    await noFace("admin band page");
+    await openGigView(adminBand, adminGig);
+    await noFace("admin planned gig view");
+    await appCalls("/api/bands/gig/pack", { bandId: adminBand, gigId: adminGig });
+    await openGigView(adminBand, adminGig);
+    await go(`#/gig/${adminBand}/${adminGig}/0`, `!!document.querySelector(".sheet")`, "admin gig sheet");
+    await noFace("admin gig sheet");
+    await goLive(terry, sam.userId, adminBand, adminGig);
+    await openGigView(adminBand, adminGig);
+    await noFace("admin live gig view");
+    await openGigView(adminBand, leaderGig);
+    await noFace("leader planned gig view");
+    await appCalls("/api/bands/gig/pack", { bandId: adminBand, gigId: leaderGig });
+    await go(`#/gig/${adminBand}/${leaderGig}/0`, `!!document.querySelector(".sheet")`, "leader gig sheet");
+    await noFace("leader gig sheet");
+    await terry.call("/api/bands/gig/end", { bandId: adminBand, gigId: adminGig });
+  });
+
+  await check("F2 on a planned gig every lineup member has the door; on a live gig only admin and leader do", async () => {
+    const bandId = (await terry.call("/api/bands/create", { name: "F2 Roles" })).body.bandId as string;
+    const code = (await terry.call("/api/codes", { kind: "band", bandId })).body.code as string;
+    assert.equal((await mike.call("/api/bands/join", { code })).status, 200, "Mike joins F2 Roles");
+    assert.equal((await appCalls("/api/bands/join", { code })).status, 200, "Sam joins F2 Roles");
+    const song = await terry.call("/api/bands/library/share-song", { bandId, song: content(seed.songs[0]), choice: "public", localId: null });
+    const set = await terry.call("/api/bands/library/share-setlist", { bandId, name: "Set", songIds: [song.body.songId], tags: [], choice: "public", localId: null });
+    const planned = viewOf(
+      await terry.call("/api/bands/gig/plan", { bandId, setlistId: set.body.setlistId, gigId: gigId(), name: "F2 Gig", date: dayFromNow(0), lineup: [terry.userId, mike.userId, sam.userId], leader: mike.userId }),
+      "Terry plans F2 Gig with Mike leading",
+    ).gig.gigId;
+    // As plain member (Sam): planned has door, live does not.
+    await openGigView(bandId, planned);
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "Sam sees door on planned gig");
+    assert.equal(await doorCount(), 1, "member gets one door on planned gig");
+    await goLive(mike, terry.userId, bandId, planned);
+    await app.until(`!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "Sam loses door when gig goes live", 25000);
+    assert.equal(await doorCount(), 0, "member gets no door on live gig");
+    await terry.call("/api/bands/gig/end", { bandId, gigId: planned });
+    // As leader (Sam): planned and live both have door.
+    const leadBand = (await terry.call("/api/bands/create", { name: "F2 Lead" })).body.bandId as string;
+    const leadCode = (await terry.call("/api/codes", { kind: "band", bandId: leadBand })).body.code as string;
+    assert.equal((await appCalls("/api/bands/join", { code: leadCode })).status, 200, "Sam joins F2 Lead");
+    const lSong = await terry.call("/api/bands/library/share-song", { bandId: leadBand, song: content(seed.songs[0]), choice: "public", localId: null });
+    const lSet = await terry.call("/api/bands/library/share-setlist", { bandId: leadBand, name: "Set", songIds: [lSong.body.songId], tags: [], choice: "public", localId: null });
+    const leadGig = viewOf(
+      await terry.call("/api/bands/gig/plan", { bandId: leadBand, setlistId: lSet.body.setlistId, gigId: gigId(), name: "F2 Lead Gig", date: dayFromNow(0), lineup: [terry.userId, sam.userId], leader: sam.userId }),
+      "Terry plans F2 Lead Gig with Sam leading",
+    ).gig.gigId;
+    await openGigView(leadBand, leadGig);
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "leader sees door on planned gig");
+    await app.until(`[...${gigViewOf(leadGig)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Get ready") || !!${gigViewOf(leadGig)}.querySelector(".gig-count")`, "leader can download pack");
+    if (await has(`.gig-view button`)) {
+      await site.evaluate(`[...document.querySelectorAll(".gig-view button")].find((b) => b.textContent.trim() === "Get ready")?.click()`);
+      await app.until(`!!${gigViewOf(leadGig)}.querySelector(".gig-count")`, "pack downloaded", 15000);
+    }
+    await app.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Hold to start the gig")`, "Hold to start on Sam's strip", 15000).catch(async () => {
+      await site.evaluate(`document.querySelector(".gig-strip [aria-label=Close]")?.click(); document.dispatchEvent(new Event("visibilitychange"))`);
+      await app.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Hold to start the gig")`, "Hold to start on Sam's strip", 15000);
+    });
+    await site.evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Hold to start the gig").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))`);
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      if (await has(".gig-question")) await site.evaluate(`document.querySelectorAll(".gig-question button")[1].click()`);
+      if (viewOf(await terry.call("/api/bands/gig/open", { bandId: leadBand, gigId: leadGig }), "check live").gig.status === "live") break;
+      await new Promise((done) => setTimeout(done, 150));
+    }
+    await openGigView(leadBand, leadGig);
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "leader keeps door on live gig");
+    assert.equal(await doorCount(), 1, "leader gets one door on live gig");
+    await terry.call("/api/bands/gig/end", { bandId: leadBand, gigId: leadGig });
+    // As admin (Sam, not leading): planned and live both have door.
+    const adminBand = (await appCalls("/api/bands/create", { name: "F2 Admin" })).body.bandId as string;
+    const adminCode = (await appCalls("/api/codes", { kind: "band", bandId: adminBand })).body.code as string;
+    assert.equal((await terry.call("/api/bands/join", { code: adminCode })).status, 200, "Terry joins F2 Admin");
+    const aSong = await appCalls("/api/bands/library/share-song", { bandId: adminBand, song: content(seed.songs[0]), choice: "public", localId: null });
+    const aSet = await appCalls("/api/bands/library/share-setlist", { bandId: adminBand, name: "Set", songIds: [aSong.body.songId], tags: [], choice: "public", localId: null });
+    const adminGig = viewOf(
+      await appCalls("/api/bands/gig/plan", { bandId: adminBand, setlistId: aSet.body.setlistId, gigId: gigId(), name: "F2 Admin Gig", date: dayFromNow(0), lineup: [sam.userId, terry.userId], leader: terry.userId }),
+      "Sam plans F2 Admin Gig with Terry leading",
+    ).gig.gigId;
+    await openGigView(adminBand, adminGig);
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "admin sees door on planned gig");
+    assert.equal(await doorCount(), 1, "admin gets one door on planned gig");
+    await goLive(terry, sam.userId, adminBand, adminGig);
+    await openGigView(adminBand, adminGig);
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "admin keeps door on live gig");
+    assert.equal(await doorCount(), 1, "admin gets one door on live gig");
+    await terry.call("/api/bands/gig/end", { bandId: adminBand, gigId: adminGig });
+  });
+
+  await check("F3 the door opens the same panel rows the circles did on the seeded gig", async () => {
+    await openGigView(blue.bandId, friday);
+    await openPanel();
+    const rows = await site.evaluate<{ name: string; tags: string[]; route: string; downloaded: string; heard: string }[]>(
+      `[...document.querySelectorAll(${js(`${SHEET} .band-status-row`)})].map((row) => ({
+        name: row.querySelector(".band-status-name")?.textContent.trim() ?? "",
+        tags: [...row.querySelectorAll(".band-status-tag")].map((t) => t.textContent.trim()),
+        route: row.querySelector(".band-status-route")?.textContent.trim() ?? "",
+        downloaded: row.querySelector(".band-status-downloaded")?.textContent.trim() ?? "",
+        heard: row.querySelector(".band-status-heard")?.textContent.trim() ?? "",
+      }))`,
+    );
+    const want = lineup.map((id) => ({
+      name: names[id],
+      tags: [...(id === mike.userId ? ["Leader"] : []), ...(id === sam.userId ? ["You"] : [])],
+      route: CHOICE_WORDS.band_wifi.name,
+      downloaded: current.has(id) ? "Downloaded ✓" : "Not yet",
+      heard: "Heard —",
+    }));
+    assert.deepEqual(rows, want, "every row matches the seeded Friday lineup in order");
+    assert.deepEqual(await texts(`${SHEET} .band-status-line`), [LIVE_LINE], "same planned-gig footer line");
+    await closePanel();
+  });
+
+  await check("F4 the amber mark appears when one player drops, and clears when they return", async () => {
+    const band = await newBand("F4 Drop Band", []);
+    assert.equal((await appCalls("/api/bands/join", { code: band.invite })).status, 200, "Sam joins F4 Drop Band");
+    const dropGig = viewOf(
+      await terry.call("/api/bands/gig/plan", { bandId: band.bandId, setlistId: band.setlistId, gigId: gigId(), name: "Drop night", date: dayFromNow(0), lineup: [terry.userId, sam.userId], leader: sam.userId }),
+      "Terry plans Drop night with Sam leading",
+    ).gig.gigId;
+    assert.equal((await terry.call("/api/bands/gig/pack", { bandId: band.bandId, gigId: dropGig })).status, 200, "Terry downloads pack");
+    await openGigView(band.bandId, dropGig);
+    await app.until(`[...${gigViewOf(dropGig)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Get ready") || !!${gigViewOf(dropGig)}.querySelector(".gig-count")`, "Sam pack state");
+    if (await site.evaluate<boolean>(`[...${gigViewOf(dropGig)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Get ready")`)) {
+      await site.evaluate(`[...document.querySelectorAll(".gig-view button")].find((b) => b.textContent.trim() === "Get ready")?.click()`);
+      await app.until(`!!${gigViewOf(dropGig)}.querySelector(".gig-count")`, "Sam pack downloaded", 15000);
+    }
+    await app.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Hold to start the gig")`, "Hold to start on Sam's strip", 15000).catch(async () => {
+      await site.evaluate(`document.querySelector(".gig-strip [aria-label=Close]")?.click(); document.dispatchEvent(new Event("visibilitychange"))`);
+      await app.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Hold to start the gig")`, "Hold to start on Sam's strip", 15000);
+    });
+    await site.evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Hold to start the gig").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))`);
+    const waitLive = Date.now() + 10000;
+    while (Date.now() < waitLive) {
+      if (await has(".gig-question")) await site.evaluate(`document.querySelectorAll(".gig-question button")[1].click()`);
+      if (viewOf(await terry.call("/api/bands/gig/open", { bandId: band.bandId, gigId: dropGig }), "check live").gig.status === "live") break;
+      await new Promise((done) => setTimeout(done, 150));
+    }
+    await openGigView(band.bandId, dropGig);
+    const joinTerry = async () => {
+      const ws = new WebSocket(terry.socketUrl(band.bandId), { headers: { origin, cookie: terry.cookie } } as unknown as string[]);
+      await new Promise((done, fail) => (ws.addEventListener("open", done, { once: true }), ws.addEventListener("error", fail, { once: true })));
+      ws.send(js({ kind: "join-gig", gigId: dropGig }));
+      return ws;
+    };
+    const ws1 = await joinTerry();
+    try {
+      await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)}) && !document.querySelector(${js(`.gig-view .band-status-door-amber`)})`, "door clears amber when Terry is connected", 10000);
+      assert.equal(await site.evaluate<string>(`getComputedStyle(document.querySelector(${js(`.gig-view ${DOOR}`)}), "::before").content`), "none", "no amber mark while Terry is connected");
+      ws1.close();
+      await app.until(`!!document.querySelector(${js(`.gig-view .band-status-door-amber`)})`, "amber mark appears when Terry drops", 10000);
+      assert.equal(await site.evaluate<string>(`getComputedStyle(document.querySelector(${js(`.gig-view ${DOOR}`)}), "::before").content`), '"!"', "amber mark shows --band-status-amber-mark");
+      const ws2 = await joinTerry();
+      try {
+        await app.until(`!document.querySelector(${js(`.gig-view .band-status-door-amber`)})`, "amber mark clears when Terry returns", 10000);
+        assert.equal(await site.evaluate<string>(`getComputedStyle(document.querySelector(${js(`.gig-view ${DOOR}`)}), "::before").content`), "none", "no amber mark after Terry returns");
+      } finally {
+        ws2.close();
+      }
+    } finally {
+      ws1.close();
+      await terry.call("/api/bands/gig/end", { bandId: band.bandId, gigId: dropGig });
+    }
+  });
+
+  await check("F5 the door box is at least 44 px at 344, 360, 412 and 884 px with no inline styles", async () => {
+    try {
+      for (const width of [344, 360, 412, 884]) {
+        await site.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 2, mobile: true });
+        await openGigView(blue.bandId, friday);
+        await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, `the door at ${width} px`);
+        const rect = await box(`.gig-view ${DOOR}`);
+        assert.ok(rect && rect.h >= 44 && rect.w >= 44, `door is at least 44x44 at ${width} px (${js(rect)})`);
+        assert.ok(rect.x >= 0 && rect.right <= width, `door fits inside ${width} px (${js(rect)})`);
+        assert.ok(await site.evaluate<boolean>(`document.documentElement.scrollWidth <= ${width}`), `no sideways scroll at ${width} px`);
+        const inline = await site.evaluate<string[]>(`[...document.querySelectorAll(".gig-view .band-status-slot [style]")].map((el) => el.getAttribute("style"))`);
+        assert.deepEqual(inline, [], `no inline styles at ${width} px`);
+      }
+    } finally {
+      await site.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: 844, deviceScaleFactor: 2, mobile: true });
+    }
+  });
+
+  await check("F1/F2 guest on a live gig sees no circles and no Band status door on gig screen or gig sheet", async () => {
+    const band = await newBand("Guest Check", []);
+    const gId = viewOf(
+      await terry.call("/api/bands/gig/plan", { bandId: band.bandId, setlistId: band.setlistId, gigId: gigId(), name: "Guest night", date: dayFromNow(0), lineup: [terry.userId], leader: terry.userId }),
+      "Terry plans Guest night",
+    ).gig.gigId;
+    await goLive(terry, terry.userId, band.bandId, gId);
+    const passId = `pass_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
+    const pass = await terry.call("/api/bands/guests/create", { bandId: band.bandId, gigId: gId, passId, name: "Gus", expiresAt: Date.now() + 86_400_000, canSeeChat: false, canSeeSetlists: false });
+    assert.equal(pass.status, 200, `create guest pass (${js(pass.body)})`);
+    await site.evaluate(`fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json", "X-Song-Shape": "chordpro" }, body: "{}" }).then((r) => r.status)`);
+    await site.evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
+    await site.send("Page.navigate", { url: `${origin}/c/${pass.body.code}` });
+    await app.until(`(document.querySelector(".guest-pass-sheet")?.textContent ?? "").includes("Join Guest night as a guest")`, "guest pass sheet", 15000);
+    await site.evaluate(`[...document.querySelectorAll(".guest-pass-sheet button")].find((b) => b.textContent.trim() === "Join as a guest")?.click()`);
+    await app.until(`!!document.querySelector(".gig-view") && !document.querySelector(".gig-view").textContent.includes("Loading")`, "guest gig view", 15000);
+    assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(FACE)}).length`), 0, "guest gig view: no circles");
+    assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(DOOR)}).length`), 0, "guest gig view: no door");
+    await app.until(`[...document.querySelectorAll(".gig-view button")].some((b) => b.textContent.trim() === "Get ready") || !!document.querySelector(".gig-view .gig-count")`, "guest Get ready");
+    if (await site.evaluate<boolean>(`[...document.querySelectorAll(".gig-view button")].some((b) => b.textContent.trim() === "Get ready")`)) {
+      await site.evaluate(`[...document.querySelectorAll(".gig-view button")].find((b) => b.textContent.trim() === "Get ready")?.click()`);
+      await app.until(`!!document.querySelector(".gig-view .gig-count")`, "guest pack downloaded", 15000);
+    }
+    await go(`#/gig/${band.bandId}/${gId}/0`, `!!document.querySelector(".sheet")`, "guest gig sheet");
+    assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(FACE)}).length`), 0, "guest gig sheet: no circles");
+    assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(DOOR)}).length`), 0, "guest gig sheet: no door");
+    await terry.call("/api/bands/gig/end", { bandId: band.bandId, gigId: gId });
   });
 
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));

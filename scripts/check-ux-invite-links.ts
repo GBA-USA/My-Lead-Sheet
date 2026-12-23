@@ -60,7 +60,7 @@ const vars = {
   GOOGLE_REDIRECT_URI: `${origin}/api/auth/google/callback`,
 };
 const main = await startApi(vars);
-const short = await startApi({ ...vars, CODE_MINUTE_MS: "1" });
+const short = await startApi({ ...vars, CODE_MINUTE_MS: "0.001" });
 apiBase = main.base;
 
 try {
@@ -327,6 +327,7 @@ try {
       const tess = await passwordPlayer(short.base, origin, "Tess Short", "tessshort");
       const shortBand = ok(await tess.call("/api/bands/create", { name: "The Short Band" }), "Tess makes a band").bandId as string;
       const ending = await linkOf(tess, { kind: "band", bandId: shortBand });
+      assert.ok(Number.isSafeInteger(ending.expiresAt), `band invite expiresAt is an integer (${ending.expiresAt})`);
       await open(ending.link);
       await atStep("start");
       await new Promise((done) => setTimeout(done, Math.max(0, ending.expiresAt - Date.now()) + 300));

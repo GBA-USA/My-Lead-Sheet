@@ -8,6 +8,7 @@ import {
   BAND_SECTION_NAMES,
   bandPageReady,
   bandSectionNames,
+  bandSectionTab,
   bandSectionSelected,
   inviteShown,
   openBandInvite,
@@ -26,7 +27,8 @@ import { leaveScreen, openSection, SECTION_NAMES, type SectionName, sectionNames
  *   `bandSectionNames` reads `BAND_SECTION_NAMES` in order.
  * - `leaveScreen` from a song lands on the song list.
  * - `openBandInvite(qr)` opens the invite view (`inviteShown`); `resetBandLink` there asks "Reset the link?".
- * - A tab that is not there throws, never passes quietly.
+ * - A tab that is not there throws, never passes quietly. So does a control the player cannot see (no box, `visibility: hidden`)
+ *   or one marked `aria-disabled`, the walker's `ui.press` rule (src/test-driver.ts `isVisible`).
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -133,6 +135,48 @@ try {
     await resetBandLink(site, 10000);
     await app.until(`document.querySelector(".band-page")?.textContent.includes("Reset the link?")`, "the Reset the link? ask", 10000);
   });
+
+  const HIDE_MARK = "data-nav-helpers-hide";
+  const hideWith = (css: string) =>
+    `(() => { const s = document.createElement("style"); s.setAttribute(${js(HIDE_MARK)}, ""); s.textContent = ${js(css)}; document.head.append(s); return true; })()`;
+  const ariaDisable = (find: string) => `(() => { const el = ${find}; el.setAttribute("aria-disabled", "true"); el.setAttribute(${js(HIDE_MARK)}, ""); return true; })()`;
+  const unhide = () =>
+    site.evaluate(`(() => {
+      for (const el of document.querySelectorAll(${js(`[${HIDE_MARK}]`)})) {
+        if (el.tagName === "STYLE") el.remove();
+        else { el.removeAttribute("aria-disabled"); el.removeAttribute(${js(HIDE_MARK)}); }
+      }
+      return true;
+    })()`);
+  const refuses = async (screen: [string, string, string], hide: string, tap: () => Promise<void>, refusal: RegExp) => {
+    await go(...screen);
+    const at = await hash();
+    await site.evaluate(hide);
+    try {
+      await assert.rejects(tap(), refusal);
+      assert.equal(await hash(), at, "nothing moved");
+    } finally {
+      await unhide();
+    }
+  };
+  const SONG_SCREEN: [string, string, string] = [`#/song/${SONG.id}`, `!!document.querySelector(".sheet .sheet-name")`, SONG.title];
+  const BAND_SCREEN: [string, string, string] = [`#/band/${bandId}`, bandPageReady(bandId), "the band page"];
+
+  await check("a header Back arrow the player cannot see (display: none) throws instead of being clicked", () =>
+    refuses(SONG_SCREEN, hideWith(`.shell-header [aria-label="Back"] { display: none !important; }`), () => leaveScreen(site), /no header Back arrow/),
+  );
+
+  await check("a top tab with visibility: hidden throws instead of being clicked", () =>
+    refuses(["#/songs", `!!document.querySelector(".song-list")`, "My Songs"], hideWith(`#tab-setlists { visibility: hidden !important; }`), () => openSection(site, "setlists"), /no #tab-setlists/),
+  );
+
+  await check("a band tab inside a band-tabs bar that is not shown throws instead of being clicked", () =>
+    refuses(BAND_SCREEN, hideWith(`.band-tabs { display: none !important; }`), () => openBandSection(site, bandId, "Chat"), /no Chat tab/),
+  );
+
+  await check("a band tab marked aria-disabled throws instead of being clicked", () =>
+    refuses(BAND_SCREEN, ariaDisable(bandSectionTab(bandId, "Gigs")), () => openBandSection(site, bandId, "Gigs"), /no Gigs tab/),
+  );
 
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));
 } catch (error) {

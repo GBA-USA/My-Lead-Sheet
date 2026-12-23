@@ -3,7 +3,7 @@
  * header's Invite and Show as QR with Show as QR's Reset link. A Bands UI change that moves these edits this file, not each check.
  *
  * Same rules as scripts/nav-shell.ts (`tapFound`): the smallest driver (`evaluate`), a tap is a click on the element as the checks
- * did before, a missing or disabled control throws, and waiting for what the tap opens stays in the check through the expressions
+ * did before, a missing, unseen or disabled control throws, and waiting for what the tap opens stays in the check through the expressions
  * below. A check that taps with a real touch takes the element from `bandInviteButton` or `RESET_LINK_BUTTON`.
  * The invite view's own Back (text "Back") is a page button, not the header arrow, and stays in the checks.
  */

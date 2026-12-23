@@ -3,8 +3,8 @@
  * Back arrow (`.shell-header [aria-label="Back"]`, src/App.tsx). A Bands UI change that moves these edits this file, not each check.
  *
  * Each helper takes the smallest driver every check has: `evaluate` (scripts/chrome.ts `Site`, which scripts/app-page.ts checks
- * hold as `site`, and scripts/headless.ts pages). A tap is a click on the element, as the checks did before; a missing or disabled
- * control throws rather than passing quietly. After it the helper waits for the hashchange the tap started (as the walker's
+ * hold as `site`, and scripts/headless.ts pages). A tap is a click on the element, as the checks did before; a control that is
+ * missing, not shown (no box, `visibility: hidden`), disabled or `aria-disabled` throws rather than passing quietly. After it the helper waits for the hashchange the tap started (as the walker's
  * `ui.press` does), then for the driver's `idle()` when it has one (the e2e walker, where nothing sleeps), else for the same short
  * settle `appPage().click` waits. Waiting for what the tap opens stays in the check, through `sectionSelected` or its own `until`.
  * A Back button inside a sheet or page (text "Back") is not this arrow and stays in the checks.
@@ -23,7 +23,7 @@ const tab = (name: SectionName) => `document.getElementById(${js(`tab-${name}`)}
 export const BACK_ARROW = `document.querySelector('.shell-header [aria-label="Back"]')`;
 
 /**
- * Clicks the element `find` (a JS expression) gives when it is there and not disabled, found and clicked in one step. With `waitMs`
+ * Clicks the element `find` (a JS expression) gives when it is `TAPPABLE`, found and clicked in one step. With `waitMs`
  * a miss is tried again every 100 ms until then; past it (0: one try) it throws `no <what>`. Then waits for the hashchange when the
  * click moved the hash (1 s at most), and for the driver's idle or the short settle.
  */
@@ -37,10 +37,13 @@ export async function tapFound(page: Driver, find: string, what: string, waitMs 
   else await settle();
 }
 
+/** The walker's `ui.press` rule (src/test-driver.ts `isVisible`, `press`): the player can see it and it is not off. */
+const TAPPABLE = `(el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && !el.disabled && el.getAttribute("aria-disabled") !== "true"`;
+
 function tapOnce(page: Driver, find: string) {
   return page.evaluate<boolean>(`(() => {
     const el = ${find};
-    if (!el || el.disabled) return false;
+    if (!(${TAPPABLE})(el)) return false;
     const before = location.hash;
     let seen = false;
     const onHash = () => { seen = true; };

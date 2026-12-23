@@ -33,9 +33,13 @@ the Skill tool refuses it. Terry has to run `/pstack:poteto-mode` by hand if it 
 
 ### How a helper taps
 
-`tapFound` finds the element and calls `el.click()` in one `evaluate`, the same tap as `app.click`, the raw
-`site.evaluate(...click())` lines and the e2e walker's `ui.press` (`src/test-driver.ts:543`, which is also `el.click()` plus a
-wait for the hashchange). A missing or disabled control **throws** (`no <what> to tap at <hash>`); before, the raw
+`tapFound` finds the element and calls `el.click()` in one `evaluate`, and only when the element passes `TAPPABLE`
+(scripts/nav-shell.ts). That means it has a box (`getClientRects().length > 0`), it is not `visibility: hidden`, and it is neither
+`disabled` nor `aria-disabled="true"`. That is the e2e walker's `ui.press` rule (`src/test-driver.ts` `isVisible` and `press`, also
+`el.click()` plus a wait for the hashchange). It is also the gate that check-save-on-exit's `tap("Back", HEADER)` and
+check-edit-cleanup's `clickLabel("Back")` had. At f4ad445 the helper checked only `!el || el.disabled`, so it clicked a control the
+player could not see. The fix round restored the gate (see Fix round). A control that fails the rule **throws**
+(`no <what> to tap at <hash>`); before, the raw
 `document.querySelector(...).click()` lines threw a TypeError and the `?.click()` lines passed quietly. After the click it waits for
 the hashchange the tap started (1 s cap), then `idle()` on the e2e walker or the same `settle()` `app.click` uses. So a raw-click
 site now waits about 250 ms longer than it did, and it never waits less.
@@ -73,6 +77,11 @@ None of these drops a case or loosens one. Each compares the same values as befo
    helper's throw `no <name> tab on <band page> to tap` (a11y-basics keeps its own assert too). Same case, different words.
 5. check-member-confirms: an `until` that found an **enabled** Reset link and clicked it, retried for 10 s, is now
    `resetBandLink(site, 10000)`, which does exactly that.
+6. Every helper tap (fix round): a control with no box, with `visibility: hidden` or with `aria-disabled="true"` now throws
+   instead of being clicked. For check-e2e-walks (`ui.press`), check-save-on-exit:218 and check-edit-cleanup:421 this puts back
+   the visibility gate their old taps had, which f4ad445 had dropped without listing it here. For the converted raw
+   `?.click()` and `app.click` sites it is stricter than before. ux-theme-sweep's band-tab `tap` (verify P3) also gets back the
+   `disabled` filter its old `button(label, ...)` had.
 
 ## Ok-line count, before vs after
 
@@ -251,8 +260,46 @@ out waiting for tonight's gig card", which base never fails.
 
 ## CI Deep verify
 
-UNPROVEN. CI Deep verify runs on a pushed branch, and this cook never pushes. There is no run link. Whoever pushes the branch must
-run it and paste the link here.
+PASS at f4ad445. The branch was pushed after this cook. Run https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/51264780286
+(workflow "Deep verify", 192 checks green; `gh run view 51264780286` reads conclusion `success`, headSha
+f4ad445e1ef998856a7567f16a44a262edee74cc, checked in the fix round, Dec 23 2026). The fix-round commit has not been through CI yet.
+The merge gate runs it.
+
+## Fix round (PR #296 laptop verify FAIL at f4ad445, Dec 23 2026)
+
+Goal: a helper tap refuses a control the player cannot see, as the converted checks' old taps did, and the EVIDENCE row for
+the full set cites the CI run. Fix-round logs: `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-bands-checks-nav-helpers-fix_20261223-030841/tool-logs/`
+(file names below are in that folder).
+
+- **P0 `tapOnce` dropped the visibility gate: FIXED** in commit FIXCOMMIT. The repro came first. Four new check:nav-helpers cases
+  cover a header Back arrow with `display: none`, `#tab-setlists` with `visibility: hidden`, a `.band-tabs` bar with
+  `display: none`, and a band tab with `aria-disabled="true"`. Each case injects the hide, expects the helper to throw, checks that
+  the hash did not move, and then removes the hide. All four went `FAIL ... Missing expected rejection` on the f4ad445 helper (exit 1,
+  `20261223-031032-33328-nav-helpers-before-fix.log`). The fix is one rule, `TAPPABLE` in scripts/nav-shell.ts, which `tapOnce`
+  applies before it clicks. It is the walker's `isVisible` plus `press`'s disabled test. After the fix all 13 cases are ok (exit 0,
+  `20261223-031301-33389-nav-helpers-after-fix.log`). Rule flip 6 and "How a helper taps" now say this. Clean reruns are below.
+  On a clean tree with the fix, `npm run build` exited 0 (`20261223-031214-33360-build.log`), and check:e2e-walks, check:save-on-exit
+  and check:edit-cleanup each exited 0 (`-031342-33419-clean-e2e-walks`, `-031517-33456-clean-save-on-exit`,
+  `-032031-33536-clean-edit-cleanup`). I reran the reviewer's two `src/base.css` mutants against the fixed scripts (the file was
+  restored after, by `git checkout`). Base and fixed now agree on both, with the same FAIL case names (sorted names hashed the same)
+  and the same counts:
+
+  | Mutant, check | Base script (reviewer) | f4ad445 script (reviewer) | Fixed script (this round) | Fixed log |
+  |---|---|---|---|---|
+  | Back hidden, e2e-walks | exit 1, 4 FAIL / 18 ok | exit 0 | exit 1, 4 FAIL / 18 ok (`no header Back arrow`, walks 4 and 5, both sizes) | `20261223-032119-33577-mut-back-fixed-e2e-walks.log` |
+  | Back hidden, save-on-exit | exit 1, 33 FAIL / 14 ok | exit 0 | exit 1, 33 FAIL / 14 ok | `20261223-032303-33608-mut-back-fixed-save-on-exit.log` |
+  | Back hidden, edit-cleanup | exit 1, 4 FAIL / 6 ok (setup, N1, N2, N4) | exit 0 | exit 1, 4 FAIL / 6 ok (setup, N1, N2, N4) | `20261223-032617-33639-mut-back-fixed-edit-cleanup.log` |
+  | Tabs hidden, e2e-walks | exit 1, 10 FAIL / 12 ok | exit 1, 4 FAIL / 18 ok (walk 2 passed) | exit 1, 10 FAIL / 12 ok (walk 2 `no #tab-songs to tap`, both sizes) | `20261223-032642-33671-mut-tabs-fixed-e2e-walks.log` |
+
+  Make it impossible: this is fixed in structure. Every helper tap goes through `tapFound`, so `TAPPABLE` is the one rule, held in
+  one place, and no helper can click without it. The four new check:nav-helpers cases pin it (FIX-PROOF.txt: they fail at f4ad445
+  and pass now).
+- **P2 EVIDENCE "full set green" UNPROVEN: FIXED** in commit FIXCOMMIT. The row now links
+  https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/51264780286 and reads PASS. `gh run view` confirmed workflow "Deep verify",
+  conclusion `success` and headSha f4ad445e1ef998856a7567f16a44a262edee74cc. The CI Deep verify section says the same.
+
+The P3 nits are not in this round's list and were left alone. The one exception is the ux-theme-sweep band-tab `disabled`
+filter, which the shared rule now restores (Rule flip 6).
 
 ## EVIDENCE
 
@@ -262,5 +309,6 @@ run it and paste the link here.
 | no check lost a case | ok-line table above: 40 of 41 converted or classified checks have the same ok count as base. check:guest (red at base, the same 7 FAIL lines, 26 ok both in s2 and at base) and check:password (judged on exit 0 and its passed line) are the exceptions. No assert removed (Rule flips list every changed one) | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_bands-checks-nav-helpers_20261222-212703/tool-logs/*-base-*.log, *-after-*.log; C:/Users/guard/cooks/runs/My-Lead-Sheet_bands-checks-nav-helpers-s2_20261222-232236/tool-logs/*-solo-*.log, *-s2-*.log |
 | helpers are really used | three bite proofs (plus an invite bite): openSection 5/5 red, leaveScreen 8/8 red, openBandSection 17/21 red; the 4 greens are Members taps on a page already on Members (explained); green-in-all-three checks explained by hand | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_bands-checks-nav-helpers_20261222-212703/tool-logs/*-bite-*.log; %TEMP%/mls-nav-run/bite-*.tsv |
 | product untouched | `git diff --name-only origin/mls-int-20261113...HEAD`: scripts/ (42 files: 39 converted checks, nav-shell.ts, nav-band.ts, check-nav-helpers.ts), package.json (one `check:nav-helpers` line), and this report folder only | PASS | git (command in this report) |
-| full set green | CI Deep verify: no run. The branch is not pushed (the cook never pushes). check:guest and check:account-signout-handles are red here at base too | UNPROVEN | none |
+| a tap refuses what the player cannot see (fix round) | check:nav-helpers: the 4 new cases FAIL at f4ad445 (exit 1), and all 13 ok after (exit 0). Under both base.css mutants the fixed e2e-walks, save-on-exit and edit-cleanup match the base scripts' FAIL sets and counts. Clean reruns of the three exit 0, and the build exits 0 | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-bands-checks-nav-helpers-fix_20261223-030841/tool-logs/20261223-031032-33328-nav-helpers-before-fix.log, -031301-33389-nav-helpers-after-fix.log, *-clean-*.log, *-mut-*-fixed-*.log |
+| full set green | CI Deep verify at f4ad445: 192 checks green, conclusion `success` (read with `gh run view 51264780286`) | PASS | https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/51264780286 |
 

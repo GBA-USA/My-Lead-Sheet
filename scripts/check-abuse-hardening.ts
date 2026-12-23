@@ -206,10 +206,10 @@ const hex = (text: string) => [...text].map((ch) => `U+${ch.codePointAt(0)!.toSt
       const coder = await sam.call("/api/chat/send", { roomId: bandId, msgId: "invis00002", text: "\u{1F469}\u200D\u{1F4BB} ok\u202E" });
       assert.equal(coder.body.message?.text, "\u{1F469}\u200D\u{1F4BB} ok", "an emoji's joiner stays, the RLO goes");
 
-      const setlist = await sam.call("/api/bands/library/share-setlist", { bandId, name: "\u202EGig\u200B night", songIds: [], tags: [], choice: "public", localId: null });
+      const setlist = await terry.call("/api/bands/library/share-setlist", { bandId, name: "\u202EGig\u200B night", songIds: [], tags: [], choice: "public", localId: null });
       assert.equal(setlist.status, 200, `a setlist with an RLO in its name is shared (${js(setlist.body)})`);
       assert.equal(setlist.body.name, "Gig night", "the RLO and zero-width space leave the setlist name");
-      const onlyHidden = await sam.call("/api/bands/library/share-setlist", { bandId, name: "\u202E\u200B", songIds: [], tags: [], choice: "public", localId: null });
+      const onlyHidden = await terry.call("/api/bands/library/share-setlist", { bandId, name: "\u202E\u200B", songIds: [], tags: [], choice: "public", localId: null });
       assert.deepEqual([onlyHidden.status, onlyHidden.body.error], [400, "bad-name"], "a setlist name of only hidden characters is bad-name");
 
       const song = await sam.call("/api/bands/library/share-song", { bandId, song: content(seed.songs[0], `Fire\u200B Away\u2066`), choice: "public", localId: null });

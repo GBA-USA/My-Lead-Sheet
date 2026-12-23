@@ -406,9 +406,6 @@ try {
 
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
   const mike = await passwordPlayer(base, origin, "Mike Keys", "mikekeys");
-  const blue = await band(terry, "The Blue Notes", [mike]);
-  const fridaySet = await share(terry, blue.bandId, seed.songs.slice(7, 9).map(content), "Friday set");
-  const sundaySet = await share(terry, blue.bandId, seed.songs.slice(9, 11).map(content), "Sunday set");
   const tides = await band(terry, "The Low Tides", []);
   const tidesSet = await share(terry, tides.bandId, seed.songs.slice(7, 8).map(content), "Tides set");
 
@@ -420,8 +417,14 @@ try {
 
   await app.signUp("Sam Rivera");
   const sam = await site.evaluate<{ userId: string }>(`fetch("/api/me").then((r) => r.json()).then((reply) => reply.account)`);
-  assert.equal((await appCalls("/api/bands/join", { code: blue.code })).status, 200, "Sam joins The Blue Notes");
-  assert.equal((await terry.call("/api/bands/make-admin", { bandId: blue.bandId, userId: sam.userId })).status, 200, "Terry makes Sam an admin");
+  const samPhone = { call: appCalls };
+  const blueId = (await appCalls("/api/bands/create", { name: "The Blue Notes" })).body.bandId as string;
+  const blueCode = (await appCalls("/api/codes", { kind: "band", bandId: blueId })).body.code as string;
+  for (const member of [terry, mike]) assert.equal((await member.call("/api/bands/join", { code: blueCode })).status, 200, `${member.name} joins The Blue Notes`);
+  assert.equal((await appCalls("/api/bands/make-admin", { bandId: blueId, userId: terry.userId })).status, 200, "Sam makes Terry an admin");
+  const blue = { bandId: blueId, code: blueCode };
+  const fridaySet = await share(samPhone, blue.bandId, seed.songs.slice(7, 9).map(content), "Friday set");
+  const sundaySet = await share(samPhone, blue.bandId, seed.songs.slice(9, 11).map(content), "Sunday set");
   assert.equal((await appCalls("/api/bands/join", { code: tides.code })).status, 200, "Sam joins The Low Tides as a member");
 
   await check("no setlists shows only Create", async () => {
@@ -812,9 +815,9 @@ try {
     const route = await hash();
     await setField(blue.bandId, "Gig name", "Harbor fest");
     assert.equal(
-      (await terry.call("/api/bands/library/unshare-setlist", { bandId: blue.bandId, setlistId: sundaySet })).status,
+      (await appCalls("/api/bands/library/unshare-setlist", { bandId: blue.bandId, setlistId: sundaySet })).status,
       200,
-      "Terry takes Sunday set out of the band",
+      "Sam takes Sunday set out of the band",
     );
     // The typed plan warns before the page goes (gig-plan.tsx), so the reload would wait on "Leave site?" for ever. The
     // plan is kept as typed; take the warning off first, as check:unsaved-edit-guard's stopAsking does.

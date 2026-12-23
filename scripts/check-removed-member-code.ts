@@ -332,21 +332,24 @@ try {
     await askClosedOnReset("Cancel to close the ask");
   });
 
-  await check("reset asks: Yes after Sam stops being an admin", async () => {
+  await check("reset asks: demoted creator still resets; non-creator admin is refused not-creator", async () => {
     ok(await appCalls("/api/bands/make-admin", { bandId: porch, userId: ann.userId }), "Sam makes Ann an admin");
-    const annCode = ok(await ann.call("/api/codes", { kind: "band", bandId: porch }), "Ann's invite").code as string;
+    const annInvite = await ann.call("/api/codes", { kind: "band", bandId: porch });
+    assert.deepEqual([annInvite.status, annInvite.body.error], [403, "not-creator"], "non-creator admin Ann cannot mint an invite");
+    const annReset = await ann.call("/api/bands/reset-link", { bandId: porch });
+    assert.deepEqual([annReset.status, annReset.body.error], [403, "not-creator"], "non-creator admin Ann cannot reset the link");
+    const beforeCode = ok(await appCalls("/api/codes", { kind: "band", bandId: porch }), "Sam's invite").code as string;
     await openInvite();
     const sent = await resets();
     await tap(RESET_LINK_BUTTON, "Reset link");
     await until(`!!(${askNode})`, "the ask", 5000);
     ok(await ann.call("/api/bands/remove-admin", { bandId: porch, userId: samId }), "Ann, on her phone, makes Sam a member");
     try {
-      await tap(pageButton(WORDS.yes), "Yes, reset after the role is gone");
-      await until(`(${pageAlert}).includes(${js(WORDS.notAdmin)})`, "the server's refusal", 15000);
-      await until(`!(${askNode}) && !(${pageButton(WORDS.yes)}) && !(${RESET_LINK_BUTTON})`, "the ask and Reset link to go away", 10000);
-      assert.ok(!(await site.evaluate<string>(pageNotice)).includes(WORDS.linkReset), "no Link reset notice");
-      assert.equal(await resets(), sent + 1, "one reset was asked for");
-      ok(await terry.call("/api/bands/join", { code: annCode }), "Ann's link was not stopped");
+      await tap(pageButton(WORDS.yes), "Yes, reset as demoted creator");
+      await noticeHas(WORDS.linkReset, "demoted creator still resets the link");
+      assert.equal(await resets(), sent + 1, "one reset was sent");
+      const stopped = await terry.call("/api/bands/join", { code: beforeCode });
+      assert.deepEqual([stopped.status, stopped.body.error], [410, "code-stopped"], "old link was stopped");
     } finally {
       ok(await ann.call("/api/bands/make-admin", { bandId: porch, userId: samId }), "Ann makes Sam an admin again");
     }

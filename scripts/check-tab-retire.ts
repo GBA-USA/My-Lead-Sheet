@@ -7,6 +7,8 @@ import type { LibraryFile, Song } from "../src/types.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { bandSectionNames } from "./nav-band.ts";
+import { sectionSelected } from "./nav-shell.ts";
 
 /**
  * Band setlists tab retired (cook band-setlists-tab-retire). A band page has Songs, Chat, Gigs and Members. The old ways
@@ -107,7 +109,7 @@ try {
   const sharedReady = `!!document.querySelector(".shared-setlists[data-ready=true]")`;
   const rowNames = `[...document.querySelectorAll(".shared-setlist-row .song-title")].map((el) => el.textContent.trim())`;
   const markedNames = () => s.evaluate<string[]>(`[...document.querySelectorAll(".shared-setlist-row[aria-current=true] .song-title")].map((el) => el.textContent.trim())`);
-  const onSetlists = `location.hash.startsWith("#/setlists") && document.querySelector("#tab-setlists")?.getAttribute("aria-selected") === "true" && !!document.querySelector(".setlists-actions")`;
+  const onSetlists = `location.hash.startsWith("#/setlists") && ${sectionSelected("setlists")} && !!document.querySelector(".setlists-actions")`;
   const waitRows = (names: string[], what: string) => app.until(`${onSetlists} && ${sharedReady} && ${js(names)}.every((name) => ${rowNames}.includes(name))`, what, 20000);
   const rowSelector = (name: string) => `.shared-setlist-row[data-name=${js(name)}]`;
   const openRow = async (name: string) => {
@@ -179,7 +181,7 @@ try {
     for (const section of ["songs", "chat", "gigs", "members"]) {
       await go(`#/band/${bandId}?s=${section}`);
       await app.until(`document.querySelectorAll(".band-tabs [role=tab]").length > 0 && document.querySelector(".band-tabs [aria-selected=true]")?.textContent.trim().toLowerCase() === ${js(section)}`, `the band page on ${section}`, 15000);
-      assert.deepEqual(await app.texts(".band-tabs [role=tab]"), ["Songs", "Chat", "Gigs", "Members"], `the band tabs on ${section}`);
+      assert.deepEqual(await bandSectionNames(s), ["Songs", "Chat", "Gigs", "Members"], `the band tabs on ${section}`);
     }
     const buttons = await s.evaluate<string[]>(`[...document.querySelectorAll(".band-page button")].map((b) => b.textContent.trim())`);
     for (const gone of ["+ Share a setlist", "+ New setlist", "Setlists"]) assert.ok(!buttons.includes(gone), `the band page has no ${gone}`);

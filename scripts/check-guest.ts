@@ -613,14 +613,14 @@ try {
       const empty = ok(await terry.call("/api/bands/create", { name: "No Gigs Yet" }), "a band with no gig planned").bandId as string;
       await signedInAs(terry);
       await site.send("Page.navigate", { url: `${origin}/?b=1#/band/${empty}` });
-      await waitFor(`!!document.querySelector(${js(`.band-page[data-band="${empty}"] .band-tabs`)})`, "the empty band page");
-      await app.click("Gigs", `document.querySelector(".band-tabs")`);
+      await waitFor(bandPageReady(empty), "the empty band page");
+      await openBandSection(site, empty, "Gigs");
       await settle(800);
       assert.ok(!(await hasButton("Guests")), "with no gig planned there is no Guests button");
 
       await site.send("Page.navigate", { url: `${origin}/?b=2#/band/${bandId}` });
-      await waitFor(`!!document.querySelector(${js(`.band-page[data-band="${bandId}"] .band-tabs`)})`, "the band page");
-      await app.click("Gigs", `document.querySelector(".band-tabs")`);
+      await waitFor(bandPageReady(bandId), "the band page");
+      await openBandSection(site, bandId, "Gigs");
       const card = `document.querySelector(${js(`.band-page [data-gig="${gigId}"]`)})`;
       await waitFor(`!!${card}`, "tonight's gig card");
       await tap("Guests", card);

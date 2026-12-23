@@ -180,7 +180,7 @@ try {
     await app.until(`[...document.querySelectorAll(".bands-tab .song-title")].some((t) => t.textContent.trim() === ${js(name)})`, `${name} on the Bands tab`, 15000);
     await tapRow(name, `document.querySelector(".bands-tab")`);
     await bandsSheet("band");
-    await app.click("Songs", `document.querySelector(".band-tabs")`);
+    await openBandSection(site, null, "Songs");
     await app.until(`!!document.querySelector(".band-library-songs")`, `${name}'s songs`, 15000);
     for (const end = Date.now() + 8000; Date.now() < end && !(await bandKeys()).some((key) => key.startsWith(`${bandId}/`)); ) await settle(100);
     await site.evaluate(`location.hash = "#/bands"`);
@@ -221,7 +221,7 @@ try {
     await app.until(`[...document.querySelectorAll(".bands-tab .song-title")].some((t) => t.textContent.trim() === "Old Band")`, "Old Band on the Bands tab", 15000);
     await tapRow("Old Band", `document.querySelector(".bands-tab")`);
     await bandsSheet("band");
-    await app.click("Members", `document.querySelector(".band-tabs")`);
+    await openBandSection(site, null, "Members");
     await app.click("Leave band");
     await app.click("Yes, leave Old Band");
     await app.until(`location.hash === "#/bands"`, "the Bands tab after leaving");
@@ -304,7 +304,7 @@ try {
     await app.until(`[...document.querySelectorAll(".bands-tab .song-title")].some((t) => t.textContent.trim() === "The Blue Notes")`, "The Blue Notes on the Bands tab", 15000);
     await tapRow("The Blue Notes", `document.querySelector(".bands-tab")`);
     await bandsSheet("band");
-    await app.click("Songs", `document.querySelector(".band-tabs")`);
+    await openBandSection(site, null, "Songs");
     await app.until(`!!document.querySelector(".band-library-songs")`, "The Blue Notes' songs", 15000);
   };
   const openTerrysDm = async () => {

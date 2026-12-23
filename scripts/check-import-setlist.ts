@@ -299,12 +299,9 @@ try {
     await site.evaluate(`location.hash = ${js(`#/band/${bandId}`)}`);
     await onPage(bandId);
   };
-  const section = async (bandId: string, name: string) => {
-    await app.click(name, `${page(bandId)}?.querySelector(".band-tabs")`);
-    await app.until(
-      `${page(bandId)}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`,
-      `the ${name} section`,
-    );
+  const section = async (bandId: string, name: BandSectionName) => {
+    await openBandSection(site, bandId, name);
+    await app.until(bandSectionSelected(bandId, name), `the ${name} section`);
   };
   /** The band's setlists, under Setlists > Shared with me since the band tab went (cook band-setlists-tab-retire); the old link lands there. */
   const sharedOf = async (bandId: string) => {

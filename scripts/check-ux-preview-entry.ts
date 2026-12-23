@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { openSection } from "./nav-shell.ts";
 
 /** Signs phones in, so run it under `flock /tmp/mls-auth-checks.lock`. Set SHOTS to a folder to save the Bands tab at 390 and 1280. */
 
@@ -80,7 +81,7 @@ try {
     else await app.library();
   };
   const tapBands = async () => {
-    await site.evaluate(`document.getElementById("tab-bands").click()`);
+    await openSection(site, "bands");
     await settle(100);
   };
   const shotBoth = async (name: string) => {

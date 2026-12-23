@@ -229,7 +229,7 @@ async function appChecks() {
     await app.type("New band", "Sam's Trio");
     await app.click("Create band");
     await view("band");
-    await app.click("Show as QR");
+    await openBandInvite(site, "qr");
     await view("invite");
     await app.until(`!!document.querySelector(".codes-qr svg")`, "the QR code");
     const link = readQr(await site.evaluate<string>(`document.querySelector(".codes-qr").innerHTML`));

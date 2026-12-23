@@ -9,6 +9,7 @@ import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { iconState, METRONOME_ICON, METRONOME_SHEET, openMetronomeSettings, openMetronomeSheet, SETTINGS_AT_METRONOME, setMetronome, tapIcon } from "./metronome-page.ts";
+import { BACK_ARROW } from "./nav-shell.ts";
 import { settle } from "./settle.ts";
 
 /**
@@ -868,7 +869,7 @@ if (wanted("A4", "A5")) {
     });
 
     await check("A5 the first tap: carrying on from A4, a real tap on Back and a real tap on another song open it at sound only with the click sounding; back on the first song, a real tap on the icon from off starts sound only, sounding", async () => {
-      const back = `document.querySelector(".shell-header [aria-label=Back]")`;
+      const back = BACK_ARROW;
       const row = (id: number) => `document.querySelector(${js(`a.song-row[href="#/song/${id}"]`)})`;
       await phone.go(`#/song/${PAPER.id}`, titled(PAPER.title), "the first song, with no tap");
       await phone.touch(back, "Back");

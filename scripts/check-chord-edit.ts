@@ -12,6 +12,7 @@ import type { ChartLine, ChartSection, KeyMode, Song } from "../src/types.ts";
 import { appPage, settle } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { leaveScreen } from "./nav-shell.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.CHORD_EDIT_SHOTS;
@@ -764,7 +765,7 @@ try {
       await page.click("Cancel", `document.querySelector('[role="dialog"]')`);
       await page.until(`!document.querySelector('[role="dialog"]')`, "picker closed");
     }
-    await site.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await leaveScreen(site);
     await settle(200);
     const asked = await site.evaluate<boolean>(`(document.querySelector('[role="dialog"]')?.textContent ?? "").includes(${js(ASK)})`);
     const draftKeys = await site.evaluate<string[]>(`Object.keys(localStorage).filter((k) => k.startsWith("leadSheetsSongDraft"))`);
@@ -1454,7 +1455,7 @@ try {
     await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "E dropped", 2000);
 
     // Back -> Save
-    await site.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await leaveScreen(site);
     await page.until(`(document.querySelector('[role="dialog"]')?.textContent ?? "").includes(${js(ASK)})`, "save prompt");
     await page.click("Save", `document.querySelector('[role="dialog"]')`);
     await page.until(`!document.querySelector('[role="dialog"]')`, "save prompt closed");
@@ -1503,7 +1504,7 @@ try {
     await page.until(`!!document.querySelector('[role="dialog"]')`, "picker for drop", 2000);
     await page.click("Bm", `document.querySelector('[role="dialog"]')`);
     await page.until(`!document.querySelector('[role="dialog"]')`, "picker closed for drop", 2000);
-    await site.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await leaveScreen(site);
     await page.until(`(document.querySelector('[role="dialog"]')?.textContent ?? "").includes(${js(ASK)})`, "drop prompt");
     await page.click("Don't save", `document.querySelector('[role="dialog"]')`);
     await page.until(`!document.querySelector('[role="dialog"]')`, "drop prompt closed");

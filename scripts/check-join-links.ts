@@ -8,6 +8,8 @@ import { APP_NAME } from "../src/data-kinds.ts";
 import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { bandPageReady, inviteShown, openBandInvite } from "./nav-band.ts";
+import { openSection } from "./nav-shell.ts";
 
 /**
  * P1 persona-join-links (and its P1b follow-up): a remote bandmate on a desktop browser can always get into the band.
@@ -195,7 +197,7 @@ try {
   let loads = 0;
   const openBand = async (bandId: string) => {
     await site.send("Page.navigate", { url: `${origin}/?load=${(loads += 1)}#/band/${bandId}` });
-    await waitFor(`!!document.querySelector(${js(`.band-page[data-band="${bandId}"] .band-tabs`)})`, "the band page");
+    await waitFor(bandPageReady(bandId), "the band page");
   };
   const bandPage = `document.querySelector(".band-page")`;
   const sheetView = (sheet: string, name: string) => waitFor(`document.querySelector(${js(sheet)})?.dataset.view === ${js(name)}`, `${sheet} ${name}`);
@@ -241,10 +243,10 @@ try {
   await check("a band member who is not admin makes no /api/codes request on the band page", async () => {
     await openBand(lowTides);
     await settle(2000);
-    await app.click("Invite", `${bandPage}.querySelector("header")`);
+    await openBandInvite(site, "share");
     await waitFor(`[...${bandPage}.querySelectorAll("[role=alert], [role=status]")].some((el) => el.textContent.includes("Only a band admin can do that."))`, "Only a band admin can do that.");
-    await app.click("Show as QR", bandPage);
-    await waitFor(`${bandPage}.dataset.view === "invite"`, "the invite view");
+    await openBandInvite(site, "qr");
+    await waitFor(inviteShown(), "the invite view");
     await settle(1500);
     assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".codes-qr")`)), "a member is shown no QR the server would refuse");
     await app.click("Back", bandPage);
@@ -258,7 +260,7 @@ try {
   await check("invite page shows the full link text and a Copy link button", async () => {
     trio = ok(await inPage("/api/bands/create", { name: "Sam's Trio" }), "Sam makes a band").bandId as string;
     await openBand(trio);
-    await app.click("Show as QR", bandPage);
+    await openBandInvite(site, "qr");
     await waitFor(`!!document.querySelector(".band-page .codes-link") && !!document.querySelector(".band-page .codes-qr svg")`, "the invite link");
     const link = ok(await inPage("/api/codes", { kind: "band", bandId: trio }), "the server's invite").link as string;
     assert.equal((await app.text(".band-page .codes-link")).trim(), link, "the link text on screen is the server's whole link");
@@ -291,7 +293,7 @@ try {
 
     await openBand(trio);
     await fromNoLinks();
-    await app.click("Show as QR", bandPage);
+    await openBandInvite(site, "qr");
     await copyOn(bandPage, "band Invite");
 
     await site.evaluate(`location.hash = "#/songs"`);
@@ -315,7 +317,7 @@ try {
 
     await site.send("Page.navigate", { url: `${origin}/?load=${(loads += 1)}#/songs` });
     await app.library();
-    await site.evaluate(`document.getElementById("tab-setlists").click()`);
+    await openSection(site, "setlists");
     const worship = `document.querySelector("section.setlist[aria-label='Worship Set']")`;
     await waitFor(`!!${worship}`, "the built-in Worship Set");
     await app.click("Worship Set", worship);
@@ -331,7 +333,7 @@ try {
 
   await check("when the clipboard is refused, Copy link selects the link and says to copy it", async () => {
     await openBand(trio);
-    await app.click("Show as QR", bandPage);
+    await openBandInvite(site, "qr");
     await waitFor(`!!document.querySelector(".band-page .codes-link")`, "the invite link");
     const link = (await app.text(".band-page .codes-link")).trim();
     await site.evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError")) } })`);
@@ -494,7 +496,7 @@ try {
     for (const width of WIDTHS) {
       await atWidth(width);
       await openBand(trio);
-      await app.click("Show as QR", bandPage);
+      await openBandInvite(site, "qr");
       await waitFor(`!!document.querySelector(".band-page .codes-link")`, "the invite link");
       await fitsAt(width, "the invite page");
       await site.evaluate(`location.hash = "#/songs"`);

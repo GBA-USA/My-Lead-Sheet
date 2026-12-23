@@ -181,7 +181,7 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
     const fit = await app.fits();
     assert.ok(fit.page <= WIDTH && fit.left >= 0 && fit.right <= WIDTH, `${what} fits the phone with no sideways scroll (${JSON.stringify(fit)})`);
   };
-  const tab = (name: string) => app.click(name, `document.querySelector(".band-tabs")`);
+  const tab = (name: BandSectionName) => openBandSection(site, null, name);
   // The band's setlists live under Setlists > Shared with me (cook band-setlists-tab-retire); Mine's builder shares one.
   const sharedNames = () => app.texts(".shared-setlist-row .song-title");
   const inBuilder = (label: string) => `[...document.querySelectorAll(".setlist-builder button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)} && !b.disabled)`;
@@ -230,7 +230,7 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
   await app.click("Create band");
   await view("band");
   const bandId = await site.evaluate<string>(`document.querySelector(".bands-sheet, .band-page").dataset.band`);
-  assert.deepEqual(await app.texts(".band-tabs [role=tab]"), ["Songs", "Chat", "Gigs", "Members"], "the band screen has Songs, Chat, Gigs and Members tabs");
+  assert.deepEqual(await bandSectionNames(site), BAND_SECTION_NAMES, "the band screen has Songs, Chat, Gigs and Members tabs");
 
   const fireAway = seed.songs[0].title;
   await tab("Songs");

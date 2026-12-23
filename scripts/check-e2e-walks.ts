@@ -123,7 +123,7 @@ try {
   /** Closes the account sheet and Settings if open, back to the song list. */
   const backToSongs = async () => {
     if ((await count(".account-sheet[data-step]")) > 0) await p.ui.press("Close", { within: ".account-sheet" });
-    if ((await count(".settings")) > 0) await p.ui.press("Back", { within: ".shell-header" });
+    if ((await count(".settings")) > 0) await leaveScreen(p);
     assert.equal(await hash(), "#/songs", "Back from Settings lands on the song list");
   };
 
@@ -212,7 +212,7 @@ try {
     await check("walk 2 song", size, async () => {
       for (const song of SONGS) {
         // Saving a new song opens it, so each one starts from the My Songs tab.
-        await p.ui.press("My Songs", { role: "link" });
+        await openSection(p, "songs");
         assert.equal(await hash(), "#/songs", "the My Songs tab opens the list");
         await p.edit.openNew();
         await p.edit.set({ title: song.title, artist: "Walk Trio", chart: chartOf(song) });
@@ -312,7 +312,7 @@ try {
       await assert.rejects(p.ui.press("Next song", { within: ".live-nav" }), /Next song is disabled/, "a tap past the last song does nothing: Next is off");
       assert.equal(await hash(), `#/live/${setlistId}/2`, "and Live stays on the last song");
       await noErrors("live");
-      await p.ui.press("Back", { within: ".shell-header" });
+      await leaveScreen(p);
       assert.equal(await hash(), "#/setlists", "ending Live returns to Setlists");
       assert.equal(await p.evaluate<number>(`document.querySelectorAll(".live-nav").length`), 0, "the Live bar is gone");
       assert.equal(await p.evaluate<number>(`document.querySelectorAll(".missing").length`), 0, "no missing-setlist note");
@@ -343,8 +343,8 @@ try {
     let bandLink = "";
     const onBandAt = async (section: string) => assert.equal(await hash(), `#/band/${bandId}?s=${section}`, `the band page is on ${section}`);
     /** Taps a section tab and checks the address, the selected tab and that only that section is on screen. */
-    const visit = async (label: string) => {
-      await p.ui.press(label, { within: ".band-page .band-tabs" });
+    const visit = async (label: BandSectionName) => {
+      await openBandSection(p, bandId, label);
       await onBandAt(label.toLowerCase());
       assert.deepEqual(await shownTexts(".band-page .band-tabs [role=tab][aria-selected=true]"), [label], `${label} is the selected tab`);
       assert.deepEqual(await bandSectionsShown(), [label], `${label} shows its own section and no other`);
@@ -361,7 +361,7 @@ try {
     await check("walk 5 band", size, async () => {
       assert.ok(setlistId >= 0, "walk 3 saved the setlist");
       await p.route.go("#/songs");
-      await p.ui.press("Bands", { role: "link" });
+      await openSection(p, "bands");
       assert.equal(await hash(), "#/bands", "the Bands tab opens");
       await p.ui.until(".bands-tab .bands-tab-note", NO_BANDS);
       await p.ui.press("+ New band", { within: ".bands-tab" });
@@ -458,7 +458,7 @@ try {
       assert.deepEqual(await gigCards(), [GIG.name], "the cancelled plan made no gig");
 
       // Back out to the Bands list, open the band again, reload: what was saved is still there.
-      await p.ui.press("Back", { within: ".shell-header" });
+      await leaveScreen(p);
       assert.equal(await hash(), "#/bands", "Back from the band lands on the Bands list");
       await p.ui.until(".bands-tab .song-row", bandName);
       assert.deepEqual(await shownTexts(".bands-tab .song-row"), [`${bandName}Admin · 2 members`], "the list shows the band, its maker as admin and both members");

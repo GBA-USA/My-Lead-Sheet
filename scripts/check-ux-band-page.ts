@@ -101,11 +101,9 @@ try {
     app.until(`${page(bandId)}?.dataset.view === ${js(view)} && !${page(bandId)}.textContent.includes("Loading")`, `the band page of ${bandId} (${view})`, 15000);
   const pageText = (bandId: string) => site.evaluate<string>(`${page(bandId)}?.textContent ?? ""`);
   const tabs = (bandId: string) => site.evaluate<{ text: string; selected: boolean }[]>(`[...(${page(bandId)}?.querySelectorAll(".band-tabs [role=tab]") ?? [])].map((t) => ({ text: t.firstChild?.textContent.trim() ?? "", selected: t.getAttribute("aria-selected") === "true" }))`);
-  const section = async (bandId: string, name: string) => {
-    await site.evaluate(
-      `[...${page(bandId)}.querySelectorAll(".band-tabs [role=tab]")].find((t) => t.firstChild?.textContent.trim() === ${js(name)})?.click()`,
-    );
-    await app.until(`${page(bandId)}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`, `the ${name} section`);
+  const section = async (bandId: string, name: BandSectionName) => {
+    await openBandSection(site, bandId, name);
+    await app.until(bandSectionSelected(bandId, name), `the ${name} section`);
   };
   const openBand = async (bandId: string, name: string) => {
     await site.evaluate(`location.hash = "#/bands"`);
@@ -256,21 +254,20 @@ try {
     await openBand(lowTides.bandId, "The Low Tides");
     assert.ok((await buttonsIn(`${page(lowTides.bandId)}.querySelector("header")`)).includes("Invite"), "a member sees Invite in the header");
     assert.ok(!(await buttonsIn(page(lowTides.bandId))).includes("Reset link"), "and no Reset link on the page");
-    await app.click("Show as QR", page(lowTides.bandId));
+    await openBandInvite(site, "qr");
     await settle(1000);
     assert.ok(!(await buttonsIn("document")).includes("Reset link"), "nor in Show as QR");
     await app.click("Back", page(lowTides.bandId));
     await onPage(lowTides.bandId);
   });
 
-  const inviteButton = (bandId: string) => `[...${page(bandId)}.querySelectorAll("header button")].find((b) => b.textContent.trim() === "Invite")`;
   await check("Invite opens the share sheet with the band's join link in the same tap", async () => {
     await openBand(trio, "Sam's Trio");
     await settle(1500);
     const calls = await site.evaluate<{ title: string; url: string }[]>(`(() => {
       window.__shared = [];
       Object.defineProperty(navigator, "share", { configurable: true, value: (data) => { window.__shared.push(data); return Promise.resolve(); } });
-      ${inviteButton(trio)}.click();
+      ${bandInviteButton("share")}.click();
       return window.__shared.map((data) => ({ title: data.title, url: data.url }));
     })()`);
     assert.equal(calls.length, 1, `navigator.share ran inside the tap, before any await (${js(calls)})`);
@@ -286,7 +283,7 @@ try {
       window.__copied = null;
       Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => { window.__copied = text; return Promise.resolve(); } } });
-      ${inviteButton(trio)}.click();
+      ${bandInviteButton("share")}.click();
     })()`);
     await app.until(`${page(trio)}.textContent.includes("Link copied")`, "Link copied");
     const copied = await site.evaluate<string>("window.__copied");
@@ -295,7 +292,7 @@ try {
 
   await check("Show as QR renders the QR for the same link", async () => {
     const copied = await site.evaluate<string>("window.__copied");
-    await app.click("Show as QR", page(trio));
+    await openBandInvite(site, "qr");
     await onPage(trio, "invite");
     await app.until(`!!document.querySelector(".codes-qr svg")`, "the QR code");
     assert.equal(readQr(await site.evaluate<string>(`document.querySelector(".codes-qr").innerHTML`)), copied, "the QR is the link Invite shared");

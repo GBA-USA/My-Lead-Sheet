@@ -124,7 +124,7 @@ async function uiChecks(site: Awaited<ReturnType<typeof openSite>>, origin: stri
   await app.type("New band", "Night Band");
   await app.click("Create band");
   await view("band");
-  await app.click("Songs", `document.querySelector(".band-tabs")`);
+  await openBandSection(site, null, "Songs");
 
   const title = "Fire Away";
   const shareOnce = async (expectAlready: boolean) => {

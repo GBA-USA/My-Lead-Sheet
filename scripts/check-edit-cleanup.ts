@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { appPage, returningPhone, settle } from "./app-page.ts";
+import { leaveScreen } from "./nav-shell.ts";
 import { songDraftKey } from "./seeded-keys.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { stylesText } from "./styles-text.ts";
@@ -344,7 +345,7 @@ async function drive(site: Site) {
   await fresh(`#/song/${OWN}`);
   await evaluate(`([...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Transpose up") || {}).click()`);
   await settle(150);
-  await evaluate(`([...document.querySelectorAll(".shell-header button")].find((b) => b.getAttribute("aria-label") === "Back") || {}).click()`);
+  await leaveScreen(site);
   await page.until(`!!${QUESTION}`, "the save question");
   await painted();
   structure.question = await snap();
@@ -418,7 +419,8 @@ async function drive(site: Site) {
   })()`);
   await settle(150);
   await mark("move-chord");
-  await clickLabel("Back");
+  await leaveScreen(site);
+  await painted();
   await page.until(`!!${QUESTION}`, "question after leave");
   await mark("leave");
   await clickLabel("Save");

@@ -724,7 +724,7 @@ try {
     await waitShared(["Owl Set", "Bay Set", "Sam Set"], "Bea sees both bands' setlists");
     await s.evaluate(`window.__noReload = true; location.hash = ${js(`#/band/${tidesId}`)}`);
     await app.until(`document.querySelector(".band-page")?.dataset.view === "band" && !document.querySelector(".band-page").textContent.includes("Loading")`, "The Low Tides page", 15000);
-    await app.click("Members", `document.querySelector(".band-tabs")`);
+    await openBandSection(s, tidesId, "Members");
     await app.click("Leave band");
     await app.click("Yes, leave The Low Tides");
     await app.until(`location.hash === "#/bands"`, "the Bands tab after leaving", 15000);

@@ -1218,7 +1218,7 @@ try {
     await ui.type("New band", "P11 Band");
     await ui.click("Create band");
     await ui.until(`document.querySelector(".band-page")?.dataset.view === "band"`, "P11 Band page", 15000);
-    await ui.click("Songs", `document.querySelector(".band-tabs")`);
+    await openBandSection(s, null, "Songs");
     await ui.click("+ Add songs");
     const firstBuiltInTitle = seed.songs[0].title;
     await s.evaluate(`[...document.querySelectorAll(".band-library-pick-row")].find((b) => b.textContent.includes(${js(firstBuiltInTitle)}) && !b.disabled).click()`);

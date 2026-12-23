@@ -116,7 +116,7 @@ async function appChecks() {
     await app.type("New band", "Sam's Trio");
     await app.click("Create band");
     await view("band");
-    await app.click("Show as QR");
+    await openBandInvite(site, "qr");
     await view("invite");
     await app.until(`!!document.querySelector(".codes-qr svg")`, "the QR code");
     const link = readQr(await site.evaluate<string>(`document.querySelector(".codes-qr").innerHTML`));
@@ -124,7 +124,7 @@ async function appChecks() {
     const packOf = async () => (await mike.call("/api/bands/pack", { bandId })).body;
     await app.click("Back");
     await view("band");
-    await app.click("Members", `document.querySelector(".band-tabs")`);
+    await openBandSection(site, null, "Members");
     await app.click("Band settings");
     await view("settings");
     assert.match(await app.text(".bands-sheet, .band-page"), /Scroll with the leader/, "Band settings shows Scroll with the leader");
@@ -149,7 +149,7 @@ async function appChecks() {
     await view("list");
     await app.click("Open");
     await view("band");
-    await app.click("Members", `document.querySelector(".band-tabs")`);
+    await openBandSection(site, null, "Members");
     await app.click("Band settings");
     await view("settings");
     await switchIs(true);

@@ -157,7 +157,7 @@ async function boxCases() {
       await app.until(`!!document.querySelector(".bands-tab")`, "the Bands tab");
       await site.evaluate(`location.hash = ${js(`#/band/${bandId}?s=gigs`)}`);
       await app.until(`!!${page(bandId)} && !${page(bandId)}.textContent.includes("Loading")`, "the band page", 15000);
-      await app.until(`${page(bandId)}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === "Gigs" && !${page(bandId)}.textContent.includes("Loading")`, "the Gigs section", 15000);
+      await app.until(`${bandSectionSelected(bandId, "Gigs")} && !${page(bandId)}.textContent.includes("Loading")`, "the Gigs section", 15000);
     };
     const reload = async () => {
       await site.evaluate(`window.__beforeReload = true; location.reload()`);

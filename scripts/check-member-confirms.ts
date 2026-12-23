@@ -308,14 +308,10 @@ try {
       assert.deepEqual([back.status, back.body.error], [410, "code-removed"], `Lee's old invite link won't let him back in (${js(back.body)})`);
       const invite = ok(await appCalls("/api/codes", { kind: "band", bandId: porch }), "the code Invite shares now").code as string;
       assert.equal(invite, oldCode, "Invite still shares the same link");
-      await app.click("Show as QR", `document.querySelector(".band-page-top")`);
-      await until(`document.querySelector(".band-page")?.dataset.view === "invite"`, "Show as QR");
+      await openBandInvite(site, "qr");
+      await until(inviteShown(), "Show as QR");
       // Reset link is briefly disabled while the page is busy; find it enabled and tap it in one step.
-      await until(
-        `(() => { const b = [...document.querySelectorAll(".band-page button")].find((b) => b.textContent.trim() === "Reset link" && !b.disabled); b?.click(); return !!b; })()`,
-        "Sam taps Reset link",
-        10000,
-      );
+      await resetBandLink(site, 10000);
       await until(
         `(() => { const b = [...document.querySelectorAll(".band-page button")].find((b) => b.textContent.trim() === "Yes, reset" && !b.disabled); b?.click(); return !!b; })()`,
         "Sam taps Yes, reset",

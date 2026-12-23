@@ -225,12 +225,8 @@ try {
   const section = async (name: string) => {
     if (name === "Setlists") return bandSetlists();
     await openBand();
-    const tapped = await site.evaluate<boolean>(
-      `(() => { const tab = [...${page}.querySelectorAll(".band-tabs [role=tab]")].find((t) => t.firstChild?.textContent.trim() === ${js(name)} && !t.disabled); tab?.click(); return !!tab; })()`,
-    );
-    assert.ok(tapped, `a ${name} button to tap`);
-    await settle();
-    await app.until(`${page}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`, `the ${name} section`);
+    await openBandSection(site, bandId, name as BandSectionName);
+    await app.until(bandSectionSelected(bandId, name as BandSectionName), `the ${name} section`);
     await app.until(SECTION_READY[name], `the ${name} section filled`, 15000);
     await painted(6);
   };

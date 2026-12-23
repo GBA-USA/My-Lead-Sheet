@@ -14,6 +14,7 @@ import { Phone, startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import { openMetronomeSheet } from "./metronome-page.ts";
+import { leaveScreen } from "./nav-shell.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 execFileSync(process.execPath, [join(root, "node_modules", "typescript", "bin", "tsc"), "-p", "worker"], { cwd: root, stdio: "inherit" });
@@ -215,7 +216,7 @@ async function go(hash: string, ready = "true") {
 }
 const openSong = (id: number) => go(`#/song/${id}`, `!!document.querySelector(".sheet .sheet-name") && !!document.querySelector(".controls .key-name")`);
 async function back() {
-  await tap("Back", HEADER);
+  await leaveScreen(site);
   await settle(300);
 }
 const keyUp = () => tap("Transpose up", CONTROLS);

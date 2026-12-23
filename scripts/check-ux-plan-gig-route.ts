@@ -5,6 +5,8 @@ import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { bandSectionSelected, openBandSection, type BandSectionName } from "./nav-band.ts";
+import { sectionSelected } from "./nav-shell.ts";
 
 /**
  * U5, Plan gig as its own screen and the pack downloads (UX-PLAN U5, SCREEN-MAP 4). One case per pass condition, named
@@ -111,9 +113,9 @@ try {
     await site.evaluate(`location.hash = ${js(`#/band/${bandId}`)}`);
     await onPage(bandId);
   };
-  const section = async (bandId: string, name: string) => {
-    await app.click(name, `${page(bandId)}?.querySelector(".band-tabs")`);
-    await app.until(`${page(bandId)}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`, `the ${name} section`);
+  const section = async (bandId: string, name: BandSectionName) => {
+    await openBandSection(site, bandId, name);
+    await app.until(bandSectionSelected(bandId, name), `the ${name} section`);
   };
   // A band setlist opens from Setlists > Shared with me (cook band-setlists-tab-retire), read-only: Show code and Live.
   const openSetlist = async (bandId: string, name: string) => {
@@ -260,7 +262,7 @@ try {
     await app.click("Go to Setlists", plan(empty));
     await app.until(`location.hash.startsWith("#/setlists") && !!document.querySelector(".setlists-actions")`, "Setlists");
     assert.equal(await hash(), `#/setlists?band=${empty}`, "the button lands on the band's Setlists");
-    await app.until(`document.querySelector("#tab-setlists")?.getAttribute("aria-selected") === "true"`, "the Setlists section selected");
+    await app.until(sectionSelected("setlists"), "the Setlists section selected");
   });
 
   await check("a band setlist in Shared with me offers no Download or Download all and asks for no pack", async () => {

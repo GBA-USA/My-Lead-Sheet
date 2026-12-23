@@ -8,6 +8,8 @@ import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import { todayPlus } from "./gig-dates.ts";
+import { openBandSection, type BandSectionName } from "./nav-band.ts";
+import { leaveScreen } from "./nav-shell.ts";
 
 /**
  * C15, Plan a gig and download it (FABLE-PLAN C15, PLAN.md 5 `gigs`, 6, 7.14, 8.2). One case per pass condition,
@@ -128,7 +130,7 @@ try {
   const appCalls = (path: string, body: object) =>
     site.evaluate<Reply>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
   const view = (name: string) => app.until(`document.querySelector(".bands-sheet, .band-page")?.dataset.view === ${js(name)} && !document.querySelector(".bands-sheet, .band-page").textContent.includes("Loading")`, `the ${name} view`, 15000);
-  const tab = (name: string) => app.click(name, `document.querySelector(".band-tabs")`);
+  const tab = (name: BandSectionName) => openBandSection(site, null, name);
   /** A band setlist row has no Plan a gig now (pin list E): Gigs > Plan a gig > the Setlist step > that setlist. */
   const stepRow = (name: string) => `[...document.querySelectorAll('.gig-setlist-pick [data-group="band"] li button')].find((b) => b.textContent.includes(${js(name)}))`;
   const planFromStep = async (name: string) => {
@@ -318,7 +320,7 @@ try {
     assert.equal(typeof mine.secret, "string", "with the gig secret, since Sam is on the lineup");
     await tap(SET_SONGS[1].title, card(g1));
     await app.until(`location.hash === ${js(`#/gig/${bandId}/${g1}/1`)} && document.querySelector(".sheet .sheet-name")?.textContent === ${js(SET_SONGS[1].title)}`, "a song button opening the gig-mode sheet at that song");
-    await site.evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
+    await leaveScreen(site);
     await app.until(`location.hash === ${js(`#/gig/${bandId}/${g1}`)} && !!document.querySelector(${js(`.gig-view[data-gig="${g1}"]`)})`, "back on the gig view");
     await offline(true);
     try {
@@ -327,7 +329,7 @@ try {
         await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === ${js(song.title)} && !!document.querySelector(".chart")`, `${song.title} rendered with no signal`);
         await app.shot(shots && `${shots}/gig-pack-${song.title.replace(/\W+/g, "-")}.png`);
       }
-      await site.evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
+      await leaveScreen(site);
       await app.until(`document.querySelector(".gig-now .gig-title")?.textContent === ${js(SET_SONGS[2].title)}`, "back on the gig view at the last song with no signal");
     } finally {
       await offline(false);

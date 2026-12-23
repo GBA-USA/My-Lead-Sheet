@@ -508,16 +508,8 @@ export function AccountSheet({
   const sheetRef = useRef<HTMLElement>(null);
   const [opener] = useState(() => document.activeElement);
   const [chosen, setStep] = useState<Step>(account ? { name: "account" } : { name: "loading" });
-  const [configReady, setConfigReady] = useState(() => account === null);
   // The account can arrive from outside the sheet (the launch's retry), so a signed-out screen never shows beside one.
-  // When opened signed in, wait up to CONFIG_WAIT_MS for /api/auth/config so Add a password does not pop in mid-Tab
-  // or shift Sign out under a player's finger.
-  const step: Step =
-    chosen.name === "account" && account && !configReady
-      ? { name: "loading" }
-      : account && SIGNED_OUT_STEPS.has(chosen.name)
-        ? { name: "account" }
-        : chosen;
+  const step: Step = account && SIGNED_OUT_STEPS.has(chosen.name) ? { name: "account" } : chosen;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReactNode>("");
   const [name, setName] = useState("");
@@ -556,13 +548,8 @@ export function AccountSheet({
 
   useEffect(() => {
     let live = true;
-    const configTimer = setTimeout(() => {
-      if (live) setConfigReady(true);
-    }, CONFIG_WAIT_MS);
     const configured = askConfig().then((reply) => {
-      clearTimeout(configTimer);
       if (live && reply) setConfig(reply);
-      if (live) setConfigReady(true);
       return reply;
     });
     api<SignedIn>("/api/me").then(
@@ -594,7 +581,6 @@ export function AccountSheet({
     );
     return () => {
       live = false;
-      clearTimeout(configTimer);
     };
   }, [onAccount, onEnded, returned]);
 

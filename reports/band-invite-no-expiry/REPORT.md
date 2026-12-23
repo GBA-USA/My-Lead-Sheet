@@ -74,6 +74,9 @@ Captured via `check:removed-member-code` with `RMC_SHOTS` and visually inspected
 | Band invite reuse | Live legacy 7-day `band` row exists when maker asks for a new band invite | Reuse query requires `expires_at - created_at >= lengthMs`, so the 7-day code is left live (still joins until its end, then `code-ended`) and a distinct 10-year code is minted. | `check:band-invite-forever` case 3 |
 | Band invite reset & removal | Both a live legacy 7-day band code and a new 10-year band code exist | `POST /api/bands/reset-link` stops both (`stopped === 2`). Removed member is refused `code-removed` on the 10-year link until a new link is minted after Reset link. | `check:band-invite-forever` cases 4, 6 |
 
+## CoS note (Dec 23, 2026, ~12:05 AM ET)
+An automatic corrective later committed out-of-scope edits (src/account.tsx and scripts/check-account-config-race.ts, chasing an unrelated check:a11y-bundle CI flake). CoS stopped it and reverted both commits (afa4cde, 612317e), so this branch holds only the invite-code files above. CoS reran the named checks one at a time at 612317e with Edge as the browser: build, check:band-invite-forever, check:codes, check:join-links, check:removed-member-code, check:bands, check:ux-invite-links all exit 0.
+
 ## EVIDENCE
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
@@ -82,8 +85,3 @@ Captured via `check:removed-member-code` with `RMC_SHOTS` and visually inspected
 | Reset link and removal still work | check:band-invite-forever cases 4, 6 | PASS | `C:\Users\order\.gemini\antigravity-cli\brain\98f404b4-7bdf-488e-8d62-c1a873ebdf2b\scratch\forever-final.log` |
 | join adds a regular member | check:band-invite-forever case 5 | PASS | `C:\Users\order\.gemini\antigravity-cli\brain\98f404b4-7bdf-488e-8d62-c1a873ebdf2b\scratch\forever-final.log` |
 | ended words still covered | check:ux-invite-links green, Rule flips row | PASS | `C:\Users\order\.gemini\antigravity-cli\brain\98f404b4-7bdf-488e-8d62-c1a873ebdf2b\scratch\check-ux-invite-links.log` |
-
-
-## CoS note (Dec 23, 2026, ~12:05 AM ET)
-An automatic corrective later committed out-of-scope edits (src/account.tsx and scripts/check-account-config-race.ts, chasing an unrelated check:a11y-bundle CI flake). CoS stopped it and reverted both commits (afa4cde, 612317e), so this branch holds only the invite-code files above. CoS reran the named checks one at a time at 612317e with Edge as the browser: build, check:band-invite-forever, check:codes, check:join-links, check:removed-member-code, check:bands, check:ux-invite-links all exit 0.
-

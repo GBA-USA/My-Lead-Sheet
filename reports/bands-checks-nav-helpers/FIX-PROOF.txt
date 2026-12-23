@@ -1,0 +1,6 @@
+bands-checks-nav-helpers s2 (escalated retry), Dec 22 2026.
+Why s1 stopped: the salvage verify's check:lyric-edit went red (L4) while s1's after run and bite proofs were still running in the
+background, and s1's own after run saw lyric-edit L13 and edit-cleanup R5 (check:one-copy read another check's live
+worker/.wrangler/tmp bundle) red. Two runners plus the salvage verify ran at once. Base lyric-edit was 27/27 alone.
+Proof plan: wait for both runners to finish, then run lyric-edit, edit-cleanup and search alone on a quiet box (one rerun each).
+Results are in REPORT.md (ok-line table and EVIDENCE).

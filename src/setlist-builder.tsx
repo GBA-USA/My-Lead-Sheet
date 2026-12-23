@@ -762,7 +762,7 @@ export function SetlistBuilder({
           <ShareView
             setlist={setlist}
             songs={songs}
-            bands={shares.owner === owner ? shares.bands : null}
+            bands={shares.owner === owner && shares.bands ? shares.bands.filter((item) => item.created === true) : null}
             offline={shares.owner === owner && shares.bands === null && shares.outcome === "offline"}
             sharedTo={new Set(sharedWith.map((item) => item.bandId))}
             band={shareBand}

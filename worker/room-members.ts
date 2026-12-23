@@ -79,6 +79,15 @@ function asAdmin(sql: SqlStorage, userId: string) {
   return band;
 }
 
+/** Creator means `meta.created_by === userId` and the caller is an active member of this band, regardless of role. */
+function asCreator(sql: SqlStorage, userId: string) {
+  const meta = metaOf(sql);
+  if (!meta || meta.kind !== "band") throw refused("no-band");
+  const me = memberOf(sql, userId);
+  if (me?.state !== "active" || meta.created_by !== userId) throw new Refused("not-creator", 403);
+  return { meta, me };
+}
+
 function activeTarget(sql: SqlStorage, userId: string): MemberRow {
   const target = memberOf(sql, userId);
   if (target?.state !== "active") throw refused("not-found");
@@ -130,11 +139,19 @@ export const bandRoom = {
 
   view,
 
-  /** Who the code's maker still is in the band decides whether it works: only a live admin's code lets anyone in. */
-  preview({ sql }: Band, inviterId: string, userId: string): BandPreview {
+  /**
+   * Who the code's maker still is in the band decides whether it works: a never-ending code works while its maker is
+   * the band's creator and still active (role does not matter). A pre-cook 7-day code (`legacy`) keeps working until
+   * its own end while its maker stays an active admin (Q-A).
+   */
+  preview({ sql }: Band, inviterId: string, userId: string, legacy = false): BandPreview {
     const meta = metaOf(sql);
     const inviter = memberOf(sql, inviterId);
-    if (!meta || inviter?.state !== "active" || inviter.role !== "admin") throw refused("code-stopped");
+    const allowed =
+      meta?.kind === "band" &&
+      inviter?.state === "active" &&
+      (meta.created_by === inviterId || (legacy && inviter.role === "admin"));
+    if (!allowed) throw refused("code-stopped");
     return { name: meta.name, invitedBy: inviter.display_name, member: memberOf(sql, userId)?.state === "active" };
   },
 
@@ -142,8 +159,8 @@ export const bandRoom = {
    * A removed player comes back only with a code made after they were removed, so an old shared link can't undo Remove.
    * The old link says so (code-removed), so they know to ask an admin for a new one.
    */
-  join(band: Band, user: { userId: string; name: string }, code: { inviterId: string; madeAt: number }, now: number): BandView {
-    bandRoom.preview(band, code.inviterId, user.userId);
+  join(band: Band, user: { userId: string; name: string }, code: { inviterId: string; madeAt: number; legacy?: boolean }, now: number): BandView {
+    bandRoom.preview(band, code.inviterId, user.userId, code.legacy);
     const me = memberOf(band.sql, user.userId);
     if (me?.state === "active") return view(band, user.userId);
     if (me?.state === "removed" && code.madeAt <= me.changed_at) throw refused("code-removed");
@@ -199,6 +216,10 @@ export const bandRoom = {
     asAdmin(sql, userId);
   },
 
+  requireCreator({ sql }: Band, userId: string) {
+    asCreator(sql, userId);
+  },
+
   setScrollWithLeader(band: Band, adminId: string, on: boolean): BandView {
     asAdmin(band.sql, adminId);
     band.sql.exec(`UPDATE meta SET scroll_with_leader = ? WHERE id = 1`, on ? 1 : 0);
@@ -235,9 +256,26 @@ function userIdIn(body: Record<string, unknown>): string {
   return body.userId;
 }
 
+const MINUTE_MS = 60 * 1000;
+const NEVER_BAND_MINUTES = 10 * 365 * 24 * 60;
+
+/** Recognises a pre-cook 7-day band invite by its short life (`expires_at - created_at` under the never-ending length). */
+const isLegacyBandCode = (c: Context, row: { created_at: number; expires_at: number }) =>
+  row.expires_at - row.created_at < Math.round(NEVER_BAND_MINUTES * (Number(c.env.CODE_MINUTE_MS) || MINUTE_MS));
+
+/** Runs the room's creator check and turns its `not-creator` refusal back into 403. */
+export async function requireCreator(c: Context, bandId: string, userId: string) {
+  try {
+    await fromRoom(roomOf(c, bandId).requireCreator(userId));
+  } catch (error) {
+    if (error instanceof Error && error.message === "not-creator") throw new Refused("not-creator", 403);
+    throw error;
+  }
+}
+
 export async function bandInviteTarget(c: Context, user: User) {
   const bandId = bandIdIn(c.body);
-  await fromRoom(roomOf(c, bandId).requireAdmin(user.user_id));
+  await requireCreator(c, bandId, user.user_id);
   return { targetId: bandId };
 }
 
@@ -326,7 +364,7 @@ export const BAND_ROUTES: Record<string, Route> = {
 
   async "POST /api/bands/code"(c) {
     const row = await bandCode(c);
-    return { body: await fromRoom(roomOf(c, row.target_id).bandPreview(row.created_by, signedIn(c).user_id)) };
+    return { body: await fromRoom(roomOf(c, row.target_id).bandPreview(row.created_by, signedIn(c).user_id, isLegacyBandCode(c, row))) };
   },
 
   async "POST /api/bands/join"(c) {
@@ -334,7 +372,13 @@ export const BAND_ROUTES: Record<string, Route> = {
     const user = signedIn(c);
     const band = withHandles(
       c,
-      await fromRoom(roomOf(c, row.target_id).joinBand(who(user), { inviterId: row.created_by, madeAt: row.created_at }, c.now)),
+      await fromRoom(
+        roomOf(c, row.target_id).joinBand(
+          who(user),
+          { inviterId: row.created_by, madeAt: row.created_at, legacy: isLegacyBandCode(c, row) },
+          c.now,
+        ),
+      ),
     );
     remember(c, user.user_id, band);
     return { body: band };
@@ -368,7 +412,7 @@ export const BAND_ROUTES: Record<string, Route> = {
 
   async "POST /api/bands/reset-link"(c) {
     const bandId = bandIdIn(c.body);
-    await fromRoom(roomOf(c, bandId).requireAdmin(signedIn(c).user_id));
+    await requireCreator(c, bandId, signedIn(c).user_id);
     const stopped = c.sql.exec(`UPDATE codes SET stopped_at = ? WHERE kind = 'band' AND target_id = ? AND stopped_at IS NULL AND expires_at > ?`, c.now, bandId, c.now).rowsWritten;
     return { body: { stopped } };
   },

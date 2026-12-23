@@ -9,7 +9,7 @@ import { caller, signedIn, wantsChordPro, type Context, type Route, type User } 
 import { dropHidden, fromRoom, Refused, roomRefused as refused } from "./refused";
 import { selfRoomId } from "./room-backup";
 import { everAGuest, firstName, guestBandIdsOf } from "./room-guest";
-import { bandIdIn, bandIdsOf, inRoom, roomOf, shutOut, type RoomStore } from "./room-members";
+import { bandIdIn, bandIdsOf, inRoom, requireCreator, roomOf, shutOut, type RoomStore } from "./room-members";
 import { checkSend, lineage, type ShareChoice, type StoredShare } from "./share-guard";
 import { copyStates } from "./shares";
 
@@ -816,7 +816,7 @@ export const LIBRARY_ROUTES: Record<string, Route> = {
   async "POST /api/bands/library/share-setlist"(c) {
     const bandId = bandIdIn(c.body);
     const userId = signedIn(c).user_id;
-    await fromRoom(roomOf(c, bandId).requireMember(userId));
+    await requireCreator(c, bandId, userId);
     const fields = { ...setlistIn(c.body), localId: localIdIn(c.body.localId), choice: choiceIn(c.body) };
     return { body: await fromRoom(roomOf(c, bandId).shareSetlist(userId, fields, c.now)) };
   },

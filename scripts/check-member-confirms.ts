@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { inviteShown, openBandInvite, resetBandLink } from "./nav-band.ts";
 
 /**
  * check:member-confirms — on a band's Members (src/band-page.tsx), Make admin asks first, from the row's link and from

@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { appPage, readQr, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { bandPageReady, openBandSection } from "./nav-band.ts";
 
 /**
  * guest-pass-revoke (VET2 D10, D11, D12 revoke half). UI-only check; one case per pass condition, named by it.

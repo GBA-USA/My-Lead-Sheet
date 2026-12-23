@@ -8,6 +8,7 @@ import type { ChatMessage } from "../src/chat-model.ts";
 import { againDraft, draftChanged, draftProblem, draftReducer, fitDraft, gigDraftKey, gigLine, newDraft, planBody, type GigDraft, type GigPlan } from "../src/gig-plan-model.ts";
 import type { passwordPlayer } from "./app-page.ts";
 import { gigDay, todayPlus } from "./gig-dates.ts";
+import { bandSectionSelected } from "./nav-band.ts";
 
 /**
  * P2, gigs and rehearsals become real plans and real records (persona PERSONA-FABLE-PLAN P2). One case per pass

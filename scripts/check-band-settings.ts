@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { openBandInvite, openBandSection } from "./nav-band.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save Band settings at phone size. */

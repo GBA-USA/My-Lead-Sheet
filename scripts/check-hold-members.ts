@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { bandInviteButton } from "./nav-band.ts";
 
 /**
  * check:hold-members — the hold menu on a band's Members rows (src/band-page.tsx, src/hold-menu.tsx). A half-second

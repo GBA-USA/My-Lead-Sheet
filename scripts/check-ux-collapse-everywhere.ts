@@ -6,6 +6,7 @@ import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import { setMetronome } from "./metronome-page.ts";
+import { type BandSectionName, bandSectionSelected, openBandSection } from "./nav-band.ts";
 
 /**
  * U4c: the top that folds on a My Songs lead sheet folds on every other scrolling screen with a big top. One case per

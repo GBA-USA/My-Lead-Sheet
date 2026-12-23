@@ -8,6 +8,7 @@ import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { type BandSectionName, bandSectionSelected, openBandSection } from "./nav-band.ts";
 
 /**
  * import-setlist: Plan a gig opens a Setlist step first (cook brief import-setlist). One case per pass condition, named by it.

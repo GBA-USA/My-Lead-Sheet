@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { bandPageReady, inviteShown, openBandInvite, RESET_LINK_BUTTON } from "./nav-band.ts";
 
 /**
  * check:removed-member-code — a removed player who opens the band invite they had before Remove is told the truth:

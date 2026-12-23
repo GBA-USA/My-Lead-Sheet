@@ -7,6 +7,7 @@ import type { BandSong, SongContent } from "../src/band-library-model.ts";
 import { candidates, reorder } from "../src/gig-plan-model.ts";
 import type { passwordPlayer } from "./app-page.ts";
 import { todayPlus } from "./gig-dates.ts";
+import { bandSectionSelected } from "./nav-band.ts";
 
 /**
  * P7, the admin edits a planned gig's songs straight on the gig (persona PERSONA-FABLE-PLAN P7). One case per pass

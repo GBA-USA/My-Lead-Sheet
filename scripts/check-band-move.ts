@@ -10,6 +10,7 @@ import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle } from "./app-page.ts";
 import { downloadBandFile, importBandFile, moveBand, type Admin } from "./band-move.ts";
 import { openSite } from "./chrome.ts";
+import { openBandInvite } from "./nav-band.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const codecBundle = await build({

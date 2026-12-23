@@ -10,6 +10,7 @@ import { passwordKey } from "../src/password.ts";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { bandPageReady, openBandSection } from "./nav-band.ts";
 
 /**
  * C21c: a guest pass lets a fill-in player who isn't in the band open tonight's setlist and follow the gig for as long

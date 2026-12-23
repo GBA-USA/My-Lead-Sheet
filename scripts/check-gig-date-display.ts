@@ -10,6 +10,7 @@ import type { GigDraft, GigPlan, GigStatus, GigView } from "../src/gig-plan-mode
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { openBandSection } from "./nav-band.ts";
 
 /**
  * gig-date-display (VET2 D9, D32). One case per pass condition, named by it. The clock is always injected: the pure part

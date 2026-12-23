@@ -7,6 +7,7 @@ import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts"
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite } from "./chrome.ts";
 import { setMetronome } from "./metronome-page.ts";
+import { type BandSectionName, bandSectionSelected, openBandSection } from "./nav-band.ts";
 
 /**
  * Phone layout follow-up after U4: the library tabs, the bottom of each page, the band filter pill, and the song chrome

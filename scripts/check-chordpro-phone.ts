@@ -12,6 +12,7 @@ import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { openBandSection } from "./nav-band.ts";
 
 /**
  * Cook 3 (`chordpro-phone`): cases P1 to P17 of docs/PLAN-chordpro-backbone.md section 3,

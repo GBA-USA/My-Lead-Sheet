@@ -4,6 +4,8 @@ import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openHeadless, type Headless } from "./headless.ts";
 import { todayPlus } from "./gig-dates.ts";
+import { type BandSectionName, openBandSection } from "./nav-band.ts";
+import { leaveScreen, openSection } from "./nav-shell.ts";
 
 /**
  * Four end-to-end walks of the main player paths, each at Galaxy Z Fold 7 folded (344x882) and unfolded (884x1104)

@@ -9,6 +9,7 @@ import type { LibraryFile, Setlist, Song, SongRef } from "../src/types.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { openBandSection } from "./nav-band.ts";
 
 const seed = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as LibraryFile;
 const local = (id: number): SongRef => `local/${id}`;

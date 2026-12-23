@@ -19,9 +19,13 @@ const bandPage = (bandId: string | null) => (bandId === null ? ".band-page" : `.
 /** A tab's own words: its first text node, so the Chat tab's unread badge is not part of its name. */
 const tabName = (tab: string) => `(${tab}.firstChild?.textContent ?? "").trim()`;
 
+/** A JS expression for the band page's `name` section tab, or undefined (for checks whose own loop does the tap). */
+export const bandSectionTab = (bandId: string | null, name: BandSectionName) =>
+  `[...document.querySelectorAll(${js(`${bandPage(bandId)} .band-tabs [role=tab]`)})].find((t) => ${tabName("t")} === ${js(name)})`;
+
 /** Taps the `name` section tab on the band page. */
 export const openBandSection = (page: Driver, bandId: string | null, name: BandSectionName) =>
-  tapFound(page, `[...document.querySelectorAll(${js(`${bandPage(bandId)} .band-tabs [role=tab]`)})].find((t) => ${tabName("t")} === ${js(name)})`, `${name} tab on ${bandPage(bandId)}`);
+  tapFound(page, bandSectionTab(bandId, name), `${name} tab on ${bandPage(bandId)}`);
 
 /** A JS expression, true while `name` is the selected section tab on the band page. */
 export const bandSectionSelected = (bandId: string | null, name: BandSectionName) => {

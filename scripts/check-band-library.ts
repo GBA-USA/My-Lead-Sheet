@@ -5,6 +5,7 @@ import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import type { BandLibrary, BandSetlist, SongContent } from "../src/band-library-model.ts";
+import { BAND_SECTION_NAMES, type BandSectionName, bandSectionNames, openBandSection } from "./nav-band.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save the band library screens at phone size. */

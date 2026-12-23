@@ -12,6 +12,7 @@ import { startApi, type Phone } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle } from "./app-page.ts";
 import { builtSite } from "./build-cache.ts";
 import { openSite } from "./chrome.ts";
+import { bandPageReady, openBandInvite } from "./nav-band.ts";
 
 /**
  * Security headers (VET2 D24): every page and API answer carries nosniff, X-Frame-Options DENY, a referrer rule and a

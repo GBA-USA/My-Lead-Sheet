@@ -9,6 +9,7 @@ import { build, type Plugin } from "esbuild";
 import { startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { bandPageReady, openBandSection } from "./nav-band.ts";
 
 /**
  * signin-guest-week (docs/PLAN-signin-guest.md 3.5; Terry decisions 3 and 7, Q1 and Q10): every guest pass runs a flat

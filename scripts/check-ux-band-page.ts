@@ -7,6 +7,7 @@ import type { ChatMessage } from "../src/chat-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { bandInviteButton, type BandSectionName, bandSectionSelected, openBandInvite, openBandSection } from "./nav-band.ts";
 
 /**
  * U4, the band page (UX-PLAN U4, SCREEN-MAP 4). One case per pass condition, named by it. The cases fix this contract.

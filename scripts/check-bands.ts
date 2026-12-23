@@ -4,6 +4,7 @@ import { readPayload } from "../src/code-link.ts";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { BAND_SECTION_NAMES, bandSectionNames, openBandInvite, openBandSection, resetBandLink } from "./nav-band.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save the Bands screens at phone size. */

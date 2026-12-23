@@ -9,6 +9,7 @@ import type { LibraryFile, Song } from "../src/types.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { openBandSection } from "./nav-band.ts";
 
 /**
  * Setlists in two sections (cook setlists-two-sections): Mine, and Shared with me with each band setlist this account

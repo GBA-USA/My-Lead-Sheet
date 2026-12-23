@@ -271,7 +271,7 @@ Goal: a helper tap refuses a control the player cannot see, as the converted che
 the full set cites the CI run. Fix-round logs: `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-bands-checks-nav-helpers-fix_20261223-030841/tool-logs/`
 (file names below are in that folder).
 
-- **P0 `tapOnce` dropped the visibility gate: FIXED** in commit FIXCOMMIT. The repro came first. Four new check:nav-helpers cases
+- **P0 `tapOnce` dropped the visibility gate: FIXED** in commit 21fb197. The repro came first. Four new check:nav-helpers cases
   cover a header Back arrow with `display: none`, `#tab-setlists` with `visibility: hidden`, a `.band-tabs` bar with
   `display: none`, and a band tab with `aria-disabled="true"`. Each case injects the hide, expects the helper to throw, checks that
   the hash did not move, and then removes the hide. All four went `FAIL ... Missing expected rejection` on the f4ad445 helper (exit 1,
@@ -294,7 +294,7 @@ the full set cites the CI run. Fix-round logs: `C:/Users/guard/cooks/runs/My-Lea
   Make it impossible: this is fixed in structure. Every helper tap goes through `tapFound`, so `TAPPABLE` is the one rule, held in
   one place, and no helper can click without it. The four new check:nav-helpers cases pin it (FIX-PROOF.txt: they fail at f4ad445
   and pass now).
-- **P2 EVIDENCE "full set green" UNPROVEN: FIXED** in commit FIXCOMMIT. The row now links
+- **P2 EVIDENCE "full set green" UNPROVEN: FIXED** in commit 21fb197. The row now links
   https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/51264780286 and reads PASS. `gh run view` confirmed workflow "Deep verify",
   conclusion `success` and headSha f4ad445e1ef998856a7567f16a44a262edee74cc. The CI Deep verify section says the same.
 

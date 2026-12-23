@@ -56,7 +56,7 @@ interface Minter {
 const MINTERS: Partial<Record<CodeKind, Minter>> = {
   "friend-now": { minutes: 10, target: (_, user) => ({ targetId: user.user_id }) },
   "friend-link": { minutes: 7 * DAY_MINUTES, reuse: true, target: (_, user) => ({ targetId: user.user_id }) },
-  band: { minutes: 7 * DAY_MINUTES, reuse: true, target: bandInviteTarget },
+  band: { minutes: NEVER_MINUTES, reuse: true, target: bandInviteTarget },
   gig: { minutes: GIG_LINK_MINUTES, reuse: true, target: gigLinkTarget },
   "band-setlist": { minutes: NEVER_MINUTES, reuse: true, target: bandSetlistTarget },
   "my-setlist": { minutes: 7 * DAY_MINUTES, target: mySetlistTarget },
@@ -127,9 +127,17 @@ export const CODE_ROUTES: Record<string, Route> = {
     if (!minter) throw new Refused("bad-kind");
     const user = signedIn(c);
     const target = await minter.target(c, user);
+    const lengthMs = Math.round(minter.minutes * (Number(c.env.CODE_MINUTE_MS) || MINUTE_MS));
     const reused = minter.reuse
       ? c.sql
-          .exec<CodeRow>(`SELECT * FROM codes WHERE created_by = ? AND kind = ? AND target_id = ? AND stopped_at IS NULL AND expires_at > ? ORDER BY expires_at DESC LIMIT 1`, user.user_id, kind, target.targetId, c.now)
+          .exec<CodeRow>(
+            `SELECT * FROM codes WHERE created_by = ? AND kind = ? AND target_id = ? AND stopped_at IS NULL AND expires_at > ? AND expires_at - created_at >= ? ORDER BY expires_at DESC LIMIT 1`,
+            user.user_id,
+            kind,
+            target.targetId,
+            c.now,
+            lengthMs,
+          )
           .toArray()[0]
       : undefined;
     if (reused) return { body: await codeView(c.env, reused) };
@@ -138,7 +146,7 @@ export const CODE_ROUTES: Record<string, Route> = {
       kind: kind as CodeKind,
       target_id: target.targetId,
       created_by: user.user_id,
-      expires_at: c.now + minter.minutes * (Number(c.env.CODE_MINUTE_MS) || MINUTE_MS),
+      expires_at: c.now + lengthMs,
     });
     return { body: await codeView(c.env, row) };
   }, { maxBody: MAX_CODE_BODY }),

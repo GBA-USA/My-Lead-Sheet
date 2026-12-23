@@ -82,6 +82,14 @@ None of these drops a case or loosens one. Each compares the same values as befo
    the visibility gate their old taps had, which f4ad445 had dropped without listing it here. For the converted raw
    `?.click()` and `app.click` sites it is stricter than before. ux-theme-sweep's band-tab `tap` (verify P3) also gets back the
    `disabled` filter its old `button(label, ...)` had.
+7. check-setlist-code (fix round 2, commit da51b1f): `topTab` went from `openSection(site, name)` alone to scrolling
+   `#sheet-scroll` to the top, sending a scroll event, and waiting until `#tab-<name>` has a box and is not
+   `visibility: hidden`, before the same `openSection(site, name)`. No assert changed. Landing a setlist code marks the
+   Shared with me row and `scrollIntoView` folds the list chrome, which hides the top tabs, and `openSection` refuses a tab
+   with no box. Base clicked a tab hidden by the folded chrome, a click no player could make, so this is stricter than base.
+8. check-guest:654 and :800 (fix round 2, commit da51b1f): a new
+   `waitFor(... "Get ready" && !b.disabled)` now runs before `tap("Get ready")`, because the gig view can still be Loading
+   after it mounts. The tap and every assert after it are unchanged, and nothing is skipped or given a wider timeout.
 
 ## Ok-line count, before vs after
 
@@ -151,6 +159,8 @@ the exact one-try tap the brief asks for. A later cook could have the check wait
 **s2 alone, the checks red at base or flock-family** (logs in C:/Users/guard/cooks/runs/My-Lead-Sheet_bands-checks-nav-helpers-s2_20261222-232236/tool-logs):
 - check:guest: exit 1, 26 ok / 7 FAIL, the **same 7 FAIL lines as base** (all "Get ready" to tap / tonight's charts). It is red at base
   on this laptop, the change does not touch it, and check:guest's taps (`openBandSection(..., "Gigs")`) passed. Goal item 1 is **not met** for it.
+  Update at da51b1f (fix round 2): check:guest now waits for an enabled Get ready button before tapping it, and CI Deep verify
+  run 51315650906 at da51b1f8 passed check:guest (exit 0, 222 s), so goal item 1 is met for it at this head.
   s1's after row was 27/6, one fewer flaky FAIL than base. (20261223-002704-30692-s2-guest.log)
 - check:account-signout-handles: exit 1, 13 ok / 1 FAIL, the same `prefill ... TypeError: Cannot read properties of undefined (reading
   'control')` as base. It is red at base, and goal item 1 is **not met** for it. (20261223-003037-30741-s2-account-signout-handles.log)
@@ -263,6 +273,9 @@ out waiting for tonight's gig card", which base never fails.
 PASS at f4ad445. The branch was pushed after this cook. Run https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/51264780286
 (workflow "Deep verify", 192 checks green; `gh run view 51264780286` reads conclusion `success`, headSha
 f4ad445e1ef998856a7567f16a44a262edee74cc, checked in the fix round, Dec 23 2026). The fix-round commit has not been through CI yet.
+Update at the head da51b1f8 (Dec 23 2026): CI Deep verify run https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/51315650906
+(attempt 2) is `success` at da51b1f853a3173ae4fc4295b8812367f9a8658c. check:setlist-code exit 0 (33 s), check:guest exit 0 (222 s),
+check:nav-helpers exit 0 (10 s); shard 7's check:links passed on the re-run of that shard. The deploy build passed too.
 The merge gate runs it.
 
 ## Fix round (PR #296 laptop verify FAIL at f4ad445, Dec 23 2026)
@@ -301,6 +314,25 @@ the full set cites the CI run. Fix-round logs: `C:/Users/guard/cooks/runs/My-Lea
 The P3 nits are not in this round's list and were left alone. The one exception is the ux-theme-sweep band-tab `disabled`
 filter, which the shared rule now restores (Rule flip 6).
 
+## Fix round 2 (PR #296 CI red on 23b4be6f, fixed in da51b1f, Dec 23 2026)
+
+Deep verify runs 51287743660 and 51300355767 on 23b4be6f failed check:setlist-code (`no #tab-setlists to tap` /
+`no #tab-songs to tap` at `#/setlists?band=...&setlist=...`) and check:guest (`a button starting "Get ready" to tap`).
+A Grok Build cloud agent fixed both in commit da51b1f:
+
+- **check-setlist-code:184-199:** `topTab` now scrolls `#sheet-scroll` to the top, sends a scroll event and waits until
+  `#tab-<name>` has a box before `openSection`, the way a player scrolls back up before tapping a top tab (Rule flip 7).
+- **check-guest:654 and :800:** a new wait for an enabled Get ready button before `tap("Get ready")` (Rule flip 8).
+
+Proof at da51b1f8: CI Deep verify run 51315650906 (attempt 2), conclusion `success`: check:setlist-code exit 0 (33 s,
+https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/51315650906/job/158552378881), check:guest exit 0 (222 s,
+https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/51315650906/job/158552378488), check:nav-helpers exit 0 (10 s,
+https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/51315650906/job/158552378987). The cloud agent also reported
+`npm run check:setlist-code`, `npm run check:guest` and `npm run check:nav-helpers` passing locally. The two changed checks
+are written up under Rule flips 7 and 8, and FIX-PROOF.txt now carries the exit codes and log paths for both fix rounds.
+The deep-tier review of da51b1f8 (Claude Opus in Antigravity, Dec 23 2026 9:20 AM ET) found no product, test-logic or
+weakened-check problem; its two P2 findings were paperwork, fixed by the CoS in this paperwork update.
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
@@ -310,5 +342,5 @@ filter, which the shared rule now restores (Rule flip 6).
 | helpers are really used | three bite proofs (plus an invite bite): openSection 5/5 red, leaveScreen 8/8 red, openBandSection 17/21 red; the 4 greens are Members taps on a page already on Members (explained); green-in-all-three checks explained by hand | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_bands-checks-nav-helpers_20261222-212703/tool-logs/*-bite-*.log; %TEMP%/mls-nav-run/bite-*.tsv |
 | product untouched | `git diff --name-only origin/mls-int-20261113...HEAD`: scripts/ (42 files: 39 converted checks, nav-shell.ts, nav-band.ts, check-nav-helpers.ts), package.json (one `check:nav-helpers` line), and this report folder only | PASS | git (command in this report) |
 | a tap refuses what the player cannot see (fix round) | check:nav-helpers: the 4 new cases FAIL at f4ad445 (exit 1), and all 13 ok after (exit 0). Under both base.css mutants the fixed e2e-walks, save-on-exit and edit-cleanup match the base scripts' FAIL sets and counts. Clean reruns of the three exit 0, and the build exits 0 | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-bands-checks-nav-helpers-fix_20261223-030841/tool-logs/20261223-031032-33328-nav-helpers-before-fix.log, -031301-33389-nav-helpers-after-fix.log, *-clean-*.log, *-mut-*-fixed-*.log |
-| full set green | CI Deep verify at f4ad445: 192 checks green, conclusion `success` (read with `gh run view 51264780286`) | PASS | https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/51264780286 |
+| full set green | CI Deep verify at the head da51b1f8: conclusion `success` (run 51315650906, attempt 2; check:setlist-code exit 0, check:guest exit 0, check:nav-helpers exit 0). The earlier run 51264780286 was at f4ad445 | PASS | https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/51315650906 |
 

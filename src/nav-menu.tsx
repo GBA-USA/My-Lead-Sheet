@@ -21,6 +21,9 @@ const TONIGHT = "Tonight's gig";
 
 type Row = { nav: TabName | "context" | "guest"; label: string; to: string; current: boolean };
 
+/** The menu's own history entry: none while shut, pushed while open, leaving from the close that called Back until its popstate. */
+type Entry = "none" | "pushed" | "leaving";
+
 export function MenuIcon() {
   return (
     <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
@@ -68,7 +71,7 @@ function rowsOf(route: Route, guest: boolean, band: string): Row[] {
  */
 export function NavMenu({ route, inbox, guest, song }: { route: Route; me: string | null; kept: boolean; inbox: Inbox; guest: boolean; song: string | null }) {
   const [open, setOpen] = useState(false);
-  const pushed = useRef(false), wasOpen = useRef(false);
+  const entry = useRef<Entry>("none"), wasOpen = useRef(false);
   const button = useRef<HTMLButtonElement>(null), panel = useRef<HTMLElement>(null);
   const id = useId();
   const bandId = bandOf(route);
@@ -80,18 +83,15 @@ export function NavMenu({ route, inbox, guest, song }: { route: Route; me: strin
   }, [bandId, listed]);
 
   const shut = useCallback(() => {
-    if (!pushed.current) return setOpen(false);
+    if (entry.current !== "pushed") return;
+    entry.current = "leaving";
     history.back();
   }, []);
-  const closeOpen = useCallback(() => {
-    if (wasOpen.current) shut();
-  }, [shut]);
-  useEscape(closeOpen);
+  useEscape(shut);
 
   useEffect(() => {
     const onPop = () => {
-      if (!pushed.current) return;
-      pushed.current = false;
+      entry.current = "none";
       setOpen(false);
     };
     window.addEventListener("popstate", onPop);
@@ -100,7 +100,7 @@ export function NavMenu({ route, inbox, guest, song }: { route: Route; me: strin
 
   const where = JSON.stringify(route);
   useEffect(() => {
-    pushed.current = false;
+    entry.current = "none";
     setOpen(false);
   }, [where]);
 
@@ -111,18 +111,16 @@ export function NavMenu({ route, inbox, guest, song }: { route: Route; me: strin
   }, [open]);
 
   const toggle = () => {
-    if (open) return shut();
+    if (entry.current !== "none") return shut();
     history.pushState(history.state, "", window.location.href);
-    pushed.current = true;
+    entry.current = "pushed";
     setOpen(true);
   };
   const pick = (to: string) => {
-    const here = pushed.current;
-    pushed.current = false;
+    if (entry.current === "leaving" || to === window.location.hash) return shut();
+    entry.current = "none";
     setOpen(false);
-    if (to === window.location.hash) {
-      if (here) history.back();
-    } else window.location.replace(to);
+    window.location.replace(to);
   };
 
   const rows = rowsOf(route, guest, band ?? "Band");

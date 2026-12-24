@@ -1,0 +1,155 @@
+// UI proof for nav-hamburger. Usage (cwd = the worktree):
+//   node --experimental-strip-types <this> branch <outDir>   full proof: 2 themes x 4 widths x 8 screens, screenshots + measures
+//   node --experimental-strip-types <this> base <baseRoot>    song chart top only (signed out, seeded library) for the before/after
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const [mode, arg] = process.argv.slice(2);
+const root = mode === "base" ? `${arg.replace(/\\/g, "/").replace(/\/$/, "")}/` : `${process.cwd().replace(/\\/g, "/")}/`;
+const mod = (p: string) => import(pathToFileURL(root + p).href);
+const { openSite } = await mod("scripts/chrome.ts");
+const js = (v: unknown) => JSON.stringify(v);
+const settle = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8"));
+const SONG = seed.songs[1];
+const WIDTHS = [344, 360, 412, 884];
+
+const CHART_TOP = `(() => { const s = document.getElementById("sheet-scroll"); const p = document.querySelector("#sheet-scroll .chart .pair"); if (!p) return null; return { top: Math.round(p.getBoundingClientRect().top + s.scrollTop), scroll: s.scrollTop }; })()`;
+
+const outDir = mode === "base" ? "" : arg;
+if (outDir) mkdirSync(outDir, { recursive: true });
+const { startApi } = await import(pathToFileURL(`${process.cwd().split("\\").join("/")}/scripts/api-session.ts`).href);
+const { appPage, PASSWORD_PEPPER } = await mod("scripts/app-page.ts");
+let apiBase = "";
+const site = await openSite(root, mode === "base" ? "nh-ui-base" : "nh-ui-proof", () => apiBase);
+const origin = site.origin.replace("127.0.0.1", "localhost");
+const api = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "" });
+apiBase = api.base;
+const results: any[] = [];
+let bad = 0;
+try {
+  const app = await appPage(site);
+  const ev = <T>(e: string) => site.evaluate<T>(e);
+  const until = async (e: string, what: string, ms = 15000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await settle(100)) if (await ev<boolean>(e)) return;
+    throw new Error(`timed out: ${what} at ${await ev<string>("location.href")}`);
+  };
+  await site.send("Page.navigate", { url: `${origin}/` });
+  await until(`!!document.querySelector(".shell-header")`, "app");
+  await app.signUp("Pat Keys");
+  await until(`!!localStorage.getItem("leadSheetsSignedIn") && !document.querySelector(".account-sheet[data-step]")`, "signed in");
+  const me = await ev<string>(`localStorage.getItem("leadSheetsSignedIn")`);
+  const call = async (path: string, body: object) => {
+    const r = await ev<{ status: number; body: any }>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
+    if (r.status !== 200) throw new Error(`${path}: ${js(r)}`);
+    return r.body;
+  };
+  const bandId = (await call("/api/bands/create", { name: "Porch Lights" })).bandId;
+  const { id: _id, ...chart } = SONG;
+  const songId = (await call("/api/bands/library/share-song", { bandId, song: chart, choice: "public", localId: null })).songId;
+  const setlistId = (await call("/api/bands/library/share-setlist", { bandId, name: "Friday set", songIds: [songId], tags: [], choice: "public", localId: null })).setlistId;
+  const gigId = (await call("/api/bands/gig/plan", { bandId, setlistId, name: "Friday at the Elks", date: new Date().toLocaleDateString("en-CA"), lineup: [me], leader: me })).gig.gigId;
+
+  if (mode === "base") {
+    const out: Record<number, unknown> = {};
+    for (const w of WIDTHS) {
+      await site.send("Emulation.setDeviceMetricsOverride", { width: w, height: 780, deviceScaleFactor: 1, mobile: true });
+      await site.send("Page.navigate", { url: `${origin}/#/song/${SONG.id}` });
+      await until(`!!document.querySelector("#sheet-scroll .chart .pair")`, `base song ${w}`);
+      await settle(700);
+      out[w] = await ev(CHART_TOP);
+    }
+    console.log("BASE_CHART_TOP " + js(out));
+    await site.close();
+    await api.worker.dispose();
+    process.exit(0);
+  }
+  const screens: [string, string, string, boolean][] = [
+    ["my-songs", "#/songs", `!!document.querySelector("#sheet-scroll .song-list")`, false],
+    ["setlists", "#/setlists", `!!document.querySelector("#sheet-scroll .setlists-actions")`, false],
+    ["bands", "#/bands", `!!document.querySelector(".bands-tab")`, false],
+    ["song", `#/song/${SONG.id}`, `!!document.querySelector("#sheet-scroll .chart .pair")`, false],
+    ["band-page", `#/band/${bandId}`, `!!document.querySelector(".band-page") && document.querySelector(".shell-title")?.textContent.includes("Porch Lights")`, false],
+    ["gig-sheet", `#/gig/${bandId}/${gigId}/0`, `!!document.querySelector("#sheet-scroll .chart .pair")`, false],
+    ["menu-on-songs", "#/songs", `!!document.querySelector("#sheet-scroll .song-list")`, true],
+    ["menu-on-gig-sheet", `#/gig/${bandId}/${gigId}/0`, `!!document.querySelector("#sheet-scroll .chart .pair")`, true],
+  ];
+  const MEASURE = `(() => {
+    const vis = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; };
+    const header = document.querySelector(".shell-header");
+    const hb = header.getBoundingClientRect();
+    const box = (el) => { const r = el.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
+    const btn = document.querySelector(".shell-header .nav-menu-btn");
+    const door = document.querySelector(".shell-header [aria-label=Settings]");
+    const title = document.querySelector(".shell-header .shell-title");
+    const rows = [...document.querySelectorAll(".nav-menu-panel [data-nav]")].filter(vis).map((r) => ({ text: r.textContent.trim(), ...box(r) }));
+    const small = [...header.querySelectorAll("button, a[href], [role=radio]")].filter(vis).map((c) => ({ c: (c.getAttribute("aria-label") || c.textContent.trim()).slice(0, 24), ...box(c) })).filter((b) => b.w < 44 || b.h < 44);
+    // Text under the header: a text element in the sheet whose top edge is covered by anything that is not itself.
+    const under = [];
+    const walker = document.createTreeWalker(document.getElementById("sheet-scroll"), NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.textContent.trim()) continue;
+      const el = n.parentElement; if (!el || !vis(el)) continue;
+      const range = document.createRange(); range.selectNodeContents(n); const r = range.getBoundingClientRect();
+      if (r.height === 0 || r.bottom <= 0 || r.top > innerHeight) continue;
+      if (r.top >= hb.bottom + 2) continue;
+      const x = Math.min(innerWidth - 1, Math.max(0, r.left + Math.min(4, r.width / 2))), y = Math.max(0, r.top + 2);
+      const hit = document.elementFromPoint(x, y);
+      if (hit && !el.contains(hit) && !hit.contains(el)) under.push({ text: n.textContent.trim().slice(0, 30), top: Math.round(r.top), coveredBy: hit.className?.toString().slice(0, 40) || hit.tagName });
+    }
+    const lum = (c) => { const m = c.match(/[\\d.]+/g).map(Number); const [r, g, b] = m.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; const a = c.match(/[\\d.]+/g); if (a && (a.length < 4 || Number(a[3]) > 0.5)) return c; } return getComputedStyle(document.body).backgroundColor; };
+    const fg = title ? getComputedStyle(title).color : null, bg = title ? bgOf(title) : null;
+    const L1 = fg ? lum(fg) : 0, L2 = bg ? lum(bg) : 0;
+    const hidden = !fg || fg.replace(/ /g, "").endsWith(",0)");
+    const contrast = fg && !hidden ? Math.round(((Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05)) * 100) / 100 : null;
+    const s = document.getElementById("sheet-scroll");
+    return {
+      title: title?.textContent.trim() ?? null,
+      menu: btn ? box(btn) : null, door: door ? box(door) : null, rows, smallHeaderControls: small,
+      hscroll: document.documentElement.scrollWidth > innerWidth + 1 || (s && s.scrollWidth > s.clientWidth + 1),
+      under, contrast, fg, bg, titleHidden: hidden,
+      overlap: btn && title && door ? (btn.getBoundingClientRect().right > title.getBoundingClientRect().left + 1 || title.getBoundingClientRect().right > door.getBoundingClientRect().left + 1) : null,
+      chartTop: (() => { const p = document.querySelector("#sheet-scroll .chart .pair"); return p ? Math.round(p.getBoundingClientRect().top + s.scrollTop) : null; })(),
+    };
+  })()`;
+  for (const theme of ["stage", "day"]) {
+    await ev(`localStorage.setItem("leadSheetsTheme", ${js(theme)})`);
+    for (const w of WIDTHS) {
+      await site.send("Emulation.setDeviceMetricsOverride", { width: w, height: 780, deviceScaleFactor: 1, mobile: true });
+      for (const [name, hash, ready, menu] of screens) {
+        await site.send("Page.navigate", { url: "about:blank" });
+        await settle(150);
+        await site.send("Page.navigate", { url: `${origin}/${hash}` });
+        await until(`document.documentElement.dataset.theme === ${js(theme)} && ${ready}`, `${name} ${theme} ${w}`);
+        await settle(700);
+        if (menu) {
+          await ev(`document.querySelector(".shell-header .nav-menu-btn").click()`);
+          await until(`document.querySelector(".nav-menu-panel")?.getClientRects().length > 0`, "menu open");
+          await settle(300);
+        }
+        const m = await ev<any>(MEASURE);
+        const shot = await site.send("Page.captureScreenshot", { format: "jpeg", quality: 55 });
+        const file = `${theme}-${w}-${name}.jpg`;
+        writeFileSync(`${outDir}/${file}`, Buffer.from(shot.data, "base64"));
+        const fails: string[] = [];
+        if (!m.menu || m.menu.w < 44 || m.menu.h < 44) fails.push(`☰ ${js(m.menu)}`);
+        if (m.door && (m.door.w < 44 || m.door.h < 44)) fails.push(`door ${js(m.door)}`);
+        if (m.rows.some((r: any) => r.h < 44)) fails.push(`row under 44 ${js(m.rows)}`);
+        if (m.hscroll) fails.push("horizontal scroll");
+        if (m.under.length && !menu) fails.push(`text under header ${js(m.under)}`);
+        if (m.overlap) fails.push("title overlaps ☰ or the door");
+        if (m.contrast != null && m.contrast < 4.5) fails.push(`title contrast ${m.contrast}`);
+        if (fails.length) bad += 1;
+        results.push({ theme, w, name, file, ...m, fails });
+        console.log(`${fails.length ? "FAIL" : "ok  "} ${theme} ${w} ${name}: title=${js(m.title)} ☰=${js(m.menu)} door=${js(m.door)} rows=${m.rows.length} contrast=${m.contrast} chartTop=${m.chartTop}${fails.length ? " :: " + fails.join("; ") : ""}`);
+      }
+    }
+  }
+} finally {
+  if (outDir) writeFileSync(`${outDir}/measures.json`, js(results));
+  await site.close();
+  await api.worker.dispose();
+}
+console.log(bad ? `ui-proof: ${bad} screen(s) with a finding` : "ui-proof: all screens ok");
+process.exit(bad ? 1 : 0);

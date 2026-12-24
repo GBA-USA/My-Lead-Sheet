@@ -1,0 +1,206 @@
+## HANDOFF
+GOAL: A ☰ button sits top-left on every screen in place of the Back arrow. It opens a menu with My Songs, Setlists and Bands. The top tab row is gone. The header reads "Groovist – My Songs", "Groovist – Setlists", "Groovist – Bands", and inside a band "Groovist – <band name>". The Guest door top-right loses its ☰ and keeps the word Guest. In this cook Bands is one plain row; bands-menu-tree adds the tree.
+DECIDED: Claude Duet, deep (Opus, claude-opus-5-5) (batch bands-redesign-20261222, wave 2). Base origin/mls-int-20261113 (6dfd644b), which has Wave 1 merged, including the nav helpers in scripts/nav-shell.ts and scripts/nav-band.ts.
+- New src/nav-menu.tsx (the ☰ button, the header title, the menu panel), src/nav-menu.css, src/nav-title.ts (`publishBandName(bandId, name)`, `useBandName(bandId)`).
+- src/App.tsx: the header's left button and title (278-291 at 6c7bb13) become one `<NavMenu … />`; the `<Tabs>` mount, `showTabs`, `SCREEN_TITLES` and the `tab` expression (159) move out. Net-zero or shorter. Give `NavMenu` `route`, `me`, `kept`, `inbox` and the guest state now, so bands-menu-tree needs no App.tsx edit in wave 3.
+- src/route.ts: add `navSection(route)` (the expression moved from App.tsx:159) and `bandMenuHref(bandId, "setlists" | "chat" | "members" | "invite")`. Do not change `parseHash`; band-page-setlists owns that.
+- Menu rows: My Songs, Setlists, Bands, in that order. The row for the section the screen belongs to carries `aria-current="page"` and goes where Back went (`backHref(route)`), so from a song it returns to the list the song was opened from. The other rows go to their section's first screen.
+- Context row, first in the menu, only where Back led somewhere that is not one of the three sections: in a chat room "Messages"; on a band song, band Live or Plan gig screen the band's name; on a gig sheet "Tonight's gig"; on the gig screen the band's name. No row is called Back.
+- A phone holding a guest pass gets the ☰ with only "Guest pass" (its home) and, on a gig sheet, "Tonight's gig". Never My Songs, Setlists or Bands.
+- The wall (no account, account required) shows no header and no menu, as today.
+- Open and close: ☰ becomes ✕ while open. Close by ✕, a tap outside, Escape (`useEscape`), or picking a row. Focus is trapped (`trapTab`) and returns to ☰.
+- Phone Back button: opening the menu adds one history entry at the same address; Back closes the menu and stays on the screen. Picking a row uses `location.replace`, so Back afterwards returns to the screen the menu was opened on. Trap: src/quick-edit.tsx:1156 ends an inline edit on `popstate` (that file is not yours). N7 must pass; if it cannot, drop the history entry (Back then leaves the screen and the menu closes with it) and say so in REPORT.
+- Leaving a changed song: no new code; the Save question is asked after any route change.
+- Title: band name from `inbox.chats` (`roomId === bandId`), else `useBandName`, else "Bands". Song screens keep today's title. One line, cut with an ellipsis; full text in `title`. Separator is an en dash with a space each side, built from `APP_NAME`; the word "Groovist" is written nowhere new.
+- `#sheet-scroll` loses `role="tabpanel"` and gets `aria-label` of the section name. The folding header is one row shorter; the fold itself (`SongChromeSlot`, `data-folded`) is not changed.
+- Q-F default: Back controls inside a sheet (the full-screen setlist builder's back arrow, the "Back" text button on an opened shared setlist, "Back" links in the Bands sheet) stay as they are.
+REJECTED: keeping the Back arrow; a Bands tree in this cook (wave 3); changing parseHash; replacing Back controls inside sheets.
+Ruled out: a menu row called Back; My Songs, Setlists or Bands on a guest-pass phone.
+DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
+SOURCE: fable-plan.md 5.4, 3, 4, 6, 7, 9.1, 9.4, 12 Q-F (Fable planning cook, Dec 22 2026); Terry go t2206s9784, Dec 22 2026 8:35 PM ET; confirmed Q1.
+NEEDS TERRY: none.
+Decisions locked (planning grill): ☰ replaces the header Back arrow on every screen; top tabs removed; Q-F default leaves Back controls inside sheets (Fable plan Dec 22 2026; Terry t2206s9784).
+Context budget: 200K.
+Changes: the header Back arrow becomes ☰ on every screen; the top tab row goes away; header titles change; the Guest door shows only the word Guest.
+
+
+## What changed
+
+- `src/nav-menu.tsx` (new): `NavMenu` is the ☰ button, the header title and the menu panel. `MenuIcon` moved here from
+  `src/settings.tsx` (moved, not copied; `CloseIcon` is exported from settings.tsx and imported). Rows: an optional context row
+  first, then My Songs, Setlists, Bands; the screen's own section carries `aria-current="page"` and goes to `backHref(route)`.
+  A guest-pass phone gets only Guest pass, plus Tonight's gig on a gig sheet. ☰ turns into ✕ while open; ✕, the dim behind the
+  panel, Escape (`useEscape`) and a pick close it; `trapTab` keeps focus inside and focus returns to ☰.
+- History: opening pushes one entry at the same address; ✕/dim/Escape call `history.back()`; `popstate` shuts the menu; a pick
+  uses `location.replace` (same address: `history.back()`); a route change shuts it. **N7 passes, so the history entry stays.**
+- `src/nav-title.ts` (new): `publishBandName` / `useBandName`, kept in memory per `backupAccount()` + band id (N11).
+- Title: `${APP_NAME} – <section>`; inside a band the name from `inbox.chats`, else `useBandName`, else Bands; Messages and
+  chat rooms read "Groovist – Messages"; a guest-pass phone "Groovist – Guest pass". Song screens keep today's text. One line,
+  ellipsis, full text in `title`.
+- `src/route.ts`: `navSection(route)` and `bandMenuHref(bandId, tab)`. `parseHash` unchanged.
+- `src/App.tsx`: the Back arrow and title became one `<NavMenu route me kept inbox guest song />`; `<Tabs>`, `showTabs`,
+  `SCREEN_TITLES` and the `tab` expression are gone; `#sheet-scroll` lost `role="tabpanel"` and got `aria-label`.
+- `src/library-lists.tsx`: `Tabs`, `Tab`, `TABS` deleted. `src/settings.tsx`: the Guest door shows the word Guest, no ☰.
+- `src/base.css`: `.tabs` / `.tab` rules removed; the non-song header is `auto minmax(0,1fr) auto`. `src/nav-menu.css` (new).
+- Commits: 231814e (feature), 8ad4de6 and c514b89 (re-pins), 5199d21 (N11 watches every title shown while the address is
+  Pat's band, so the case holds however fast the band page sends Sam on to #/bands), plus the report commit.
+
+## App.tsx line count
+
+455 lines at the base (`git show 6dfd644:src/App.tsx | wc -l`), 433 at HEAD (`git show HEAD:src/App.tsx | wc -l`):
+22 lines shorter. check:edit-cleanup (R3), check:metronome-start (G1) and check:one-copy are green in the named run below.
+
+## Scope notes
+
+- The poteto-mode skill could not be loaded: the Skill tool refuses `pstack:poteto-mode` (disable-model-invocation) in every
+  session of this cook, including this one. Work followed the brief directly.
+- Edited outside the Owned list, minimally, because named checks drove the old Back arrow or tab row and no Wave 2 cook owns
+  them: `scripts/app-page.ts:73` (`closeMenu` taps the Settings panel Close), `scripts/check-routes.ts` (SCREEN reads the
+  menu's current row), `scripts/check-guest-no-account.ts` (277 tightened, 340 wait). Each is under Rule flips.
+  `scripts/check-lyric-edit.ts` was probed and then left as it is on the base (see REPIN-NEEDED).
+- Not touched: `scripts/nav-band.ts`, `src/band-page.tsx`, `src/setlist-builder.tsx`, `worker/*`, `src/band-status.*`,
+  `src/gig-view.tsx`, `src/next-gig-card.tsx`, `src/quick-edit.tsx`.
+- Windows only: a check that starts the local Worker leaves `worker/.wrangler/tmp/bundle-*` behind (gitignored), and
+  check:one-copy's reachability case then reads it as dead product code. In this session's named run, one-copy ran right after
+  nav-hamburger and failed on `worker/.wrangler/tmp/bundle-8eUS5K/middleware-loader.entry.ts` (edit-cleanup R5 failed with it,
+  because R5 runs one-copy). Clearing the gitignored tmp folder and rerunning gave one-copy exit 0 and edit-cleanup exit 0
+  (logs below). It doesn't happen on Linux CI, where wrangler cleans up after itself. Nothing in the branch changed for it.
+- lint: package.json has no `lint` script. `npm run lint:report` (watch-only, always exits 0) reports 34 errors / 8 warnings
+  over the 22 changed files. Nearly all of them are patterns already in those files (`_id` destructures, `any` in copied
+  helpers, App.tsx react-hooks rules). The new ones: `src/nav-menu.tsx:104` (`setOpen(false)` in the route-change effect, the
+  same pattern App.tsx:116 and library-lists.tsx:110 use) and check-nav-hamburger 111/114/158 (the `any`/`_id` pattern copied
+  from the other checks). Left as they are: no gate reads them. Log: `…/20261224-034945-45902-lint-report.log`.
+
+## Rule flips
+
+| Check : line | Old expectation | New expectation | Where the behaviour is now checked |
+|---|---|---|---|
+| check-phone-layout case 4 (~323) | `.tabs .tab` at least 44 px tall; "Back on band page" 44x44; "Back on Settings" 44x44 | ☰ 44x44 and every menu row at least 44 px tall; ☰ on the band page 44x44; the Settings panel Close 44x44 | same case |
+| check-learned:209 | under-panel probe list `.shell-header, .tabs, .controls` | `.shell-header, .controls` (the tab row is gone) | same case |
+| check-sheet-double-tap:169 | header snapshot: `.tabs` shown | `.text-size` shown (the same open/folded signal) | same case |
+| check-settings-panel P15 790/795 | `[role=tab][aria-selected]` text | `.nav-menu-panel [aria-current=page]` text | P15 |
+| check-settings-panel P15 798-800 | header Back from Messages returns to Settings | the door on Messages opens Settings (`#/settings…`); phone Back from Messages still returns to Settings | P15; nav-hamburger N8 (Messages) |
+| check-signin-wall:383 | wall count: nothing of the app | also `.nav-menu, .nav-menu-btn, .nav-menu-panel, [data-nav]` (tightened) | wall cases; nav-hamburger N9 (wall) |
+| check-signin-wall "off" (~540) | page text of #/songs, #/bands, #/messages equals the base build's | the same, with the base's tab row (My Songs / Setlists / Bands lines) left out and a title line "Groovist – X" accepted where the base read "Groovist" or "X" | same case; nav-hamburger N1/N2 pin the new title text |
+| check-screens 77-90 | three `role=tab` links and a tabpanel | no tab row; one shut ☰ named Menu; `#sheet-scroll` with no role and an `aria-label`; three section rows with one `aria-current` (none on Messages) | same case; nav-hamburger N2 |
+| check-ux-layout-fix fold signal | `!shown(.tabs)` | `.song-chrome-bar[data-folded]` | same cases |
+| check-ux-layout-fix one-row measure | the tab row is one row | the header row (☰, title, door): centres level, span < 2x the tallest, nothing under | same case |
+| check-ux-layout-fix broken-style meta case | breaks the tab row's style | breaks `.app .shell-header:not(.song-header)` to one column | same case |
+| check-ux-layout-fix:348 | folded chrome ends 80 px or more above the open chrome | 40 px or more (the open chrome lost the tab row, about 60 px); tightness still pinned by `shut.bottom <= INSET.top + 8 + 2*48 + 24` | same case |
+| check-ux-layout-fix / check-ux-collapse-everywhere KEEP lists | Back kept in the folded bar; `.tabs .tab` in the chrome lists | ☰ kept; `.tabs .tab` dropped | same cases |
+| check-ux-collapse-everywhere fold signal | `unfolded()` = `.tabs` shown | `unfolded()` = no `data-folded` on `.song-chrome-bar` | same cases |
+| check-ux-collapse-everywhere folded (181, 186, 320, 347, 363, 389-390) | reach drops `FOLD_BY` (40 px) | a song: unchanged; a list screen (whose top lost the tab row that used to fold away): `data-folded="list"` and the reach no lower than the list chrome's bottom | same cases |
+| check-ux-collapse-everywhere heading lift (~395) | lift the first heading below the edge | the same; if none is below after folding (a page with one heading just under the open top), the nearest heading less than 24 px above the edge is brought down to it (less than the 24 px unfold travel) and judged the same way | same case |
+| check-routes | selected tab = `[role=tab][aria-selected]`; a missing page marks no tab; back = header Back | selected = the `aria-current` row's `data-nav`; a missing page marks the section it came from; back = the leave row (read-only `LEAVE_ROW`) | check-routes 9a-9f; nav-hamburger N3 |
+| check-guest-no-account:277 / 340 | no tablist; wait for the tablist | no tablist and no section rows; wait for `[data-nav=songs]` | same cases; nav-hamburger N8 (guest) |
+| scripts/nav-shell.ts (Wave 1 helpers) | `openSection` taps a tab; `sectionSelected` reads `aria-selected`; `leaveScreen` taps Back | `openSection` opens ☰ and taps the row; `sectionSelected` reads `aria-current`; `leaveScreen` opens ☰ and taps the context or current row | every check built on nav-shell |
+
+## REPIN-NEEDED
+
+- `REPIN-NEEDED check:lyric-edit:2093 L7 "typing opened on song while take is running" is decided by where lyric 0 sits.`
+  On the base, the tap at lyric 0's centre (180, 192) lands on the top's **Nashville** view switch (probe on the base build:
+  `hit "|Nashville"`, sheet scrolled 328 px), so it never touches the sheet. The take keeps running and the case passes
+  without testing the sheet. With the tab row gone, the same point can land on the take bar's **Done** or on a lyric. Tap 1
+  then ends the take (`scroll-timing.ts` `press` → `stop`; App.tsx then turns `edit` on, since it is `!teaching`), and the
+  browser's `dblclick` from the two taps opens typing, because `onDoubleClick` (src/quick-edit.tsx:725-733) checks only that
+  editing is on when the dblclick fires. With the tap pinned to an uncovered lyric it failed every time (previous session, log
+  `…-lyric-edit-2.log`). On the branch the case went red 3 times in 5 in the previous session and green 3 times in 3 in this
+  one (logs below). The bug was already on the base; the fix belongs in src/quick-edit.tsx ("Do not touch") or in the case's
+  tap point (check-lyric-edit.ts, not owned). Left as it is on the base. CI Deep verify may still show it red.
+- From an earlier session's grep (not named, not owned, unverified on Windows; CI Deep verify decides): check-nav-helpers
+  165-171 (arrow/tab hide cases), check-tabs-session-end:181, check-ux-chat-rooms:150, check-ux-gig-view:278/453,
+  check-saved-links:671/1070, check-mirror realTabs, feature-map.ts showTabs, check-tab-retire, check-e2e-walks,
+  check-account, check-version-pill, check-view-pill, check-ux-band-page, check-setlist-tap-guard, check-setlist-builder.
+
+## Bite proof
+
+`C:/Users/guard/AppData/Local/Temp/nh-mutants.py` applies one mutant to the live tree, builds, runs check:nav-hamburger and
+restores the file with `git checkout` (tree clean after every pass). Every mutant built and turned its case red. Results
+(one line per mutant, including the first attempts that did not compile and were reshaped) are in
+`reports/nav-hamburger/bite-proof.txt`. Logs: `C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-003402/tool-logs/`.
+
+| Mutant | Change | Red cases | Log |
+|---|---|---|---|
+| M1 title-dash | title separator `–` becomes `-` | N1, N2, N9, N10, N11 | 20261224-011045-40460-mut-M1-title-dash.log |
+| M2 no-aria-current | no row carries `aria-current` | N2, N4, N8 (guest), N11 | 20261224-011235-40564-mut-M2-no-aria-current.log |
+| M3 label-back | ☰ labelled "Back" | N1, N3 | 20261224-012414-40893-mut-M3-label-back.log |
+| M4 song-from-ignored | `backHref` ignores a song opened from Setlists | N4 | 20261224-012504-40971-mut-M4-song-from-ignored.log |
+| M5 no-history-entry | opening pushes no history entry | N5, N6, N7, N11 | 20261224-012606-41047-mut-M5-no-history-entry.log |
+| M6 no-trap | Tab is not trapped in the open menu | N6 | 20261224-013533-41812-mut-M6-no-trap-no-escape.log |
+| M7 menu-as-address | opening changes the address (`?menu=1`) | N5, N11 (N7 stays green: its bite is M5) | 20261224-012751-41167-mut-M7-menu-as-address.log |
+| M8 no-context-row | the context row is never shown | N8 (context rows) | 20261224-013748-41901-mut-M8-no-context-row.log |
+| M9 guest-sees-sections | a guest-pass phone gets the three sections | N8 (guest) | 20261224-014336-42126-mut-M9-guest-sees-sections.log |
+| M10 wall-shows-app | the wall renders the app | N9 (wall), N11 | 20261224-012944-41382-mut-M10-wall-shows-app.log |
+| M11 title-not-cut | the title's ellipsis and nowrap removed | N10 | 20261224-013131-41521-mut-M11-title-not-cut.log |
+| M12 names-not-per-account | band names keyed by band id only | N11 | 20261224-014049-42014-mut-M12-names-not-per-account.log |
+
+Red on the base by name (session 1, `C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261223-204019/tool-logs/20261223-205523-35273-nav-hamburger-base.log`):
+N1, N2, N3, N4, N5, N6, N7, N8 (context), N8 (guest), N9 (signed out), N10, N11 FAIL. "N9 on the wall" and "no page errors"
+pass on the base by design (the base wall already shows nothing of the app); M10 is their bite.
+
+## Named run (this session, Windows, HEAD 5199d21 code; logs under `C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-025721/tool-logs/`)
+
+| Check | Exit | Log |
+|---|---|---|
+| build | 0 | 20261224-025849-43641-build.log |
+| check:nav-hamburger (run 1) | 0 | 20261224-030611-43877-check_nav-hamburger.log |
+| check:nav-hamburger (run 2) | 0 | 20261224-033624-45363-check_nav-hamburger.log |
+| check:nav-hamburger (run 3) | 0 | 20261224-033707-45408-check_nav-hamburger.log |
+| check:one-copy | 1, then 0 after clearing gitignored `worker/.wrangler/tmp` (Windows note above) | 20261224-030705-43967-check_one-copy.log → 20261224-034249-45634-one-copy.log |
+| check:edit-cleanup | 1 (R5 = one-copy), then 0 | 20261224-030708-43996-check_edit-cleanup.log → 20261224-034252-45663-edit-cleanup.log |
+| check:metronome-start | 0 | 20261224-030729-44033-check_metronome-start.log |
+| check:save-on-exit | 0 | 20261224-031103-44120-check_save-on-exit.log |
+| check:lyric-edit (3 runs) | 0, 0, 0 | 20261224-025922-43687-lyric-edit.log, 20261224-031527-44305-check_lyric-edit.log, 20261224-033746-45453-check_lyric-edit.log |
+| check:chord-edit | 0 | 20261224-032010-44498-check_chord-edit.log |
+| check:unsaved-edit-guard | 0 | 20261224-032137-44597-check_unsaved-edit-guard.log |
+| check:ux-layout-fix | 0 | 20261224-032223-44670-check_ux-layout-fix.log |
+| check:ux-collapse-everywhere | 0 | 20261224-032410-44766-check_ux-collapse-everywhere.log |
+| check:routes | 0 | 20261224-032702-44897-check_routes.log |
+| check:settings-panel | 0 | 20261224-032744-44950-check_settings-panel.log |
+| check:signin-wall | 0 | 20261224-032958-45057-check_signin-wall.log |
+| check:guest-no-account | 0 | 20261224-033332-45179-check_guest-no-account.log |
+| check:screens | 0 | 20261224-033543-45260-check_screens.log |
+| check:chords | 0 | 20261224-033548-45291-check_chords.log |
+| check:fit | 0 | 20261224-033620-45332-check_fit.log |
+
+Auth-family checks were not in the named list and were not run here (no `flock` on Windows). CI Deep verify is the full-set gate.
+
+## UI proof
+
+`reports/nav-hamburger/ui/` holds 64 screenshots (`<theme>-<width>-<screen>.jpg`), `measures.json` and the run log
+(`ui-proof.log`, exit 0, "ui-proof: all screens ok"). The script is `ui/ui-proof.ts.txt`, run with the local Worker, signed in
+as a player with one band, one shared song and setlist, and tonight's gig. Themes stage and day × 344, 360, 412, 884 px ×
+My Songs, Setlists, Bands, a song, a band page, a gig sheet, the open menu on My Songs and the open menu on a gig sheet.
+On every one of the 64:
+
+- ☰ 44x44 (lists) or 48x48 (song and gig headers); the door 48x48; every menu row at least 44 px tall (3 rows on My Songs,
+  4 on a gig sheet: Tonight's gig, My Songs, Setlists, Bands).
+- no horizontal scroll (page and `#sheet-scroll`); no text in the sheet covered by the header (each text line's top edge
+  hit-tested with `elementFromPoint`); the title overlaps neither ☰ nor the door.
+- contrast spot check of the header title against its background: 15.74 (stage), 13.24 (day). On a song at 344 and 360 px
+  the song header's title is `color: transparent` by the base rule `src/settings.css:454-462` (the title box stays as the tap
+  that unfolds the bar), so it is reported as hidden and not measured.
+- the song chart starts higher by the tab row's height. First chord/lyric pair's top, base build (6dfd644, same Worker, signed
+  in) → branch: 344 px 658 → 598, 360 px 658 → 598, 412 px 636 → 576, 884 px 548 → 488 (60 px at every width, the same in
+  both themes). No chord moves off its syllable: check:chords and check:fit exit 0 above.
+
+Looked at by eye: `stage-344-menu-on-gig-sheet.jpg` (✕ in place of ☰, Tonight's gig first, Bands current) and
+`day-344-band-page.jpg` ("Groovist – Porch Lights", ☰ left, door right, no tab row).
+
+## Edge cases
+
+See `reports/nav-hamburger/EDGE-CASES-row.md`.
+
+## EVIDENCE
+
+| Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
+|---|---|---|---|
+| ☰ replaces Back, tabs gone, titles right | N1, N2, N3 green 3 runs; red on the base by name; bites M1, M3 | PASS | `…_20261224-025721/tool-logs/20261224-030611-43877-check_nav-hamburger.log`, `…033624-45363…`, `…033707-45408…` |
+| leaving a song lands right, Save asked once | N4; bites M2, M4 | PASS | same three nav-hamburger logs |
+| Back button and close behaviour | N5, N6, N7 (history entry kept); bites M5, M6, M7 | PASS | same three nav-hamburger logs |
+| context rows, guests, wall | N8, N9; check:signin-wall, check:guest-no-account exit 0; bites M8, M9, M10 | PASS | nav-hamburger logs; `…20261224-032958-45057-check_signin-wall.log`; `…20261224-033332-45179-check_guest-no-account.log` |
+| long names and account switch | N10, N11; bites M11, M12 | PASS | same three nav-hamburger logs |
+| App.tsx not grown | 455 → 433 lines; check:edit-cleanup exit 0, check:metronome-start exit 0, check:one-copy exit 0 | PASS | `…20261224-034252-45663-edit-cleanup.log`; `…20261224-030729-44033-check_metronome-start.log`; `…20261224-034249-45634-one-copy.log` |
+| chart intact | check:chords exit 0, check:fit exit 0; chart 60 px higher at all four widths | PASS | `…20261224-033548-45291-check_chords.log`; `…20261224-033620-45332-check_fit.log`; `reports/nav-hamburger/ui/ui-proof.log` |
+| UI proof (themes, widths, tap boxes, header, scroll) | 64 screens, all ok | PASS | `reports/nav-hamburger/ui/ui-proof.log`, `ui/measures.json` |
+| nothing else broke | named checks exit 0 (table above); check:lyric-edit L7 intermittent (REPIN-NEEDED, base bug masked by the tab row); CI Deep verify not run from here | UNPROVEN (CI Deep verify) | named-run table above |

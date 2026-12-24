@@ -1,0 +1,65 @@
+ok   stage 344 my-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 344 setlists: title="Groovist – Setlists" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 344 bands: title="Groovist – Bands" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 344 song: title="Groovist" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=null chartTop=598
+ok   stage 344 band-page: title="Groovist – Porch Lights" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 344 gig-sheet: title="1/1" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=506
+ok   stage 344 menu-on-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=3 contrast=15.74 chartTop=null
+ok   stage 344 menu-on-gig-sheet: title="1/1" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=4 contrast=15.74 chartTop=506
+ok   stage 360 my-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 360 setlists: title="Groovist – Setlists" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 360 bands: title="Groovist – Bands" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 360 song: title="Groovist" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=null chartTop=598
+ok   stage 360 band-page: title="Groovist – Porch Lights" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 360 gig-sheet: title="1/1" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=506
+ok   stage 360 menu-on-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=3 contrast=15.74 chartTop=null
+ok   stage 360 menu-on-gig-sheet: title="1/1" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=4 contrast=15.74 chartTop=506
+ok   stage 412 my-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 412 setlists: title="Groovist – Setlists" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 412 bands: title="Groovist – Bands" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 412 song: title="Groovist" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=576
+ok   stage 412 band-page: title="Groovist – Porch Lights" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 412 gig-sheet: title="1 of 1 · A major · ~102 bpm" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=484
+ok   stage 412 menu-on-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=3 contrast=15.74 chartTop=null
+ok   stage 412 menu-on-gig-sheet: title="1 of 1 · A major · ~102 bpm" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=4 contrast=15.74 chartTop=484
+ok   stage 884 my-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 884 setlists: title="Groovist – Setlists" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 884 bands: title="Groovist – Bands" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 884 song: title="Groovist" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=488
+ok   stage 884 band-page: title="Groovist – Porch Lights" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=null
+ok   stage 884 gig-sheet: title="1 of 1 · A major · ~102 bpm" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=15.74 chartTop=420
+ok   stage 884 menu-on-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=3 contrast=15.74 chartTop=null
+ok   stage 884 menu-on-gig-sheet: title="1 of 1 · A major · ~102 bpm" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=4 contrast=15.74 chartTop=420
+ok   day 344 my-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 344 setlists: title="Groovist – Setlists" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 344 bands: title="Groovist – Bands" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 344 song: title="Groovist" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=null chartTop=598
+ok   day 344 band-page: title="Groovist – Porch Lights" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 344 gig-sheet: title="1/1" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=506
+ok   day 344 menu-on-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=3 contrast=13.24 chartTop=null
+ok   day 344 menu-on-gig-sheet: title="1/1" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=4 contrast=13.24 chartTop=506
+ok   day 360 my-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 360 setlists: title="Groovist – Setlists" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 360 bands: title="Groovist – Bands" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 360 song: title="Groovist" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=null chartTop=598
+ok   day 360 band-page: title="Groovist – Porch Lights" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 360 gig-sheet: title="1/1" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=506
+ok   day 360 menu-on-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=3 contrast=13.24 chartTop=null
+ok   day 360 menu-on-gig-sheet: title="1/1" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=4 contrast=13.24 chartTop=506
+ok   day 412 my-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 412 setlists: title="Groovist – Setlists" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 412 bands: title="Groovist – Bands" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 412 song: title="Groovist" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=576
+ok   day 412 band-page: title="Groovist – Porch Lights" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 412 gig-sheet: title="1 of 1 · A major · ~102 bpm" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=484
+ok   day 412 menu-on-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=3 contrast=13.24 chartTop=null
+ok   day 412 menu-on-gig-sheet: title="1 of 1 · A major · ~102 bpm" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=4 contrast=13.24 chartTop=484
+ok   day 884 my-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 884 setlists: title="Groovist – Setlists" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 884 bands: title="Groovist – Bands" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 884 song: title="Groovist" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=488
+ok   day 884 band-page: title="Groovist – Porch Lights" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=null
+ok   day 884 gig-sheet: title="1 of 1 · A major · ~102 bpm" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=0 contrast=13.24 chartTop=420
+ok   day 884 menu-on-songs: title="Groovist – My Songs" ☰={"w":44,"h":44} door={"w":48,"h":48} rows=3 contrast=13.24 chartTop=null
+ok   day 884 menu-on-gig-sheet: title="1 of 1 · A major · ~102 bpm" ☰={"w":48,"h":48} door={"w":48,"h":48} rows=4 contrast=13.24 chartTop=420
+ui-proof: all screens ok

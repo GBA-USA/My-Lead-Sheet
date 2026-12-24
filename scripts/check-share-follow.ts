@@ -1220,10 +1220,11 @@ try {
       `fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,
     );
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
+  // Re-pin (band-creator-gates): Sam creates Porch Band and Side Band so Sam is the creator assigning setlists while Terry still verifies as a bandmate.
   const makeBand = async (name: string) => {
-    const bandId = ok(await terry.call("/api/bands/create", { name }), `Terry makes ${name}`).bandId as string;
-    const code = ok(await terry.call("/api/codes", { kind: "band", bandId }), "a band code").code as string;
-    ok(await appCalls("/api/bands/join", { code }), `Sam joins ${name}`);
+    const bandId = ok(await appCalls("/api/bands/create", { name }), `Sam makes ${name}`).bandId as string;
+    const code = ok(await appCalls("/api/codes", { kind: "band", bandId }), "a band code").code as string;
+    ok(await terry.call("/api/bands/join", { code }), `Terry joins ${name}`);
     return bandId;
   };
   /** What Terry, the bandmate, sees of a band setlist: its song titles in order, or null when it is not there. */

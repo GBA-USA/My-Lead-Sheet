@@ -182,7 +182,7 @@ try {
   const typeQuery = (q: string) =>
     s.evaluate(`(() => { const box = document.querySelector("input.search-box"); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(box, ${js(q)}); box.dispatchEvent(new Event("input", { bubbles: true })); })()`);
   const sharedNames = `[...document.querySelectorAll(".shared-setlist-row .song-title")].map((el) => el.textContent.trim()).join("|")`;
-  // Sam's Shared with me: The Low Tides' two setlists, then the friend copy Dana sent ("From Dana"), which stays in Mine too.
+  // Sam's Shared with me: The Low Tides' Bay Set, Sam's own band Uptown Trio's Sam Set, then the friend copy Dana sent ("From Dana"), which stays in Mine too.
   const SAM_ROWS = ["Bay Set", "Sam Set", "Dana Copy Set"];
   const store = (name: string) =>
     s.evaluate<{ version: number; keys: string[] }>(`(async () => {
@@ -464,7 +464,13 @@ try {
   await app.until(`!!document.querySelector('section.setlist[aria-label="Porch Set"]')`, "Porch Set in Mine");
   const sam = await s.evaluate<{ userId: string }>(`fetch("/api/me").then((r) => r.json()).then((r) => r.account)`);
   assert.equal((await appCalls("/api/bands/join", { code: tidesCode })).status, 200, "Sam joins The Low Tides");
-  const samSet = await appCalls("/api/bands/library/share-setlist", { bandId: tidesId, name: "Sam Set", songIds: [pier], tags: [], choice: "public", localId: null });
+  // Re-pin (band-creator-gates): only a band's creator assigns setlists, so Sam shares Sam Set into a band Sam created.
+  const samBand = await appCalls("/api/bands/create", { name: "Uptown Trio" });
+  assert.equal(samBand.status, 200, `Sam creates Uptown Trio (${js(samBand.body)})`);
+  const samBandId = samBand.body.bandId as string;
+  const samSong = await appCalls("/api/bands/library/share-song", { bandId: samBandId, song: { ...content(seedSong(10)), title: "Pier Lights", artist: "Sam Rivera" }, choice: "public", localId: null });
+  assert.equal(samSong.status, 200, `Sam shares a song to Uptown Trio (${js(samSong.body)})`);
+  const samSet = await appCalls("/api/bands/library/share-setlist", { bandId: samBandId, name: "Sam Set", songIds: [samSong.body.songId], tags: [], choice: "public", localId: null });
   assert.equal(samSet.status, 200, `Sam shares Sam Set (${js(samSet.body)})`);
 
   // ---------------------------------------------------------------------------------------------- S1
@@ -478,7 +484,7 @@ try {
       rows.map(({ name, count, by }) => ({ name, count, by })),
       [
         { name: "Bay Set", count: "2 songs", by: "Shared by Terry Bass · The Low Tides" },
-        { name: "Sam Set", count: "1 song", by: "Shared by you · The Low Tides" },
+        { name: "Sam Set", count: "1 song", by: "Shared by you · Uptown Trio" },
         { name: "Dana Copy Set", count: "0 songs", by: "From Dana" },
       ],
       "each shared row names its setlist, its song count and who shared it (in which band, or the friend it came from)",
@@ -498,7 +504,7 @@ try {
     assert.equal(mine.editInShared, 0, "Shared with me has no builder button, name box or editable section");
 
     // The search box filters Shared with me too: by setlist name, band, and who shared it.
-    for (const [q, want] of [["terry", "Bay Set"], ["low tides", "Bay Set|Sam Set"], ["dana", "Dana Copy Set"]] as const) {
+    for (const [q, want] of [["terry", "Bay Set"], ["low tides", "Bay Set"], ["uptown", "Sam Set"], ["dana", "Dana Copy Set"]] as const) {
       await typeQuery(q);
       await app.until(`${sharedNames} === ${js(want)}`, `search ${q} -> ${want}`, 8000);
     }
@@ -722,7 +728,7 @@ try {
     await s.evaluate(`location.hash = "#/songs"`);
     await goSetlists();
     // Rows sort by band, then by setlist: Night Owls before The Low Tides.
-    await waitShared(["Owl Set", "Bay Set", "Sam Set"], "Bea sees both bands' setlists");
+    await waitShared(["Owl Set", "Bay Set"], "Bea sees both bands' setlists");
     await s.evaluate(`window.__noReload = true; location.hash = ${js(`#/band/${tidesId}`)}`);
     await app.until(`document.querySelector(".band-page")?.dataset.view === "band" && !document.querySelector(".band-page").textContent.includes("Loading")`, "The Low Tides page", 15000);
     await openBandSection(s, tidesId, "Members");

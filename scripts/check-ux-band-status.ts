@@ -547,11 +547,20 @@ try {
       assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(FACE)}).length`), 0, `${where}: no .band-status-face`);
       assert.equal(await site.evaluate<number>(`document.querySelectorAll(".band-status-faces").length`), 0, `${where}: no .band-status-faces`);
     };
+    const ensurePack = async (id: string, where: string) => {
+      await app.until(`[...${gigViewOf(id)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Get ready") || !!${gigViewOf(id)}.querySelector(".gig-count")`, `${where}: pack state`, 15000);
+      if (await site.evaluate<boolean>(`[...${gigViewOf(id)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Get ready")`)) {
+        await site.evaluate(`[...document.querySelectorAll(".gig-view button")].find((b) => b.textContent.trim() === "Get ready")?.click()`);
+        await app.until(`!!${gigViewOf(id)}.querySelector(".gig-count")`, `${where}: pack downloaded`, 15000);
+      }
+    };
     // Member (Sam on blue)
     await openBand(blue.bandId);
     await noFace("member band page");
     await openGigView(blue.bandId, friday);
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "member planned gig door");
     await noFace("member planned gig view");
+    await ensurePack(friday, "member friday");
     await go(`#/gig/${blue.bandId}/${friday}/0`, `!!document.querySelector(".sheet")`, "member gig sheet");
     await noFace("member gig sheet");
     // Admin (Sam on admin band) & Leader (Sam leading)
@@ -571,17 +580,19 @@ try {
     await openBand(adminBand);
     await noFace("admin band page");
     await openGigView(adminBand, adminGig);
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "admin planned gig door");
     await noFace("admin planned gig view");
-    await appCalls("/api/bands/gig/pack", { bandId: adminBand, gigId: adminGig });
-    await openGigView(adminBand, adminGig);
+    await ensurePack(adminGig, "admin gig");
     await go(`#/gig/${adminBand}/${adminGig}/0`, `!!document.querySelector(".sheet")`, "admin gig sheet");
     await noFace("admin gig sheet");
     await goLive(terry, sam.userId, adminBand, adminGig);
     await openGigView(adminBand, adminGig);
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "admin live gig door");
     await noFace("admin live gig view");
     await openGigView(adminBand, leaderGig);
+    await app.until(`!!document.querySelector(${js(`.gig-view ${DOOR}`)})`, "leader planned gig door");
     await noFace("leader planned gig view");
-    await appCalls("/api/bands/gig/pack", { bandId: adminBand, gigId: leaderGig });
+    await ensurePack(leaderGig, "leader gig");
     await go(`#/gig/${adminBand}/${leaderGig}/0`, `!!document.querySelector(".sheet")`, "leader gig sheet");
     await noFace("leader gig sheet");
     await terry.call("/api/bands/gig/end", { bandId: adminBand, gigId: adminGig });

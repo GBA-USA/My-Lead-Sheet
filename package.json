@@ -198,6 +198,7 @@
                     "check:tab-retire":  "tsc -p worker && node --experimental-strip-types scripts/check-tab-retire.ts",
                     "check:tabs-session-end":  "tsc -p worker && node --experimental-strip-types scripts/check-tabs-session-end.ts",
                     "check:nav-helpers":  "tsc -p worker && node --experimental-strip-types scripts/check-nav-helpers.ts",
+                    "check:nav-hamburger":  "tsc -p worker && node --experimental-strip-types scripts/check-nav-hamburger.ts",
                     "dev":  "vite",
                     "lint:report":  "node scripts/lint-report.mjs",
                     "preview":  "vite preview",

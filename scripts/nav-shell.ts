@@ -19,12 +19,17 @@ export const SECTION_NAMES = { songs: "My Songs", setlists: "Setlists", bands: "
 export type SectionName = keyof typeof SECTION_NAMES;
 
 const js = (value: unknown) => JSON.stringify(value);
+/** The walker's `ui.press` rule (src/test-driver.ts `isVisible`, `press`): the player can see it and it is not off. */
+const TAPPABLE = `(el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && !el.disabled && el.getAttribute("aria-disabled") !== "true"`;
 /** How long a tap waits for the menu it opened to show its rows (React paints the open panel after the click returns). */
 const MENU_MS = 2000;
 const MENU_BUTTON = `document.querySelector(".shell-header .nav-menu-btn")`;
 const row = (nav: string) => `document.querySelector(${js(`.nav-menu-panel [data-nav=${nav}]`)})`;
-/** Opens the ☰ menu when it is shut (a click on ☰), as an expression, so the row after it can be found and tapped. */
-const OPEN_MENU = `(${MENU_BUTTON}?.getAttribute("aria-expanded") === "true" || ${MENU_BUTTON}?.click(), 0)`;
+/**
+ * Opens the ☰ menu when it is shut (a click on ☰), as an expression, so the row after it can be found and tapped. A ☰ the player
+ * cannot tap (`TAPPABLE`) is not clicked, so the shut panel's rows stay hidden and the tap after it throws.
+ */
+const OPEN_MENU = `(${MENU_BUTTON}?.getAttribute("aria-expanded") === "true" || ((${TAPPABLE})(${MENU_BUTTON}) && ${MENU_BUTTON}.click()), 0)`;
 /** The row that leaves the screen, read without opening the menu: the context row (where the screen was opened from), else the screen's own section row. */
 export const LEAVE_ROW = `(${row("context")} ?? document.querySelector(".nav-menu-panel [aria-current=page]"))`;
 /**
@@ -48,8 +53,6 @@ export async function tapFound(page: Driver, find: string, what: string, waitMs 
   else await settle();
 }
 
-/** The walker's `ui.press` rule (src/test-driver.ts `isVisible`, `press`): the player can see it and it is not off. */
-const TAPPABLE = `(el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && !el.disabled && el.getAttribute("aria-disabled") !== "true"`;
 
 function tapOnce(page: Driver, find: string) {
   return page.evaluate<boolean>(`(() => {

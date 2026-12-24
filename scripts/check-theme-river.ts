@@ -26,9 +26,9 @@ import { openSite } from "./chrome.ts";
  * R8 that mark, wherever it shows, is the played part's colour, never the unplayed chord colour.
  *
  * A4 theme-river-shapes (PLAN 4.2 and 4.3, Terry's cards 1 and 4):
- * R9  gradient labels: in stage and day the four active fills (`.tab.is-selected`, the checked segmented-pill radio,
- *     `.step`, `.scroll-pill.is-on`) carry `--accent-fill` and the page carries `--bg-wash`, each in `background-image`
- *     over an opaque `background-color`; every element that paints a gradient backdrop is one of those five, or the
+ * R9  gradient labels: in stage and day the three active fills (the checked segmented-pill radio, `.step`,
+ *     `.scroll-pill.is-on`; the top tabs' `.tab.is-selected` went with the tab row, nav-hamburger) carry `--accent-fill` and
+ *     the page carries `--bg-wash`, each in `background-image` over an opaque `background-color`; every element that paints a gradient backdrop is one of those four, or the
  *     opaque song chrome bar carrying the page's own wash image (R14 proves its pixels continue the page's), and its
  *     label (text and dim text for the wash) reaches 4.5:1 against every point of the gradient.
  * R10 steppers: every real `.step` on the song page is at least 44 px wide and tall in stage and day.
@@ -329,18 +329,18 @@ try {
   }
 
   // ---------------------------------------------------------------- A4 theme-river-shapes
-  // A probe of the four active fills with the app's own classes, so each is on the page whatever the song page holds
-  // (the tab bar lives on the list screens, auto-scroll starts off). The real song-page controls are scanned too.
+  // A probe of the three active fills with the app's own classes, so each is on the page whatever the song page holds
+  // (auto-scroll starts off). The real song-page controls are scanned too. Re-pin (nav-hamburger): the top tab row and its
+  // `.tab.is-selected` fill are gone, so the probe no longer carries a tab.
   await site.evaluate(`(() => {
     const probe = document.createElement("div");
     probe.id = "river-controls";
-    probe.innerHTML = '<nav class="tabs"><a class="tab is-selected" href="#/songs">My Songs</a><a class="tab" href="#/setlists">Setlists</a></nav>'
-      + '<div class="segmented-pill notes-switch" role="radiogroup"><button type="button" role="radio" aria-checked="true">Chords</button><button type="button" role="radio" aria-checked="false">Notes</button></div>'
+    probe.innerHTML = '<div class="segmented-pill notes-switch" role="radiogroup"><button type="button" role="radio" aria-checked="true">Chords</button><button type="button" role="radio" aria-checked="false">Notes</button></div>'
       + '<div class="transpose"><button type="button" class="step">+</button></div>'
       + '<button type="button" class="scroll-pill is-on" aria-pressed="true">Auto-scroll</button>';
     document.querySelector(".app").append(probe);
   })()`);
-  const FILLS = { tab: ".tab.is-selected", radio: ".segmented-pill [role='radio'][aria-checked='true']", step: ".step", scroll: ".scroll-pill.is-on" };
+  const FILLS = { radio: ".segmented-pill [role='radio'][aria-checked='true']", step: ".step", scroll: ".scroll-pill.is-on" };
   type Painted = { name: string; image: string; bg: string; color: string; dim: string; wash: boolean; fill: boolean; probe: boolean };
   type Scan = { painted: Painted[]; probes: Record<string, { image: string; bg: string; color: string }>; accentFill: string; bgWash: string; appImage: string };
   const scan = async (theme: Theme) => {
@@ -394,7 +394,7 @@ try {
       const washers = [...new Set(s.painted.filter((p) => p.wash).map((p) => p.name))];
       check(
         missing.length === 0 && washed && offWash.length === 0 && stray.length === 0 && transparent.length === 0 && low.length === 0 && realFills.length > 0,
-        `R9 ${theme} @${width}px: the four active fills take the accent gradient and the page the wash, in background-image over an opaque colour, and no other element paints a gradient; every label reaches 4.5:1 at each point (fills worst ${worstOf(false)}, wash worst ${worstOf(true)} on ${washers.join(", ") || "nothing"}; real song-page fills: ${realFills.join(", ") || "none"}${missing.length ? `; no gradient fill: ${missing.join("; ")}` : ""}${washed ? "" : "; no page wash"}${offWash.length ? `; a wash that is not the page's: ${offWash.join(", ")}` : ""}${stray.length ? `; stray gradients: ${stray.join(", ")}` : ""}${transparent.length ? `; see-through fallback: ${transparent.join(", ")}` : ""}${low.length ? `; under 4.5: ${low.map((l) => `${l.name} ${l.worst.toFixed(2)}`).join(", ")}` : ""})`,
+        `R9 ${theme} @${width}px: the three active fills take the accent gradient and the page the wash, in background-image over an opaque colour, and no other element paints a gradient; every label reaches 4.5:1 at each point (fills worst ${worstOf(false)}, wash worst ${worstOf(true)} on ${washers.join(", ") || "nothing"}; real song-page fills: ${realFills.join(", ") || "none"}${missing.length ? `; no gradient fill: ${missing.join("; ")}` : ""}${washed ? "" : "; no page wash"}${offWash.length ? `; a wash that is not the page's: ${offWash.join(", ")}` : ""}${stray.length ? `; stray gradients: ${stray.join(", ")}` : ""}${transparent.length ? `; see-through fallback: ${transparent.join(", ")}` : ""}${low.length ? `; under 4.5: ${low.map((l) => `${l.name} ${l.worst.toFixed(2)}`).join(", ")}` : ""})`,
       );
     }
 
@@ -404,14 +404,14 @@ try {
       const solid = Object.values(s.probes).every((p) => p.image === "none" && p.bg === asRgb(BASE[theme]["--accent"]));
       check(
         s.painted.length === 0 && solid,
-        `R11 ${theme} @${width}px: no element paints a gradient and the four active fills are the theme's solid --accent ${BASE[theme]["--accent"]} (${s.painted.length ? `gradients on ${s.painted.map((p) => p.name).join(", ")}` : "no gradients"}; fills ${Object.entries(s.probes).map(([key, p]) => `${key} ${p.bg}${p.image === "none" ? "" : " + " + p.image}`).join(", ")})`,
+        `R11 ${theme} @${width}px: no element paints a gradient and the three active fills are the theme's solid --accent ${BASE[theme]["--accent"]} (${s.painted.length ? `gradients on ${s.painted.map((p) => p.name).join(", ")}` : "no gradients"}; fills ${Object.entries(s.probes).map(([key, p]) => `${key} ${p.bg}${p.image === "none" ? "" : " + " + p.image}`).join(", ")})`,
       );
     }
   }
   await viewport(390, 844);
 
   // R13 transitions (lesson: state-machine): the gradient follows the state, never sticks. Auto-scroll on → off → on,
-  // a double toggle, the checked radio moving and moving back, the selected tab moving, and a hover on the checked
+  // a double toggle, the checked radio moving and moving back, and a hover on the checked
   // radio, which shares the checked rule's specificity and must not wash its gradient out.
   await site.evaluate(`document.documentElement.dataset.theme = "stage"`);
   await settle();
@@ -434,9 +434,6 @@ try {
   r13 = (await expect("radio moved: old", "[role='radio']:first-child", false)) && (await expect("new", "[role='radio']:last-child", true)) && r13;
   await toggle(swap);
   r13 = (await expect("radio back: old", "[role='radio']:first-child", true)) && (await expect("new", "[role='radio']:last-child", false)) && r13;
-  await toggle(`document.querySelectorAll("#river-controls .tab").forEach((t) => t.classList.toggle("is-selected"))`);
-  r13 = (await expect("tab moved: old", ".tab:first-child", false)) && (await expect("new", ".tab:last-child", true)) && r13;
-  await toggle(`document.querySelectorAll("#river-controls .tab").forEach((t) => t.classList.toggle("is-selected"))`);
   const box = await site.evaluate<{ x: number; y: number }>(`(() => { const el = document.querySelector("#river-controls [role='radio'][aria-checked='true']"); el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   await site.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x, y: box.y });
   await settle(30);

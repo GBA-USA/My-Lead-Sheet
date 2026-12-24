@@ -5,6 +5,7 @@ import type { ChatEntry, ChatMessage } from "../src/chat-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { leaveScreen } from "./nav-shell.ts";
 
 /**
  * U4b, chat rooms (UX-PLAN U4b, SCREEN-MAP 6). One case per pass condition, named by it. The cases fix this contract.
@@ -147,7 +148,8 @@ try {
     return app.texts(".room [role=menu] [role=menuitem]");
   };
   const gearBadge = () => site.evaluate<string>(`document.querySelector(".shell-header [aria-label=Settings] .chat-badge")?.dataset.count ?? ""`);
-  const back = () => site.evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
+  // Re-pin (nav-hamburger): the header Back arrow is gone; the ☰ menu's Messages row leaves a room for the list.
+  const back = () => leaveScreen(site);
 
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
   const mike = await passwordPlayer(base, origin, "Mike Keys", "mikekeys");

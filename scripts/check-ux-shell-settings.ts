@@ -5,6 +5,7 @@ import { build } from "esbuild";
 import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { leaveScreen } from "./nav-shell.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const WIDTH = 390;
@@ -129,7 +130,8 @@ try {
 
   await test("the header, document.title and the manifest say Groovist, and no screen says My Lead Sheet", async () => {
     await freshPhone("#/songs");
-    expect((await text(".shell-header .shell-title")) === "Groovist", `the list header says ${await text(".shell-header .shell-title")}`);
+    // Re-pin (nav-hamburger): the header names the section after the app, "Groovist – My Songs"; document.title stays "Groovist".
+    expect((await text(".shell-header .shell-title")) === "Groovist – My Songs", `the list header says ${await text(".shell-header .shell-title")}`);
     expect((await evaluate<string>("document.title")) === "Groovist", `the list title is ${await evaluate<string>("document.title")}`);
     await load("#/song/10");
     expect((await evaluate<string>("document.title")) === "Chain Breaker — Groovist", `a song's title is ${await evaluate<string>("document.title")}`);
@@ -356,8 +358,8 @@ try {
     }
     await tap("Messages", `document.querySelector(".settings [role=group][aria-label=Account]")`);
     await until(`location.hash === "#/messages" && !!document.querySelector(".messages") && !document.querySelector("[role=dialog]")`, "the Messages screen");
-    await tap("Back", `document.querySelector(".shell-header")`);
-    await until(`location.hash.startsWith("#/settings") && !!${SETTINGS}`, "Back from Messages to Settings");
+    // Re-pin (nav-hamburger): the header has no Back; Messages belongs to no menu section, so the gear takes the player back to Settings.
+    await openSettings();
   });
 
   await test("the gear opens Settings from Songs, Setlists, Bands and the band page", async () => {
@@ -365,8 +367,8 @@ try {
       await evaluate(`location.hash = ${js(`#/${tab}`)}`);
       await settle(400);
       await openSettings();
-      await tap("Back", `document.querySelector(".shell-header")`);
-      expect((await evaluate<string>("location.hash")) === `#/${tab}`, `Back from Settings opened from ${tab} went to ${await evaluate<string>("location.hash")}`);
+      await leaveScreen(site);
+      expect((await evaluate<string>("location.hash")) === `#/${tab}`, `Leaving Settings opened from ${tab} went to ${await evaluate<string>("location.hash")}`);
     }
     const made = await evaluate<number>(`fetch("/api/bands/create", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "The Low Tides" }) }).then((r) => r.status)`);
     expect(made === 200, `making a band answered ${made}`);
@@ -376,8 +378,8 @@ try {
     await until(`document.querySelector(".band-page")?.dataset.view === "band" && !!document.querySelector(".shell-header [aria-label=Settings]")`, "the band page's gear", 8000);
     await evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
     await until(`location.hash.startsWith("#/settings") && !!${SETTINGS} && !document.querySelector("[role=dialog]")`, "Settings from the band page");
-    await tap("Back", `document.querySelector(".shell-header")`);
-    expect((await evaluate<string>("location.hash")) === "#/bands", `Back from Settings opened on the band page went to ${await evaluate<string>("location.hash")}`);
+    await leaveScreen(site);
+    expect((await evaluate<string>("location.hash")) === "#/bands", `Leaving Settings opened on the band page went to ${await evaluate<string>("location.hash")}`);
   });
 
   await test("every switch and row is 48 px", async () => {

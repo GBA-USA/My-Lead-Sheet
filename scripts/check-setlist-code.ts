@@ -181,8 +181,9 @@ try {
     return link.split("/c/")[1];
   };
   const finishSignUp = (name: string) => app.signUp(name);
-  // Landing a setlist code marks Shared with me's row and scrollIntoView folds the list chrome, which hides `.tabs`.
-  // A player scrolls back to the top (or taps the folded bar) so the tabs show, then taps one. `openSection` refuses a tab with no box.
+  // Landing a setlist code marks Shared with me's row and scrollIntoView folds the list chrome. A player scrolls back to the top
+  // (or taps the folded bar), then opens the ☰ menu and taps the section row. `openSection` refuses a ☰ or row with no box, and
+  // tries again until the header shows.
   const topTab = async (name: SectionName) => {
     await site.evaluate(`(() => {
       const el = document.getElementById("sheet-scroll");
@@ -191,10 +192,6 @@ try {
       el.dispatchEvent(new Event("scroll"));
       return true;
     })()`);
-    await app.until(
-      `(() => { const el = document.getElementById(${js(`tab-${name}`)}); return !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden"; })()`,
-      `the ${name} top tab`,
-    );
     await openSection(site, name);
   };
   const openBandFromTab = async () => {

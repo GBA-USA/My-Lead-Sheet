@@ -345,7 +345,9 @@ try {
       assert.ok(await foldSong(), `scrolling down folds the song chrome at ${width} px (${js(await chromeInfo())})`);
       const shut = await chromeInfo();
       assert.ok(shut.rows <= 2, `the folded chrome is ${shut.rows} rows at ${width} px (${js(shut.texts)})`);
-      assert.ok(shut.bottom <= open.bottom - 80, `the folded chrome ends at ${Math.round(shut.bottom)}, open at ${Math.round(open.bottom)}, at ${width} px`);
+      // The open chrome lost the tab row (nav-hamburger, about 60 px), so the fold saves 40 px or more, not 80; how tight
+      // the folded bar is stays pinned by the next assert.
+      assert.ok(shut.bottom <= open.bottom - 40, `the folded chrome ends at ${Math.round(shut.bottom)}, open at ${Math.round(open.bottom)}, at ${width} px`);
       assert.ok(shut.bottom <= INSET.top + 8 + 2 * 48 + 24, `the folded chrome is tight: it ends at ${Math.round(shut.bottom)} at ${width} px`);
     }
   });

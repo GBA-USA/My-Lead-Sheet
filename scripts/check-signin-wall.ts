@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
-import { HOLD_TIP_KEY } from "../src/data-kinds.ts";
+import { APP_NAME, HOLD_TIP_KEY } from "../src/data-kinds.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
@@ -537,8 +537,17 @@ try {
       await launch(opts as Launch);
       const now = await pages();
       for (const route of Object.keys(today)) {
-        const want = today[route].split("\n");
-        const got = now[route].split("\n");
+        // nav-hamburger changed the header on purpose: the base's tab row (My Songs, Setlists, Bands) is gone and its title
+        // "Groovist" (or "Messages") now reads "Groovist – <section>". A changed title must still name what the base's did;
+        // everything else must read as the base does.
+        const tabRow = (lines: string[]) => {
+          const at = lines.findIndex((line, i) => line === "My Songs" && lines[i + 1] === "Setlists" && lines[i + 2] === "Bands");
+          return at === -1 ? lines : [...lines.slice(0, at), ...lines.slice(at + 3)];
+        };
+        const want = tabRow(today[route].split("\n"));
+        const titled = (line: string, base: string | undefined) =>
+          line.startsWith(`${APP_NAME} – `) && (base === APP_NAME || base === line.slice(`${APP_NAME} – `.length));
+        const got = now[route].split("\n").map((line, i) => (titled(line, want[i]) ? want[i] : line));
         const at = want.findIndex((line, i) => line !== got[i]);
         assert.ok(at === -1 && want.length === got.length, `${what}, ${route}: the page text differs from the base build at line ${at}: got ${js(got.slice(Math.max(0, at - 1), at + 2))}, want ${js(want.slice(Math.max(0, at - 1), at + 2))}`);
       }

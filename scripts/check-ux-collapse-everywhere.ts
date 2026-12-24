@@ -133,6 +133,16 @@ try {
   /** The song chrome is open: its bar carries no `data-folded` (the library tabs that signalled it are gone, nav-hamburger). */
   const unfolded = () => site.evaluate<boolean>(`!document.querySelector(".song-chrome-bar")?.hasAttribute("data-folded")`);
   const reach = () => site.evaluate<number>(`__look.reach()`);
+  /**
+   * Folded after scrolling: a song's top drops FOLD_BY or more. A list screen's top lost the tab row that folded away
+   * (nav-hamburger), so at rest it is already the folded bar: it is folded when its bar carries data-folded="list" and the
+   * top reaches no lower than that bar.
+   */
+  const isFolded = async (rest: number) => {
+    const down = await reach();
+    const flat = await site.evaluate<number | null>(`document.querySelector(".song-chrome.is-list") ? (document.querySelector(".song-chrome-bar")?.dataset.folded === "list" ? document.querySelector(".song-chrome.is-list").getBoundingClientRect().bottom : -1) : null`);
+    return flat !== null ? down <= flat + 1 : down <= rest - FOLD_BY;
+  };
   const scrollBy = (by: number, step: number) =>
     site.evaluate(`(async () => {
       const el = document.getElementById("sheet-scroll");
@@ -171,12 +181,12 @@ try {
     const rest = await reach();
     await scrollBy(600, 20);
     const down = await reach();
-    assert.ok(down <= rest - FOLD_BY, `${what}: scrolling down folds the top (reach ${Math.round(down)} px, at rest ${Math.round(rest)} px)`);
+    assert.ok(await isFolded(rest), `${what}: scrolling down folds the top (reach ${Math.round(down)} px, at rest ${Math.round(rest)} px)`);
     assert.deepEqual(await missing(keep), [], `${what}: the folded top keeps its controls`);
     await scrollBy(-80, 10);
     assert.ok((await reach()) >= rest - 1, `${what}: scrolling up 80 px opens the top again (reach ${Math.round(await reach())} px, at rest ${Math.round(rest)} px)`);
     await scrollBy(300, 20);
-    assert.ok((await reach()) <= rest - FOLD_BY, `${what}: scrolling down again folds it`);
+    assert.ok(await isFolded(rest), `${what}: scrolling down again folds it`);
     await tapBar();
     assert.ok((await reach()) >= rest - 1, `${what}: a tap on the folded bar opens it (reach ${Math.round(await reach())} px, at rest ${Math.round(rest)} px)`);
   };
@@ -307,7 +317,7 @@ try {
       const down = await reach();
       if (route.folds && room < FOLD_BY + 24) {
         if (LONG.has(route.what)) wrong.push(`${route.what}: the page scrolls only ${room} px, too little to show the fold`);
-      } else if (route.folds && down > rest - FOLD_BY) wrong.push(`${route.what}: top ${Math.round(top)} px did not fold (reach ${Math.round(down)}, at rest ${Math.round(rest)})`);
+      } else if (route.folds && !(await isFolded(rest))) wrong.push(`${route.what}: top ${Math.round(top)} px did not fold (reach ${Math.round(down)}, at rest ${Math.round(rest)})`);
       else if (!route.folds && Math.abs(down - rest) > 1) wrong.push(`${route.what}: a small top changed while scrolling (reach ${Math.round(down)}, at rest ${Math.round(rest)})`);
     }
     assert.ok(wrong.length === 0, `the route set folds where its top is taller than 120 px and stays as is elsewhere: ${wrong.join("; ")}`);
@@ -334,7 +344,7 @@ try {
           await app.until(`/ bpm$/.test(document.querySelector(".controls .metronome-pill")?.getAttribute("aria-label") ?? "") && !!document.querySelector(".beat-dot")`, `the metronome on with its beat dot, ${where}`);
         }
         await scrollBy(600, 20);
-        if ((await reach()) > rest - FOLD_BY) wrong.push(`${where}: the top did not fold`);
+        if (!(await isFolded(rest))) wrong.push(`${where}: the top did not fold`);
         const gone = await missing(screen.song ? KEEP_SONG : KEEP_LIST);
         if (gone.length) wrong.push(`${where}: the folded bar lost ${gone.join(", ")}`);
         if (screen.song) {
@@ -350,7 +360,7 @@ try {
         }
         const last = await lowest();
         await painted(4);
-        if ((await reach()) > rest - FOLD_BY) wrong.push(`${where}: the top is open at the bottom of the page`);
+        if (!(await isFolded(rest))) wrong.push(`${where}: the top is open at the bottom of the page`);
         if (!last || last.bottom > last.view - at.bottom + 0.5 || last.covered) wrong.push(`${where}: the last item is cut off (${js(last)})`);
       }
     }
@@ -376,14 +386,19 @@ try {
         const rest = await reach();
         const count = await site.evaluate<number>(`__look.headings().length`);
         if (count === 0) wrong.push(`${where}: no section heading to look at`);
-        for (let moved = 0; moved < 600 && (await reach()) > rest - FOLD_BY; moved += 40) await scrollBy(40, 20);
-        if ((await reach()) > rest - FOLD_BY) wrong.push(`${where}: the top did not fold`);
+        for (let moved = 0; moved < 600 && !(await isFolded(rest)); moved += 40) await scrollBy(40, 20);
+        if (!(await isFolded(rest))) wrong.push(`${where}: the top did not fold`);
         const lifted = new Set<number>();
         for (let step = 0; step < 4; step += 1) {
           const at = await site.evaluate<number>(`(() => {
             const edge = Math.max(__look.reach(), document.getElementById("sheet-scroll").getBoundingClientRect().top);
-            const at = __look.headings().findIndex((h) => h.getBoundingClientRect().top > edge + 1);
-            if (at >= 0) document.getElementById("sheet-scroll").scrollTop += __look.headings()[at].getBoundingClientRect().top - edge;
+            const tops = __look.headings().map((h) => h.getBoundingClientRect().top);
+            let at = tops.findIndex((top) => top > edge + 1);
+            // nav-hamburger: a list top no longer drops a tab row as it folds, so a page whose one heading sat just under the open
+            // top has it under the bar the moment it folds. Then the nearest heading above is brought back down to the edge, by
+            // less than the 24 px that would open the top again, and judged the same way.
+            if (at < 0 && ${step} === 0) at = tops.findLastIndex((top) => top < edge - 1 && edge - top < 24);
+            if (at >= 0) document.getElementById("sheet-scroll").scrollTop += tops[at] - edge;
             return at;
           })()`);
           if (at < 0) break;

@@ -21,6 +21,8 @@ import { openSite } from "./chrome.ts";
  * - N9 signed out where no account is required the menu works and Bands offers Sign in; on the wall nothing of the menu is on the page.
  * - N10 a 40-letter band name at 344 px: the title is cut with an ellipsis, carries the full text in `title`, and overlaps neither ☰ nor the door.
  * - N11 an account switch on the same phone leaves the menu shut and the last account's band name out of the title.
+ * - N12 the menu closed twice before the browser has stepped back (✕, the dim, Escape, ✕ then the current row) steps back once: the
+ *   screen stays, also when it was opened straight from a link, and two taps on a shut ☰ leave no extra history entry.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -148,6 +150,54 @@ try {
     await pick("My Songs");
     await until(`location.hash === "#/songs" && ${SONG_LIST}`, "My Songs again");
   });
+
+  const SONG_AT = `#/song/${SONG.id}`;
+  const ROW = `${PANEL}.querySelector("[aria-current=page]")`;
+  const ESCAPE = `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`;
+  const DIM = `document.querySelector(".nav-menu-dim").click()`;
+  /** Runs `acts` in one task, so the second comes before the first one's popstate, then waits out every history step they asked for. */
+  const inOneTask = async (...acts: string[]) => {
+    await evaluate(`(() => { ${acts.join("; ")}; })()`);
+    await settle(600);
+  };
+  const stayed = async (address: string, before: string) => {
+    assert.equal(await hash(), address, "the address after the double close");
+    assert.ok(await evaluate<boolean>(SHUT), "the menu is shut");
+    await evaluate("history.back()");
+    await until(`location.hash === ${js(before)}`, `one Back from ${address} reaching ${before}`);
+  };
+  for (const [name, act] of [["✕", `${BUTTON}.click()`], ["the dim", DIM], ["Escape", ESCAPE]]) {
+    await check(`N12 closed twice in one task by ${name}, the menu shuts and the song stays`, async () => {
+      await go("#/songs", SONG_LIST, "My Songs");
+      await go(SONG_AT, SHEET, "the song");
+      await openMenu();
+      await inOneTask(act, act);
+      await stayed(SONG_AT, "#/songs");
+    });
+  }
+  await check("N12 ✕ and then the current row in one task, the menu shuts and My Songs stays", async () => {
+    await go("#/setlists", SETLISTS, "Setlists");
+    await go("#/songs", SONG_LIST, "My Songs");
+    await openMenu();
+    await inOneTask(`${BUTTON}.click()`, `${ROW}.click()`);
+    await stayed("#/songs", "#/setlists");
+  });
+  await check("N12 a shut ☰ tapped twice in one task ends shut with no extra history entry", async () => {
+    await go("#/songs", SONG_LIST, "My Songs");
+    await go(SONG_AT, SHEET, "the song");
+    await inOneTask(`${BUTTON}.click()`, `${BUTTON}.click()`);
+    await stayed(SONG_AT, "#/songs");
+  });
+  await check("N12 on a song opened straight from a link, a double close stays in the app", async () => {
+    await fresh(`${origin}/${SONG_AT}`);
+    await until(`!!document.querySelector(".shell-header") && ${SHEET}`, "the song from a link", 20000);
+    await openMenu();
+    await inOneTask(`${BUTTON}.click()`, `${BUTTON}.click()`);
+    assert.equal(await evaluate<string>("location.href"), `${origin}/${SONG_AT}`, "the address after the double close");
+    assert.ok(await evaluate<boolean>(SHUT), "the menu is shut");
+  });
+  await fresh(`${origin}/#/songs`);
+  await until(`!!document.querySelector(".shell-header") && ${SONG_LIST}`, "My Songs on a new phone", 20000);
 
   // ---------------------------------------------------------------- signed in as Pat, with two bands, a song, a setlist and tonight's gig
   await app.signUp("Pat Keys");

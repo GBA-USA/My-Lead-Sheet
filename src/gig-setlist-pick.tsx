@@ -29,7 +29,8 @@ import "./band-library.css";
  * opens the setlist builder, which stores the new setlist under Setlists. A band row is the pick at once. A Mine row asks
  * once, Private or Public, shares it through share-sync's `requestFollow` (the builder's own share), then is the pick by
  * the band row that share made. The gig always points at a band setlist; nothing here copies one. Once a share has
- * landed, a retry only reads the band's library again: the share is never sent twice.
+ * landed, a retry only reads the band's library again: the share is never sent twice. Only the band's creator may share
+ * a setlist into it, so an admin who did not create the band sees the band's setlists and the words saying why.
  */
 
 type GroupRow = Pick<BandSetlist, "setlistId" | "sharedBy"> & { localId?: number | null };
@@ -85,6 +86,8 @@ const WORDS = {
   cancel: "Cancel",
   offline: "Can't reach the server. Check your connection and try again.",
   refused: "The band didn't take the share. Try again later.",
+  notCreator: "Only a band's creator can share setlists to it.",
+  noneYet: "No setlist in this band yet.",
   signedOut: "Sign in again to share.",
   switched: "You switched accounts. Nothing was shared.",
   landed: (name: string, band: string) => `${name} is shared with ${band}.`,
@@ -158,6 +161,7 @@ export function GigSetlistPick({
   me,
   bandId,
   bandName,
+  created,
   library,
   gone,
   onPicked,
@@ -165,6 +169,8 @@ export function GigSetlistPick({
   me: string;
   bandId: string;
   bandName: string;
+  /** This account created the band. The server takes a setlist share from the creator only, so no one else gets Mine or Create. */
+  created: boolean;
   library: BandLibrary;
   /** The route named a setlist the band no longer has. */
   gone: boolean;
@@ -180,7 +186,9 @@ export function GigSetlistPick({
   /** Own setlist ids this step has shared into the band. The `library` prop predates the share, so Mine still lists them. */
   const [landed, setLanded] = useState<readonly number[]>([]);
 
-  const { band, mine } = setlistGroups({ me, bandSetlists: library.setlists, own: own.setlists, foreign: leftSetlistIds() });
+  const groups = setlistGroups({ me, bandSetlists: library.setlists, own: own.setlists, foreign: leftSetlistIds() });
+  const { band } = groups;
+  const mine = created ? groups.mine : [];
   const asked = mode.name === "ask" ? (mine.find((item) => item.id === mode.id) ?? null) : null;
   const block = asked ? shareBlock(asked, own.songs, bandId) : null;
 
@@ -232,7 +240,8 @@ export function GigSetlistPick({
   const share = (setlist: Setlist, choice: ShareChoice) =>
     run(async () => {
       const result = await requestFollow(me, { setlistId: setlist.id, bandId, choice });
-      if (!result.shared[setlist.id]?.some((item) => item.bandId === bandId)) return SHARE_WORDS[result.outcome] ?? WORDS.refused;
+      if (!result.shared[setlist.id]?.some((item) => item.bandId === bandId))
+        return result.refusal === "not-creator" ? WORDS.notCreator : (SHARE_WORDS[result.outcome] ?? WORDS.refused);
       setLanded((ids) => [...ids, setlist.id]);
       return openShared(setlist);
     });
@@ -321,12 +330,16 @@ export function GigSetlistPick({
           </button>
         </div>
       ) : null}
-      <section data-group="new">
-        <h4>{WORDS.create}</h4>
-        <button type="button" className="account-secondary" disabled={sharing} onClick={() => setMode({ name: "build", target: { kind: "new" } })}>
-          {WORDS.newSetlist}
-        </button>
-      </section>
+      {created ? (
+        <section data-group="new">
+          <h4>{WORDS.create}</h4>
+          <button type="button" className="account-secondary" disabled={sharing} onClick={() => setMode({ name: "build", target: { kind: "new" } })}>
+            {WORDS.newSetlist}
+          </button>
+        </section>
+      ) : (
+        <p className="account-note">{band.length > 0 ? WORDS.notCreator : `${WORDS.noneYet} ${WORDS.notCreator}`}</p>
+      )}
       {mode.name === "build" ? (
         <SetlistBuilder
           target={mode.target}

@@ -373,8 +373,22 @@ try {
     await until(`!!localStorage.getItem("leadSheetsSignedIn") && !document.querySelector(".account-sheet[data-step]")`, "Sam signed in", 15000);
     if (await evaluate<boolean>(`!!document.querySelector(".settings")`)) await app.closeMenu();
     assert.ok(await evaluate<boolean>(SHUT), "the menu is shut after the switch");
-    await go(`#/band/${longId}`, `${at(`#/band/${longId}`)} && !!${BUTTON}`, "Pat's band address as Sam");
+    // Sam is not in Pat's band, so the band page may send him on to #/bands as soon as the room refuses. Every title the
+    // header shows while the address is Pat's band is recorded, so the case holds however fast that refusal comes.
+    await evaluate(`(() => {
+      window.__nhSeen = [];
+      const note = () => { if (${at(`#/band/${longId}`)}) __nhSeen.push({ title: document.querySelector(".shell-header .shell-title")?.textContent ?? null, menu: !!${BUTTON} }); };
+      window.__nhWatch = new MutationObserver(note);
+      __nhWatch.observe(document.body, { subtree: true, childList: true, characterData: true });
+      window.addEventListener("hashchange", () => requestAnimationFrame(note));
+    })()`);
+    await go(`#/band/${longId}`, `__nhSeen.length > 0 && (location.hash === "#/bands" || ${at(`#/band/${longId}`)})`, "Pat's band address as Sam");
     await settle(1500);
+    const seen = await evaluate<{ title: string | null; menu: boolean }[]>(`(__nhWatch.disconnect(), __nhSeen)`);
+    const titles = [...new Set(seen.map((s) => s.title))];
+    assert.ok(titles.every((t) => !t?.includes(LONG_NAME)), `Sam's title never shows Pat's band: ${js(titles)}`);
+    assert.equal(seen.at(-1)?.title, titled("Bands"), `Pat's band address as Sam is titled Bands: ${js(titles)}`);
+    assert.ok(seen.at(-1)?.menu, "☰ is in the header on Pat's band address as Sam");
     const title = await titleText();
     assert.ok(!title.includes(LONG_NAME), `Sam's title does not show Pat's band: ${js(title)}`);
     assert.equal(title, titled("Bands"));

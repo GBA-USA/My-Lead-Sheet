@@ -22,6 +22,7 @@ export const BAND_MESSAGES: Record<string, string> = {
   "not-a-member": "You're not in this band any more.",
   "no-band": "This band isn't there any more.",
   "not-admin": "Only a band admin can do that.",
+  "not-creator": "Only the person who created this band can do that.",
   "last-admin": "Make someone else admin first.",
   "not-a-gig-code": "That isn't a gig code.",
   "not-on-lineup": "This gig is for tonight's lineup.",

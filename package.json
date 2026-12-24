@@ -15,6 +15,7 @@
                     "check:backup-on-hide":  "node --experimental-strip-types scripts/check-backup-on-hide.ts",
                     "check:band-chart-room":  "node --experimental-strip-types scripts/check-band-chart-room.ts",
                     "check:band-creator":  "tsc -p worker && node --experimental-strip-types scripts/check-band-creator.ts",
+                    "check:band-creator-gates":  "tsc -p worker && node --experimental-strip-types scripts/check-band-creator-gates.ts",
                     "check:band-invite-forever":  "tsc -p worker && node --experimental-strip-types scripts/check-band-invite-forever.ts",
                     "check:band-library":  "node --experimental-strip-types scripts/check-band-library.ts",
                     "check:band-song-dupes":  "node --experimental-strip-types scripts/check-band-song-dupes.ts",

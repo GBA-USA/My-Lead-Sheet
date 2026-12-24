@@ -92,8 +92,7 @@ then restored; logs in this session's tool-logs):
 | check:nav-hamburger | 1 | "the run stopped: TypeError: Cannot read properties of null (reading 'click')" (the same `closeMenu`) — 20261224-040540-46120-base-file-check_nav-hamburger.log |
 
 So the brief's named run (check:routes, check:guest-no-account exit 0) and its removal of the tab row and Back arrow need these
-three edits. They are not a brief-confirmed exception: whoever reviews this decides whether to accept them or move them
-into the Owned list.
+three edits. CoS accepted them as authorized (Q1, fix-round note, Dec 24 2026).
 
 ## Rule flips
 
@@ -118,6 +117,19 @@ into the Owned list.
 | check-routes | selected tab = `[role=tab][aria-selected]`; a missing page marks no tab; back = header Back | selected = the `aria-current` row's `data-nav`; a missing page marks the section it came from; back = the leave row (read-only `LEAVE_ROW`) | check-routes 9a-9f; nav-hamburger N3 |
 | check-guest-no-account:277 / 340 | no tablist; wait for the tablist | no tablist and no section rows; wait for `[data-nav=songs]` | same cases; nav-hamburger N8 (guest) |
 | scripts/nav-shell.ts (Wave 1 helpers) | `openSection` taps a tab; `sectionSelected` reads `aria-selected`; `leaveScreen` taps Back | `openSection` opens ☰ and taps the row; `sectionSelected` reads `aria-current`; `leaveScreen` opens ☰ and taps the context or current row | every check built on nav-shell |
+| scripts/nav-shell.ts `OPEN_MENU` (fix round) | clicks ☰ whatever its state | clicks ☰ only when the player can tap it (the `TAPPABLE` rule), so a hidden ☰ leaves the rows shut and the tap throws | check-nav-helpers (hidden ☰ case) |
+| check-nav-helpers 165-167 (fix round) | a hidden header Back arrow (`display: none`) makes `leaveScreen` throw `no header Back arrow` | a hidden ☰ (`display: none`) makes `leaveScreen` throw `no menu row that leaves the screen`; the address does not move | same case |
+| check-nav-helpers 169-171 (fix round) | `#tab-setlists` with `visibility: hidden` makes `openSection` throw `no #tab-setlists` | the Setlists menu row with `visibility: hidden` makes `openSection` throw `no menu row setlists`; the menu is shut after each refusal | same case |
+| check-saved-links 671, 1070 (fix round) | `[role=tab]` Setlists click (falling back to setting the hash), `[role=tab]` My Songs click | `openSection(site, "setlists")`, `openSection(site, "songs")` (671 tightened: no hash fallback) | same cases; check-nav-helpers |
+| check-setlist-code 186-198 `topTab` (fix round) | scroll to top, wait for `#tab-<name>` to have a box, then `openSection` | scroll to top, then `openSection` (it retries until the ☰ and row can be tapped) | same cases |
+| check-version-pill 446, 462, 744 (fix round) | tap the header "Back" button | `leaveScreen(s)` (the current section row: My Songs) | G1, P1, P8 |
+| check-ux-shell-settings 132 (fix round) | list header text `Groovist` | `Groovist – My Songs` (document.title still `Groovist`) | same case; nav-hamburger N1 |
+| check-ux-shell-settings 359-360 (fix round) | header Back from Messages returns to Settings | the gear on Messages opens Settings (Messages is in no menu section and has no context row) | same case; check-settings-panel P15 |
+| check-ux-shell-settings 368, 379 (fix round) | header Back from Settings returns to the tab / #/bands | `leaveScreen(site)` returns to the same address | same case; check-routes |
+| check-ux-gig-view 278, 453 (fix round) | header Back from the gig sheet returns to the gig view | `leaveScreen(site)` (the Tonight's gig context row) returns to the gig view at the same index | same cases; nav-hamburger N8 |
+| check-ux-chat-rooms 150 `back` (fix round) | header Back from a room returns to Messages | `leaveScreen(site)` (the Messages context row) | same cases; nav-hamburger N8 |
+| check-theme-river R9, R11, R13 (fix round) | four active fills, the probe carries `.tabs .tab.is-selected`; R13 moves the selected tab | three active fills (radio, step, scroll pill); the probe has no tab; R13 drops the tab-move step (the tab row and its rule are gone from base.css) | same cases |
+| check-song-info I10 461 (fix round) | the Song info row brought to 0.3 of the sheet height before the closing tap | brought to 0.1 of it, and the case first asks that more is scrolled above the chart than the panel gives back (new premise assert; red at 0.2 with `{"scrolled":20,"panel":37.875}`) | same case |
 
 ## REPIN-NEEDED
 
@@ -131,10 +143,30 @@ into the Owned list.
   `…-lyric-edit-2.log`). On the branch the case went red 3 times in 5 in the previous session and green 5 times in 5 in this
   one (logs below; runs 4 and 5: 20261224-035250-45986-lyric-edit-4.log, 20261224-035735-46014-lyric-edit-5.log). The bug was already on the base; the fix belongs in src/quick-edit.tsx ("Do not touch") or in the case's
   tap point (check-lyric-edit.ts, not owned). Left as it is on the base. CI Deep verify may still show it red.
-- From an earlier session's grep (not named, not owned, unverified on Windows; CI Deep verify decides): check-nav-helpers
-  165-171 (arrow/tab hide cases), check-tabs-session-end:181, check-ux-chat-rooms:150, check-ux-gig-view:278/453,
-  check-saved-links:671/1070, check-mirror realTabs, feature-map.ts showTabs, check-tab-retire, check-e2e-walks,
-  check-account, check-version-pill, check-view-pill, check-ux-band-page, check-setlist-tap-guard, check-setlist-builder.
+- The earlier grep list (check-tabs-session-end, check-mirror, check-tab-retire, check-e2e-walks, check-account, check-view-pill,
+  check-ux-band-page, check-setlist-tap-guard, check-setlist-builder) passed in CI Deep verify run 51582095521; only the
+  11 checks in the fix round below failed there.
+
+## Fix round (CoS unhold, Dec 24 2026)
+
+CI Deep verify run 51582095521 failed 11 of 201 checks. What this round did, in the note's order:
+
+1. Merged `origin/mls-int-20261113` (dc4a39e, band-creator-gates, with the check:gig-plan-record 2027 year-rollover fix).
+   No conflicts; check-ux-layout-fix and check-setlist-code changed on both sides and merged cleanly.
+2. Re-pinned the eight nav/header/tab checks the note authorizes, plus the one helper they share (scripts/nav-shell.ts,
+   Owned). Every changed assert is under Rule flips, marked "fix round". Commit 26ee616.
+3. check:song-info I10 and check:links, run locally:
+   - **song-info I10: caused by this cook, not a flake.** Red locally with CI's exact numbers (446.7 → 443.3). A probe showed
+     the closing tap at `scrollTop` 0 with the sheet 39 px shorter: the hold needed `scrollTop` −3.4, and the browser clamps
+     at 0. The case puts the Song info row at 0.3 of the sheet height first; the sheet is 60 px taller now (no tab row), so
+     that left less scroll above the chart than the panel gives back. The app holds correctly whenever it can (nothing can
+     scroll above 0), so the fix is in the case's setup: 0.1 of the height, plus a premise assert that the room is there
+     (it went red by name at 0.2: `{"scrolled":20,"panel":37.875}`). Commit 83b981a. Under Rule flips.
+   - **links 11b: not caused by this cook.** Green locally on the first run (24 ok, 0 FAIL); the case is about WebRTC
+     follower links ("Fran stays on the Wi-Fi link") and touches no header or menu. Left as it is.
+   - check:gig-plan-record: fixed by the merge (dc4a39e); rerun below.
+4. Q1 (reports/nav-hamburger/QUESTIONS.md): CoS accepted the three edits outside the Owned list (scripts/app-page.ts,
+   scripts/check-routes.ts, scripts/check-guest-no-account.ts) as authorized.
 
 ## Bite proof
 

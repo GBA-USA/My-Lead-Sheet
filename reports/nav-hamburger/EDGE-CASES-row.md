@@ -5,6 +5,7 @@
 | Guest-pass phone | ☰ holds Guest pass (current on the guest home) and, on a gig sheet, Tonight's gig; never My Songs, Setlists or Bands. The Guest door reads "Guest" with no ☰ icon | check:nav-hamburger N8 (guest), check:guest-no-account 277 and 340 |
 | Account switch on one phone | The menu is shut after the switch; band names are stored per account (`backupAccount()` + band id, memory only), so Sam never sees Pat's band name in the title | check:nav-hamburger N11 |
 | Phone Back with the menu open | Shuts the menu and stays at the same address (one history entry, same URL) | check:nav-hamburger N5 |
+| Menu closed twice fast (✕, the dim, Escape, or ✕ then the current row) | One Back only: the menu shuts and the screen stays, also on a song opened straight from a link; a second close is ignored until the first has finished | check:nav-hamburger N12 |
 | Phone Back after a pick | Returns to the screen the menu was opened on (the pick replaces the menu's entry) | check:nav-hamburger N5 |
 | Inline lyric edit, then ☰ | The tap on ☰ ends the edit and keeps the typed words; opening and shutting the menu asks no Save question; the first real route change asks once | check:nav-hamburger N7, N4 |
 | Long band name (40 letters) at 344 px | Title on one line, cut with an ellipsis, full text in `title`; clear of ☰ and the door; no sideways scroll | check:nav-hamburger N10 |

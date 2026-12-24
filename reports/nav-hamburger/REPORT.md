@@ -168,6 +168,41 @@ CI Deep verify run 51582095521 failed 11 of 201 checks. What this round did, in 
 4. Q1 (reports/nav-hamburger/QUESTIONS.md): CoS accepted the three edits outside the Owned list (scripts/app-page.ts,
    scripts/check-routes.ts, scripts/check-guest-no-account.ts) as authorized.
 
+## Fix round 2 (laptop check of PR #299 at fff28ec, Dec 24 2026)
+
+Goal: closing the ☰ menu never moves the player off their screen, however fast they close it.
+
+| Reviewer's failing item | Answer |
+|---|---|
+| P2 CLASS=state-machine: closing the ☰ menu twice quickly leaves the song, or leaves the app | **FIXED** in 3e0cc5f, proved by `check:nav-hamburger` N12 (added first, in c772284) |
+
+- **Cause.** `pushed` stayed true from the close's `history.back()` until `popstate`. A second close in that gap called Back again.
+- **Fix, in the shape of the state.** `src/nav-menu.tsx` holds the menu's history entry as one value, `none`, `pushed` or `leaving`.
+  `shut()` is the only place that calls `history.back()`. It does so only from `pushed`, and moves to `leaving` in the same step.
+  ✕, the dim, Escape and a pick of the current row all go through it. `popstate` and a route change return it to `none`.
+- **Two more ways into the same fault, found while writing the case and fixed by the same change.** ✕ then the current row in one
+  task left My Songs. Two taps on a shut ☰ in one task pushed two entries.
+- **Behaviour that changed besides the bug.** A row tapped after a close has started is ignored, so the close wins. A pick of the
+  current row now shuts the menu on `popstate`, a moment later than before.
+
+Logs are under `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-nav-hamburger-fix_20261224-130150/tool-logs/`.
+
+| Run | Result | Log |
+|---|---|---|
+| check:nav-hamburger, N12 added, `src/` as at fff28ec | exit 1; the 6 N12 cases FAIL, every other case ok | `20261224-130320-56620-n12-red-on-head.log` |
+| npm run build, with the fix | exit 0 | `20261224-130446-56657-build.log` |
+| check:nav-hamburger, with the fix, 3 runs | exit 0, 0, 0 | `20261224-130523-56686-n12-green-1.log`, `20261224-131008-56766-n12-green-2.log`, `20261224-131127-56798-n12-green-3.log` |
+| real touch and key input, component from fff28ec | left the song 21 of 36 | `20261224-130833-56743-probe-old-component.log` |
+| the same probe, with the fix | left the song 0 of 36, no page errors | `20261224-130715-56721-probe-fixed.log` |
+
+The probe (`probes/probe-real-input.ts` in that run's folder) closes the menu twice by ☰, by the dim and by Escape at 390 px, six
+times each: 120 ms apart with the page blocked for 300 ms, and with no gap and no block. With the block, the old component left 18 of
+18. In the no-gap runs two taps on ☰ often end with the menu open again (4 of 6 before, 5 of 6 now). Inferred, not traced: the second
+tap lands after the first close has finished and opens it.
+
+Not run: the full suite, `npm run verify` and the other named checks, as the brief says. iOS Safari was not tested. The P3 nits and
+`REPIN-NEEDED check:lyric-edit:2093` are untouched, since the brief limits this round to the P2.
+
 ## Bite proof
 
 `C:/Users/guard/AppData/Local/Temp/nh-mutants.py` applies one mutant to the live tree, builds, runs check:nav-hamburger and

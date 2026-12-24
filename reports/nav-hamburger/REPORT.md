@@ -194,7 +194,48 @@ Red on the base by name (session 1, `C:/Users/guard/cooks/runs/My-Lead-Sheet_nav
 N1, N2, N3, N4, N5, N6, N7, N8 (context), N8 (guest), N9 (signed out), N10, N11 FAIL. "N9 on the wall" and "no page errors"
 pass on the base by design (the base wall already shows nothing of the app); M10 is their bite.
 
-## Named run (this session, Windows, HEAD 5199d21 code; logs under `C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-025721/tool-logs/`)
+## Named run, fix round (Windows, HEAD 8dc18c4, after the merge of origin/mls-int-20261113; logs under `C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/`)
+
+One script ran every check in turn (`worker/.wrangler/tmp` cleared at the start and before the last one-copy); each line
+is q's own `exit=` line. Summary file: `reports/nav-hamburger/named-run-fixround.txt`. Every check exits 0, including the
+11 CI Deep verify run 51582095521 flagged. check:lyric-edit (L7 included) was green this time too.
+
+| Check | Exit | Log |
+|---|---|---|
+| npm run build | 0 | 20261224-085827-48856-build.log |
+| check:one-copy | 0 | 20261224-085854-48902-one-copy.log |
+| check:edit-cleanup | 0 | 20261224-085857-48933-edit-cleanup.log |
+| check:nav-hamburger | 0 | 20261224-085913-48967-nav-hamburger.log |
+| check:nav-hamburger | 0 | 20261224-085950-49001-nav-hamburger.log |
+| check:nav-hamburger | 0 | 20261224-090030-49032-nav-hamburger.log |
+| check:metronome-start | 0 | 20261224-090110-49063-metronome-start.log |
+| check:save-on-exit | 0 | 20261224-090424-49094-save-on-exit.log |
+| check:lyric-edit | 0 | 20261224-090852-49125-lyric-edit.log |
+| check:chord-edit | 0 | 20261224-091332-49164-chord-edit.log |
+| check:unsaved-edit-guard | 0 | 20261224-091456-49195-unsaved-edit-guard.log |
+| check:ux-layout-fix | 0 | 20261224-091539-49226-ux-layout-fix.log |
+| check:ux-collapse-everywhere | 0 | 20261224-091726-49257-ux-collapse-everywhere.log |
+| check:routes | 0 | 20261224-092014-49291-routes.log |
+| check:settings-panel | 0 | 20261224-092058-49324-settings-panel.log |
+| check:signin-wall | 0 | 20261224-092316-49355-signin-wall.log |
+| check:guest-no-account | 0 | 20261224-092706-49389-guest-no-account.log |
+| check:screens | 0 | 20261224-092922-49420-screens.log |
+| check:chords | 0 | 20261224-092925-49451-chords.log |
+| check:fit | 0 | 20261224-092956-49485-fit.log |
+| check:saved-links | 0 | 20261224-093000-49516-saved-links.log |
+| check:theme-river | 0 | 20261224-093110-49549-theme-river.log |
+| check:version-pill | 0 | 20261224-093212-49580-version-pill.log |
+| check:gig-plan-record | 0 | 20261224-093307-49611-gig-plan-record.log |
+| check:setlist-code | 0 | 20261224-093439-49642-setlist-code.log |
+| check:ux-gig-view | 0 | 20261224-093532-49673-ux-gig-view.log |
+| check:nav-helpers | 0 | 20261224-093722-49704-nav-helpers.log |
+| check:ux-shell-settings | 0 | 20261224-093747-49735-ux-shell-settings.log |
+| check:song-info | 0 | 20261224-093843-49766-song-info.log |
+| check:ux-chat-rooms | 0 | 20261224-093959-49800-ux-chat-rooms.log |
+| check:links | 0 | 20261224-094037-49831-links.log |
+| check:one-copy (again, at the end) | 0 | 20261224-094432-49863-one-copy-end.log |
+
+## Named run (earlier session, Windows, HEAD 5199d21 code; logs under `C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-025721/tool-logs/`)
 
 | Check | Exit | Log |
 |---|---|---|
@@ -259,12 +300,12 @@ See `reports/nav-hamburger/EDGE-CASES-row.md`.
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| ☰ replaces Back, tabs gone, titles right | N1, N2, N3 green 3 runs; red on the base by name; bites M1, M3 | PASS | `…_20261224-025721/tool-logs/20261224-030611-43877-check_nav-hamburger.log`, `…033624-45363…`, `…033707-45408…` |
+| ☰ replaces Back, tabs gone, titles right | N1, N2, N3 green 3 runs; red on the base by name; bites M1, M3 | PASS | `…_20261224-025721/tool-logs/20261224-030611-43877-check_nav-hamburger.log`, `…033624-45363…`, `…033707-45408…`; fix round, 3 more runs exit 0: `…083318/tool-logs/20261224-085913-48967-nav-hamburger.log`, `…085950-49001-nav-hamburger.log`, `…090030-49032-nav-hamburger.log` |
 | leaving a song lands right, Save asked once | N4; bites M2, M4 | PASS | same three nav-hamburger logs |
 | Back button and close behaviour | N5, N6, N7 (history entry kept); bites M5, M6, M7 | PASS | same three nav-hamburger logs |
-| context rows, guests, wall | N8, N9; check:signin-wall, check:guest-no-account exit 0; bites M8, M9, M10 | PASS | nav-hamburger logs; `…20261224-032958-45057-check_signin-wall.log`; `…20261224-033332-45179-check_guest-no-account.log` |
+| context rows, guests, wall | N8, N9; check:signin-wall, check:guest-no-account exit 0; bites M8, M9, M10 | PASS | nav-hamburger logs; `…20261224-032958-45057-check_signin-wall.log`; `…20261224-033332-45179-check_guest-no-account.log`; fix round: `…083318/tool-logs/20261224-092316-49355-signin-wall.log`, `…092706-49389-guest-no-account.log` (both exit 0) |
 | long names and account switch | N10, N11; bites M11, M12 | PASS | same three nav-hamburger logs |
-| App.tsx not grown | 455 → 433 lines; check:edit-cleanup exit 0, check:metronome-start exit 0, check:one-copy exit 0 | PASS | `…20261224-034252-45663-edit-cleanup.log`; `…20261224-030729-44033-check_metronome-start.log`; `…20261224-034249-45634-one-copy.log` |
-| chart intact | check:chords exit 0, check:fit exit 0; chart 60 px higher at all four widths | PASS | `…20261224-033548-45291-check_chords.log`; `…20261224-033620-45332-check_fit.log`; `reports/nav-hamburger/ui/ui-proof.log` |
+| App.tsx not grown | 455 → 433 lines (base and HEAD after the merge); check:edit-cleanup exit 0, check:metronome-start exit 0, check:one-copy exit 0 (fix-round run) | PASS | `…083318/tool-logs/20261224-085857-48933-edit-cleanup.log`; `…20261224-090110-49063-metronome-start.log`; `…20261224-085854-48902-one-copy.log` |
+| chart intact | check:chords exit 0, check:fit exit 0 (fix-round run); chart 60 px higher at all four widths | PASS | `…083318/tool-logs/20261224-092925-49451-chords.log`; `…20261224-092956-49485-fit.log`; `reports/nav-hamburger/ui/ui-proof.log` |
 | UI proof (themes, widths, tap boxes, header, scroll) | 64 screens, all ok | PASS | `reports/nav-hamburger/ui/ui-proof.log`, `ui/measures.json` |
-| nothing else broke | named checks exit 0 (table above); check:lyric-edit L7 intermittent (REPIN-NEEDED, base bug masked by the tab row); CI Deep verify not run from here | UNPROVEN (CI Deep verify) | named-run table above |
+| nothing else broke | every named check exits 0 on HEAD 8dc18c4 after the merge, and so do the 11 checks CI Deep verify run 51582095521 flagged (8 re-pinned, song-info I10 re-pinned, gig-plan-record fixed by the merge, links green as it stands); the new CI Deep verify on this head is the gate and was not run from here | PASS (named and fix-round checks, Windows); CI Deep verify pending | `reports/nav-hamburger/named-run-fixround.txt`; `…083318/tool-logs/` |

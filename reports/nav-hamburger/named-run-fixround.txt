@@ -1,0 +1,34 @@
+HEAD 8dc18c4
+q: [build] exit=0 lines=113 bytes=12609 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-085827-48856-build.log
+q: [one-copy] exit=0 lines=49 bytes=4759 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-085854-48902-one-copy.log
+q: [edit-cleanup] exit=0 lines=13 bytes=309 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-085857-48933-edit-cleanup.log
+q: [nav-hamburger] exit=0 lines=19 bytes=1648 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-085913-48967-nav-hamburger.log
+q: [nav-hamburger] exit=0 lines=19 bytes=1648 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-085950-49001-nav-hamburger.log
+q: [nav-hamburger] exit=0 lines=19 bytes=1648 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-090030-49032-nav-hamburger.log
+q: [metronome-start] exit=0 lines=29 bytes=5325 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-090110-49063-metronome-start.log
+q: [save-on-exit] exit=0 lines=52 bytes=6312 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-090424-49094-save-on-exit.log
+q: [lyric-edit] exit=0 lines=32 bytes=1044 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-090852-49125-lyric-edit.log
+q: [chord-edit] exit=0 lines=32 bytes=1265 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-091332-49164-chord-edit.log
+q: [unsaved-edit-guard] exit=0 lines=19 bytes=2832 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-091456-49195-unsaved-edit-guard.log
+q: [ux-layout-fix] exit=0 lines=16 bytes=1338 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-091539-49226-ux-layout-fix.log
+q: [ux-collapse-everywhere] exit=0 lines=11 bytes=903 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-091726-49257-ux-collapse-everywhere.log
+q: [routes] exit=0 lines=43 bytes=3555 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-092014-49291-routes.log
+q: [settings-panel] exit=0 lines=35 bytes=1846 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-092058-49324-settings-panel.log
+q: [signin-wall] exit=0 lines=29 bytes=3608 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-092316-49355-signin-wall.log
+q: [guest-no-account] exit=0 lines=12 bytes=283 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-092706-49389-guest-no-account.log
+q: [screens] exit=0 lines=7 bytes=397 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-092922-49420-screens.log
+q: [chords] exit=0 lines=15 bytes=1214 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-092925-49451-chords.log
+q: [fit] exit=0 lines=7 bytes=634 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-092956-49485-fit.log
+q: [saved-links] exit=0 lines=32 bytes=1575 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-093000-49516-saved-links.log
+q: [theme-river] exit=0 lines=270 bytes=67045 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-093110-49549-theme-river.log
+q: [version-pill] exit=0 lines=27 bytes=975 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-093212-49580-version-pill.log
+q: [gig-plan-record] exit=0 lines=23 bytes=1770 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-093307-49611-gig-plan-record.log
+q: [setlist-code] exit=0 lines=17 bytes=1154 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-093439-49642-setlist-code.log
+q: [ux-gig-view] exit=0 lines=23 bytes=1849 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-093532-49673-ux-gig-view.log
+q: [nav-helpers] exit=0 lines=18 bytes=1063 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-093722-49704-nav-helpers.log
+q: [ux-shell-settings] exit=0 lines=18 bytes=1227 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-093747-49735-ux-shell-settings.log
+q: [song-info] exit=0 lines=31 bytes=2963 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-093843-49766-song-info.log
+q: [ux-chat-rooms] exit=0 lines=19 bytes=1183 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-093959-49800-ux-chat-rooms.log
+q: [links] exit=0 lines=29 bytes=2513 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-094037-49831-links.log
+q: [one-copy-end] exit=0 lines=49 bytes=4759 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-083318/tool-logs/20261224-094432-49863-one-copy-end.log
+DONE

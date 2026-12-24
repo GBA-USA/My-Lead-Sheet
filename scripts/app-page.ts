@@ -70,7 +70,7 @@ export async function appPage(site: Site) {
     return texts(`${ACCOUNT_ROWS} button`);
   };
   const closeMenu = async () => {
-    await site.evaluate(`document.querySelector(".settings") && document.querySelector(".shell-header [aria-label=Back]").click()`);
+    await site.evaluate(`document.querySelector(".settings") && document.querySelector(".settings-panel-head [aria-label=Close]").click()`);
     await settle();
   };
   const pick = async (item: string) => {

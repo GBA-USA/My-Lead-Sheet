@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { BandSongMenu, CHOICES, LIBRARY_MESSAGES, ShareQuestion, shareSongWithBand } from "./band-library";
 import { bandSongRef, songFromSent, type BandSong, type WireBandLibrary } from "./band-library-model";
 import type { BandSummary } from "./bands-model";
@@ -15,7 +15,7 @@ import type { Notation } from "./music";
 import type { SheetEdit } from "./quick-edit-model";
 import { useSavedLinks } from "./saved-links";
 import { allOnPhone, heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, friendKey, fromName, onPhoneChange, phoneGeneration, sharedKey, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
-import { parseHash, setlistsHref, songHref, type SetlistMark, type TabName } from "./route";
+import { parseHash, setlistsHref, songHref, type SetlistMark } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
@@ -38,48 +38,6 @@ import { hasTiming } from "./song-version";
 import { isBuiltInSetlist, isSavedLink, madeHere, removeOwnSetlist, removeOwnSong, removeSavedLinks, songByRef } from "./storage";
 import type { Library, Setlist, Song, SongRef } from "./types";
 import { read } from "./within";
-
-const TABS: [TabName, string][] = [
-  ["songs", "My Songs"],
-  ["setlists", "Setlists"],
-  ["bands", "Bands"],
-];
-
-export function Tabs({ tab }: { tab: TabName }) {
-  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-    event.preventDefault();
-    const at = TABS.findIndex(([name]) => name === tab);
-    const [next] = TABS[(at + (event.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
-    document.getElementById(`tab-${next}`)?.focus();
-    window.location.hash = `#/${next}`;
-  };
-  return (
-    <div className="tabs" role="tablist" aria-label="Library" onKeyDown={onKey}>
-      {TABS.map(([name, label]) => (
-        <Tab key={name} name={name} selected={tab === name}>
-          {label}
-        </Tab>
-      ))}
-    </div>
-  );
-}
-
-function Tab({ name, selected, children }: { name: TabName; selected: boolean; children: string }) {
-  return (
-    <a
-      href={`#/${name}`}
-      id={`tab-${name}`}
-      role="tab"
-      aria-selected={selected}
-      aria-controls="sheet-scroll"
-      tabIndex={selected ? 0 : -1}
-      className={selected ? "tab is-selected" : "tab"}
-    >
-      {children}
-    </a>
-  );
-}
 
 export function SongBody({
   library,

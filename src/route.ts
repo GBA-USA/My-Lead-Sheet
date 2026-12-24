@@ -114,6 +114,17 @@ export const bandLiveHref = (bandId: string, setlistId: string, index: number) =
 /** The gig view, or with `index` the gig-mode sheet at that song. */
 export const gigHref = (bandId: string, gigId: string, index?: number) => `#/gig/${bandId}/${gigId}${index === undefined ? "" : `/${index}`}`;
 
+/** The menu section a screen belongs to (src/nav-menu.tsx marks its row), or null for Messages and a chat room, which belong to none. */
+export function navSection(route: Route): TabName | null {
+  if (route.name === "messages" || route.name === "room") return null;
+  if (route.name === "settings" || route.name === "missing") return route.from;
+  if (route.name === "bands" || route.name === "band" || route.name === "band-song" || route.name === "band-plan" || route.name === "band-live" || route.name === "gig") return "bands";
+  return route.name === "setlists" || route.name === "live" || (route.name === "song" && route.from === "setlists") ? "setlists" : "songs";
+}
+
+/** A band page at one of the parts the Bands menu lists under the band. */
+export const bandMenuHref = (bandId: string, part: "setlists" | "chat" | "members" | "invite") => `#/band/${bandId}?s=${part}`;
+
 /** Where the header's Back goes from each screen, or null on a tab, which has no Back. Back from the gig view leaves the gig live. */
 export function backHref(route: Route): string | null {
   if (route.name === "song") return route.from === "setlists" ? "#/setlists" : "#/songs";

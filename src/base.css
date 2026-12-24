@@ -97,6 +97,12 @@ a:focus-visible {
   padding: calc(var(--shell-pad-top) + env(safe-area-inset-top)) 12px var(--shell-pad-bottom);
 }
 
+/* Off a song: ☰, the title, the Settings door. The title takes what is left and is cut there, so it never runs under the door. */
+.app .shell-header:not(.song-header) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 10px;
+}
+
 .shell-header .menu-anchor,
 .shell-header > .icon-btn:last-child {
   justify-self: end;
@@ -154,36 +160,5 @@ a:focus-visible {
 
 .icon-btn:disabled {
   opacity: 0.35;
-}
-
-.tabs {
-  position: relative;
-  z-index: 3;
-  flex: none;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  margin: 6px 12px 2px;
-  padding: 4px;
-  background: var(--surface-tabs);
-  border-radius: 999px;
-}
-
-.tab {
-  height: 44px;
-  border-radius: 999px;
-  display: grid;
-  place-items: center;
-  text-decoration: none;
-  color: var(--text-tab);
-  font-weight: 700;
-  font-size: 15px;
-  line-height: 1;
-}
-
-.tab.is-selected {
-  background-color: var(--accent);
-  background-image: var(--accent-fill);
-  color: var(--on-accent);
 }
 

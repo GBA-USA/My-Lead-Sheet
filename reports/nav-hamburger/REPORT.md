@@ -189,6 +189,14 @@ pass on the base by design (the base wall already shows nothing of the app); M10
 
 Auth-family checks were not in the named list and were not run here (no `flock` on Windows). CI Deep verify is the full-set gate.
 
+Rerun, 2026-12-24 06:10-06:39 ET, HEAD 31c48a5 (same code), one after another, `worker/.wrangler/tmp` cleared before
+one-copy: build, nav-hamburger, metronome-start, save-on-exit, lyric-edit, chord-edit, unsaved-edit-guard, ux-layout-fix,
+ux-collapse-everywhere, routes, settings-panel, signin-wall, guest-no-account, screens, one-copy and edit-cleanup each printed
+`exit=0`, none on a second try. An earlier pass the same morning (05:39-06:09, logs `…-0539*` to `…-0609*`) ended on every
+check's pass line with no FAIL; its exit lines were dropped by a filter, so it was rerun. lyric-edit: green in both passes,
+7 of 7 since the last red. Logs:
+`C:/Users/guard/cooks/runs/My-Lead-Sheet_nav-hamburger_20261224-053856/tool-logs/20261224-0610*` through `…-063850-47718-check_edit-cleanup.log`.
+
 ## UI proof
 
 `reports/nav-hamburger/ui/` holds 64 screenshots (`<theme>-<width>-<screen>.jpg`), `measures.json` and the run log

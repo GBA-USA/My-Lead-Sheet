@@ -27,7 +27,7 @@ const js = (value: unknown) => JSON.stringify(value);
 const SHOTS = process.env.MC_SHOTS ?? "";
 
 const WORDS = {
-  makeAdminAsk: (name: string) => `Make ${name} an admin? Admins can invite, remove members and end gigs.`,
+  makeAdminAsk: (name: string) => `Make ${name} an admin? Admins can remove members and change band settings.`,
   removeAsk: (name: string) =>
     `Remove ${name} from the band? Their old invite link won't let them back in. To bring them back, reset the link under Show as QR and send the new one.`,
   yesMakeAdmin: "Yes, make admin",

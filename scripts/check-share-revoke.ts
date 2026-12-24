@@ -147,7 +147,8 @@ try {
   const mike = await passwordPlayer(apiOnly.base, TEST_ORIGIN, "Mike Keys", "mikekeys");
   const dana = await passwordPlayer(apiOnly.base, TEST_ORIGIN, "Dana Drums", "danadrums");
   const lee = await passwordPlayer(apiOnly.base, TEST_ORIGIN, "Lee Sax", "leesax");
-  const { bandId } = await band(terry, "The Blue Notes", [mike, dana]);
+  const { bandId } = await band(dana, "The Blue Notes", [mike, terry]);
+  assert.equal((await dana.call("/api/bands/make-admin", { bandId, userId: terry.userId })).status, 200, "Dana makes Terry an admin");
   const unshareSong = (who: Phone, songId: unknown) => who.call("/api/bands/library/unshare-song", { bandId, songId }) as Promise<Reply>;
   const unshareSetlist = (who: Phone, setlistId: unknown) => who.call("/api/bands/library/unshare-setlist", { bandId, setlistId }) as Promise<Reply>;
 
@@ -616,7 +617,8 @@ try {
     const mikeId = me.account!.userId;
     const terry = await passwordPlayer(browserApi.base, origin, "Terry Bass", "terrybass3");
     const dana = await passwordPlayer(browserApi.base, origin, "Dana Drums", "danadrums3");
-    const { bandId, code } = await band(terry, "Late Band", [dana]);
+    const { bandId, code } = await band(dana, "Late Band", [terry]);
+    assert.equal((await dana.call("/api/bands/make-admin", { bandId, userId: terry.userId })).status, 200, "Dana makes Terry an admin");
     const joined = await site.evaluate<number>(
       `fetch("/api/bands/join", { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js({ code }))} }).then((r) => r.status)`,
     );
@@ -657,7 +659,8 @@ try {
     const mikeId = me.account!.userId;
     const terry = await passwordPlayer(browserApi.base, origin, "Terry Bass", "terrybass4");
     const dana = await passwordPlayer(browserApi.base, origin, "Dana Drums", "danadrums4");
-    const { bandId, code } = await band(terry, "Night Band", [dana]);
+    const { bandId, code } = await band(dana, "Night Band", [terry]);
+    assert.equal((await dana.call("/api/bands/make-admin", { bandId, userId: terry.userId })).status, 200, "Dana makes Terry an admin");
     const joined = await site.evaluate<number>(
       `fetch("/api/bands/join", { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js({ code }))} }).then((r) => r.status)`,
     );

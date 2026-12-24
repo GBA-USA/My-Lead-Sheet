@@ -244,7 +244,7 @@ try {
     await openBand(lowTides);
     await settle(2000);
     await openBandInvite(site, "share");
-    await waitFor(`[...${bandPage}.querySelectorAll("[role=alert], [role=status]")].some((el) => el.textContent.includes("Only a band admin can do that."))`, "Only a band admin can do that.");
+    await waitFor(`[...${bandPage}.querySelectorAll("[role=alert], [role=status]")].some((el) => el.textContent.includes("Only Terry Bass can invite to this band. Ask them for the link."))`, "Only Terry Bass can invite to this band. Ask them for the link.");
     await openBandInvite(site, "qr");
     await waitFor(inviteShown(), "the invite view");
     await settle(1500);

@@ -22,7 +22,8 @@ import { type BandSectionName, bandSectionSelected, openBandSection } from "./na
  * setlist with the band through the builder's share (share-sync), then opens the form from the band's copy. A failed
  * share keeps the step open with plain words in `[role=alert]` and plans nothing. "+ New setlist" opens the setlist
  * builder; its Save stores the setlist under Setlists, and the new setlist is the Mine pick when the builder closes.
- * A non-admin never sees the step. A kept plan whose setlist is gone opens the step with its typed fields kept.
+ * A non-admin never sees the step. An admin who did not create the band gets only the band group and plain words that
+ * only the creator can share setlists, never Mine or Create. A kept plan whose setlist is gone opens the step with its typed fields kept.
  */
 
 type Reply = { status: number; body: Record<string, unknown> };
@@ -202,8 +203,8 @@ try {
       window.__hold = [];
       window.__refusePlan = false;
       window.__failShare = false;
-      // "offline" (no answer), "signed-out" (401) or "hang" (never settles): how the next share-setlist, or the step's own
-      // library read, fails.
+      // "offline" (no answer), "signed-out" (401), "not-creator" (403 not-creator) or "hang" (never settles): how the next
+      // share-setlist, or the step's own library read, fails.
       window.__shareFails = null;
       window.__readFails = null;
       // Fix round of PR #214: a path in __slow answers its headers at once, then "trickle" sends the real body, padded
@@ -242,6 +243,8 @@ try {
         ? new Promise(() => {})
         : how === "offline"
         ? Promise.reject(new TypeError("Failed to fetch"))
+        : how === "not-creator"
+        ? new Response(JSON.stringify({ error: "not-creator" }), { status: 403, headers: { "content-type": "application/json" } })
         : new Response(JSON.stringify({ error: "signed-out" }), { status: 401, headers: { "content-type": "application/json" } });
       const fetchNext = window.fetch;
       window.fetch = async (input, init) => {
@@ -406,9 +409,6 @@ try {
 
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
   const mike = await passwordPlayer(base, origin, "Mike Keys", "mikekeys");
-  const blue = await band(terry, "The Blue Notes", [mike]);
-  const fridaySet = await share(terry, blue.bandId, seed.songs.slice(7, 9).map(content), "Friday set");
-  const sundaySet = await share(terry, blue.bandId, seed.songs.slice(9, 11).map(content), "Sunday set");
   const tides = await band(terry, "The Low Tides", []);
   const tidesSet = await share(terry, tides.bandId, seed.songs.slice(7, 8).map(content), "Tides set");
 
@@ -420,8 +420,14 @@ try {
 
   await app.signUp("Sam Rivera");
   const sam = await site.evaluate<{ userId: string }>(`fetch("/api/me").then((r) => r.json()).then((reply) => reply.account)`);
-  assert.equal((await appCalls("/api/bands/join", { code: blue.code })).status, 200, "Sam joins The Blue Notes");
-  assert.equal((await terry.call("/api/bands/make-admin", { bandId: blue.bandId, userId: sam.userId })).status, 200, "Terry makes Sam an admin");
+  const samPhone = { call: appCalls };
+  const blueId = (await appCalls("/api/bands/create", { name: "The Blue Notes" })).body.bandId as string;
+  const blueCode = (await appCalls("/api/codes", { kind: "band", bandId: blueId })).body.code as string;
+  for (const member of [terry, mike]) assert.equal((await member.call("/api/bands/join", { code: blueCode })).status, 200, `${member.name} joins The Blue Notes`);
+  assert.equal((await appCalls("/api/bands/make-admin", { bandId: blueId, userId: terry.userId })).status, 200, "Sam makes Terry an admin");
+  const blue = { bandId: blueId, code: blueCode };
+  const fridaySet = await share(samPhone, blue.bandId, seed.songs.slice(7, 9).map(content), "Friday set");
+  const sundaySet = await share(samPhone, blue.bandId, seed.songs.slice(9, 11).map(content), "Sunday set");
   assert.equal((await appCalls("/api/bands/join", { code: tides.code })).status, 200, "Sam joins The Low Tides as a member");
 
   await check("no setlists shows only Create", async () => {
@@ -812,9 +818,9 @@ try {
     const route = await hash();
     await setField(blue.bandId, "Gig name", "Harbor fest");
     assert.equal(
-      (await terry.call("/api/bands/library/unshare-setlist", { bandId: blue.bandId, setlistId: sundaySet })).status,
+      (await appCalls("/api/bands/library/unshare-setlist", { bandId: blue.bandId, setlistId: sundaySet })).status,
       200,
-      "Terry takes Sunday set out of the band",
+      "Sam takes Sunday set out of the band",
     );
     // The typed plan warns before the page goes (gig-plan.tsx), so the reload would wait on "Leave site?" for ever. The
     // plan is kept as typed; take the warning off first, as check:unsaved-edit-guard's stopAsking does.
@@ -1364,6 +1370,71 @@ try {
       await site.evaluate(`Response.prototype.json = window.__jsonNext; true`);
       if ((await hash()).includes("/plan/")) await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
     }
+  });
+
+  // Deep fix of PR #297: only a band's creator can share a setlist into it (worker/room-library.ts share-setlist), so a
+  // non-creator admin's Setlist step offers only the band's own setlists and says why, and a not-creator refusal says
+  // who can share, never "Try again later". Terry creates both bands below; Sam joins and Terry makes Sam an admin.
+  const NOT_CREATOR = "Only a band's creator can share setlists to it.";
+  const nonCreatorAdmin = async (name: string) => {
+    const made = await band(terry, name, []);
+    assert.equal((await appCalls("/api/bands/join", { code: made.code })).status, 200, `Sam joins ${name}`);
+    assert.equal((await terry.call("/api/bands/make-admin", { bandId: made.bandId, userId: sam.userId })).status, 200, `Terry makes Sam an admin of ${name}`);
+    return made.bandId;
+  };
+  const buttonsIn = (bandId: string) =>
+    site.evaluate<string[]>(`[...(${plan(bandId)}?.querySelectorAll("button") ?? [])].map((b) => b.textContent.trim())`);
+
+  await check("a non-creator admin's Setlist step offers only the band's setlists, says why, and plans from one", async () => {
+    const owls = await nonCreatorAdmin("The Night Owls");
+    await share(terry, owls, seed.songs.slice(0, 1).map(content), "Owl set");
+    await planFromGigs(owls);
+    const before = await calls();
+    const seen = await shown(owls);
+    assert.deepEqual(seen.heads, [GROUPS.band], `only the band group, no Mine and no Create (heads ${js(seen.heads)})`);
+    assert.deepEqual(seen.band, ["Owl set"], "the band's setlist");
+    assert.deepEqual(seen.mine, [], "none of Sam's own setlists is offered");
+    assert.ok((await site.evaluate<string>(`${step(owls)}?.textContent ?? ""`)).includes(NOT_CREATOR), "the step says only the creator can share setlists");
+    assert.ok(!(await buttonsIn(owls)).includes("+ New setlist"), "no + New setlist button");
+    await tapRow(owls, "band", "Owl set");
+    await atForm(owls, "Owl set");
+    assert.equal((await calls()).shareSetlist, before.shareSetlist, "no share-setlist left the phone");
+    await cancelForm(owls);
+  });
+
+  await check("a non-creator admin in a band with no setlist: the step says none yet and why, and offers no share", async () => {
+    const quiet = await nonCreatorAdmin("The Quiet Owls");
+    await planFromGigs(quiet);
+    const seen = await shown(quiet);
+    assert.deepEqual(seen.heads, [], `no groups (heads ${js(seen.heads)})`);
+    const text = await planText(quiet);
+    assert.ok(text.includes("No setlist in this band yet."), `says the band has no setlist yet (${text})`);
+    assert.ok(text.includes(NOT_CREATOR), `says only the creator can share one (${text})`);
+    assert.ok(!text.includes("Share a setlist first"), `never asks Sam to share (${text})`);
+    const buttons = await buttonsIn(quiet);
+    assert.ok(!buttons.includes("+ New setlist") && !buttons.includes("Go to Setlists"), `no share way out offered (${js(buttons)})`);
+    assert.ok(buttons.includes("Back to the band"), "Back to the band");
+    await app.click("Back to the band", plan(quiet));
+    await onPage(quiet);
+  });
+
+  await check("a not-creator refusal of a share says who can share, never Try again later", async () => {
+    await planFromGigs(blue.bandId);
+    const before = await calls();
+    await tapRow(blue.bandId, "mine", "Bar set");
+    await askFor(blue.bandId, "Bar set");
+    try {
+      await site.evaluate(`window.__shareFails = "not-creator"`);
+      await app.click("Public", ask(blue.bandId));
+      assert.equal(await wordsAfter(blue.bandId), NOT_CREATOR, "the not-creator words");
+      assert.ok((await calls()).shareSetlist > before.shareSetlist, "the share was tried");
+      assert.equal(await hasForm(blue.bandId), false, "no form");
+      assert.equal(await bandRows("Bar set"), 0, "the band has no Bar set");
+    } finally {
+      await site.evaluate(`window.__shareFails = null`);
+    }
+    await app.click("Cancel", ask(blue.bandId));
+    await app.until(`!${ask(blue.bandId)}`, "Cancel to close the question");
   });
 
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));

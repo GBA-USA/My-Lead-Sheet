@@ -149,7 +149,9 @@ try {
   };
 
   // Pat signs up on this phone with Porch Set under Mine, makes Tab Band and Empty Band, and shares Legacy Set (no
-  // own setlist behind it) and Porch Set (followed from Mine). Mo joins Tab Band and shares Mo Set.
+  // own setlist behind it) and Porch Set (followed from Mine). Mo joins Tab Band (and can't assign a setlist there);
+  // Mo also makes Mo Shared (which Pat joins as admin) and shares Mo Set there so Pat sees a legacy row shared by
+  // someone else.
   await s.send("Page.navigate", { url: `${origin}/#/songs` });
   await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall", 15000);
   await app.signUp("Pat Page");
@@ -160,6 +162,7 @@ try {
     localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
   })()`);
   await reloadAt("#/songs");
+  const patId = (await s.evaluate<{ account: { userId: string } }>(`fetch("/api/me").then((r) => r.json())`)).account.userId;
   const bandId = (await ok("/api/bands/create", { name: "Tab Band" }, "Pat makes Tab Band")).bandId as string;
   const emptyId = (await ok("/api/bands/create", { name: "Empty Band" }, "Pat makes Empty Band")).bandId as string;
   const invite = (await ok("/api/codes", { kind: "band", bandId }, "Pat's invite")).code as string;
@@ -170,12 +173,20 @@ try {
   const mo = await passwordPlayer(api!.base, origin, "Mo Member", "momember");
   assert.equal((await mo.call("/api/bands/join", { code: invite })).status, 200, "Mo joins Tab Band");
   const songC = (await mo.call("/api/bands/library/share-song", { bandId, song: chart(2, "Tab Charlie"), choice: "public", localId: null })).body.songId as string;
-  assert.equal((await mo.call("/api/bands/library/share-setlist", { bandId, name: "Mo Set", songIds: [songC], tags: [], choice: "public", localId: null })).status, 200, "Mo shares Mo Set");
+  const moRefused = await mo.call("/api/bands/library/share-setlist", { bandId, name: "Mo Set", songIds: [songC], tags: [], choice: "public", localId: null });
+  assert.deepEqual([moRefused.status, moRefused.body.error], [403, "not-creator"], "Mo (non-creator) can't assign a setlist to Tab Band");
+  const moShared = (await mo.call("/api/bands/create", { name: "Mo Shared" })).body.bandId as string;
+  const moSharedInvite = (await mo.call("/api/codes", { kind: "band", bandId: moShared })).body.code as string;
+  await ok("/api/bands/join", { code: moSharedInvite }, "Pat joins Mo Shared");
+  assert.equal((await mo.call("/api/bands/make-admin", { bandId: moShared, userId: patId })).status, 200, "Mo makes Pat an admin of Mo Shared");
+  const songShared = (await mo.call("/api/bands/library/share-song", { bandId: moShared, song: chart(2, "Tab Charlie"), choice: "public", localId: null })).body.songId as string;
+  assert.equal((await mo.call("/api/bands/library/share-setlist", { bandId: moShared, name: "Mo Set", songIds: [songShared], tags: [], choice: "public", localId: null })).status, 200, "Mo shares Mo Set in Mo Shared");
   // Mo's own band, which Pat is not in, with a setlist Pat must not see.
   const moBand = (await mo.call("/api/bands/create", { name: "Mo Band" })).body.bandId as string;
   const songD = (await mo.call("/api/bands/library/share-song", { bandId: moBand, song: chart(3, "Mo Delta"), choice: "public", localId: null })).body.songId as string;
   assert.equal((await mo.call("/api/bands/library/share-setlist", { bandId: moBand, name: "Mo Band Set", songIds: [songD], tags: [], choice: "public", localId: null })).status, 200, "Mo shares Mo Band Set");
-  const BAND_ROWS = ["Legacy Set", "Mo Set", "Porch Set"];
+  const BAND_ROWS = ["Legacy Set", "Porch Set"];
+  const ALL_ROWS = ["Legacy Set", "Mo Set", "Porch Set"];
 
   await check("four band tabs", async () => {
     for (const section of ["songs", "chat", "gigs", "members"]) {
@@ -190,8 +201,8 @@ try {
   await check("old links open Setlists marked", async () => {
     for (const hash of [`#/band/${bandId}?s=setlists`, `#/band/${bandId}/setlists`]) {
       await go(hash);
-      await waitRows(BAND_ROWS, `Setlists from ${hash}`);
-      await app.until(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length === 3`, `the band's rows marked from ${hash}`);
+      await waitRows(ALL_ROWS, `Setlists from ${hash}`);
+      await app.until(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length === 2`, `the band's rows marked from ${hash}`);
       assert.deepEqual(await markedNames(), BAND_ROWS, `${hash} marks the band's setlists`);
       assert.ok(!(await s.evaluate<boolean>(`!!document.querySelector(".band-page")`)), `${hash} shows no band page`);
       assert.ok(!(await s.evaluate<boolean>(`!!document.querySelector(".shared-setlists-gone")`)), `${hash} shows no gone words`);
@@ -200,7 +211,7 @@ try {
     assert.ok(link, "Mo's code for Legacy Set");
     await s.send("Page.navigate", { url: link });
     await app.library();
-    await waitRows(BAND_ROWS, "Setlists from the setlist code");
+    await waitRows(ALL_ROWS, "Setlists from the setlist code");
     await app.until(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length === 1`, "one row marked from the code");
     assert.deepEqual(await markedNames(), ["Legacy Set"], "the code marks Legacy Set");
     await go(`#/band/${emptyId}/plan/gig_tabretire`);
@@ -231,7 +242,7 @@ try {
 
   await check("sharer keeps Edit on a legacy row only", async () => {
     await go("#/setlists");
-    await waitRows(BAND_ROWS, "Shared with me");
+    await waitRows(ALL_ROWS, "Shared with me");
     await openRow("Legacy Set");
     assert.ok((await viewButtons()).includes("Edit"), "the sharer's legacy row offers Edit");
     await back();
@@ -574,6 +585,7 @@ try {
       await signOut();
       await app.signUp("Lee Late");
       await ok("/api/bands/join", { code: invite }, "Lee joins Tab Band");
+      await ok("/api/bands/join", { code: moSharedInvite }, "Lee joins Mo Shared");
       await go("#/setlists");
       await waitRows(["Legacy Switch", "Mo Set", "Porch Set"], "Lee's Shared with me");
       console.log(`note the save's answer was held ${Date.now() - held} ms (the read gives up at 15000)`);

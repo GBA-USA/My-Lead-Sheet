@@ -29,7 +29,7 @@ const READ_TIMEOUT_MS = 15_000;
 const WORDS = {
   offline: "Can't reach the server. Check your connection and try again.",
   notAdmin: "Only a band admin can do that.",
-  askAnAdmin: "Only a band admin can do that. Ask an admin to send you the link.",
+  askCreator: (name: string) => `Only ${name} can invite to this band. Ask them for the link.`,
   removeAdminAsk: (name: string) => `Remove ${name} as admin?`,
   removeAsk: (name: string) =>
     `Remove ${name} from the band? Their old invite link won't let them back in. To bring them back, reset the link under Show as QR and send the new one.`,
@@ -275,20 +275,21 @@ try {
     assert.equal(await roleIn("sam", porch, terry.userId), "admin", "Terry is untouched");
   });
 
-  await check("a band code made by an admin who is later demoted is code-stopped", async () => {
+  await check("only the creator mints a band code; a creator's code works while active (even if demoted) and stops when they leave", async () => {
     const duo = ok(await mike.call("/api/bands/create", { name: "Mike Duo" }), "Mike makes Mike Duo").bandId as string;
     const mikeCode = ok(await mike.call("/api/codes", { kind: "band", bandId: duo }), "Mike's code").code as string;
     ok(await dana.call("/api/bands/join", { code: mikeCode }), "Dana joins Mike Duo");
     ok(await mike.call("/api/bands/make-admin", { bandId: duo, userId: dana.userId }), "Mike makes Dana an admin");
-    const danaCode = ok(await dana.call("/api/codes", { kind: "band", bandId: duo }), "Dana's code").code as string;
-    assert.equal(ok(await ann.call("/api/bands/code", { code: danaCode }), "Dana's link while she is admin").name, "Mike Duo");
-    ok(await mike.call("/api/bands/remove-admin", { bandId: duo, userId: dana.userId }), "Mike removes Dana as admin");
-    const preview = await ann.call("/api/bands/code", { code: danaCode });
-    assert.deepEqual([preview.status, preview.body.error], [410, "code-stopped"], "Dana's link is stopped once she is not an admin");
-    const join = await ann.call("/api/bands/join", { code: danaCode });
+    const danaInvite = await dana.call("/api/codes", { kind: "band", bandId: duo });
+    assert.deepEqual([danaInvite.status, danaInvite.body.error], [403, "not-creator"], "non-creator admin Dana cannot mint a band code");
+    ok(await dana.call("/api/bands/remove-admin", { bandId: duo, userId: mike.userId }), "Dana demotes creator Mike to member");
+    assert.equal(ok(await ann.call("/api/bands/code", { code: mikeCode }), "Mike's link still works while Mike is active member").name, "Mike Duo");
+    ok(await mike.call("/api/bands/leave", { bandId: duo }), "creator Mike leaves Mike Duo");
+    const preview = await ann.call("/api/bands/code", { code: mikeCode });
+    assert.deepEqual([preview.status, preview.body.error], [410, "code-stopped"], "Mike's link is stopped once Mike leaves");
+    const join = await ann.call("/api/bands/join", { code: mikeCode });
     assert.deepEqual([join.status, join.body.error], [410, "code-stopped"], "and joining with it is refused");
-    assert.equal(await roleIn(mike, duo, ann.userId), "out", "Ann is not in Mike Duo");
-    assert.equal(ok(await ann.call("/api/bands/code", { code: mikeCode }), "Mike's own link").name, "Mike Duo", "an admin's link still works");
+    assert.equal(await roleIn(dana, duo, ann.userId), "out", "Ann is not in Mike Duo");
   });
 
   // ======== the screen
@@ -606,6 +607,7 @@ try {
       `${js(words)} on the page after ${what}`,
       10000,
     );
+  const pageErrorText = () => site.evaluate<string>(`(document.querySelector(".band-page > .account-error")?.textContent ?? "").trim()`);
   const notReloaded = async () => assert.equal(await site.evaluate<boolean>(`window.__noReload === true`), true, "with no page reload");
   /** Terry, on his own phone, takes Sam's admin role while Sam's page still shows Sam as admin. */
   const demoteSamElsewhere = async () => {
@@ -681,20 +683,26 @@ try {
     );
   const realNavigator = () => site.evaluate(`(() => { delete navigator.share; delete navigator.clipboard; })()`);
 
-  await check("demoted on another phone: Invite copies no dead link and the page catches up", async () => {
+  await check("demoted on another phone: creator's Invite still copies a live link, while non-creator sees creator's-name words", async () => {
     try {
       await copyOnly();
       for (let i = 0; i < 5 && !(await noticeText()).includes("Link copied"); i++) {
         await tap(inviteButton, "Invite");
         await settle(500);
       }
-      assert.ok(String(await site.evaluate("window.__copied")).startsWith(`${origin}/c/`), "while Sam is admin, Invite copies the band's link");
+      assert.ok(String(await site.evaluate("window.__copied")).startsWith(`${origin}/c/`), "while Sam is creator+admin, Invite copies the band's link");
       await demoteSamElsewhere();
       await copyOnly();
       await tap(inviteButton, "Invite");
-      await caughtUp("Invite", WORDS.askAnAdmin);
-      assert.equal(await site.evaluate("window.__copied"), null, "no link was copied");
-      assert.ok(!(await noticeText()).includes("Link copied"), "and the page does not say Link copied");
+      await until(`window.__copied !== null`, "demoted creator Sam still copies Porch Band's link", 10000);
+      assert.ok(String(await site.evaluate("window.__copied")).startsWith(`${origin}/c/`), "demoted creator still copies a live link");
+
+      // On Side Band (created by Terry), Sam is not the creator and sees Terry's name instead of copying.
+      await openMembers(side, 3);
+      await copyOnly();
+      await tap(inviteButton, "Invite");
+      await pageError(WORDS.askCreator("Terry Bass"), "Invite on Side Band");
+      assert.equal(await site.evaluate("window.__copied"), null, "no link was copied on Side Band");
     } finally {
       await realNavigator();
       await tidy();
@@ -702,7 +710,23 @@ try {
     }
   });
 
-  await check("demoted on another phone: the share sheet still opens in the tap, then the page says only an admin can invite", async () => {
+  await check("demoted on another phone: non-creator admin on Side Band shares nothing and sees creator's-name words", async () => {
+    ok(await terry.call("/api/bands/make-admin", { bandId: side, userId: samId }), "Terry makes Sam admin of Side Band");
+    try {
+      await openMembers(side, 3);
+      await shareSheet();
+      await tap(inviteButton, "Invite");
+      await pageError(WORDS.askCreator("Terry Bass"), "Invite on Side Band as admin");
+      assert.equal(await site.evaluate<number>("window.__shared.length"), 0, "non-creator admin shares nothing");
+    } finally {
+      ok(await terry.call("/api/bands/remove-admin", { bandId: side, userId: samId }), "Terry demotes Sam on Side Band");
+      await realNavigator();
+      await tidy();
+      await openPorch();
+    }
+  });
+
+  await check("demoted on another phone: the creator's share sheet still opens in the Invite tap with a live link", async () => {
     try {
       await demoteSamElsewhere();
       await shareSheet();
@@ -711,9 +735,12 @@ try {
         1,
         "the share sheet opens inside the tap",
       );
-      await caughtUp("Invite", WORDS.askAnAdmin);
-      await tap(inviteButton, "Invite");
-      assert.equal(await site.evaluate<number>("window.__shared.length"), 1, "a second Invite shares nothing");
+      const shared = String(await site.evaluate("window.__shared[0]"));
+      assert.ok(shared.startsWith(`${origin}/c/`), `Invite shares the band's link (${shared})`);
+      assert.equal(ok(await ann.call("/api/bands/code", { code: shared.split("/c/")[1] ?? "" }), "the shared link after demotion").name, "Porch Band");
+      await settle(500);
+      assert.equal(await pageErrorText(), "", "the page shows no refusal for the demoted creator");
+      await notReloaded();
     } finally {
       await realNavigator();
       await tidy();
@@ -731,10 +758,6 @@ try {
         10000,
       );
       assert.deepEqual(await actionTexts(), [], "no Make admin or Remove links");
-      await shareSheet();
-      await tap(inviteButton, "Invite");
-      await pageError(WORDS.askAnAdmin, "Invite");
-      assert.equal(await site.evaluate<number>("window.__shared.length"), 0, "Invite shares nothing");
       await notReloaded();
     } finally {
       await realNavigator();
@@ -751,31 +774,26 @@ try {
     await until(`!!(${showButton("Copy link")}) && !!document.querySelector(".band-page .codes-link")`, "Sam's code on Show as QR", 10000);
     const link = await site.evaluate<string>(`document.querySelector(".band-page .codes-link").textContent.trim()`);
     const code = link.split("/c/")[1] ?? "";
-    assert.equal(ok(await ann.call("/api/bands/code", { code }), "the shown link while Sam is admin").name, "Porch Band");
+    assert.equal(ok(await ann.call("/api/bands/code", { code }), "the shown link while Sam is creator").name, "Porch Band");
     return code;
   };
-  /** Terry demotes Sam while Show as QR is open; the shown link is dead from here on, and Sam's view still offers it. */
+  /** Terry demotes Sam while Show as QR is open; Sam is still Porch Band's creator so the link stays live. */
   const demoteOnQr = async (code: string) => {
     await site.evaluate(`window.__noReload = true`);
     ok(await terry.call("/api/bands/remove-admin", { bandId: porch, userId: samId }), "Terry removes Sam as admin on his own phone");
-    const preview = await ann.call("/api/bands/code", { code });
-    assert.deepEqual([preview.status, preview.body.error], [410, "code-stopped"], "the shown link is stopped now");
+    assert.equal(ok(await ann.call("/api/bands/code", { code }), "creator's shown link stays live after demotion").name, "Porch Band");
     assert.equal(await viewName(), "invite", "Sam's Show as QR is still open");
   };
-  const qrGone = async (what: string) => {
-    assert.equal(await viewName(), "band", `Show as QR closed after ${what}`);
-    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-page .codes-qr")`), false, `no QR code left on screen after ${what}`);
-  };
 
-  await check("demoted on another phone: Show as QR's Copy link copies no dead link and the page catches up", async () => {
+  await check("demoted on another phone: creator's Show as QR Copy link still copies the live link", async () => {
     try {
       await copyOnly();
       const code = await openQr();
       await demoteOnQr(code);
       await tap(showButton("Copy link"), "Copy link");
-      await caughtUp("Copy link", WORDS.askAnAdmin);
-      assert.equal(await site.evaluate("window.__copied"), null, "no link was copied");
-      await qrGone("Copy link");
+      await until(`window.__copied !== null`, "demoted creator copies link from Show as QR", 10000);
+      assert.ok(String(await site.evaluate("window.__copied")).startsWith(`${origin}/c/`), "the copied link is live");
+      assert.equal(await viewName(), "invite", "Show as QR stays open for the creator");
     } finally {
       await realNavigator();
       await tidy();
@@ -783,7 +801,7 @@ try {
     }
   });
 
-  await check("demoted on another phone: Show as QR's Share link opens in the tap, then the page says only an admin can invite", async () => {
+  await check("demoted on another phone: the creator's Show as QR Share link still opens in the tap and the QR stays", async () => {
     try {
       await shareSheet();
       const code = await openQr();
@@ -793,8 +811,11 @@ try {
         1,
         "the share sheet opens inside the tap",
       );
-      await caughtUp("Share link", WORDS.askAnAdmin);
-      await qrGone("Share link");
+      assert.equal(String(await site.evaluate("window.__shared[0]")), `${origin}/c/${code}`, "Share link shares the shown link");
+      await settle(500);
+      assert.equal(await viewName(), "invite", "Show as QR stays open for the creator");
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-page .codes-qr")`), true, "the QR code stays on screen");
+      await notReloaded();
     } finally {
       await realNavigator();
       await tidy();
@@ -802,7 +823,23 @@ try {
     }
   });
 
-  const pageErrorText = () => site.evaluate<string>(`(document.querySelector(".band-page > .account-error")?.textContent ?? "").trim()`);
+  await check("demoted on another phone: non-creator Show as QR shows creator's-name words with no QR", async () => {
+    try {
+      await openMembers(side, 3);
+      await tap(bandInviteButton("qr"), "Show as QR on Side Band");
+      await until(`document.querySelector(".band-page")?.dataset.view === "invite"`, "Side Band invite view", 5000);
+      assert.equal(
+        await site.evaluate<string>(`(document.querySelector(".band-page .account-note")?.textContent ?? "").trim()`),
+        WORDS.askCreator("Terry Bass"),
+        "non-creator Show as QR shows creator's-name words",
+      );
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-page .codes-qr")`), false, "no QR code shown");
+    } finally {
+      await realNavigator();
+      await tidy();
+      await openPorch();
+    }
+  });
 
   await check("offline: Show as QR's Copy link still copies the shown link and the view stays open", async () => {
     try {

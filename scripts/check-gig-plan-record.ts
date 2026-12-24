@@ -271,6 +271,7 @@ async function boxCases() {
 
     const REHEARSAL_DATE = todayPlus(8);
     const REHEARSAL_LINE = `Rehearsal · ${gigDay(REHEARSAL_DATE)} · 7:00 PM (call 6:15) · Elks Lodge`;
+    const REHEARSAL_CHAT_LINE = `Rehearsal · ${gigDay(REHEARSAL_DATE, null)} · 7:00 PM (call 6:15) · Elks Lodge`;
     const DEFAULT_DATE = todayPlus(14);
     const AGAIN_DATE = todayPlus(15);
     const SLOW_DATE = todayPlus(21);
@@ -346,7 +347,7 @@ async function boxCases() {
       await needG1();
       const posted = await gigCards(g1);
       assert.equal(posted.length, 1, "one gig card in the band chat");
-      assert.ok(posted[0].text.includes(REHEARSAL_LINE), `the chat card's words hold the line (${js(posted[0].text)})`);
+      assert.ok(posted[0].text.includes(REHEARSAL_CHAT_LINE), `the chat card's words hold the line (${js(posted[0].text)})`);
       await openGigs(bandId);
       await app.until(`!!${card(bandId, g1)}`, "the card");
       assert.ok((await cardText(bandId, g1)).includes(REHEARSAL_LINE), "the card shows the same line");

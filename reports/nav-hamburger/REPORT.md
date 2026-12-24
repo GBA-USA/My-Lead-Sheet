@@ -296,6 +296,24 @@ Looked at by eye: `stage-344-menu-on-gig-sheet.jpg` (✕ in place of ☰, Tonigh
 
 See `reports/nav-hamburger/EDGE-CASES-row.md`.
 
+## Every file in the diff, and what allows it (final head)
+
+| File(s) | Allowed by |
+|---|---|
+| src/nav-menu.tsx, src/nav-menu.css, src/nav-title.ts, src/App.tsx, src/route.ts, src/library-lists.tsx, src/settings.tsx, src/base.css | brief, Owned files |
+| scripts/nav-shell.ts, check-ux-layout-fix, check-ux-collapse-everywhere, check-phone-layout (:323), check-learned (:209), check-sheet-double-tap (:169), check-settings-panel, check-signin-wall, check-screens, check-nav-hamburger (new) | brief, Owned files, "Checks (under scripts/)" |
+| package.json (one line, `check:nav-hamburger`) | brief, "its `check:nav-hamburger` line in package.json" |
+| scripts/app-page.ts, check-routes, check-guest-no-account | CoS fix-round note, Q1 answered |
+| check-saved-links, check-setlist-code, check-version-pill, check-ux-shell-settings, check-ux-gig-view, check-ux-chat-rooms, check-nav-helpers, check-theme-river | CoS fix-round note (2) |
+| check-song-info | CoS fix-round note (3), "fix if caused by cook" |
+| reports/nav-hamburger/** | brief, paperwork path |
+
+Nothing in src/ outside the Owned list differs from the base. UI proof re-run on the final head (8dc18c4 code, after the merge):
+64 ok, 0 FAIL, screenshots byte-identical to the committed ones; log `reports/nav-hamburger/ui/ui-proof-final-head.log`.
+
+CI Deep verify is the full-set gate, and it runs on a pushed head. This cook does not push, so it was not run from here. The
+runner or CoS starts it.
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
@@ -307,5 +325,5 @@ See `reports/nav-hamburger/EDGE-CASES-row.md`.
 | long names and account switch | N10, N11; bites M11, M12 | PASS | same three nav-hamburger logs |
 | App.tsx not grown | 455 → 433 lines (base and HEAD after the merge); check:edit-cleanup exit 0, check:metronome-start exit 0, check:one-copy exit 0 (fix-round run) | PASS | `…083318/tool-logs/20261224-085857-48933-edit-cleanup.log`; `…20261224-090110-49063-metronome-start.log`; `…20261224-085854-48902-one-copy.log` |
 | chart intact | check:chords exit 0, check:fit exit 0 (fix-round run); chart 60 px higher at all four widths | PASS | `…083318/tool-logs/20261224-092925-49451-chords.log`; `…20261224-092956-49485-fit.log`; `reports/nav-hamburger/ui/ui-proof.log` |
-| UI proof (themes, widths, tap boxes, header, scroll) | 64 screens, all ok | PASS | `reports/nav-hamburger/ui/ui-proof.log`, `ui/measures.json` |
+| UI proof (themes, widths, tap boxes, header, scroll) | 64 screens, all ok; re-run on the final head: 64 ok, 0 FAIL, screenshots unchanged | PASS | `reports/nav-hamburger/ui/ui-proof.log`, `ui/ui-proof-final-head.log`, `ui/measures.json` |
 | nothing else broke | every named check exits 0 on HEAD 8dc18c4 after the merge, and so do the 11 checks CI Deep verify run 51582095521 flagged (8 re-pinned, song-info I10 re-pinned, gig-plan-record fixed by the merge, links green as it stands); the new CI Deep verify on this head is the gate and was not run from here | PASS (named and fix-round checks, Windows); CI Deep verify pending | `reports/nav-hamburger/named-run-fixround.txt`; `…083318/tool-logs/` |

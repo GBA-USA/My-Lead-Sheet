@@ -57,9 +57,10 @@ Changes: the header Back arrow becomes ☰ on every screen; the top tab row goes
 - Edited outside the Owned list, minimally, because named checks drove the old Back arrow or tab row and no Wave 2 cook owns
   them: `scripts/app-page.ts:73` (`closeMenu` taps the Settings panel Close), `scripts/check-routes.ts` (SCREEN reads the
   menu's current row), `scripts/check-guest-no-account.ts` (277 tightened, 340 wait). Each is under Rule flips.
-  `scripts/check-lyric-edit.ts` was probed and then left as it is on the base (see REPIN-NEEDED).
+  `scripts/check-lyric-edit.ts` was probed and then left as it is on the base (see REPIN-NEEDED). Fix round 3 adds case L7b to it.
 - Not touched: `scripts/nav-band.ts`, `src/band-page.tsx`, `src/setlist-builder.tsx`, `worker/*`, `src/band-status.*`,
-  `src/gig-view.tsx`, `src/next-gig-card.tsx`, `src/quick-edit.tsx`.
+  `src/gig-view.tsx`, `src/next-gig-card.tsx`, `src/quick-edit.tsx`. Fix round 3 changed two of these: `src/quick-edit.tsx` and
+  `worker/bytes.ts`.
 - Windows only: a check that starts the local Worker leaves `worker/.wrangler/tmp/bundle-*` behind (gitignored), and
   check:one-copy's reachability case then reads it as dead product code. In this session's named run, one-copy ran right after
   nav-hamburger and failed on `worker/.wrangler/tmp/bundle-8eUS5K/middleware-loader.entry.ts` (edit-cleanup R5 failed with it,
@@ -133,6 +134,8 @@ three edits. CoS accepted them as authorized (Q1, fix-round note, Dec 24 2026).
 
 ## REPIN-NEEDED
 
+**Closed in fix round 3 (4301850): the fault was in src/quick-edit.tsx, and it is fixed there.** The text below is the earlier record.
+
 - `REPIN-NEEDED check:lyric-edit:2093 L7 "typing opened on song while take is running" is decided by where lyric 0 sits.`
   On the base, the tap at lyric 0's centre (180, 192) lands on the top's **Nashville** view switch (probe on the base build:
   `hit "|Nashville"`, sheet scrolled 328 px), so it never touches the sheet. The take keeps running and the case passes
@@ -202,6 +205,58 @@ tap lands after the first close has finished and opens it.
 
 Not run: the full suite, `npm run verify` and the other named checks, as the brief says. iOS Safari was not tested. The P3 nits and
 `REPIN-NEEDED check:lyric-edit:2093` are untouched, since the brief limits this round to the P2.
+
+## Fix round 3 (deep fix after CI Deep verify run 51642792588 at defa9be, Dec 24 2026)
+
+Goal: check:lyric-edit and check:guest-identity pass because their causes are fixed.
+
+| Reviewer's failing item | Answer |
+|---|---|
+| check:lyric-edit, L7 "typing opened on song while take is running" | **FIXED** in 4301850, proved by `check:lyric-edit` L7 and the new L7b (added first, in 116f214) |
+| check:guest-identity, "500 seeded random and edited cookies" | **FIXED** in eb3aab9, proved by `check:guest-identity`, new case "a signature respelled in its last character's 2 unused bits" (added first, in aff9c31) |
+
+**check:lyric-edit (CLASS=state-machine).**
+
+- **Cause.** A tap on the sheet ends a running take on `pointerdown`, and ending the take turns quick edit on. This happens before the
+  same finger's `touchstart`, so that tap counted as the first of a double-tap and the second opened typing. A page-side recorder
+  showed the order: first press with the take bar up, then its click with the bar gone. `onDoubleClick` had the same fault, since it
+  checked only that editing was on when the `dblclick` fired.
+- **Fix.** `src/quick-edit.tsx` listens for `pointerdown` on the window in the capture phase and remembers, for the last two presses,
+  whether editing was off. A press that came while it was off starts no double-tap and no chord hold, and a `dblclick` that includes
+  one opens nothing.
+- **Two more ways into the same fault, fixed by the same change.** A mouse double-click during a take opened typing, and a chord held
+  during a take opened the chord picker. L7b covers both, and both were red before the fix.
+- **What still works.** L7b also asks that a double-tap after the take opens typing, including one half a second after the tap that
+  ended the take.
+- **Why it was intermittent.** L7 taps the centre of lyric 0, and other controls can cover that point. L7b picks a lyric nothing
+  covers and asserts that the first press came during the take.
+- **File scope.** The first brief marked `src/quick-edit.tsx` "Do not touch". The CoS note for this round names it as a place for the
+  fix. This closes the REPIN-NEEDED item above and QUESTIONS.md Q2.
+
+**check:guest-identity (CLASS=data-shape).**
+
+- **Cause.** A 32-byte signature is 43 base64url characters, and the last one has 2 unused bits. `atob` ignores them, so four
+  spellings read as one signature. The check edits cookies at random and goes red when an edit lands on those bits.
+- **How serious.** It forges nothing, because the edit needs a valid cookie to start from. It came with the base; this PR had not
+  touched `worker/`. It is a real defect that the random edits hit now and then, so a rerun would only have hidden it.
+- **Fix.** `fromBase64Url` in `worker/bytes.ts` returns null unless the text is the spelling `toBase64Url` writes. Session cookies,
+  code signatures, password fields and the Google sign-in cookie use the same reader, so their checks were run too.
+
+Logs are under `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-nav-hamburger-fix-deep_20261224-143605/tool-logs/`.
+
+| Run | Result | Log |
+|---|---|---|
+| check:guest-identity, new case added, `worker/` as at defa9be | exit 1; only the new case FAILs | `20261224-144323-60646-guest-identity-red.log` |
+| check:guest-identity, with the fix, 2 runs | exit 0, 0 | `20261224-144514-60719-bytes-guest-identity.log`, `20261224-150448-61789-fix-guest-identity.log` |
+| check:codes, session-security, auth, password, google, account, one at a time | exit 0 each | `20261224-144548-60753-bytes-codes.log`, `20261224-144630-60817-bytes-session-security.log`, `20261224-144737-60882-bytes-auth.log`, `20261224-144808-60914-bytes-password.log`, `20261224-144949-61002-bytes-google.log`, `20261224-145017-61056-bytes-account.log` |
+| check:lyric-edit at 116f214, L7b added, `src/` as at defa9be | exit 1; only L7b FAILs | `20261224-145106-61108-lyric-edit-red-full.log` |
+| the L7 cases alone on the same code, every problem printed | exit 1; L7 itself, and L7b for touch, mouse and hold | `20261224-145106-61109-l7-red-all.log` |
+| check:lyric-edit, with the fix, 3 runs in a row | exit 0, 0, 0 | `20261224-145853-61462-fix-lyric-edit-1.log`, `20261224-150440-61755-fix-lyric-edit-2.log`, `20261224-150951-62096-fix-lyric-edit-3.log` |
+| check:chord-edit, sheet-double-tap, edit-cleanup, one-copy, teach-screen, save-on-exit, sheet-keyboard-resize, bar, with the fix | exit 0 each | `20261224-145719-61262-fix-chord-edit.log`, `20261224-145719-61266-fix-sheet-double-tap.log`, `20261224-145719-61260-fix-edit-cleanup.log`, `20261224-145719-61273-fix-one-copy.log`, `20261224-145853-61464-fix-teach-screen.log`, `20261224-145909-61521-fix-save-on-exit.log`, `20261224-150352-61669-fix-sheet-keyboard-resize.log`, `20261224-150415-61712-fix-bar.log` |
+| type check of the app (`tsc --noEmit`), with the fix | exit 0 | `20261224-145615-61176-tsc.log` |
+
+Not run: the full suite and `npm run verify`, as the brief says. CI Deep verify has not run on this head. Touch was tested in headless
+Chrome only, not on iOS Safari.
 
 ## Bite proof
 
@@ -341,9 +396,11 @@ See `reports/nav-hamburger/EDGE-CASES-row.md`.
 | scripts/app-page.ts, check-routes, check-guest-no-account | CoS fix-round note, Q1 answered |
 | check-saved-links, check-setlist-code, check-version-pill, check-ux-shell-settings, check-ux-gig-view, check-ux-chat-rooms, check-nav-helpers, check-theme-river | CoS fix-round note (2) |
 | check-song-info | CoS fix-round note (3), "fix if caused by cook" |
+| src/quick-edit.tsx, scripts/check-lyric-edit.ts | CoS note for fix round 3 |
+| worker/bytes.ts, scripts/check-guest-identity.ts | fix round 3 findings (check:guest-identity) |
 | reports/nav-hamburger/** | brief, paperwork path |
 
-Nothing in src/ outside the Owned list differs from the base. UI proof re-run on the final head (8dc18c4 code, after the merge):
+Up to fix round 2, nothing in src/ outside the Owned list differed from the base. Fix round 3 changes src/quick-edit.tsx. UI proof re-run on the final head (8dc18c4 code, after the merge):
 64 ok, 0 FAIL, screenshots byte-identical to the committed ones; log `reports/nav-hamburger/ui/ui-proof-final-head.log`.
 
 CI Deep verify is the full-set gate, and it runs on a pushed head. This cook does not push, so it was not run from here. The
@@ -362,3 +419,4 @@ runner or CoS starts it.
 | chart intact | check:chords exit 0, check:fit exit 0 (fix-round run); chart 60 px higher at all four widths | PASS | `…083318/tool-logs/20261224-092925-49451-chords.log`; `…20261224-092956-49485-fit.log`; `reports/nav-hamburger/ui/ui-proof.log` |
 | UI proof (themes, widths, tap boxes, header, scroll) | 64 screens, all ok; re-run on the final head: 64 ok, 0 FAIL, screenshots unchanged | PASS | `reports/nav-hamburger/ui/ui-proof.log`, `ui/ui-proof-final-head.log`, `ui/measures.json` |
 | nothing else broke | every named check exits 0 on HEAD 8dc18c4 after the merge, and so do the 11 checks CI Deep verify run 51582095521 flagged (8 re-pinned, song-info I10 re-pinned, gig-plan-record fixed by the merge, links green as it stands); the new CI Deep verify on this head is the gate and was not run from here | PASS (named and fix-round checks, Windows); CI Deep verify pending | `reports/nav-hamburger/named-run-fixround.txt`; `…083318/tool-logs/` |
+| the two checks CI run 51642792588 flagged (fix round 3) | check:lyric-edit exit 0 three runs in a row, check:guest-identity exit 0 twice; both red first on the old code | PASS | table in fix round 3 |

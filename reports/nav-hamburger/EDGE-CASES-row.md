@@ -14,3 +14,4 @@
 | Mistyped address (`#/no-such-page`, `#/setlists/nope`) | ☰ is there; the section the address came from is marked current and its row goes back there | check:nav-hamburger N3, check:routes 9a-9f |
 | Folded song chrome | ☰ takes the folded bar's back cell; the panel and dim take no grid cell | check:ux-layout-fix (KEEP ☰), check:ux-collapse-everywhere (KEEP ☰) |
 | Offline or slow network | The menu is local; it makes no request. The title falls back to the last name seen for this account, else Bands | not network-checked: no request to check |
+| Double-tap, double-click or chord hold on the sheet while a take is running | The first press ends the take and nothing else opens. The next double-tap opens typing as usual | check:lyric-edit L7, L7b |

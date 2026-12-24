@@ -21,6 +21,8 @@ hold. The edits are on the branch (8ad4de6) and listed under Rule flips. Decide 
 
 ## Q2. Who closes check:lyric-edit L7?
 
+**Closed in fix round 3.** Fixed in src/quick-edit.tsx (4301850), as the CoS note allows; check:lyric-edit L7b proves it. Earlier text:
+
 REPIN-NEEDED check:lyric-edit:2093. On the base, the case's tap lands on the top's Nashville switch, which the tab row
 pushes down, so it never tested the sheet. Without the tab row it can land on the take bar's Done, and
 `src/quick-edit.tsx:725-733` then opens typing on the dblclick. It is green 7 runs in a row now, after 3 reds in 5 earlier.

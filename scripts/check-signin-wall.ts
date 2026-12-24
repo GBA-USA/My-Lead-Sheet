@@ -380,7 +380,7 @@ try {
         reached.push(await site.evaluate<string>(`(() => { const el = document.activeElement; if (!el || el === document.body) return "body"; return el.closest(${js(SIGN_IN)}) ? "sheet" : (el.textContent || el.getAttribute("aria-label") || el.tagName).trim().slice(0, 30); })()`));
       }
       same([...new Set(reached.filter((place) => place !== "sheet" && place !== "body"))], [], `${width} px: what Tab reached outside the sheet`);
-      same(await site.evaluate<number>(`document.querySelectorAll("[role=tab], .song-list, .tabs, #sheet-scroll").length`), 0, `${width} px: tabs and My Songs on the page`);
+      same(await site.evaluate<number>(`document.querySelectorAll("[role=tab], .song-list, .tabs, #sheet-scroll, .nav-menu, .nav-menu-btn, .nav-menu-panel, [data-nav]").length`), 0, `${width} px: tabs, the ☰ menu and My Songs on the page`);
     }
     await site.send("Emulation.setTouchEmulationEnabled", { enabled: false });
   });

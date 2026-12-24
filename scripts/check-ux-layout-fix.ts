@@ -16,8 +16,8 @@ import { type BandSectionName, bandSectionSelected, openBandSection } from "./na
  * is what a real phone reports, not 0.
  *
  * The cases read what the player sees: an element counts as shown when it has a box inside the screen and a tap at its
- * centre lands on it. The song chrome is the header (`.shell-header`), the library tabs (`.tabs`) and the controls
- * (`.controls`). The chrome is folded when the library tabs are not shown on a song.
+ * centre lands on it. The song chrome is the header (`.shell-header`) and the controls (`.controls`); the library tabs
+ * are gone (nav-hamburger: the ☰ menu holds the sections). The chrome is folded when its bar carries `data-folded`.
  */
 
 type Box = { l: number; t: number; r: number; b: number; w: number; h: number };
@@ -70,7 +70,7 @@ const LOOK = `window.__look = {
     probe.remove();
     return out;
   },
-  chrome() { return [...document.querySelectorAll(".shell-header button, .shell-header .shell-title, .tabs .tab, .controls button, .controls [role=group], .controls [role=radiogroup]")].filter((el) => __look.shown(el)); },
+  chrome() { return [...document.querySelectorAll(".shell-header button, .shell-header .shell-title, .controls button, .controls [role=group], .controls [role=radiogroup]")].filter((el) => __look.shown(el)); },
   rows(els) { return new Set(els.map((el) => { const r = el.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 6); })).size; },
   chromeBottom() { return Math.max(0, ...__look.chrome().map((el) => el.getBoundingClientRect().bottom)); },
   lowest(scope) {
@@ -127,7 +127,8 @@ try {
   const appCalls = (path: string, body: object) =>
     site.evaluate<{ status: number; body: Record<string, any> }>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
   const shown = (selector: string) => site.evaluate<boolean>(`__look.shown(document.querySelector(${js(selector)}))`);
-  const folded = async () => !(await shown(".tabs"));
+  const FOLDED = `document.querySelector(".song-chrome-bar")?.hasAttribute("data-folded")`;
+  const folded = () => site.evaluate<boolean>(`!!${FOLDED}`);
   const scrollBy = (by: number, step: number) =>
     site.evaluate(`(async () => {
       const el = document.getElementById("sheet-scroll");
@@ -141,21 +142,23 @@ try {
     await site.evaluate(`document.getElementById("sheet-scroll").scrollTop = 0`);
     await painted(6);
   };
+  /** The header's first row, ☰, the title and the Settings door: their centres, the span they take, and what sits below the header. */
   const tabRow = () =>
     site.evaluate<{ count: number; tops: number[]; listHeight: number; tabHeight: number; listBottom: number; nextTop: number | null; covered: string[] }>(`(() => {
-      const list = document.querySelector(".tabs");
-      const tabs = [...list.querySelectorAll(".tab")];
+      const list = document.querySelector(".shell-header");
+      const tabs = [list.querySelector(".nav-menu-btn"), list.querySelector(":scope > .shell-title"), list.querySelector(":scope > .settings-door")].filter(Boolean);
+      const boxes = tabs.map((tab) => tab.getBoundingClientRect());
       const lb = list.getBoundingClientRect();
       let next = list.nextElementSibling;
       while (next && !next.getClientRects().length) next = next.nextElementSibling;
       return {
         count: tabs.length,
-        tops: tabs.map((tab) => tab.getBoundingClientRect().top),
-        listHeight: lb.height,
-        tabHeight: Math.max(...tabs.map((tab) => tab.getBoundingClientRect().height)),
+        tops: boxes.map((b) => b.top + b.height / 2),
+        listHeight: Math.max(...boxes.map((b) => b.bottom)) - Math.min(...boxes.map((b) => b.top)),
+        tabHeight: Math.max(...boxes.map((b) => b.height)),
         listBottom: lb.bottom,
         nextTop: next ? next.getBoundingClientRect().top : null,
-        covered: tabs.filter((tab) => !__look.shown(tab)).map((tab) => tab.textContent),
+        covered: tabs.filter((tab) => !__look.shown(tab)).map((tab) => tab.getAttribute("aria-label") || tab.textContent),
       };
     })()`);
   const oneRow = (row: Awaited<ReturnType<typeof tabRow>>) =>
@@ -239,13 +242,13 @@ try {
   const chips = () => app.texts(`.band-page .band-library-chips button`);
   const PILL = `[...document.querySelectorAll(".band-page .band-library-chips button")].find((b) => b.textContent.trim() === "Shared by me")`;
 
-  await check("the library tabs My Songs, Setlists, and Bands stay on one row at 360, 390, 412, and 430 CSS pixels, and do not cover content underneath", async () => {
+  await check("the header's ☰, title and Settings door stay on one row at 360, 390, 412, and 430 CSS pixels, and do not cover content underneath", async () => {
     for (const width of WIDTHS) {
       await phone(width);
       for (const [hash, ready] of [["#/songs", `!!document.querySelector(".song-list")`], ["#/setlists", `!!document.querySelector(".setlists")`], ["#/bands", `!!document.querySelector(".bands-tab .song-row")`], [`#/song/${TIMED}`, `!!document.querySelector(".sheet .sheet-name")`]]) {
         await go(hash, ready, hash);
         const row = await tabRow();
-        assert.ok(oneRow(row), `at ${width} px on ${hash} the tabs are not one clear row: ${js(row)}`);
+        assert.ok(oneRow(row), `at ${width} px on ${hash} the header's ☰, title and door are not one clear row: ${js(row)}`);
       }
     }
   });
@@ -282,15 +285,15 @@ try {
       await go("#/songs", `!!document.querySelector(".song-list")`, "My Songs");
       assert.equal(await site.evaluate<number>("innerWidth"), width, `the page is ${width} CSS px wide`);
       assert.deepEqual(await site.evaluate("__look.inset()"), INSET, `env(safe-area-inset-*) reads the phone's insets at ${width} px`);
-      await site.evaluate(`(() => { const s = document.createElement("style"); s.id = "broken"; s.textContent = ".tabs { grid-template-columns: 1fr 1fr !important } .privacy-link { padding-bottom: 0 !important }"; document.head.append(s); })()`);
+      await site.evaluate(`(() => { const s = document.createElement("style"); s.id = "broken"; s.textContent = ".app .shell-header:not(.song-header) { grid-template-columns: 1fr !important } .privacy-link { padding-bottom: 0 !important }"; document.head.append(s); })()`);
       await painted(2);
       const wrapped = await tabRow();
       const cut = await lowest();
       await site.evaluate(`document.getElementById("broken").remove()`);
       await painted(2);
-      assert.ok(!oneRow(wrapped), `at ${width} px the tab measure sees a two-column wrap (${js(wrapped)})`);
+      assert.ok(!oneRow(wrapped), `at ${width} px the header-row measure sees the header wrapped to one column (${js(wrapped)})`);
       assert.ok(!clear(cut), `at ${width} px the bottom measure sees a row inside the inset (${js(cut)})`);
-      assert.ok(oneRow(await tabRow()), `at ${width} px the real tabs pass the same measure`);
+      assert.ok(oneRow(await tabRow()), `at ${width} px the real header row passes the same measure`);
       assert.ok(clear(await lowest()), `at ${width} px the real My Songs bottom passes the same measure`);
       await openBand();
       await section("Setlists");
@@ -339,7 +342,7 @@ try {
       await toTop();
       const open = await chromeInfo();
       assert.ok(!(await folded()), `the chrome starts open at ${width} px`);
-      assert.ok(await foldSong(), `scrolling down hides the library tabs at ${width} px (${js(await chromeInfo())})`);
+      assert.ok(await foldSong(), `scrolling down folds the song chrome at ${width} px (${js(await chromeInfo())})`);
       const shut = await chromeInfo();
       assert.ok(shut.rows <= 2, `the folded chrome is ${shut.rows} rows at ${width} px (${js(shut.texts)})`);
       assert.ok(shut.bottom <= open.bottom - 80, `the folded chrome ends at ${Math.round(shut.bottom)}, open at ${Math.round(open.bottom)}, at ${width} px`);
@@ -349,7 +352,7 @@ try {
 
   await check("the collapsed song chrome keeps back, title, Key −/+, the notation switch, Scroll on/off, Metronome, and the four-state tap on the dot in the top-right corner", async () => {
     const KEEP = {
-      Back: `document.querySelector(".shell-header [aria-label=Back]")`,
+      "☰ menu": `document.querySelector(".shell-header .nav-menu-btn")`,
       title: `document.querySelector(".shell-header .shell-title")`,
       "Key −": `document.querySelector("[aria-label='Transpose down']")`,
       "Key readout": `document.querySelector(".key-readout")`,
@@ -374,7 +377,7 @@ try {
         const dot = document.querySelector(".beat-dot");
         const r = dot.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return { inSheet: !!dot.closest(".sheet"), underChrome: !!hit?.closest(".shell-header, .tabs, .controls"), box: __look.box(dot), scroller: __look.box(document.getElementById("sheet-scroll")) };
+        return { inSheet: !!dot.closest(".sheet"), underChrome: !!hit?.closest(".shell-header, .controls"), box: __look.box(dot), scroller: __look.box(document.getElementById("sheet-scroll")) };
       })()`);
       assert.ok(dot.inSheet, "the beat dot still lives in the sheet");
       assert.ok(!dot.underChrome, `the folded chrome does not cover the beat dot at ${width} px (${js(dot)})`);
@@ -390,7 +393,7 @@ try {
       await openSong(`#/song/${TIMED}`);
       assert.ok(await foldSong(), `the chrome folds at ${width} px`);
       await scrollBy(-80, 10);
-      assert.ok(!(await folded()), `scrolling up 80 px brings the tabs back at ${width} px`);
+      assert.ok(!(await folded()), `scrolling up 80 px unfolds the chrome at ${width} px`);
       await scrollBy(300, 20);
       assert.ok(await folded(), `scrolling down again folds it at ${width} px`);
       await site.evaluate(`document.querySelector(".shell-header .shell-title").click()`);
@@ -408,7 +411,7 @@ try {
       const before = await sheetRows();
       assert.ok(before.length > 3, `song ${id} has chord rows`);
       await app.click("Scroll: Off", `document.querySelector(".controls")`);
-      await app.until(`!__look.shown(document.querySelector(".tabs"))`, `auto-scroll folding the chrome on song ${id} at ${width} px`, 40000);
+      await app.until(`!!${FOLDED}`, `auto-scroll folding the chrome on song ${id} at ${width} px`, 40000);
       await site.evaluate(`(() => {
         window.__frames = [];
         window.__sampling = true;
@@ -418,15 +421,15 @@ try {
         const tick = () => {
           if (!window.__sampling) return;
           const r = el.getBoundingClientRect();
-          window.__frames.push({ y: mark.getBoundingClientRect().top, top: el.scrollTop, st: r.top, sh: r.height, folded: !__look.shown(document.querySelector(".tabs")) });
+          window.__frames.push({ y: mark.getBoundingClientRect().top, top: el.scrollTop, st: r.top, sh: r.height, folded: !!${FOLDED} });
           requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
       })()`);
       await settle(300);
       await site.evaluate(`document.querySelector(".shell-header .shell-title").click()`);
-      await app.until(`__look.shown(document.querySelector(".tabs"))`, "the tap opening the chrome during auto-scroll");
-      await app.until(`!__look.shown(document.querySelector(".tabs"))`, `auto-scroll folding it again on song ${id} at ${width} px`, 40000);
+      await app.until(`!${FOLDED}`, "the tap opening the chrome during auto-scroll");
+      await app.until(`!!${FOLDED}`, `auto-scroll folding it again on song ${id} at ${width} px`, 40000);
       await settle(400);
       const frames = await site.evaluate<Frame[]>(`(window.__sampling = false, window.__frames)`);
       const scrolling = await site.evaluate<boolean>(`[...document.querySelectorAll(".controls button")].some((b) => b.textContent.trim() === "Scroll: On")`);

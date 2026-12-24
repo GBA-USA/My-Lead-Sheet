@@ -787,17 +787,18 @@ try {
     assert.equal(await hash(), "#/songs", "closing #/settings did not land on My Songs");
     await load("#/settings?from=setlists");
     await until(`__p5.settled()`, "the panel at #/settings?from=setlists", 5000);
-    assert.ok(await evaluate<boolean>(`document.querySelector("[role=tab][aria-selected=true]")?.textContent.trim() === "Setlists"`), "#/settings?from=setlists is not over Setlists");
+    assert.ok(await evaluate<boolean>(`document.querySelector(".nav-menu-panel [aria-current=page]")?.textContent.trim() === "Setlists"`), "#/settings?from=setlists is not over Setlists");
     await closeBy("Escape");
     assert.equal(await hash(), "#/setlists", "closing #/settings?from=setlists did not land on Setlists");
     await load("#/settings?from=nowhere");
     await until(`__p5.settled()`, "the panel at an unknown from", 5000);
-    assert.ok(await evaluate<boolean>(`document.querySelector("[role=tab][aria-selected=true]")?.textContent.trim() === "My Songs"`), "an unknown from is not over My Songs");
+    assert.ok(await evaluate<boolean>(`document.querySelector(".nav-menu-panel [aria-current=page]")?.textContent.trim() === "My Songs"`), "an unknown from is not over My Songs");
     await closeBy("Escape");
     await go("#/messages", `!!document.querySelector(".messages")`, "Messages");
-    await evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
-    await until(`__p5.settled()`, "Settings after Back from Messages", 5000);
-    assert.ok((await hash()).startsWith("#/settings"), `Back from Messages went to ${await hash()}`);
+    // The header Back arrow is gone (nav-hamburger): from Messages the way to Settings is the door.
+    await evaluate(`${DOOR}.click()`);
+    await until(`__p5.settled()`, "Settings from the door on Messages", 5000);
+    assert.ok((await hash()).startsWith("#/settings"), `the door on Messages went to ${await hash()}`);
   });
 
   // ------------------------------------------------------------------------------------------ accounts

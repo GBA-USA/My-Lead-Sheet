@@ -73,22 +73,15 @@ const routes = ["#/songs", "#/setlists", "#/bands", `#/song/${seed.songs[0].id}`
 for (const hash of routes) {
   const html = render(hash);
   check(count(html, /<h1[ >]/) === 1, `${hash} has exactly one h1 (found ${count(html, /<h1[ >]/)})`);
-  const tabs = attrs(html, /<a [^>]*role="tab"[^>]*>/g);
-  if (hash.startsWith("#/live") || hash.startsWith("#/gig") || hash.startsWith("#/messages")) {
-    check(tabs.length === 0, `${hash} shows no tabs`);
-    continue;
-  }
-  check(tabs.length === 3, `${hash} shows three tabs`);
-  for (const tab of tabs) {
-    const panel = attr(tab, "aria-controls");
-    const panelTag = panel ? html.match(new RegExp(`<[^>]* id="${panel}"[^>]*>`))?.[0] : undefined;
-    check(!!panelTag && attr(panelTag, "role") === "tabpanel", `${hash} tab ${attr(tab, "href")} controls a tabpanel`);
-    check(!!panelTag && attr(panelTag, "aria-labelledby") !== undefined && html.includes(`id="${attr(panelTag, "aria-labelledby")}"`), `${hash} tabpanel is labelled by its tab`);
-    check(attr(tab, "id") !== undefined, `${hash} tab ${attr(tab, "href")} has an id`);
-  }
-  const focusable = tabs.filter((tab) => attr(tab, "tabindex") === "0");
-  check(focusable.length === 1 && attr(focusable[0], "aria-selected") === "true", `${hash} only the selected tab is in the tab order`);
-  check(tabs.filter((tab) => attr(tab, "tabindex") === "-1").length === 2, `${hash} the other tabs are out of the tab order`);
+  // The top tabs and their tabpanel are gone (nav-hamburger): every screen has one shut ☰ whose menu holds the three sections.
+  check(attrs(html, /<a [^>]*role="tab"[^>]*>/g).length === 0, `${hash} shows no tab row`);
+  const menu = attrs(html, /<button [^>]*class="icon-btn nav-menu-btn"[^>]*>/g);
+  check(menu.length === 1 && attr(menu[0], "aria-label") === "Menu" && attr(menu[0], "aria-expanded") === "false", `${hash} has one shut ☰ named Menu`);
+  const scroll = html.match(/<div [^>]*id="sheet-scroll"[^>]*>/)?.[0];
+  check(!!scroll && attr(scroll, "role") === undefined && !!attr(scroll, "aria-label"), `${hash} #sheet-scroll is no tabpanel and is labelled with its section`);
+  const rows = attrs(html, /<button [^>]*data-nav="(?:songs|setlists|bands)"[^>]*>/g);
+  const own = rows.filter((row) => attr(row, "aria-current") === "page").length;
+  check(rows.length === 3 && own === (hash.startsWith("#/messages") ? 0 : 1), `${hash} the menu holds the three sections, ${hash.startsWith("#/messages") ? "none" : "one"} of them the screen's own (found ${rows.length}, ${own})`);
 }
 
 const empty = render("#/live/77/0");
@@ -141,4 +134,4 @@ if (failures) {
   console.error(`${failures} screen check(s) failed`);
   process.exit(1);
 }
-console.log(`screens ok: ${routes.length} routes, one h1 each, tabs point at their panel, empty setlist, Edit/Delete only on own songs`);
+console.log(`screens ok: ${routes.length} routes, one h1 each, a shut ☰ menu and no tab row on each, empty setlist, Edit/Delete only on own songs`);

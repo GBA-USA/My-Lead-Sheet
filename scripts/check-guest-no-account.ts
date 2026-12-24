@@ -274,7 +274,7 @@ try {
       await waitFor(`location.hash === ${js(route)} && (${guestHome}?.textContent ?? "").includes("Friday at the Elks")`, `the guest home at ${route}`);
       await settle(300);
       const text = await bodyText();
-      assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector("[role=tablist]")`)), `no tabs at ${route}`);
+      assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector("[role=tablist], [data-nav=songs], [data-nav=setlists], [data-nav=bands]")`)), `no tabs and no section rows in the ☰ menu at ${route}`);
       assert.ok(!text.includes("My Songs"), `nothing of My Songs at ${route}`);
       for (const title of builtIn) assert.ok(!text.includes(title), `no built-in song (${title}) at ${route}`);
       assert.ok(!/\+ New band|Scan a code/.test(text), `no Bands screen at ${route}`);
@@ -337,7 +337,7 @@ try {
     await tap("Create account", guestHome);
     const steps = await app.signUp("Ann Shared");
     assert.ok(steps.length > 0, "Ann makes an account on the guest's phone");
-    await waitFor(`!document.querySelector(".guest-home") && !!document.querySelector("[role=tablist]")`, "the account's own app, no guest home");
+    await waitFor(`!document.querySelector(".guest-home") && !!document.querySelector(".nav-menu-panel [data-nav=songs]")`, "the account's own app, no guest home");
     // Re-pin (signin-guest-keep fix round 1): a guest who makes an account while the pass is live keeps the gig under the
     // new account until the pass ends. The guest key goes, the gig opens as the account, and it stays with the account.
     await waitFor(`localStorage.getItem(${js(GUEST_KEY)}) === null`, "the guest key gone once the account is on the phone");

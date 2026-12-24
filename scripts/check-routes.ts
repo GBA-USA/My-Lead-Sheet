@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { Attempt, Link } from "../src/links/link.ts";
 import type { LinkRoute, RouteChoice } from "../src/routes.ts";
-import { BACK_ARROW, leaveScreen } from "./nav-shell.ts";
+import { LEAVE_ROW, leaveScreen } from "./nav-shell.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const js = (value: unknown) => JSON.stringify(value);
@@ -501,14 +501,14 @@ const MISSING_SONG = "That song isn't in this library.";
 /** What the scroll area shows: the missing page's words and links, and which library screen, if any, is drawn. */
 const SCREEN = `(() => {
   const missing = document.querySelector("#sheet-scroll .missing");
-  const back = ${BACK_ARROW};
+  const back = ${LEAVE_ROW};
   return {
     missing: missing ? missing.innerText.replace(/\\s+/g, " ").trim() : null,
     links: missing ? [...missing.querySelectorAll("a")].map((a) => ({ name: a.textContent.trim(), href: a.getAttribute("href"), height: a.getBoundingClientRect().height, width: a.getBoundingClientRect().width })) : [],
     songList: !!document.querySelector("#sheet-scroll .song-list"),
     setlists: !!document.querySelector("#sheet-scroll .setlists-actions"),
     sheet: !!document.querySelector("#sheet-scroll article.sheet"),
-    selectedTab: document.querySelector("[role=tab][aria-selected=true]")?.id ?? null,
+    selectedTab: document.querySelector(".nav-menu-panel [aria-current=page]")?.dataset.nav ?? null,
     back: back ? !back.disabled : false,
     hash: location.hash,
   };
@@ -521,14 +521,14 @@ async function missingCases(site: Site, page: ReturnType<typeof pageTools>, load
     await page.evaluate(`location.hash = ${js(hash)}`);
     await settle(400);
   };
-  /** The missing page with `words`, not the Songs or Setlists list, a link back to `#/<tab>`, and Back on. */
+  /** The missing page with `words`, not the Songs or Setlists list, a link back to `#/<tab>`, `<tab>` marked in the ☰ menu, and a menu row that leaves on. */
   const isMissing = (shown: Screen, words: string, tab: string, what: string) => {
     truly(shown.missing !== null, `${what}: no missing page, got ${js(shown)}`);
     truly(shown.missing!.includes(words), `${what}: the page says ${js(shown.missing)}, want ${js(words)}`);
     truly(!shown.songList && !shown.setlists && !shown.sheet, `${what}: a library screen is drawn under the missing page: ${js(shown)}`);
-    same(shown.selectedTab, null, `${what}: the selected tab`);
+    same(shown.selectedTab, tab, `${what}: the section marked in the ☰ menu`);
     truly(shown.links.some((link) => link.href === `#/${tab}`), `${what}: a link back to #/${tab}, got ${js(shown.links)}`);
-    truly(shown.back, `${what}: the header's Back is on`);
+    truly(shown.back, `${what}: the ☰ menu's row that leaves is on`);
   };
   await site.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 780, deviceScaleFactor: 2, mobile: true });
   await load("#/songs");
@@ -539,7 +539,7 @@ async function missingCases(site: Site, page: ReturnType<typeof pageTools>, load
     await page.evaluate(`[...document.querySelectorAll("#sheet-scroll .missing a")].find((a) => a.getAttribute("href") === "#/setlists").click()`);
     await page.until(`document.querySelector("#sheet-scroll .setlists-actions")`, "Setlists after Back to Setlists");
     const after = await screen();
-    same([after.missing, after.selectedTab, after.hash], [null, "tab-setlists", "#/setlists"], "Setlists after the link");
+    same([after.missing, after.selectedTab, after.hash], [null, "setlists", "#/setlists"], "Setlists after the link");
   });
 
   await check("9b. #/setlists/nope/ opened fresh (a reload, signed in) is the same missing page, and the header's Back opens Setlists", async () => {
@@ -578,14 +578,14 @@ async function missingCases(site: Site, page: ReturnType<typeof pageTools>, load
     await page.until(`document.querySelector("#sheet-scroll .song-list a.song-row")`, "a song row");
     const songLink = await page.evaluate<string>(`document.querySelector("#sheet-scroll .song-list a.song-row").getAttribute("href")`);
     const steps: [string, (shown: Screen) => boolean, string][] = [
-      ["#/setlists", (s) => s.setlists && s.selectedTab === "tab-setlists", "Setlists"],
+      ["#/setlists", (s) => s.setlists && s.selectedTab === "setlists", "Setlists"],
       ["#/setlists/nope", (s) => s.missing?.includes(MISSING_PAGE) === true, "the missing page"],
-      ["#/songs", (s) => s.songList && s.selectedTab === "tab-songs", "My Songs"],
+      ["#/songs", (s) => s.songList && s.selectedTab === "songs", "My Songs"],
       ["#/not-a-route", (s) => s.missing?.includes(MISSING_PAGE) === true, "the missing page"],
-      ["#/", (s) => s.songList && s.selectedTab === "tab-songs", "My Songs"],
+      ["#/", (s) => s.songList && s.selectedTab === "songs", "My Songs"],
       [songLink, (s) => s.sheet, "a song sheet"],
       ["#/c/BADCODE123QA", (s) => s.missing?.includes(MISSING_LINK) === true, "the bad-link page"],
-      ["#/bands", (s) => s.selectedTab === "tab-bands" && s.missing === null, "Bands"],
+      ["#/bands", (s) => s.selectedTab === "bands" && s.missing === null, "Bands"],
     ];
     for (const [hash, opens, what] of steps) {
       await go(hash);

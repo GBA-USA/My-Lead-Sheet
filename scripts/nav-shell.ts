@@ -25,8 +25,8 @@ const MENU_BUTTON = `document.querySelector(".shell-header .nav-menu-btn")`;
 const row = (nav: string) => `document.querySelector(${js(`.nav-menu-panel [data-nav=${nav}]`)})`;
 /** Opens the ☰ menu when it is shut (a click on ☰), as an expression, so the row after it can be found and tapped. */
 const OPEN_MENU = `(${MENU_BUTTON}?.getAttribute("aria-expanded") === "true" || ${MENU_BUTTON}?.click(), 0)`;
-/** The row that leaves the screen: the context row (where the screen was opened from), else the screen's own section row. */
-const LEAVE_ROW = `(${row("context")} ?? document.querySelector(".nav-menu-panel [aria-current=page]"))`;
+/** The row that leaves the screen, read without opening the menu: the context row (where the screen was opened from), else the screen's own section row. */
+export const LEAVE_ROW = `(${row("context")} ?? document.querySelector(".nav-menu-panel [aria-current=page]"))`;
 /**
  * A JS expression for the row that leaves the screen, which opens the menu first when it is shut: for a check that taps it with a
  * real touch or reads its state (it replaced the header Back arrow). Null where nothing leaves (Messages).

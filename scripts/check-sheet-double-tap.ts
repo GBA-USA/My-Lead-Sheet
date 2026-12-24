@@ -166,7 +166,7 @@ try {
       const bar = document.querySelector(".song-chrome-bar");
       const snap = () => {
         const shown = (el) => !!el && getComputedStyle(el).display !== "none" && el.getClientRects().length > 0;
-        return [bar.getAttribute("data-folded") ?? "open", shown(bar.querySelector(".tabs")), shown(bar.querySelector(".notes-switch")), shown(bar.querySelector(".song-line"))].join("|");
+        return [bar.getAttribute("data-folded") ?? "open", shown(bar.querySelector(".text-size")), shown(bar.querySelector(".notes-switch")), shown(bar.querySelector(".song-line"))].join("|");
       };
       window.__tapWatch = { header: [snap()], selection: [] };
       const noteSel = () => {

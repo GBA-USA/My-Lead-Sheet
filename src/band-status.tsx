@@ -14,20 +14,7 @@ export type LiveFeed = { leader: string; statuses: () => readonly PlayerStatus[]
 /** "Heard 2 s ago" counts up between pings, so a live strip reads its feed again every second. */
 const TICK_MS = 1000;
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => [...word][0].toUpperCase())
-    .join("");
-
 const ROW_TONE: Record<StatusRow["tone"], string> = { steady: "band-status-row", amber: "band-status-row band-status-amber", grey: "band-status-row band-status-grey" };
-
-function faceClass(row: StatusRow, live: boolean): string {
-  const status = !live || row.leader ? null : row.tone === "grey" ? "band-status-face-grey" : row.tone === "amber" ? "band-status-face-amber" : "band-status-face-steady";
-  return ["band-status-face", row.leader && "band-status-face-leader", status].filter(Boolean).join(" ");
-}
 
 /**
  * `note` is the line for a roster this phone can no longer refresh: its rows are kept and marked old, so no one is shown
@@ -101,40 +88,34 @@ function useTick(on: boolean) {
 }
 
 /**
- * The faces strip for a gig in `status`. Before a gig goes live anyone in the band may open the panel. During one,
- * only the band's `admin` and the leader may (PLAN.md 6), so for anyone else the faces are pictures, not buttons, with
- * no status rings. The leader is the feed's when `live` feeds it, else the gig's. With no feed the panel still opens
- * for them and shows the waiting line. A feed on a gig that is not live is not read. Losing the lead shuts an open
- * panel, and getting it back does not reopen it. The panel mounts on `.app`, because `.scroll` is its own stacking
- * context under the shell header.
+ * The Band status button for a gig in `status`. Before a gig goes live anyone in the band may open the panel. During
+ * one, only the band's `admin` and the leader may (PLAN.md 6), so anyone else sees nothing. The leader is the feed's
+ * when `live` feeds it, else the gig's. With no feed the panel still opens for them and shows the waiting line. A
+ * feed on a gig that is not live is not read. Losing the lead shuts an open panel, and getting it back does not
+ * reopen it. When any player's row is amber, the button carries the amber mark (`--band-status-amber-mark`). The
+ * panel mounts on `.app`, because `.scroll` is its own stacking context under the shell header.
  */
-export function BandStatusFaces({ players, status, admin, live, note = null }: { players: Player[]; status: GigStatus; admin: boolean; live?: LiveFeed; note?: string | null }) {
+export function BandStatusDoor({ players, status, admin, live, note = null }: { players: Player[]; status: GigStatus; admin: boolean; live?: LiveFeed; note?: string | null }) {
   const [sheetHost, setSheetHost] = useState<Element | null>(null);
   const feed = status === "live" ? live : undefined;
-  useTick(!!feed);
-  if (players.length === 0) return null;
-
-  const shown = feed ? livePlayers(players, feed.leader, feed.statuses(), feed.now()) : status === "live" ? waitingPlayers(players) : players;
   const me = players.find((p) => p.you)?.id;
   const opens = opensBandStatus(status, me, { admin, leader: feed?.leader ?? players.find((p) => p.leader)?.id });
-  if (!opens && sheetHost) setSheetHost(null);
+  useTick(!!feed && opens && players.length > 0);
+  if ((!opens || players.length === 0) && sheetHost) setSheetHost(null);
+  if (players.length === 0 || !opens) return null;
+
+  const shown = feed ? livePlayers(players, feed.leader, feed.statuses(), feed.now()) : status === "live" ? waitingPlayers(players) : players;
+  const amber = statusRows(shown).some((row) => row.tone === "amber");
 
   return (
     <>
-      <div className="band-status-faces" role="group" aria-label="Band status">
-        {statusRows(shown).map((row) => {
-          const label = row.leader ? `${row.name}, leader` : row.name;
-          return opens ? (
-            <button key={row.id} type="button" className={faceClass(row, !!feed)} aria-label={label} onClick={(event) => setSheetHost(event.currentTarget.closest(".app") ?? document.body)}>
-              {initials(row.name)}
-            </button>
-          ) : (
-            <span key={row.id} className={faceClass(row, false)} role="img" aria-label={label}>
-              {initials(row.name)}
-            </span>
-          );
-        })}
-      </div>
+      <button
+        type="button"
+        className={amber ? "account-secondary band-status-door band-status-door-amber" : "account-secondary band-status-door"}
+        onClick={(event) => setSheetHost(event.currentTarget.closest(".app") ?? document.body)}
+      >
+        Band status
+      </button>
       {sheetHost ? createPortal(<BandStatusPanel players={shown} note={feed ? note : null} onClose={() => setSheetHost(null)} />, sheetHost) : null}
     </>
   );

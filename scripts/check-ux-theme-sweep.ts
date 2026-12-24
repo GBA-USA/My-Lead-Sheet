@@ -415,7 +415,7 @@ try {
       const probe = document.createElement("div");
       probe.id = "u8-probe";
       probe.innerHTML = '<div class="u8-bands"><span class="sure">Am7</span><span class="check">Am7</span><span class="unsure">Am7</span><span class="set">Am7</span></div>'
-        + '<div class="u8-faces band-status-faces"><button type="button" class="band-status-face">SR</button><button type="button" class="band-status-face band-status-face-amber">SR</button></div>'
+        + '<div class="u8-faces"><button type="button" class="account-secondary band-status-door">Band status</button><button type="button" class="account-secondary band-status-door band-status-door-amber">Band status</button></div>'
         + '<div class="u8-rows"><ul class="band-status-rows"><li class="band-status-row"><span class="band-status-name">Sam Rivera</span><span class="band-status-route">On the sheet</span><span class="band-status-heard">Heard —</span></li><li class="band-status-row band-status-amber"><span class="band-status-name">Sam Rivera</span><span class="band-status-route">On the sheet</span><span class="band-status-heard">Heard —</span></li></ul></div>'
         + '<div class="u8-dots"><div class="beat-rail"><button type="button" class="beat-pill"><span class="beat-dot" data-beat="on" data-battery="ok"></span></button></div><div class="beat-rail"><button type="button" class="beat-pill"><span class="beat-dot" data-beat="on" data-battery="low"></span><span class="battery-mark" aria-hidden="true"></span></button></div></div>';
       document.body.append(probe);
@@ -593,10 +593,10 @@ try {
     // Four band tabs; the band's setlists open under Setlists > Shared with me by the old link (cook band-setlists-tab-retire).
     ...BAND_SECTION_NAMES.map(sectionStop),
     { name: "band Setlists in Shared with me", hash: `#/band/${bandId}?s=setlists`, ready: `!!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row[aria-current=true]")` },
-    { name: "band status panel", hash: `#/band/${bandId}`, ready: `${bandReady} && !!document.querySelector(".band-status-face")`, tap: `document.querySelector(".band-status-face")`, opened: `!!document.querySelector(".band-status-sheet")` },
+    { name: "band status panel", hash: `#/gig/${bandId}/${gigId}`, ready: `!!document.querySelector(${js(`.gig-view[data-gig="${gigId}"] .gig-now`)}) && !!document.querySelector(".gig-view .band-status-door")`, tap: `document.querySelector(".gig-view .band-status-door")`, opened: `!!document.querySelector(".band-status-sheet")` },
     { name: "band invite QR", hash: `#/band/${bandId}`, ready: bandReady, tap: bandInviteButton("qr"), opened: inviteShown() },
     { name: "plan gig", hash: `#/band/${bandId}/plan/${gigId}?setlist=${setlistId}`, ready: `!!document.querySelector(".plan-gig")` },
-    { name: "gig view", hash: `#/gig/${bandId}/${gigId}`, ready: `!!document.querySelector(${js(`.gig-view[data-gig="${gigId}"] .gig-now`)}) && !!document.querySelector(".gig-view .band-status-face")`, kind: "gig" },
+    { name: "gig view", hash: `#/gig/${bandId}/${gigId}`, ready: `!!document.querySelector(${js(`.gig-view[data-gig="${gigId}"] .gig-now`)}) && !!document.querySelector(".gig-view .band-status-door")`, kind: "gig" },
     { name: "gig sheet", hash: `#/gig/${bandId}/${gigId}/0`, ready: `!!document.querySelector(".sheet .sheet-name")`, kind: "stage" },
     { name: "live set", hash: `#/live/${firstSetlist.id}/0`, ready: `!!document.querySelector(".sheet")` },
     { name: "signed in #/messages", hash: "#/messages", ready: `!!document.querySelector(".chat-row")` },

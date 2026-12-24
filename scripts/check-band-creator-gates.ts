@@ -25,6 +25,7 @@ import { bandInviteButton, bandPageReady, inviteShown, openBandInvite, RESET_LIN
  * 9. Phone UI: admin's & member's band page show creator's-name words on Invite and Show as QR with no /api/codes request;
  *    creator-left words; updated Make admin question; builder's band list shows only created bands;
  *    UI proof across 344, 360, 412, 884 px in stage and day themes with contrast spot check, >= 44 px tap boxes, no horizontal scroll.
+ * 10. Builder: a member of bands who created none sees "Only a band's creator can share setlists to it.", not the no-band words.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -46,6 +47,8 @@ const WORDS = {
   askCreator: (name: string) => `Only ${name} can invite to this band. Ask them for the link.`,
   creatorGone: "The person who created this band is no longer in it, so it can't take new invites.",
   makeAdminAsk: (name: string) => `Make ${name} an admin? Admins can remove members and change band settings.`,
+  shareLoading: "Loading your bands…",
+  shareNotCreator: "Only a band's creator can share setlists to it.",
 };
 
 let failed = 0;
@@ -754,8 +757,47 @@ await check("9. Phone UI: admin/member band page words, no /api/codes call, crea
       }
     }
 
-    // Confirm no stray band id warning unused:
-    assert.ok(samsBand.startsWith("band_"), "Sam's Own Band id is valid");
+    await check("10. Builder: a member of bands who created none of them is told only a band's creator can share setlists, not that they have no band", async () => {
+      await size(360);
+      await theme("stage");
+      const samCode = ok(await appCalls("/api/codes", { kind: "band", bandId: samsBand }), "Sam's invite").code as string;
+      ok(await terry.call("/api/bands/join", { code: samCode }), "Terry joins Sam's Own Band");
+      ok(await appCalls("/api/bands/make-admin", { bandId: samsBand, userId: terry.userId }), "Sam makes Terry an admin");
+      ok(await appCalls("/api/bands/leave", { bandId: samsBand }), "Sam leaves Sam's Own Band");
+      const bands = (await site.evaluate<{ bands: { name: string; created?: boolean }[] }>(`fetch("/api/bands").then((r) => r.json())`)).bands;
+      assert.deepEqual(
+        bands.map((band) => [band.name, band.created === true]).sort(),
+        [["Dana's Band", false], ["Founder Left Band", false], ["Terry's Band", false]],
+        "Sam is in three bands and created none of them",
+      );
+      await site.evaluate(`location.hash = "#/songs"`);
+      await app.until(`!document.querySelector(".setlist-builder")`, "builder closed", 10000);
+      await site.evaluate(`location.hash = "#/setlists"`);
+      await app.until(`!!document.querySelector(".setlists-mine .setlist-name-btn")`, "setlists Mine loaded again", 15000);
+      await site.evaluate(`document.querySelector(".setlists-mine .setlist-name-btn").click()`);
+      await app.until(`!!document.querySelector(".setlist-builder .setlist-builder-share")`, "Share with a band button again", 10000);
+      await site.evaluate(`document.querySelector(".setlist-builder .setlist-builder-share").click()`);
+      const note = `(document.querySelector(".setlist-builder-share-view .account-note[role=status]")?.textContent ?? "").trim()`;
+      const view = `(document.querySelector(".setlist-builder-share-view")?.textContent ?? "(no share view)").trim()`;
+      await app.until(`${note} !== "" && ${note} !== ${js(WORDS.shareLoading)}`, "builder share view settled", 15000).catch(async (error) => {
+        throw new Error(`${error instanceof Error ? error.message : error}; the share view says ${js(await site.evaluate<string>(view))}`);
+      });
+      const shown = await site.evaluate<string>(note);
+      assert.equal(shown, WORDS.shareNotCreator, `the builder names why there is no band to pick (got ${js(shown)})`);
+      assert.equal(await site.evaluate<number>(`document.querySelectorAll(".setlist-builder .setlist-builder-band").length`), 0, "no band is offered");
+      for (const look of ["stage", "day"] as const) {
+        await theme(look);
+        for (const width of widths) {
+          await size(width);
+          assert.equal(await site.evaluate<boolean>(`document.documentElement.scrollWidth <= innerWidth`), true, `not-creator builder words have no horizontal scroll at ${width}px ${look}`);
+          if (width === 360) {
+            const c = await contrastRatio(`document.querySelector(".setlist-builder-share-view .account-note")`);
+            assert.ok(c.ratio >= 4.5, `not-creator builder words contrast >= 4.5 in ${look} (got ${c.ratio}, fg=${c.fg}, bg=${c.bg})`);
+            await shot(`builder-not-creator-${width}-${look}`);
+          }
+        }
+      }
+    });
   } finally {
     await site.close();
     await worker.dispose();

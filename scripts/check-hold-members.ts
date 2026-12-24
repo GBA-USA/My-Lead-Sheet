@@ -607,6 +607,7 @@ try {
       `${js(words)} on the page after ${what}`,
       10000,
     );
+  const pageErrorText = () => site.evaluate<string>(`(document.querySelector(".band-page > .account-error")?.textContent ?? "").trim()`);
   const notReloaded = async () => assert.equal(await site.evaluate<boolean>(`window.__noReload === true`), true, "with no page reload");
   /** Terry, on his own phone, takes Sam's admin role while Sam's page still shows Sam as admin. */
   const demoteSamElsewhere = async () => {
@@ -725,6 +726,28 @@ try {
     }
   });
 
+  await check("demoted on another phone: the creator's share sheet still opens in the Invite tap with a live link", async () => {
+    try {
+      await demoteSamElsewhere();
+      await shareSheet();
+      assert.equal(
+        await site.evaluate<number>(`(() => { ${inviteButton}.click(); return window.__shared.length; })()`),
+        1,
+        "the share sheet opens inside the tap",
+      );
+      const shared = String(await site.evaluate("window.__shared[0]"));
+      assert.ok(shared.startsWith(`${origin}/c/`), `Invite shares the band's link (${shared})`);
+      assert.equal(ok(await ann.call("/api/bands/code", { code: shared.split("/c/")[1] ?? "" }), "the shared link after demotion").name, "Porch Band");
+      await settle(500);
+      assert.equal(await pageErrorText(), "", "the page shows no refusal for the demoted creator");
+      await notReloaded();
+    } finally {
+      await realNavigator();
+      await tidy();
+      await reinstateSam();
+    }
+  });
+
   await check("demoted on another phone: coming back to the page shows the band as it is now", async () => {
     try {
       await demoteSamElsewhere();
@@ -778,6 +801,28 @@ try {
     }
   });
 
+  await check("demoted on another phone: the creator's Show as QR Share link still opens in the tap and the QR stays", async () => {
+    try {
+      await shareSheet();
+      const code = await openQr();
+      await demoteOnQr(code);
+      assert.equal(
+        await site.evaluate<number>(`(() => { ${showButton("Share link")}.click(); return window.__shared.length; })()`),
+        1,
+        "the share sheet opens inside the tap",
+      );
+      assert.equal(String(await site.evaluate("window.__shared[0]")), `${origin}/c/${code}`, "Share link shares the shown link");
+      await settle(500);
+      assert.equal(await viewName(), "invite", "Show as QR stays open for the creator");
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-page .codes-qr")`), true, "the QR code stays on screen");
+      await notReloaded();
+    } finally {
+      await realNavigator();
+      await tidy();
+      await reinstateSam();
+    }
+  });
+
   await check("demoted on another phone: non-creator Show as QR shows creator's-name words with no QR", async () => {
     try {
       await openMembers(side, 3);
@@ -795,8 +840,6 @@ try {
       await openPorch();
     }
   });
-
-  const pageErrorText = () => site.evaluate<string>(`(document.querySelector(".band-page > .account-error")?.textContent ?? "").trim()`);
 
   await check("offline: Show as QR's Copy link still copies the shown link and the view stays open", async () => {
     try {

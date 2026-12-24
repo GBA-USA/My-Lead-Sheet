@@ -723,12 +723,18 @@ try {
 
   // ---------------------------------------------------------------------------------------------- S5
   await check("S5 a left band's rows drop with no reload", async () => {
+    const cove = await terry.call("/api/bands/library/share-setlist", { bandId: tidesId, name: "Cove Set", songIds: [pier], tags: [], choice: "public", localId: null });
+    assert.equal(cove.status, 200, `Terry, The Low Tides' creator, shares Cove Set (${js(cove.body)})`);
     assert.equal((await appCalls("/api/bands/join", { code: tidesCode })).status, 200, "Bea joins The Low Tides");
     await goSetlists();
     await s.evaluate(`location.hash = "#/songs"`);
     await goSetlists();
-    // Rows sort by band, then by setlist: Night Owls before The Low Tides.
-    await waitShared(["Owl Set", "Bay Set"], "Bea sees both bands' setlists");
+    // Rows sort by band, then by setlist: Night Owls before The Low Tides, Bay Set before Cove Set.
+    await waitShared(["Owl Set", "Bay Set", "Cove Set"], "Bea sees both bands' setlists");
+    await typeQuery("low tides");
+    await app.until(`${sharedNames} === "Bay Set|Cove Set"`, "search low tides -> Bay Set|Cove Set", 8000);
+    await typeQuery("");
+    await waitShared(["Owl Set", "Bay Set", "Cove Set"], "every row back with the search cleared");
     await s.evaluate(`window.__noReload = true; location.hash = ${js(`#/band/${tidesId}`)}`);
     await app.until(`document.querySelector(".band-page")?.dataset.view === "band" && !document.querySelector(".band-page").textContent.includes("Loading")`, "The Low Tides page", 15000);
     await openBandSection(s, tidesId, "Members");

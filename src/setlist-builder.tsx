@@ -35,6 +35,7 @@ import { CodeOfferButton } from "./setlist-code";
 import { codeOffer } from "./setlist-code-model";
 import { CHOICES } from "./band-library";
 import { BLOCKED_WORDS, loadBands, requestFollow, shareBlock, useShareView, type FollowResult } from "./share-sync";
+import type { BandSummary } from "./bands-model";
 import type { ShareChoice } from "./share-rule";
 import { SongRowText } from "./song-row";
 import { addOwnSetlist, backupAccount, isBuiltInSetlist, isSavedLink, removeOwnSetlist, saveOwnSetlist } from "./storage";
@@ -76,6 +77,7 @@ const MESSAGES = {
   shareAsk: "Pick a band. Your later changes in Mine reach it too.",
   shareLoading: "Loading your bands…",
   shareNoBand: "You're not in a band yet. Start or join one in Bands.",
+  shareNotCreator: "Only a band's creator can share setlists to it.",
   shareAction: "Share",
   shareCancel: "Cancel",
   shareSharing: "Sharing…",
@@ -96,6 +98,22 @@ const SHARE_PROBLEMS: Partial<Record<FollowResult["outcome"], string>> = {
   refused: MESSAGES.shareRefused,
   unsettled: MESSAGES.shareRefused,
 };
+
+type BandPick = { kind: "loading" | "offline" | "no-band" | "not-creator" } | { kind: "pick"; bands: BandSummary[] };
+
+const PICK_WORDS: Record<Exclude<BandPick["kind"], "pick">, string> = {
+  loading: MESSAGES.shareLoading,
+  offline: MESSAGES.shareOffline,
+  "no-band": MESSAGES.shareNoBand,
+  "not-creator": MESSAGES.shareNotCreator,
+};
+
+function bandPick(bands: BandSummary[] | null, offline: boolean): BandPick {
+  if (!bands) return { kind: offline ? "offline" : "loading" };
+  if (bands.length === 0) return { kind: "no-band" };
+  const created = bands.filter((band) => band.created === true);
+  return created.length > 0 ? { kind: "pick", bands: created } : { kind: "not-creator" };
+}
 
 type SlotBox = { top: number; mid: number; bottom: number };
 
@@ -762,8 +780,7 @@ export function SetlistBuilder({
           <ShareView
             setlist={setlist}
             songs={songs}
-            bands={shares.owner === owner && shares.bands ? shares.bands.filter((item) => item.created === true) : null}
-            offline={shares.owner === owner && shares.bands === null && shares.outcome === "offline"}
+            pick={bandPick(shares.owner === owner ? shares.bands : null, shares.owner === owner && shares.outcome === "offline")}
             sharedTo={new Set(sharedWith.map((item) => item.bandId))}
             band={shareBand}
             choice={shareChoice}
@@ -967,8 +984,7 @@ export function SetlistBuilder({
 function ShareView({
   setlist,
   songs,
-  bands,
-  offline,
+  pick,
   sharedTo,
   band,
   choice,
@@ -980,8 +996,7 @@ function ShareView({
 }: {
   setlist: Setlist;
   songs: Song[];
-  bands: { bandId: string; name: string }[] | null;
-  offline: boolean;
+  pick: BandPick;
   sharedTo: ReadonlySet<string>;
   band: string | null;
   choice: ShareChoice | null;
@@ -991,23 +1006,19 @@ function ShareView({
   onShare: () => void;
   onCancel: () => void;
 }) {
-  const picked = bands?.find((item) => item.bandId === band) ?? null;
+  const picked = pick.kind === "pick" ? (pick.bands.find((item) => item.bandId === band) ?? null) : null;
   const block = picked ? shareBlock(setlist, songs, picked.bandId) : null;
   return (
     <div className="band-library-share setlist-builder-share-view">
-      {bands === null ? (
+      {pick.kind !== "pick" ? (
         <p className="account-note" role="status">
-          {offline ? MESSAGES.shareOffline : MESSAGES.shareLoading}
-        </p>
-      ) : bands.length === 0 ? (
-        <p className="account-note" role="status">
-          {MESSAGES.shareNoBand}
+          {PICK_WORDS[pick.kind]}
         </p>
       ) : (
         <>
           <p className="account-note">{MESSAGES.shareAsk}</p>
           <ul className="band-library-choices setlist-builder-bands">
-            {bands.map((item) => (
+            {pick.bands.map((item) => (
               <li key={item.bandId}>
                 <button
                   type="button"

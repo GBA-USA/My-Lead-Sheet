@@ -89,7 +89,8 @@ async function apiChecks() {
     const chainId = (await share(terry, blue, chainBreaker, "private")).body.songId as string;
     const midnightId = (await share(mike, blue, midnight, "public")).body.songId as string;
     const builtInId = (await share(terry, blue, builtIn, "public")).body.songId as string;
-    assert.equal((await shareSetlist(mike, blue, "Friday set", [midnightId, builtInId], ["gig", "friday"], "public")).status, 200, "Mike shares a setlist");
+    assert.deepEqual(refusal(await shareSetlist(mike, blue, "Friday set", [midnightId, builtInId], ["gig", "friday"], "public")), [403, "not-creator"], "Mike, a member, can't assign a setlist");
+    assert.equal((await shareSetlist(terry, blue, "Friday set", [midnightId, builtInId], ["gig", "friday"], "public")).status, 200, "Terry (creator) shares Friday set");
     assert.equal((await shareSetlist(terry, blue, "Terry's picks", [chainId, midnightId], [], "private")).status, 200, "Terry shares a Private setlist");
 
     const exported = await downloadBandFile(admin(terry, old), blue);

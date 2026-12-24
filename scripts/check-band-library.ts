@@ -141,9 +141,16 @@ async function apiChecks(base: string, origin: string) {
   assert.deepEqual([loser.current.name, loser.current.rev], [winner.name, 2], "with the saved setlist, so the phone can show it");
   assert.deepEqual([(await library(dana, blue)).setlists[0].name], [winner.name], "and the band keeps the first edit, not the stale one");
   assert.equal((await edit(terry, 2, "Friday at Elks")).body.rev, 3, "an edit from the latest rev is saved");
-  const danasSet = (await dana.call("/api/bands/library/share-setlist", { ...setlist, name: "Dana's warmup", choice: "public" })).body as BandSetlist;
-  const adminEdit = await terry.call("/api/bands/library/edit-setlist", { bandId: blue, setlistId: danasSet.setlistId, base: 1, name: "Warmup", songIds: [first.songId], tags: [] });
-  assert.deepEqual([adminEdit.status, adminEdit.body.error, (await library(dana, blue)).setlists.find((item) => item.setlistId === danasSet.setlistId)?.name], [403, "not-yours", "Dana's warmup"], "the admin is refused on a member's setlist, and it keeps its name");
+  assert.deepEqual(
+    refusal(await dana.call("/api/bands/library/share-setlist", { ...setlist, name: "Dana's warmup", choice: "public" })),
+    [403, "not-creator"],
+    "a non-creator member can't share a setlist into the band",
+  );
+  assert.equal((await mike.call("/api/bands/make-admin", { bandId: side, userId: terry.userId })).status, 200, "Mike makes Terry an admin of Side Project");
+  const sideSong = songIn(await library(mike, side), "Chain Breaker");
+  const mikesSet = (await mike.call("/api/bands/library/share-setlist", { bandId: side, name: "Mike's warmup", songIds: [sideSong.songId], tags: [], choice: "public", localId: null })).body as BandSetlist;
+  const adminEdit = await terry.call("/api/bands/library/edit-setlist", { bandId: side, setlistId: mikesSet.setlistId, base: 1, name: "Warmup", songIds: [sideSong.songId], tags: [] });
+  assert.deepEqual([adminEdit.status, adminEdit.body.error, (await library(mike, side)).setlists.find((item) => item.setlistId === mikesSet.setlistId)?.name], [403, "not-yours", "Mike's warmup"], "an admin is refused on another sharer's setlist, and it keeps its name");
 
   const songEdit = (who: Player, base: number, lyric: string) =>
     who.call("/api/bands/library/edit-song", { bandId: blue, songId: second.songId, base, song: chart("Chain Breaker", "Terry Bass", lyric) });

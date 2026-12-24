@@ -83,7 +83,7 @@ async function apiChecks() {
     pass("a signed-in player creates a band and is its admin");
 
     const outsider = await mike.call("/api/codes", { kind: "band", bandId });
-    assert.deepEqual([outsider.status, outsider.body.error], [403, "not-a-member"], "someone outside the band can't make its invite code");
+    assert.deepEqual([outsider.status, outsider.body.error], [403, "not-creator"], "someone outside the band can't make its invite code");
     assert.deepEqual((await mike.call("/api/bands/open", { bandId })).body.error, "not-a-member", "or see its members");
 
     const shown = await invite(terry, bandId);
@@ -102,27 +102,28 @@ async function apiChecks() {
     assert.equal((await dana.call("/api/bands/join", { code: shown.code })).status, 200, "the same link joins Dana too");
     pass("a scanned band code joins after sign-in");
 
-    for (const [what, path, body] of [
-      ["make a code", "/api/codes", { kind: "band", bandId }],
-      ["reset the link", "/api/bands/reset-link", { bandId }],
-      ["make someone admin", "/api/bands/make-admin", { bandId, userId: dana.userId }],
-      ["remove someone", "/api/bands/remove", { bandId, userId: terry.userId }],
+    for (const [what, path, body, expected] of [
+      ["make a code", "/api/codes", { kind: "band", bandId }, "not-creator"],
+      ["reset the link", "/api/bands/reset-link", { bandId }, "not-creator"],
+      ["make someone admin", "/api/bands/make-admin", { bandId, userId: dana.userId }, "not-admin"],
+      ["remove someone", "/api/bands/remove", { bandId, userId: terry.userId }, "not-admin"],
     ] as const) {
       const tried = await mike.call(path, body);
-      assert.deepEqual([tried.status, tried.body.error], [403, "not-admin"], `a member can't ${what}`);
+      assert.deepEqual([tried.status, tried.body.error], [403, expected], `a member can't ${what}`);
     }
     assert.deepEqual(memberNames((await terry.call("/api/bands/open", { bandId })).body), ["Terry Bass (admin)", "Dana Drums", "Mike Keys"], "so nobody changed");
     const promoted = await terry.call("/api/bands/make-admin", { bandId, userId: mike.userId });
     assert.deepEqual(memberNames(promoted.body), ["Mike Keys (admin)", "Terry Bass (admin)", "Dana Drums"], "the admin makes Mike an admin");
     assert.equal((await mike.call("/api/bands/open", { bandId })).body.role, "admin", "and Mike sees it");
-    pass("only an admin invites, resets, makes admins and removes");
+    pass("only the creator invites and resets; only an admin makes admins and removes");
 
-    const mikes = await invite(mike, bandId);
-    assert.notEqual(mikes.code, shown.code, "each admin shows their own code");
+    const mikeInvite = await mike.call("/api/codes", { kind: "band", bandId });
+    assert.deepEqual([mikeInvite.status, mikeInvite.body.error], [403, "not-creator"], "a non-creator admin can't make an invite code");
+    const mikeReset = await mike.call("/api/bands/reset-link", { bandId });
+    assert.deepEqual([mikeReset.status, mikeReset.body.error], [403, "not-creator"], "or reset the link");
     const reset = await terry.call("/api/bands/reset-link", { bandId });
-    assert.deepEqual([reset.status, reset.body.stopped], [200, 2], "Reset link stops both live codes");
+    assert.deepEqual([reset.status, reset.body.stopped], [200, 1], "Reset link stops the live code");
     assert.equal((await ann.call("/api/bands/join", { code: shown.code })).body.error, "code-stopped", "an old code no longer joins");
-    assert.equal((await ann.call("/api/bands/code", { code: mikes.code })).body.error, "code-stopped", "nor does the other admin's");
     const fresh = await invite(terry, bandId);
     assert.notEqual(fresh.code, shown.code, "Invite then shows a fresh code");
     pass("Reset link stops old codes");
@@ -148,11 +149,11 @@ async function apiChecks() {
     assert.equal((await dana.call("/api/bands/join", { code: (await invite(terry, bandId)).code })).status, 200, "a code made after the removal lets the admin invite Dana back");
     pass("a removed member's socket closes and their calls are refused");
 
-    const leeCode = await invite(mike, bandId);
+    const leeCode = await invite(terry, bandId);
     await terry.call("/api/bands/remove", { bandId, userId: mike.userId });
     assert.equal(await serverClose(mikeInBand, "Mike's socket"), NOT_A_MEMBER_CLOSE, "removing an admin closes their socket too");
-    assert.equal((await lee.call("/api/bands/join", { code: leeCode.code })).body.error, "code-stopped", "and their invite code stops working");
-    pass("a code from an admin who was removed no longer joins");
+    assert.equal((await lee.call("/api/bands/code", { code: leeCode.code })).status, 200, "the creator's invite code still works");
+    pass("removing an admin closes their socket");
 
     assert.deepEqual([(await terry.call("/api/bands/leave", { bandId })).status, (await terry.call("/api/bands/leave", { bandId })).body.error], [409, "last-admin"], "the last admin can't leave while others are in the band");
     const annInBand = await openSocket(ann, bandId);
@@ -163,8 +164,9 @@ async function apiChecks() {
     assert.equal((await ann.call("/api/bands/open", { bandId })).body.error, "not-a-member", "and she is out");
     await terry.call("/api/bands/make-admin", { bandId, userId: dana.userId });
     assert.equal((await terry.call("/api/bands/leave", { bandId })).status, 200, "with another admin, Terry can leave");
+    assert.equal((await lee.call("/api/bands/join", { code: leeCode.code })).body.error, "code-stopped", "and once the creator leaves, their invite code stops working");
     assert.deepEqual(memberNames((await dana.call("/api/bands/open", { bandId })).body), ["Dana Drums (admin)"], "leaving Dana as the band's admin");
-    pass("members leave, and the last admin must hand over first");
+    pass("members leave, the last admin must hand over first, and a departed creator's link stops");
 
     assert.equal((await terry.call("/api/bands/open", { bandId: "band-a" })).body.error, "bad-request", "a band id that isn't one is refused");
     assert.equal((await terry.call("/api/bands/open", { bandId: "band_AAAAAAAAAAAAAAAAAAAAAA" })).body.error, "no-band", "and so is a band nobody made");

@@ -187,11 +187,11 @@ export class Room extends DurableObject<Env> {
     return bandRoom.view(this.band, userId);
   }
 
-  bandPreview(inviterId: string, userId: string) {
-    return bandRoom.preview(this.band, inviterId, userId);
+  bandPreview(inviterId: string, userId: string, legacy = false) {
+    return bandRoom.preview(this.band, inviterId, userId, legacy);
   }
 
-  joinBand(user: { userId: string; name: string }, code: { inviterId: string; madeAt: number }, now: number) {
+  joinBand(user: { userId: string; name: string }, code: { inviterId: string; madeAt: number; legacy?: boolean }, now: number) {
     return bandRoom.join(this.band, user, code, now);
   }
 
@@ -236,6 +236,10 @@ export class Room extends DurableObject<Env> {
 
   requireAdmin(userId: string) {
     bandRoom.requireAdmin(this.band, userId);
+  }
+
+  requireCreator(userId: string) {
+    bandRoom.requireCreator(this.band, userId);
   }
 
   setScrollWithLeader(adminId: string, on: boolean) {

@@ -25,13 +25,18 @@ type PageView = { name: "band" } | { name: "invite" } | { name: "settings" };
 
 const SECTION_LABELS: Record<BandSection, string> = { songs: "Songs", chat: "Chat", gigs: "Gigs", members: "Members" };
 
-/** What a member who isn't an admin sees on Invite and Show as QR, with no request to the server. */
-const ASK_AN_ADMIN = `${MESSAGES["not-admin"]} Ask an admin to send you the link.`;
+/** What anyone other than the band's creator sees on Invite and Show as QR, with no request to the server. */
+function askCreator(band: BandView): string {
+  const creator = band.members.find((member) => member.creator || member.userId === band.createdBy);
+  return creator
+    ? `Only ${creator.name} can invite to this band. Ask them for the link.`
+    : "The person who created this band is no longer in it, so it can't take new invites.";
+}
 
 const PACK_OFFLINE = "Can't download now · try on Wi-Fi";
 
 /** Refusals that mean the page's band is out of date: another admin took this player's role, kept the last admin, or the member already left. */
-const OUT_OF_DATE = new Set(["not-admin", "last-admin", "not-found"]);
+const OUT_OF_DATE = new Set(["not-admin", "not-creator", "last-admin", "not-found"]);
 
 /** The band page this phone last showed and to whom, so a page that opens for another account just after can tell it never knew this band. */
 let lastShown: { bandId: string; me: string } | null = null;
@@ -86,8 +91,9 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   /** The link names no band id the server takes (`400 bad-request`): the page says the band isn't there and offers Bands. */
   const [dead, setDead] = useState(false);
   const isAdmin = band?.role === "admin";
-  /** Only an admin's phone asks for the invite code, since the server refuses anyone else. */
-  const invite = useCode(isAdmin ? { kind: "band", bandId } : null);
+  const isCreator = band?.created === true;
+  /** Only the band's creator asks for the invite code, since the server refuses anyone else. */
+  const invite = useCode(isCreator ? { kind: "band", bandId } : null);
 
   const toSection = (next: BandSection) => window.location.replace(bandHref(bandId, next));
 
@@ -274,21 +280,20 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     });
 
   /**
-   * The link stops working once its maker is no longer an admin, so Invite and Show as QR's Copy link and Share link each ask
-   * the server whether this player still is. A share sheet has to open inside the tap (iOS), so there the answer arrives just
-   * after it; a copy waits for it. With no signal the link this phone holds is sent. Once the role is gone the page goes back
-   * to the band and says so, with no code left on screen.
+   * The link stops working once its maker is no longer the band's active creator, so Invite and Show as QR's Copy link
+   * and Share link each ask the server whether this player still is. A share sheet has to open inside the tap (iOS), so
+   * there the answer arrives just after it; a copy waits for it. With no signal the link this phone holds is sent.
    */
-  const asAdmin = (send: () => void, sheet: boolean) => {
+  const asCreator = (send: () => void, sheet: boolean) => {
     if (sheet) send();
     reread().then(
       (now) => {
-        if (now.role === "admin") {
+        if (now.created) {
           if (!sheet) send();
           return;
         }
         setView({ name: "band" });
-        setError(ASK_AN_ADMIN);
+        setError(askCreator(now));
       },
       (caught) => {
         if (!unreachable(caught)) failed(caught);
@@ -300,13 +305,13 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const shareInvite = () => {
     setError("");
     setNotice("");
-    if (!isAdmin) return setError(band ? ASK_AN_ADMIN : OFFLINE);
+    if (!isCreator) return setError(band ? askCreator(band) : OFFLINE);
     if (!invite.shown) {
       setError(invite.problem ? message(invite.problem) : "Making the link. Try again in a moment.");
       return invite.retry();
     }
     const { link } = invite.shown;
-    asAdmin(() => void shareLink(link, `Join ${band?.name ?? "the band"}`).then((copied) => copied && setNotice("Link copied")), !!navigator.share);
+    asCreator(() => void shareLink(link, `Join ${band?.name ?? "the band"}`).then((copied) => copied && setNotice("Link copied")), !!navigator.share);
   };
 
   const name = band?.name ?? cached?.[0]?.bandName ?? "Band";
@@ -527,9 +532,9 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       </>
     ),
     invite: () =>
-      band && !isAdmin ? (
+      band && !isCreator ? (
         <>
-          <p className="account-note">{ASK_AN_ADMIN}</p>
+          <p className="account-note">{askCreator(band)}</p>
           {backToBand}
         </>
       ) : band ? (
@@ -539,7 +544,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
             request={{ kind: "band", bandId }}
             words={`Join ${band.name}`}
             share
-            gate={asAdmin}
+            gate={asCreator}
             onStopped={() => {
               invite.retry();
               go({ name: "band" });
@@ -549,7 +554,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
           />
           <p className="account-note">Whoever scans this or opens the link can join after they sign in.</p>
           {/* Reset link breaks the link and QR the band already shared, so it asks first; Cancel and Yes put focus back on it. */}
-          {isAdmin && confirming === "reset-link" ? (
+          {isCreator && confirming === "reset-link" ? (
             <>
               <p className="account-note friends-notice" id={resetAskId}>
                 Reset the link? The old link and QR stop working.
@@ -584,7 +589,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
                 Cancel
               </button>
             </>
-          ) : isAdmin ? (
+          ) : isCreator ? (
             <button
               ref={resetRef}
               type="button"
@@ -663,7 +668,7 @@ const MEMBER_MENU = {
   removeAdmin: "Remove admin",
   removeFromBand: "Remove from band",
   removeAdminAsk: (name: string) => `Remove ${name} as admin?`,
-  makeAdminAsk: (name: string) => `Make ${name} an admin? Admins can invite, remove members and end gigs.`,
+  makeAdminAsk: (name: string) => `Make ${name} an admin? Admins can remove members and change band settings.`,
   yesMakeAdmin: "Yes, make admin",
   keep: "Keep",
   /**

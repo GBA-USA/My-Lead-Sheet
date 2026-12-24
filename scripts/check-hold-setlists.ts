@@ -256,14 +256,18 @@ try {
     }
   });
 
-  // ---- Terry, the bandmate, starts Porch Band and Sam joins it.
+  // ---- Sam starts Porch Band and Terry joins it (so Sam, the creator, can assign setlists to Porch Band);
+  // Terry starts Terry's Band and Sam joins it (so Terry, its creator, shares Terry Set for Shared with me).
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
-  const porch = ok(await terry.call("/api/bands/create", { name: "Porch Band" }), "Terry makes Porch Band").bandId as string;
-  const code = ok(await terry.call("/api/codes", { kind: "band", bandId: porch }), "a band code").code as string;
-  ok(await appCalls("/api/bands/join", { code }), "Sam joins Porch Band");
+  const porch = ok(await appCalls("/api/bands/create", { name: "Porch Band" }), "Sam makes Porch Band").bandId as string;
+  const code = ok(await appCalls("/api/codes", { kind: "band", bandId: porch }), "a band code").code as string;
+  ok(await terry.call("/api/bands/join", { code }), "Terry joins Porch Band");
+  const terryBand = ok(await terry.call("/api/bands/create", { name: "Terry's Band" }), "Terry makes Terry's Band").bandId as string;
+  const terryCode = ok(await terry.call("/api/codes", { kind: "band", bandId: terryBand }), "Terry's band code").code as string;
+  ok(await appCalls("/api/bands/join", { code: terryCode }), "Sam joins Terry's Band");
   const terrySong = ok(
     await terry.call("/api/bands/library/share-song", {
-      bandId: porch,
+      bandId: terryBand,
       song: { chordpro: "{title: Porch Light}\n{artist: Terry}\n\n[G]Leave the porch light [C]on\n" },
       choice: "public",
       localId: 1,
@@ -273,7 +277,7 @@ try {
   ).songId as string;
   const terrySet = ok(
     await terry.call("/api/bands/library/share-setlist", {
-      bandId: porch,
+      bandId: terryBand,
       name: "Terry Set",
       songIds: [terrySong],
       tags: [],
@@ -581,7 +585,7 @@ try {
       }
       await openMenu(sharedRow("Terry Set"), "Terry Set", "mouse");
       await pick("Live");
-      await until(`location.hash === ${js(`#/live/band/${porch}/${terrySet}/0`)}`, "Live from Shared with me");
+      await until(`location.hash === ${js(`#/live/band/${terryBand}/${terrySet}/0`)}`, "Live from Shared with me");
     } finally {
       await tidy();
     }

@@ -394,19 +394,24 @@ try {
     assert.ok(!buttons.includes("Edit") && !buttons.includes("Plan a gig"), "no Edit or Plan a gig for a member who didn't share it");
     await closeShared();
 
-    const samsSet = await shareInto(null, lowTides.bandId, [], "Sam's set");
-    assert.ok(samsSet.setlistId, "Sam shares an empty setlist of his own");
-    await openShared(lowTides.bandId, "Sam's set");
+    assert.deepEqual(refusal(await appCalls("/api/bands/library/share-setlist", { bandId: lowTides.bandId, name: "Sam's set", songIds: [], tags: [], choice: "public", localId: null })), [403, "not-creator"], "Sam (non-creator) can't assign a setlist to The Low Tides");
+    const samsSet = await shareInto(null, trio, [], "Sam's set");
+    assert.ok(samsSet.setlistId, "Sam shares an empty setlist of his own into Sam's Trio");
+    await openShared(trio, "Sam's set");
     assert.ok((await buttonsIn(view)).includes("Edit"), "the sharer gets Edit");
     await openShared(trio, "Trio set");
     const admin = await buttonsIn(sharedView);
     assert.ok(admin.includes("Edit") && !admin.includes("Plan a gig"), `the admin who shared it keeps Edit; Plan a gig is not in Shared with me's view (${js(admin)})`);
     const trioCode = (await appCalls("/api/codes", { kind: "band", bandId: trio })).body.code as string;
     assert.equal((await mike.call("/api/bands/join", { code: trioCode })).status, 200, "Mike joins Sam's Trio");
-    await shareInto(mike, trio, [], "Mike's trio set");
-    await openShared(trio, "Mike's trio set");
+    assert.deepEqual(refusal(await mike.call("/api/bands/library/share-setlist", { bandId: trio, name: "Mike's trio set", songIds: [], tags: [], choice: "public", localId: null })), [403, "not-creator"], "Mike (non-creator) can't assign a setlist to Sam's Trio");
+    const mikesBand = await band(mike, "Mike's Band", []);
+    assert.equal((await appCalls("/api/bands/join", { code: mikesBand.code })).status, 200, "Sam joins Mike's Band");
+    assert.equal((await mike.call("/api/bands/make-admin", { bandId: mikesBand.bandId, userId: sam.userId })).status, 200, "Mike makes Sam an admin of Mike's Band");
+    await shareInto(mike, mikesBand.bandId, [], "Mike's trio set");
+    await openShared(mikesBand.bandId, "Mike's trio set");
     const notMine = await buttonsIn(sharedView);
-    assert.ok(!notMine.includes("Edit") && !notMine.includes("Plan a gig"), `the admin gets no Edit on a member's setlist, and no Plan a gig in Shared with me (${js(notMine)})`);
+    assert.ok(!notMine.includes("Edit") && !notMine.includes("Plan a gig"), `the admin gets no Edit on another member's setlist, and no Plan a gig in Shared with me (${js(notMine)})`);
     await closeShared();
     const rowButtons = await buttonsIn(`[...document.querySelectorAll(".shared-setlists li")].find((li) => li.textContent.includes("Mike's trio set"))`);
     assert.ok(!rowButtons.includes("Edit"), `and no Edit on its row in Setlists (${js(rowButtons)})`);
@@ -474,7 +479,9 @@ try {
       await app.until(`[...document.querySelectorAll(".setlist-name-btn")].some((b) => b.textContent.trim() === ${js(name)})`, `${name} in Mine`, 15000);
       await site.evaluate(`[...document.querySelectorAll(".setlist-name-btn")].find((b) => b.textContent.trim() === ${js(name)}).click()`);
       await builderTap("Share with a band");
-      await builderTap("The Low Tides");
+      await app.until(`!!${inBuilder("Sam's Trio")}`, "Sam's Trio in the builder", 15000);
+      assert.equal(await site.evaluate<boolean>(`!!${inBuilder("The Low Tides")}`), false, "The Low Tides (not created by Sam) is omitted from the builder band list");
+      await builderTap("Sam's Trio");
     };
     await builderFor("Steps set");
     assert.equal(await site.evaluate<boolean>(`!document.querySelector(".setlist-builder-choices")`), true, "a setlist holding a Private DM'd song can't be picked");
@@ -484,11 +491,11 @@ try {
     await builderFor("Porch set");
     await builderTap("Public");
     await builderTap("Share");
-    await app.until(`(document.querySelector(".setlist-builder-shares")?.textContent ?? "").includes("Shared with The Low Tides")`, "Porch set shared", 20000);
+    await app.until(`(document.querySelector(".setlist-builder-shares")?.textContent ?? "").includes("Shared with Sam's Trio")`, "Porch set shared", 20000);
     await site.evaluate(`document.querySelector(".setlist-builder-close").click()`);
-    await openBand(lowTides.bandId, "The Low Tides");
+    await openBand(trio, "Sam's Trio");
     const shared = await eventually(
-      async () => (await terry.call("/api/bands/library", { bandId: lowTides.bandId })).body as BandLibrary,
+      async () => (await mike.call("/api/bands/library", { bandId: trio })).body as BandLibrary,
       (library) => library.setlists.some((set) => set.name === "Porch set"),
       "Porch set reaching the band",
     );

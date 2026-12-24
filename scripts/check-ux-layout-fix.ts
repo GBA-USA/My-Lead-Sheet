@@ -208,10 +208,19 @@ try {
   const sam = await site.evaluate<{ userId: string }>(`fetch("/api/me").then((r) => r.json()).then((reply) => reply.account)`);
   assert.equal((await appCalls("/api/bands/join", { code })).status, 200, "Sam joins The Low Tides");
   const samSong = await appCalls("/api/bands/library/share-song", { bandId, song: chart("Sam Tune"), choice: "public", localId: null });
-  const samSet = await appCalls("/api/bands/library/share-setlist", { bandId, name: "Sam's set", songIds: [samSong.body.songId], tags: [], choice: "public", localId: null });
-  assert.equal(samSet.status, 200, `Sam shares a setlist (${js(samSet.body)})`);
+  const samRefused = await appCalls("/api/bands/library/share-setlist", { bandId, name: "Sam's set", songIds: [samSong.body.songId], tags: [], choice: "public", localId: null });
+  assert.deepEqual([samRefused.status, samRefused.body.error], [403, "not-creator"], `Sam (non-creator) can't assign a setlist to The Low Tides (${js(samRefused.body)})`);
   assert.equal((await terry.call("/api/bands/gig/plan", { bandId, setlistId: terrySets[0].setlistId, gigId: gigId(), name: "Saturday at the Pier", date: dayFromNow(5), lineup: [terry.userId, sam.userId], leader: terry.userId })).status, 200, "Terry plans a gig");
-  for (const n of Array.from({ length: 11 }, (_, i) => i + 1)) assert.equal((await appCalls("/api/bands/create", { name: `Sam Band ${n}` })).status, 200, `Sam makes band ${n}`);
+  let samBandId = "";
+  for (const n of Array.from({ length: 11 }, (_, i) => i + 1)) {
+    const made = await appCalls("/api/bands/create", { name: `Sam Band ${n}` });
+    assert.equal(made.status, 200, `Sam makes band ${n}`);
+    if (n === 1) samBandId = made.body.bandId as string;
+  }
+  const samOwnSong = await appCalls("/api/bands/library/share-song", { bandId: samBandId, song: chart("Sam Tune"), choice: "public", localId: null });
+  assert.equal(samOwnSong.status, 200, `Sam shares Sam Tune in Sam Band 1 (${js(samOwnSong.body)})`);
+  const samSet = await appCalls("/api/bands/library/share-setlist", { bandId: samBandId, name: "Sam's set", songIds: [samOwnSong.body.songId], tags: [], choice: "public", localId: null });
+  assert.equal(samSet.status, 200, `Sam shares a setlist in Sam Band 1 (${js(samSet.body)})`);
   const allSets = [...terrySets.map((set) => set.name), "Sam's set"].sort();
 
   const page = `document.querySelector(${js(`.band-page[data-band="${bandId}"]`)})`;
@@ -316,7 +325,7 @@ try {
     await app.until(SECTION_READY.Setlists, "the band's setlists");
     assert.deepEqual([...(await setlistRows())].sort(), allSets, "every setlist shows before the pill is on");
     assert.equal(await site.evaluate<string | null>(`${PILL}?.getAttribute("aria-pressed") ?? null`), null, "no Shared by me pill in Shared with me");
-    assert.deepEqual(await app.texts(`.shared-setlist-row[data-name="Sam's set"] .shared-setlist-by`), ["Shared by you · The Low Tides"], "Sam's own setlist reads Shared by you");
+    assert.deepEqual(await app.texts(`.shared-setlist-row[data-name="Sam's set"] .shared-setlist-by`), ["Shared by you · Sam Band 1"], "Sam's own setlist reads Shared by you");
     assert.deepEqual([...(await setlistRows())].sort(), allSets, "with no pill, everyone's setlists stay");
   });
 

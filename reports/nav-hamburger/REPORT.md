@@ -71,6 +71,17 @@ Changes: the header Back arrow becomes ☰ on every screen; the top tab row goes
   same pattern App.tsx:116 and library-lists.tsx:110 use) and check-nav-hamburger 111/114/158 (the `any`/`_id` pattern copied
   from the other checks). Left as they are: no gate reads them. Log: `…/20261224-034945-45902-lint-report.log`.
 
+## Diff against the base, file by file
+
+`git diff --name-only origin/mls-int-20261113...HEAD`: 92 files. 70 are under `reports/nav-hamburger/` (this report, edge
+cases, bite proof, 64 UI screenshots with measures, log and script). 19 are on the Owned list (src/nav-menu.tsx,
+src/nav-menu.css, src/nav-title.ts, src/App.tsx, src/route.ts (+11 lines, the two helpers only), src/library-lists.tsx,
+src/settings.tsx, src/base.css, scripts/nav-shell.ts, check-ux-layout-fix, check-ux-collapse-everywhere, check-phone-layout,
+check-learned, check-sheet-double-tap, check-settings-panel, check-signin-wall, check-screens, check-nav-hamburger), plus
+package.json with the one `check:nav-hamburger` line. 3 are outside it, each a one-for-one selector swap off the removed tab
+row or Back arrow, which named checks needed to stay green: scripts/app-page.ts (1 line), scripts/check-routes.ts
+(11 lines), scripts/check-guest-no-account.ts (2 lines, one tightened). All three are under Rule flips.
+
 ## Rule flips
 
 | Check : line | Old expectation | New expectation | Where the behaviour is now checked |
@@ -104,8 +115,8 @@ Changes: the header Back arrow becomes ☰ on every screen; the top tab row goes
   then ends the take (`scroll-timing.ts` `press` → `stop`; App.tsx then turns `edit` on, since it is `!teaching`), and the
   browser's `dblclick` from the two taps opens typing, because `onDoubleClick` (src/quick-edit.tsx:725-733) checks only that
   editing is on when the dblclick fires. With the tap pinned to an uncovered lyric it failed every time (previous session, log
-  `…-lyric-edit-2.log`). On the branch the case went red 3 times in 5 in the previous session and green 3 times in 3 in this
-  one (logs below). The bug was already on the base; the fix belongs in src/quick-edit.tsx ("Do not touch") or in the case's
+  `…-lyric-edit-2.log`). On the branch the case went red 3 times in 5 in the previous session and green 5 times in 5 in this
+  one (logs below; runs 4 and 5: 20261224-035250-45986-lyric-edit-4.log, 20261224-035735-46014-lyric-edit-5.log). The bug was already on the base; the fix belongs in src/quick-edit.tsx ("Do not touch") or in the case's
   tap point (check-lyric-edit.ts, not owned). Left as it is on the base. CI Deep verify may still show it red.
 - From an earlier session's grep (not named, not owned, unverified on Windows; CI Deep verify decides): check-nav-helpers
   165-171 (arrow/tab hide cases), check-tabs-session-end:181, check-ux-chat-rooms:150, check-ux-gig-view:278/453,
@@ -150,7 +161,7 @@ pass on the base by design (the base wall already shows nothing of the app); M10
 | check:edit-cleanup | 1 (R5 = one-copy), then 0 | 20261224-030708-43996-check_edit-cleanup.log → 20261224-034252-45663-edit-cleanup.log |
 | check:metronome-start | 0 | 20261224-030729-44033-check_metronome-start.log |
 | check:save-on-exit | 0 | 20261224-031103-44120-check_save-on-exit.log |
-| check:lyric-edit (3 runs) | 0, 0, 0 | 20261224-025922-43687-lyric-edit.log, 20261224-031527-44305-check_lyric-edit.log, 20261224-033746-45453-check_lyric-edit.log |
+| check:lyric-edit (5 runs) | 0, 0, 0, 0, 0 (runs 4-5: 20261224-035250-45986-lyric-edit-4.log, 20261224-035735-46014-lyric-edit-5.log) | 20261224-025922-43687-lyric-edit.log, 20261224-031527-44305-check_lyric-edit.log, 20261224-033746-45453-check_lyric-edit.log |
 | check:chord-edit | 0 | 20261224-032010-44498-check_chord-edit.log |
 | check:unsaved-edit-guard | 0 | 20261224-032137-44597-check_unsaved-edit-guard.log |
 | check:ux-layout-fix | 0 | 20261224-032223-44670-check_ux-layout-fix.log |

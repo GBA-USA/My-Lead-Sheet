@@ -7,7 +7,9 @@ export function toBase64Url(bytes: Uint8Array): string {
 export function fromBase64Url(text: string): Uint8Array | null {
   if (!/^[A-Za-z0-9_-]*$/.test(text) || text.length % 4 === 1) return null;
   const binary = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  // atob ignores the unused bits of the last character, so one signature would have several spellings. Only the one toBase64Url writes counts.
+  return toBase64Url(bytes) === text ? bytes : null;
 }
 
 export function utf8(text: string): Uint8Array {

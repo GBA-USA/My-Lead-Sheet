@@ -108,6 +108,9 @@ Finding (P2, state-machine): in Plan gig, an admin who did not create the band w
 - The words are a local `WORDS` entry, not an import. setlist-builder.tsx is lazy-loaded, and an import would pull it into the main bundle.
 - Reruns: the CoS note's set (build, check:import-setlist, check:ux-plan-gig-route, check:band-creator-gates) and the two other checks that open Plan gig's Setlist step with no band setlist (check:gig-date-display, check:tab-retire). Each of those checks plans as the band's creator, so none is a non-creator re-pin and none was edited. Logs for this round are in `cooks/runs/My-Lead-Sheet_mlsb-ux-band-creator-gates-fix-deep_20261224-014813/tool-logs/`.
 - Proof time: check:import-setlist took about 5.5 min here (log start 02:10:03, next log 02:15:34), under the runner's 10-minute proof cap.
+- Runner proof: `Test-FixProof` lays the fix head's changed `scripts/` and `package.json` over e248225 before it runs `check:import-setlist`. The 3 new cases therefore run on e248225 product code there (red, as at 9acbd3a) and on the fix (green). FIX-PROOF.txt names the bare script `check:import-setlist`, because the runner matches CHECK against package.json script names.
+- Where `created` comes from: Plan gig reads the band from the server on each open (src/plan-gig.tsx:111), and the Worker sets `created` from `meta.created_by === userId` (worker/room-members.ts:114, :137), the same field `asCreator` gates on. No phone cache sits between them, so the step and the server always agree.
+- Exit codes: q prints its exit line to the console, not into the log. The green import-setlist and build rows cite what the logs show ("passed", "built"), not an exit code.
 
 ## EVIDENCE
 
@@ -126,8 +129,8 @@ Finding (P2, state-machine): in Plan gig, an admin who did not create the band w
 | paperwork present (findings 1, 3, 4) | node reports/band-creator-gates/proof/repin-coverage.mjs | PASS | tool-logs/20261224-002424-39538-repin-proof-red-da189ab.log (red at da189ab, exit=1, 37 FAIL), 20261224-002425-39563-repin-proof-green-tree.log (exit=0, 39 ok) |
 | nothing else broke at da189ab | CI Deep verify run 51497999797, 194 checks | PASS | GitHub Actions run 51497999797 |
 | non-creator admin in Plan gig (deep round) | check:import-setlist, 3 new cases (red at 9acbd3a on e248225 product code) | PASS | deep run tool-logs/20261224-015117-42476-import-setlist-before.log (red, exit=1, 34 ok, 3 FAIL; the file run then differed from 9acbd3a by one doc-comment line only), 20261224-021003-43097-import-setlist.log (green at 3564cc9, 37 ok, "check:import-setlist passed") |
-| build after the deep fix | npm run build (tsc --noEmit + vite) | PASS | deep run tool-logs/20261224-020759-42983-build.log |
+| build after the deep fix | npm run build (tsc --noEmit + vite) | PASS | deep run tool-logs/20261224-020759-42983-build.log ("built in 7.45s") |
 | Plan gig route unchanged (deep round) | check:ux-plan-gig-route | PASS | deep run tool-logs/20261224-020829-43013-ux-plan-gig-route.log |
 | server gates unchanged (deep round) | check:band-creator-gates | PASS | deep run tool-logs/20261224-020927-43053-band-creator-gates.log (exit=0, 10 ok) |
-| creator's empty-band Plan gig keeps Share a setlist first and Go to Setlists | check:gig-date-display, check:tab-retire | PASS | deep run tool-logs/20261224-021534-43147-gig-date-display.log (16 ok, passed), 20261224-021610-43185-tab-retire.log (12 of 12 ok) |
+| creator's empty-band Plan gig keeps Share a setlist first and Go to Setlists | check:gig-date-display, check:tab-retire | PASS | deep run tool-logs/20261224-021534-43147-gig-date-display.log (16 ok, passed), 20261224-022517-43488-tab-retire.log (exit=0, 12 of 12 ok; this check prints no "passed" line, and the earlier 021610 run's exit was not seen) |
 | nothing else broke at the fix commit | full check set | UNPROVEN | runs once at the merge gate (fix rounds skip the full suite) |

@@ -41,7 +41,7 @@ Line numbers are at da189ab unless marked. "(unnamed)" means the file is outside
 | check-removed-member-code.ts:335-352 | after Sam loses admin, Yes on Reset link shows the server's refusal, the ask and Reset link go away, and Ann's link is not stopped | non-creator admin Ann gets `not-creator` for invite and reset; demoted creator Sam's Yes resets, and the old link answers `410 code-stopped` | flipped; the refused-reset screen is forced out, because no one who still sees Reset link is refused | same case; check-band-creator-gates 3 |
 | check-band-library.ts:144-151 | member Dana shares "Dana's warmup" (200); admin Terry editing it gets `not-yours` | Dana gets `not-creator`; creator Mike shares "Mike's warmup" in Side Project, and admin Terry still gets `not-yours` | flipped + actor swap | same; check-band-creator-gates 6, 7 |
 | check-abuse-hardening.ts:209-212 | member Sam shares setlist names with bidi and zero-width characters | creator Terry does | actor swap | same |
-| check-import-setlist.ts:408-423, 818 | Terry creates The Blue Notes, shares Friday and Sunday sets, makes Sam admin, unshares Sunday | Sam creates it, shares both sets, makes Terry admin, unshares Sunday | actor swap | same |
+| check-import-setlist.ts:408-423, 818 | Terry creates The Blue Notes, shares Friday and Sunday sets, makes Sam admin, unshares Sunday | Sam creates it, shares both sets, makes Terry admin, unshares Sunday | actor swap | same; the non-creator admin path is checked again by 3 cases the deep fix round added (Terry creates The Night Owls and The Quiet Owls, Sam is their admin) |
 | check-share-revoke.ts:150, 620, 662 | Terry creates each band; Dana, a member, shares setlists | Dana, the sharer, creates each band and makes Terry admin, so the admin-side steps keep their actor | actor swap | same |
 | check-join-links.ts:247 | "Only a band admin can do that." | "Only Terry Bass can invite to this band. Ask them for the link." | words | same |
 | check-member-confirms.ts:30 | "Make <name> an admin? Admins can invite, remove members and end gigs." | "...Admins can remove members and change band settings." | words | same; check-band-creator-gates 9 |
@@ -90,6 +90,22 @@ Cases 9 and 10 assert no horizontal scroll, tap boxes of 44 px or more, and a co
 
 - `NEVER_BAND_MINUTES` (worker/room-members.ts:260) copies the 10-year `NEVER_MINUTES` in worker/codes.ts. Not fixed: worker/codes.ts is outside this PR's files. Exporting it from codes.ts would stop the copy from drifting.
 - Q-A premise: a never-ending link that a non-creator admin made between Wave 1 and this cook now answers `code-stopped`. That matters only if Wave 1 reached players.
+- Importing a band file (worker/room-export.ts:120-147, `requireAdmin`) still lets a non-creator admin put setlists into a band. The brief defines "assign" as the share-setlist route only, so this round leaves it alone.
+- check:band-creator-gates cases 9 and 10 run the brief's widths (344, 360, 412, 884), not REVIEW.md's default 390 or tablet and desktop. The brief's list governs. The words wrap in an `account-note`.
+- One refused share tap sends `share-setlist` twice (src/share-sync.ts:345-359). This predates the PR. It is capped and nothing lands.
+- Plan gig sits in this wave's scope. The brief REJECTED "any band page change beyond the invite gating and words", but the CoS fix-round note (2026-12-24) ordered the Plan gig fix, so it is done here, not in QUESTIONS.md.
+
+## Deep fix round (2026-12-24, on top of e248225)
+
+Finding (P2, state-machine): in Plan gig, an admin who did not create the band was still offered Mine and Create a new setlist. Their share got `403 not-creator`, and the step said "The band didn't take the share. Try again later."
+
+- Tests first (9acbd3a, scripts/check-import-setlist.ts only). The fetch stub can answer `403 {error:"not-creator"}`. Three new cases put back the non-creator admin path that the actor swap at :408-423 had dropped:
+  1. "a non-creator admin's Setlist step offers only the band's setlists, says why, and plans from one". Terry creates The Night Owls, Sam joins, and Terry makes Sam admin.
+  2. "a non-creator admin in a band with no setlist: the step says none yet and why, and offers no share" (The Quiet Owls).
+  3. "a not-creator refusal of a share says who can share, never Try again later". The 403 is stubbed because the real path is out of reach once Mine is hidden. This case guards the words if a stale list ever reaches the server.
+  On e248225's product code the check was red with 34 ok and exactly these 3 FAIL.
+- Fix. src/plan-gig.tsx passes `created={band.created === true}` to `GigSetlistPick`. With `created` false, src/gig-setlist-pick.tsx hides Mine and Create and shows "Only a band's creator can share setlists to it." (the builder's `shareNotCreator` words). With no band rows it adds "No setlist in this band yet." in front. A `not-creator` refusal maps to the same words in `share`, beside `SHARE_WORDS`. Plan gig's "Share a setlist first" and Go to Setlists now show only to the creator, because a non-creator has nothing they can share from.
+- The words are a local `WORDS` entry, not an import. setlist-builder.tsx is lazy-loaded, and an import would pull it into the main bundle.
 
 ## EVIDENCE
 

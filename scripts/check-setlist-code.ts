@@ -277,6 +277,9 @@ try {
     await app.until(`document.querySelector(".band-page")?.textContent.includes("No gigs planned yet.")`, "the empty Gigs section");
     await bandTab("Members");
     await app.until(`document.querySelectorAll(".bands-members li").length === 3`, "the three members");
+    // Only the band's creator can assign a setlist to it: Sam creates Sam's Band to test sharing from the builder,
+    // and verifies The Blue Notes (created by Terry) is not offered in the picker.
+    ok(await appCalls("/api/bands/create", { name: "Sam's Band" }), "Sam makes Sam's Band");
     await openSetlistsScreen();
     await app.until(`!!${setlistRow(pFriday)}`, "the band's setlists");
     await site.evaluate(`document.querySelector(".setlists-new-btn").click()`);
@@ -290,10 +293,12 @@ try {
     await settle();
     await builderTap("Add");
     await builderTap("Share with a band");
-    await builderTap("The Blue Notes");
+    await app.until(`!!${inBuilder("Sam's Band")}`, "Sam's Band in the builder", 15000);
+    assert.equal(await site.evaluate<boolean>(`!!${inBuilder("The Blue Notes")}`), false, "The Blue Notes (not created by Sam) is omitted from the builder band list");
+    await builderTap("Sam's Band");
     await builderTap("Public");
     await builderTap("Share");
-    await app.until(`document.querySelector(".setlist-builder-shares")?.textContent.includes("Shared with The Blue Notes")`, "Shared with The Blue Notes", 20000);
+    await app.until(`document.querySelector(".setlist-builder-shares")?.textContent.includes("Shared with Sam's Band")`, "Shared with Sam's Band", 20000);
     await site.evaluate(`document.querySelector(".setlist-builder-close")?.click()`);
     await app.until(`!document.querySelector(".setlist-builder")`, "the builder to close");
     // Shared with me reads the band's setlists when Setlists opens, so open it again to see the share.

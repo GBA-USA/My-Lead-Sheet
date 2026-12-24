@@ -82,6 +82,19 @@ package.json with the one `check:nav-hamburger` line. 3 are outside it, each a o
 row or Back arrow, which named checks needed to stay green: scripts/app-page.ts (1 line), scripts/check-routes.ts
 (11 lines), scripts/check-guest-no-account.ts (2 lines, one tightened). All three are under Rule flips.
 
+Why they cannot stay as on the base (run 2026-12-24, the three files checked out from origin/mls-int-20261113 on top of HEAD,
+then restored; logs in this session's tool-logs):
+
+| Named check with the base copies of the three files | Exit | First failure |
+|---|---|---|
+| check:routes | 1 | "the real app could not run: TypeError: Cannot read properties of null (reading 'click')" (the base `closeMenu` taps `.shell-header [aria-label=Back]`, which the brief removes) — 20261224-040312-46052-base-file-check_routes.log |
+| check:guest-no-account | 1 | "shared phone: timed out waiting for the account's own app, no guest home" (waits for `[role=tablist]`, which the brief removes) — 20261224-040326-46086-base-file-check_guest-no-account.log |
+| check:nav-hamburger | 1 | "the run stopped: TypeError: Cannot read properties of null (reading 'click')" (the same `closeMenu`) — 20261224-040540-46120-base-file-check_nav-hamburger.log |
+
+So the brief's named run (check:routes, check:guest-no-account exit 0) and its removal of the tab row and Back arrow need these
+three edits. They are not a brief-confirmed exception: whoever reviews this decides whether to accept them or move them
+into the Owned list.
+
 ## Rule flips
 
 | Check : line | Old expectation | New expectation | Where the behaviour is now checked |

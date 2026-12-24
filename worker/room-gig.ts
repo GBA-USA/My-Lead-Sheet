@@ -252,7 +252,7 @@ export const gigRoom = {
     const { me } = inRoom(band.sql, planner.userId);
     if (me.role !== "admin") throw refused("not-allowed");
     const card = { kind: "gig" as const, ref: fields.gigId };
-    const text = `${fields.name} · ${gigLine(fields)}`;
+    const text = `${fields.name} · ${gigLine(fields, new Date(now))}`;
     const made = gigRow(band.sql, fields.gigId);
     if (made) return { view: viewOf(band, made), posted: chatRoom.post(band, planner, fields.gigId, text, now, card) };
     requireNotPastDate(fields.date, now);

@@ -80,3 +80,18 @@
   border-radius: 12px;
   background: var(--video-bg);
 }
+
+.creator-star {
+  color: var(--creator-star);
+  white-space: nowrap;
+}
+
+.bands-legend {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.bands-tab .bands-legend {
+  margin: 12px 16px -8px;
+}

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { plural } from "./band-library";
 import { OFFLINE, type BandSummary } from "./bands-model";
-import { listed, message, SignInToBands, Status } from "./bands-sheet";
+import { bandCounts, CreatorLegend, CreatorStar, hasCreatedBand, listed, message, SignInToBands, Status } from "./bands-sheet";
 import { bandHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
 import "./friends.css";
@@ -72,19 +71,22 @@ export function BandsTab({ me, kept, notice, onNew, onSignIn, onSignedOut }: { m
       ) : bands.length === 0 ? (
         <p className="bands-tab-note">No bands yet. Make one, or scan a bandmate's code.</p>
       ) : (
-        <ul className="song-list">
-          {bands.map((band) => (
-            <li key={band.bandId}>
-              <button type="button" className="song-row" onClick={() => (window.location.hash = bandHref(band.bandId))}>
-                <span className="song-title">{band.name}</span>
-                <span className="song-artist">
-                  {band.role === "admin" ? "Admin · " : ""}
-                  {plural(band.members, "member")}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          {hasCreatedBand(bands) ? <CreatorLegend /> : null}
+          <ul className="song-list">
+            {bands.map((band) => (
+              <li key={band.bandId}>
+                <button type="button" className="song-row" onClick={() => (window.location.hash = bandHref(band.bandId))}>
+                  <span className="song-title">
+                    {band.name}
+                    {band.created === true ? <CreatorStar /> : null}
+                  </span>
+                  <span className="song-artist">{bandCounts(band)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <button type="button" className="live-launch bands-tab-button" onClick={onNew}>
         + New band

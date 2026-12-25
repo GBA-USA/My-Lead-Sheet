@@ -53,6 +53,38 @@ export const listed = (bands: BandSummary[]) => {
   return bands;
 };
 
+/** Gold star marking a band this account created. */
+export function CreatorStar() {
+  return (
+    <>
+      {" "}
+      <span className="creator-star" role="img" aria-label="a band you created">
+        ★
+      </span>
+    </>
+  );
+}
+
+/** Second line of a band list row: members, then setlists when the server sent a count. */
+export const bandCounts = (band: Pick<BandSummary, "members" | "setlists">) =>
+  typeof band.setlists === "number" && Number.isFinite(band.setlists)
+    ? `${plural(band.members, "member")} · ${plural(band.setlists, "setlist")}`
+    : plural(band.members, "member");
+
+export const hasCreatedBand = (bands: Pick<BandSummary, "created">[]) => bands.some((band) => band.created === true);
+
+/** Shown above a band list when at least one listed band carries a creator star. */
+export function CreatorLegend() {
+  return (
+    <p className="bands-legend">
+      <span className="creator-star" aria-hidden="true">
+        ★
+      </span>{" "}
+      A band you created
+    </p>
+  );
+}
+
 export function Status({ notice, error }: { notice: string; error: string }) {
   return (
     <>
@@ -199,22 +231,25 @@ export function BandsSheet({
           ) : bands.length === 0 ? (
             <p className="account-note">No bands yet. Make one, or scan a bandmate's code.</p>
           ) : (
-            <ul className="friends-list bands-list">
-              {bands.map((item) => (
-                <li key={item.bandId}>
-                  <span>
-                    {item.name}
-                    <small>
-                      {item.role === "admin" ? "Admin · " : ""}
-                      {plural(item.members, "member")}
-                    </small>
-                  </span>
-                  <button type="button" className="account-secondary" onClick={() => onBand({ bandId: item.bandId })}>
-                    Open
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <>
+              {hasCreatedBand(bands) ? <CreatorLegend /> : null}
+              <ul className="friends-list bands-list">
+                {bands.map((item) => (
+                  <li key={item.bandId}>
+                    <span>
+                      <span className="bands-list-name">
+                        {item.name}
+                        {item.created === true ? <CreatorStar /> : null}
+                      </span>
+                      <small>{bandCounts(item)}</small>
+                    </span>
+                    <button type="button" className="account-secondary" onClick={() => onBand({ bandId: item.bandId })}>
+                      Open
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
           <form className="account-form" onSubmit={create}>
             <label className="account-field" htmlFor={nameId}>

@@ -258,6 +258,18 @@ Logs are under `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-nav-hamburger-fi
 Not run: the full suite and `npm run verify`, as the brief says. CI Deep verify has not run on this head. Touch was tested in headless
 Chrome only, not on iOS Safari.
 
+## Fix round 4 (third fix, after the independent verify at 8e7c6b0, Dec 24 2026)
+
+Goal: check:delete-tap-through passes again and check:lyric-edit stays green, with neither check edited.
+
+- **Cause.** Fix round 3 put the quick-edit `pointerdown` listener on `window`. check:delete-tap-through counts the `window` capture
+  listeners to prove that the Delete tap shield comes and goes, so one permanent extra failed 5 cases.
+- **Fix.** `src/quick-edit.tsx:395-396` adds and removes that listener on `document`. This replaces "on the window" in round 3's text.
+- **Why the order still holds.** A take ends in `press` (`src/scroll-timing.ts`), a bubble-phase listener on `#sheet-scroll`. The capture
+  phase on `document` always runs before it, so the press is still recorded while editing is off. L7b covers this.
+- **Proof.** Build, check:delete-tap-through (40 ok), check:lyric-edit (28 ok), check:nav-hamburger (20 ok) and check:guest-identity
+  (16 ok) each exit 0. Logs and the red run are in `reports/mlsb-ux-nav-hamburger-fix-third/FIX-PROOF.txt`.
+
 ## Bite proof
 
 `C:/Users/guard/AppData/Local/Temp/nh-mutants.py` applies one mutant to the live tree, builds, runs check:nav-hamburger and

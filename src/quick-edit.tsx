@@ -392,8 +392,8 @@ export function useQuickEdit(
     const onPress = () => {
       offPresses.current = [offPresses.current[1], !stateRef.current.edit];
     };
-    window.addEventListener("pointerdown", onPress, true);
-    return () => window.removeEventListener("pointerdown", onPress, true);
+    document.addEventListener("pointerdown", onPress, true);
+    return () => document.removeEventListener("pointerdown", onPress, true);
   }, []);
 
   // Sheet words stay unselectable in read mode, before the first tap. Quiet fold is only for a real tap.

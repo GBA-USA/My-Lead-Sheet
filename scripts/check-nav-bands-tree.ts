@@ -534,11 +534,11 @@ try {
       for (const theme of THEMES) {
         await evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
         await evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+        await closeMenu();
+        await openMenu();
+        await until(`!!${BANDS_TOGGLE}`, "Bands toggle");
         for (const state of ["closed", "open", "band-open"] as const) {
-          await closeMenu();
-          await openMenu();
-          await until(`!!${BANDS_TOGGLE}`, "Bands toggle");
-          if (state === "open" || state === "band-open") {
+          if (state === "open") {
             await evaluate(`${BANDS_TOGGLE}.click()`);
             await until(`${BANDS_TOGGLE}?.getAttribute("aria-expanded") === "true"`, "Bands open");
           }

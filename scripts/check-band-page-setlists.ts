@@ -32,6 +32,10 @@ import { leaveScreen } from "./nav-shell.ts";
  * R5  no read ever answers: the same, past the 15 s read limit.
  * R6  the signal comes back with a setlist open, the band answering before the library: the view, the
  *     editor and its typed text stay (390 and 360 px), also when that library read then fails.
+ * R7  a save refused because another phone saved first: the open setlist shows that phone's name, and Edit + Save works.
+ * R8  a save that landed with its answer lost: Try again is refused and the open setlist shows the landed name.
+ * R9  the library refreshes behind an open editor after another phone saved: Save, or Try again after a lost
+ *     answer, is refused and never overwrites that phone's change.
  * G1  &invite=1 for a member who can't invite.  G2 the sharer's Edit of a band-only setlist.
  * G3  the open view's code can't load.
  * UI  360/390/768/1024/1280 px, light and dark, tap boxes >= 44 px, no horizontal scroll,
@@ -608,7 +612,7 @@ try {
       el.dispatchEvent(new Event("input", { bubbles: true }));
     })()`);
     await settle();
-    assert.equal(await typedName(open), name, "the name is typed with no signal");
+    assert.equal(await typedName(open), name, "the name is typed");
   };
   const signalCase = (name: string, run: () => Promise<void>) =>
     check(name, async () => {
@@ -651,6 +655,119 @@ try {
     await site.evaluate(`window.__lib.forEach((held) => held.fails())`);
     await settle(500);
     assert.equal(await typedName(open), "Typed Lost", "the typed name once the library read fails");
+  });
+
+  // ---- Two phones on Sam's account (R7 to R9): the other phone is a direct call with the same session, which this page never hears of.
+  const REFUSED = "Someone in the band changed it first. This is the latest; make your change again.";
+  const pairBand = (await ok("/api/bands/create", { name: "Sam Two Phones" }, "Sam creates Sam Two Phones")).bandId as string;
+  const pairOpen = `${page(pairBand)}?.querySelector(".shared-setlist-open")`;
+  const pairHeading = `${pairOpen}?.querySelector(".band-setlist-view h3")?.textContent.trim()`;
+  const onServer = async (setlistId: string) =>
+    (await ok("/api/bands/library", { bandId: pairBand }, "the band's library")).setlists.find((row: { setlistId: string }) => row.setlistId === setlistId) as { name: string; rev: number; songIds: string[]; tags: string[] };
+  const otherPhoneSaves = async (setlistId: string, name: string) => {
+    const now = await onServer(setlistId);
+    await ok("/api/bands/library/edit-setlist", { bandId: pairBand, setlistId, base: now.rev, name, songIds: now.songIds, tags: now.tags }, `the other phone saves ${name}`);
+  };
+  /** Shares `setName`, opens it on the band page and types `typed` in its editor. */
+  const editOnPage = async (setName: string, typed: string) => {
+    const setlistId = (await ok("/api/bands/library/share-setlist", { bandId: pairBand, name: setName, songIds: [], tags: [], choice: "public", localId: null }, `Sam shares ${setName}`)).setlistId as string;
+    const row = `${page(pairBand)}?.querySelector('.band-setlist-row[data-name="${setName}"]')`;
+    await goBand(pairBand);
+    await app.until(`!!${row}`, `${setName} row`, 15000);
+    await site.evaluate(`${row}.click()`);
+    await app.until(`[...(${pairOpen}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Edit")`, "the open view with Edit", 15000);
+    await typeName(typed)(pairOpen);
+    return setlistId;
+  };
+  /** Tap Save, whose request lands on the server and whose answer never reaches the page. */
+  const saveLosesAnswer = async (setlistId: string, typed: string) => {
+    await site.evaluate(`(() => {
+      const real = (window.__realFetch ??= window.fetch);
+      window.fetch = async (input, init) => {
+        const reply = await real(input, init);
+        if (input === "/api/bands/library/edit-setlist") throw new TypeError("Failed to fetch");
+        return reply;
+      };
+    })()`);
+    await app.click("Save", pairOpen);
+    await app.until(`[...(${pairOpen}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Try again")`, "Try again after the lost answer", 15000);
+    await freeReads();
+    assert.equal((await onServer(setlistId)).name, typed, "the save landed on the server");
+    assert.equal(await typedName(pairOpen), typed, "the editor keeps the typed name");
+  };
+  const refusedShowing = async (name: string) => {
+    await app.until(`!!${pairOpen}?.querySelector("[role=alert]")?.textContent.includes(${js(REFUSED)})`, "the refusal words", 15000);
+    await app.until(`${pairHeading} === ${js(name)}`, `the open setlist's heading reads ${name} under the refusal words`, 10000);
+    assert.equal(await site.evaluate<boolean>(`!!${pairOpen}?.querySelector("[role=alert]")?.textContent.includes(${js(REFUSED)})`), true, "the refusal words stay beside the latest name");
+  };
+  /** Edit holds `shown`; a new name saves, and the row behind the view follows. */
+  const editsAgain = async (setlistId: string, shown: string, next: string) => {
+    await app.click("Edit", pairOpen);
+    assert.equal(await typedName(pairOpen), shown, "Edit starts from the server's name");
+    await app.click("Cancel", pairOpen);
+    await typeName(next)(pairOpen);
+    await app.click("Save", pairOpen);
+    await app.until(`!!${pairOpen}?.textContent.includes(${js(`Saved ${next}.`)})`, "the second save's words", 15000);
+    assert.equal((await onServer(setlistId)).name, next, "the second save is on the server");
+    await app.click("Back", pairOpen);
+    await app.until(`!${pairOpen} && !!${page(pairBand)}.querySelector('.band-setlist-row[data-name="${next}"]')`, "the row has the second save's name", 15000);
+  };
+  /** The page comes back into view and its library read lands behind the open editor. */
+  const refreshBehindEditor = async () => {
+    await holdReads(pairBand);
+    await comeBack();
+    await app.until(`window.__lib.length > 0 && window.__lib.every((held) => held.answered)`, "the return asks for the library", 10000);
+    await site.evaluate(`window.__lib.forEach((held) => held.works())`);
+    await settle(500);
+    await freeReads();
+  };
+  /** Taps `button` and waits for its answer, good or refused; the other phone's name must still be on the server. */
+  const neverOverwrites = async (button: string, setlistId: string, other: string) => {
+    await app.click(button, pairOpen);
+    await app.until(`!!${pairOpen}?.textContent.includes(${js(REFUSED)}) || !!${pairOpen}?.textContent.includes("Saved ")`, "an answer to the save", 15000);
+    assert.equal((await onServer(setlistId)).name, other, "the other phone's change is still on the server");
+    await refusedShowing(other);
+  };
+
+  for (const width of [390, 360]) {
+    await signalCase(`R7 ${width} px: a save refused because another phone saved first shows that phone's name, and Edit then saves`, async () => {
+      await size(width);
+      const other = `Other Phone ${width}`;
+      const setlistId = await editOnPage(`Old Porch ${width}`, `Mine ${width}`);
+      await otherPhoneSaves(setlistId, other);
+      await app.click("Save", pairOpen);
+      await refusedShowing(other);
+      await editsAgain(setlistId, other, `Second Try ${width}`);
+    });
+
+    await signalCase(`R8 ${width} px: a save landed and its answer was lost, so Try again is refused and shows the landed name`, async () => {
+      await size(width);
+      const landed = `Landed ${width}`;
+      const setlistId = await editOnPage(`Lost Porch ${width}`, landed);
+      await saveLosesAnswer(setlistId, landed);
+      await app.click("Try again", pairOpen);
+      await refusedShowing(landed);
+      await editsAgain(setlistId, landed, `After Landed ${width}`);
+    });
+
+    await signalCase(`R9 ${width} px: the library refreshes behind the open editor after another phone saved, and Save never overwrites it`, async () => {
+      await size(width);
+      const other = `Behind Phone ${width}`;
+      const setlistId = await editOnPage(`Quiet Porch ${width}`, `Stale ${width}`);
+      await otherPhoneSaves(setlistId, other);
+      await refreshBehindEditor();
+      assert.equal(await typedName(pairOpen), `Stale ${width}`, "the typed name stays through the refresh");
+      await neverOverwrites("Save", setlistId, other);
+      await editsAgain(setlistId, other, `Behind Again ${width}`);
+    });
+  }
+
+  await signalCase("R9 lost answer: another phone saves and the library refreshes before Try again, which never overwrites it", async () => {
+    const setlistId = await editOnPage("Twice Porch", "Twice Landed");
+    await saveLosesAnswer(setlistId, "Twice Landed");
+    await otherPhoneSaves(setlistId, "Twice Other");
+    await refreshBehindEditor();
+    await neverOverwrites("Try again", setlistId, "Twice Other");
   });
 
   await check("G3 the open view's code can't load: the note says so with Back, and it opens once the signal is back", async () => {

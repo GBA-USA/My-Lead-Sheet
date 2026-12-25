@@ -119,16 +119,33 @@ Commits: `2895752` (R6 cases first), `9b60a1e` (fix, `src/band-page.tsx` only), 
 | `check:import-setlist`, fixed | 0 | 37 of 37 ok | `reports/band-page-setlists/logs/check-import-setlist-fixround4.log` |
 | `check:band-dead-ends`, fixed | 0 | 6 of 6 ok | `reports/band-page-setlists/logs/check-band-dead-ends-fixround4.log` |
 | `check:import-setlist`, mutant `rows: judged ? read.rows : []` in `src/library-lists.tsx` | 1 | 1 FAIL: the restored assert | `reports/band-page-setlists/logs/bite-import-setlist-fixround4.log` |
-| `check:ux-band-page`, fixed | not saved | 21 of 21 ok, ends "passed" | `reports/band-page-setlists/logs/check-ux-band-page-fixround4.log` |
+| `check:ux-band-page`, fixed | 0, read from the log | 21 of 21 ok, ends "passed" | `reports/band-page-setlists/logs/check-ux-band-page-fixround4.log` |
 | `check:tab-retire`, fixed | not saved | 12 of 12 ok, no FAIL line | `reports/band-page-setlists/logs/check-tab-retire-fixround4.log` |
-| `check:e2e-walks`, fixed | not saved | 22 ok lines, ends "passed" | `reports/band-page-setlists/logs/check-e2e-walks-fixround4.log` |
+| `check:e2e-walks`, fixed | 0, read from the log | 22 ok lines, ends "passed" | `reports/band-page-setlists/logs/check-e2e-walks-fixround4.log` |
 
-The three fixed-source checks above the mutant row ran at the same time as the mutant, which had its own scratch worktree, now removed. The last three checks ran together afterwards, because they also cover `src/band-page.tsx`. Their logs hold no exit code, so the result comes from their ok and FAIL lines. `npm run verify` and the other checks were not run in this round, per the brief.
+The three fixed-source checks above the mutant row ran at the same time as the mutant, which had its own scratch worktree, now removed. The last three checks ran together afterwards, because they also cover `src/band-page.tsx`. Their logs hold no exit code. `check:ux-band-page` and `check:e2e-walks` print their closing "passed" line only when they exit 0, so that line gives the code. `check:tab-retire` prints no closing line, so its result comes from its ok and FAIL lines. `npm run verify` and the other checks were not run in this round, per the brief.
 
 ### Not fixed, and why
 
 - The reviewer's other P3 nits are untouched, because the brief limits this round to the findings above.
 - Seen while reading, not run: `BandOpen.save` in `src/shared-setlists.ts` sends the revision of the newest row, not the one the editor opened on. A player who edits the same setlist on two phones could overwrite the newer change without being told. This was already possible when the library answered first. Keeping the editor open makes it possible when the band answers first too. CoS to decide.
+
+## Fix round 5 (third fix, verify of 3a557ab failed)
+
+The full report and FIX-PROOF.txt are in `reports/mlsb-ux-band-page-setlists-fix-third/`.
+
+| Finding | Answer |
+|---|---|
+| 1. P2: after a refused save the band page keeps the old setlist and refuses every later save | **FIXED.** The open setlist shows the row it reads after the refusal, and the band page reads its library again. R7 and R8 cover it at 390 and 360 px. |
+| P3: a refresh behind the open editor lets Save overwrite another phone's change | **FIXED.** Save sends the revision the editor opened on. R9 covers it at 390 and 360 px, and after a lost answer. |
+| Nit: fix round 4 rows said "exit not saved" | **FIXED** in the round 4 table and the EVIDENCE table. |
+
+| Run | Exit | Result |
+|---|---|---|
+| `check:band-page-setlists`, new cases on the 3a557ab source | 1 | 29 ok, 7 FAIL: R7, R8 and R9 |
+| `npm run build`, fixed | 0 | clean |
+| `check:band-page-setlists`, fixed | 0 | 36 of 36 ok |
+| `check:shared-setlists`, fixed | 0 | 14 of 14 ok |
 
 ## Check exit codes
 
@@ -255,4 +272,4 @@ See also `reports/band-page-setlists/EDGE-CASES-row.md`.
 | routes, &invite=1, unlinked Songs/Gigs | `check:band-page-setlists` P7, P8, P9, `check:routes`, `check:tab-retire`, `check:nav-helpers`, `check:settings-panel`, `check:save-on-exit` | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log`, `reports/band-page-setlists/logs/check-routes-fixround2.log`, `reports/band-page-setlists/logs/check-tab-retire-fixround2.log`, `reports/band-page-setlists/logs/check-nav-helpers-fixround2.log`, `reports/band-page-setlists/logs/check-settings-panel-fixround2.log`, `reports/band-page-setlists/logs/check-save-on-exit-fixround2.log` |
 | Members Creator label + actions | `check:band-page-setlists` P10, P11, P13, `check:bands`, `check:hold-members`, `check:display-name-clean`, `check:band-move` | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log`, `reports/band-page-setlists/logs/check-bands-fixround2.log`, `reports/band-page-setlists/logs/check-hold-members-fixround2.log`, `reports/band-page-setlists/logs/check-display-name-clean-fixround2.log`, `reports/band-page-setlists/logs/check-band-move-fixround2.log` |
 | App.tsx net-zero | `check:edit-cleanup`, `check:metronome-start` G1, `check:one-copy` (`src/App.tsx` +1/-1, 434 lines) | PASS | `reports/band-page-setlists/logs/check-edit-cleanup-fixround2.log`, `reports/band-page-setlists/logs/check-metronome-start-fixround2.log`, `reports/band-page-setlists/logs/check-one-copy-fixround2.log` |
-| nothing else broke | Fix round 4 reran only `npm run build`, `check:band-page-setlists`, `check:import-setlist` and `check:band-dead-ends`, all `EXIT=0`, plus `check:ux-band-page`, `check:tab-retire` and `check:e2e-walks`, all with no FAIL line (exit codes not saved). Fix round 3 reran only `npm run build`, `check:band-page-setlists` and `check:band-dead-ends`, all `EXIT=0`. The rest is from fix round 2, before `c48ab1b`: `npm run build`, all 11 CoS-authorized re-pinned CI checks, all 25 queue checks, `check:edit-cleanup`, and UI proof all `EXIT=0` (38/38 green). CI Deep verify on the fix is pending at the merge gate | PASS for the reruns, UNPROVEN for the rest on the fixed source | `reports/band-page-setlists/logs/build-fixround3.log`, `reports/band-page-setlists/logs/check-band-page-setlists-fixround3.log`, `reports/band-page-setlists/logs/check-band-dead-ends-fixround3.log`, `reports/band-page-setlists/logs/build-fixround2.log`, `reports/band-page-setlists/logs/check-e2e-walks-fixround2.log`, `reports/band-page-setlists/logs/check-chordpro-phone-fixround2.log`, `reports/band-page-setlists/logs/check-session-end-fixround2.log` |
+| nothing else broke | Fix round 4 reran only `npm run build`, `check:band-page-setlists`, `check:import-setlist` and `check:band-dead-ends`, all `EXIT=0`, plus `check:ux-band-page`, `check:tab-retire` and `check:e2e-walks`, all with no FAIL line (the first and last end "passed", which they print only on exit 0; the `check:tab-retire` exit code was not saved). Fix round 3 reran only `npm run build`, `check:band-page-setlists` and `check:band-dead-ends`, all `EXIT=0`. The rest is from fix round 2, before `c48ab1b`: `npm run build`, all 11 CoS-authorized re-pinned CI checks, all 25 queue checks, `check:edit-cleanup`, and UI proof all `EXIT=0` (38/38 green). CI Deep verify on the fix is pending at the merge gate | PASS for the reruns, UNPROVEN for the rest on the fixed source | `reports/band-page-setlists/logs/build-fixround3.log`, `reports/band-page-setlists/logs/check-band-page-setlists-fixround3.log`, `reports/band-page-setlists/logs/check-band-dead-ends-fixround3.log`, `reports/band-page-setlists/logs/build-fixround2.log`, `reports/band-page-setlists/logs/check-e2e-walks-fixround2.log`, `reports/band-page-setlists/logs/check-chordpro-phone-fixround2.log`, `reports/band-page-setlists/logs/check-session-end-fixround2.log` |

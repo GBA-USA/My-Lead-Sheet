@@ -95,6 +95,7 @@ export function BandSetlists({ me, bandId, bandName, setlists, offline, onChange
           setOpenId(null);
           onChanged?.();
         }}
+        onChanged={onChanged}
       />
     );
   }

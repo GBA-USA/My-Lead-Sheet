@@ -50,6 +50,8 @@ export type SharedAreaProps = {
   open: SharedOpen | null;
   onOpen: (key: string) => void;
   onClose: () => void;
+  /** The open band setlist read the band's library after a save, so a page with its own copy of the rows reads it too. */
+  onChanged?: () => void;
 };
 
 const WORDS = {
@@ -77,8 +79,8 @@ const matches = (texts: string[], query: string) => {
 };
 
 /** The section of rows, or the one setlist `open` read-only. Only the sharer of a legacy band setlist edits, from its view. */
-export function SharedSetlistsArea({ userId, rows, friends, songs, ready, judged, offline, query, mark, open, onOpen, onClose }: SharedAreaProps) {
-  if (open?.kind === "band") return h(BandOpen, { row: open.row, userId, onBack: onClose });
+export function SharedSetlistsArea({ userId, rows, friends, songs, ready, judged, offline, query, mark, open, onOpen, onClose, onChanged }: SharedAreaProps) {
+  if (open?.kind === "band") return h(BandOpen, { row: open.row, userId, onBack: onClose, onChanged });
   if (open) return h(FriendOpen, { setlist: open.setlist, songs, onBack: onClose });
   return h(SharedSetlists, { userId, rows, friends, ready, judged, offline, query, mark, onOpen });
 }
@@ -251,7 +253,7 @@ function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[
  * A band setlist: read-only, its songs read from the phone, Live and Show code. Its sharer gets Edit when no setlist of
  * theirs feeds it (`localId` null, a legacy band setlist); a row their own setlist follows changes under Mine.
  */
-function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string; onBack: () => void }) {
+function BandOpen({ row, userId, onBack, onChanged }: { row: SharedSetlist; userId: string; onBack: () => void; onChanged?: () => void }) {
   const phone = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
   /** The band's songs on this phone; null until the read settles, so no song shows as missing while it loads. */
   const [held, setHeld] = useState<CachedBandSong[] | null>(null);
@@ -261,7 +263,9 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
   const [busy, setBusy] = useState(false);
   /** The last save had no answer: the editor keeps the edits and its submit says Try again. */
   const [unanswered, setUnanswered] = useState(false);
-  /** What this view's last good save returned, shown until the phone's row catches up with its rev. */
+  /** The rev the open editor started from, so a refresh behind it never passes off its older text as a change to newer rows. */
+  const [editBaseRev, setEditBaseRev] = useState<number | null>(null);
+  /** What this view's last save, or the library read after it, returned: shown until `row` catches up with its rev. */
   const [fresh, setFresh] = useState<BandSetlist | null>(null);
   useEscape(onBack);
   const setlist = fresh && fresh.setlistId === row.setlist.setlistId && fresh.rev > row.setlist.rev ? fresh : row.setlist;
@@ -287,8 +291,15 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
    */
   const hold = (setlists: BandSetlist[]) => (heldFor(userId) ? holdSharedSetlists(userId, row.bandId, row.bandName, setlists) : undefined);
 
-  /** The band's setlists as the server has them now, onto the phone, so this view and its row show the latest. */
-  const latest = () => read<WireBandLibrary>("/api/bands/library", { bandId: row.bandId }).then((library) => hold(library.setlists));
+  /** The band's setlists as the server has them now: into this view, onto the phone, and to the page through `onChanged`. */
+  const latest = async () => {
+    const library = await read<WireBandLibrary>("/api/bands/library", { bandId: row.bandId });
+    const now = library.setlists.find((item) => item.setlistId === row.setlist.setlistId);
+    if (now) setFresh(now);
+    const holding = hold(library.setlists);
+    onChanged?.();
+    await holding;
+  };
 
   /** The saved setlist into this band's rows on the phone, in place of an older rev, so its row and the next Edit have it even when `latest()` fails. */
   const onPhone = async (done: BandSetlist) => {
@@ -299,7 +310,7 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
   };
 
   /**
-   * Saves against the rev this view shows. `read()` gives up at READ_TIMEOUT_MS with no answer (src/within.ts), which keeps
+   * Saves against the rev the editor opened on. `read()` gives up at READ_TIMEOUT_MS with no answer (src/within.ts), which keeps
    * the edits for Try again; a refusal shows why and the latest. A save that landed unseen comes back `changed`, not twice.
    * A good save shows its reply at once and puts it on the phone before `latest()`, so a failed follow-up read keeps it.
    */
@@ -307,11 +318,12 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
     setBusy(true);
     setError("");
     setSaved("");
-    read<BandSetlist>("/api/bands/library/edit-setlist", { bandId: row.bandId, setlistId: setlist.setlistId, base: setlist.rev, ...fields })
+    read<BandSetlist>("/api/bands/library/edit-setlist", { bandId: row.bandId, setlistId: setlist.setlistId, base: editBaseRev ?? setlist.rev, ...fields })
       .then(
         (done) => {
           setUnanswered(false);
           setEditing(false);
+          setEditBaseRev(null);
           setFresh(done);
           setSaved(`Saved ${done.name}.`);
           return onPhone(done)
@@ -323,6 +335,7 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
           if (unreachable(caught)) return setUnanswered(true);
           setUnanswered(false);
           setEditing(false);
+          setEditBaseRev(null);
           return latest();
         },
       )
@@ -343,6 +356,7 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
         onSave: save,
         onCancel: () => {
           setEditing(false);
+          setEditBaseRev(null);
           setUnanswered(false);
           setError("");
         },
@@ -374,6 +388,7 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
         ? () => {
             setError("");
             setSaved("");
+            setEditBaseRev(setlist.rev);
             setEditing(true);
           }
         : undefined,

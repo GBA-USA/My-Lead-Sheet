@@ -86,9 +86,7 @@ export function NavBandsRow({
     cache = null;
   }
 
-  const [loaded, setLoaded] = useState<{ userId: string; bands: BandSummary[] } | null>(() =>
-    ownerId && cache?.userId === ownerId ? cache : null,
-  );
+  const [, setTick] = useState(0);
   const [bandsOverride, setBandsOverride] = useState<boolean | null>(null);
   const [bandOverrides, setBandOverrides] = useState<Record<string, boolean>>({});
 
@@ -108,7 +106,7 @@ export function NavBandsRow({
           if (cancelled) return;
           const list = Array.isArray(reply.bands) ? reply.bands : [];
           cache = { userId: me, bands: list };
-          setLoaded({ userId: me, bands: list });
+          setTick((n) => n + 1);
         },
         () => {
           // Offline or error: keep any cached list, else remain a plain Bands button. Never block the menu.
@@ -123,14 +121,7 @@ export function NavBandsRow({
     };
   }, [open, me]);
 
-  const bands =
-    ownerId === null
-      ? null
-      : loaded?.userId === ownerId
-        ? loaded.bands
-        : cache?.userId === ownerId
-          ? cache.bands
-          : null;
+  const bands = ownerId !== null && cache?.userId === ownerId ? cache.bands : null;
 
   const bandsButton = (
     <button

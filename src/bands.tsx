@@ -77,8 +77,8 @@ export function BandsTab({ me, kept, notice, onNew, onSignIn, onSignedOut }: { m
             {bands.map((band) => (
               <li key={band.bandId}>
                 <button type="button" className="song-row" onClick={() => (window.location.hash = bandHref(band.bandId))}>
-                  <span className="song-title">
-                    {band.name}
+                  <span className="bands-title-row">
+                    <span className="song-title">{band.name}</span>
                     {band.created === true ? <CreatorStar /> : null}
                   </span>
                   <span className="song-artist">{bandCounts(band)}</span>

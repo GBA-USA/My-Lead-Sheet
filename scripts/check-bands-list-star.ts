@@ -194,6 +194,14 @@ try {
     await closeSheet();
   });
 
+  await check("S1b: tab .song-title keeps exact band name without the creator star glyph", async () => {
+    await openTab();
+    const titles = await site.evaluate<string[]>(`[...document.querySelectorAll(".bands-tab .song-title")].map((el) => el.textContent?.trim() ?? "")`);
+    assert.ok(titles.includes("Sam Solo"), `expected .bands-tab .song-title to contain exact "Sam Solo" (got ${js(titles)})`);
+    assert.ok(titles.includes("Blue Notes"), `expected .bands-tab .song-title to contain exact "Blue Notes" (got ${js(titles)})`);
+    assert.ok(titles.every((t) => !t.includes("★")), `expected no star glyph inside .song-title (got ${js(titles)})`);
+  });
+
   await check("S2 (with created): legend exact words present in tab and sheet", async () => {
     await openTab();
     assert.deepEqual(await legendOf(".bands-tab"), [LEGEND_TEXT], "legend exact words in tab");

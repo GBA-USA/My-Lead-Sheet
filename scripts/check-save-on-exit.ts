@@ -1208,14 +1208,14 @@ try {
       requestAnimationFrame(tick);
     })`, `the question to hold still over ${what}`);
   const MEMBERS = `#/band/${late.bandId}?s=members`;
-  /** Leave a changed own song by typing `hash`; the band page lands on its members section and the question holds over it. */
+  /** Leave a changed own song by typing `hash`; the band page keeps its typed address and the question holds over it. */
   async function leaveByTyping(hash: string) {
     await openSong(TRAIN);
     await keyUp();
     await evaluate(`location.hash = ${js(hash)}; 0`);
-    await steady(MEMBERS, `the band page typed as ${hash}`);
+    await steady(hash, `the band page typed as ${hash}`);
     const shown = await question();
-    expect(shown?.title === TRAIN_TITLE, `over ${MEMBERS} the question reads ${js(shown)}`);
+    expect(shown?.title === TRAIN_TITLE, `over ${hash} the question reads ${js(shown)}`);
   }
   for (const [id, label, hash] of [
     ["X23 typed-band-plain", "#/band/<id> with no query", `#/band/${late.bandId}`],

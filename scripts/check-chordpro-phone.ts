@@ -1435,10 +1435,10 @@ try {
     assert.deepEqual(await ui.texts(".band-library-songs .band-library-name"), ["P14 Legacy Song"], "title search finds legacy song");
     await setInput(`.band-library-tools input`, "");
 
-    // Verify IndexedDB bandSongs stored { chordpro } as the reply gave it
+    // Verify IndexedDB bandSongs stored { chordpro } as the reply gave it (open without pinning version 2, since band Setlists upgrades mls-phone to 3)
     await ui.until(
       `(async () => {
-        const db = await new Promise((res, rej) => { const r = indexedDB.open("mls-phone", 2); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+        const db = await new Promise((res, rej) => { const r = indexedDB.open("mls-phone"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
         const row = await new Promise((res, rej) => { const r = db.transaction("bandSongs", "readonly").objectStore("bandSongs").get(${js(`${p14BandId}/${idText}`)}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
         db.close();
         return typeof row?.song?.chordpro === "string";
@@ -1458,9 +1458,8 @@ try {
       assert.ok((await ui.text(".sheet .chart")).includes(lyric), `${title} chart renders lyrics`);
     }
 
-    // Named in band setlist
-    await s.evaluate(`location.hash = ${js(`#/band/${p14BandId}?s=setlists`)}`);
-    // The old link opens Setlists > Shared with me (cook band-setlists-tab-retire); the set's songs are in its opened view.
+    // Named in band setlist (re-pin band-page-setlists: Shared with me is at #/setlists?band=<id>)
+    await s.evaluate(`location.hash = ${js(`#/setlists?band=${p14BandId}`)}`);
     await ui.until(`!!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row[data-name='P14 Mixed Set']")`, "band setlist shown");
     await s.evaluate(`document.querySelector(".shared-setlist-row[data-name='P14 Mixed Set']").click()`);
     await ui.until(`(document.querySelector(".shared-setlist-open .band-setlist-songs")?.textContent ?? "").includes("P14 Legacy Song")`, "the set's songs", 15000);
@@ -1724,7 +1723,16 @@ try {
     const bomCrlf = `\uFEFF${plain.replaceAll("\n", "\r\n")}`;
     await s.evaluate(`(async () => {
       localStorage.setItem("leadSheetsPhoneOwner", ${js(samUserId)});
-      const db = await new Promise((res, rej) => { const r = indexedDB.open("mls-phone", 2); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+      const db = await new Promise((res, rej) => {
+        const r = indexedDB.open("mls-phone", 3);
+        r.onupgradeneeded = () => {
+          for (const name of ["bandSongs", "gigPacks", "syncHistory", "sharedSetlists"]) {
+            if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name);
+          }
+        };
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
       await new Promise((res, rej) => {
         const tx = db.transaction(["bandSongs", "gigPacks"], "readwrite");
         tx.objectStore("bandSongs").put({ bandId: "band_p18", bandName: "P18 Band", songId: "s_bom", song: { chordpro: ${js(bomCrlf)} }, sharedAs: "public", updatedAt: 1 }, "band_p18/s_bom");

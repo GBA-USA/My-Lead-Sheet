@@ -6,9 +6,9 @@ import { appPage, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import {
   BAND_SECTION_NAMES,
+  bandInviteButton,
   bandPageReady,
   bandSectionNames,
-  bandSectionTab,
   bandSectionSelected,
   inviteShown,
   openBandInvite,
@@ -98,7 +98,7 @@ try {
       await app.until(bandSectionSelected(bandId, name), `the ${name} section selected`);
       const at = await hash();
       const lower = name.toLowerCase();
-      assert.ok(at === `#/band/${bandId}?s=${lower}` || (name === "Songs" && at === `#/band/${bandId}`), `${name} lands on its route (at ${at})`);
+      assert.ok(at === `#/band/${bandId}?s=${lower}` || (name === "Setlists" && at === `#/band/${bandId}`), `${name} lands on its route (at ${at})`);
       for (const other of BAND_SECTION_NAMES) {
         if (other !== name) assert.equal(await site.evaluate<boolean>(bandSectionSelected(bandId, other)), false, `${other} is not selected while ${name} is open`);
       }
@@ -116,7 +116,7 @@ try {
   });
 
   await check("a tab that is not there throws instead of passing quietly", async () => {
-    await assert.rejects(openBandSection(site, "no-such-band", "Chat"), /no Chat tab/);
+    await assert.rejects(openBandSection(site, "no-such-band", "Chat"), /no Chat section/);
     assert.equal(await hash(), `#/band/${bandId}?s=members`, "nothing moved");
   });
 
@@ -171,12 +171,12 @@ try {
     refuses(["#/songs", `!!document.querySelector(".song-list")`, "My Songs"], hideWith(`.nav-menu-panel [data-nav=setlists] { visibility: hidden !important; }`), () => openSection(site, "setlists"), /no menu row setlists/),
   );
 
-  await check("a band tab inside a band-tabs bar that is not shown throws instead of being clicked", () =>
-    refuses(BAND_SCREEN, hideWith(`.band-tabs { display: none !important; }`), () => openBandSection(site, bandId, "Chat"), /no Chat tab/),
+  await check("a band page that is not shown throws instead of navigating", () =>
+    refuses(BAND_SCREEN, hideWith(`.band-page { display: none !important; }`), () => openBandSection(site, bandId, "Chat"), /no Chat section/),
   );
 
-  await check("a band tab marked aria-disabled throws instead of being clicked", () =>
-    refuses(BAND_SCREEN, ariaDisable(bandSectionTab(bandId, "Gigs")), () => openBandSection(site, bandId, "Gigs"), /no Gigs tab/),
+  await check("a band button marked aria-disabled throws instead of being clicked", () =>
+    refuses(BAND_SCREEN, ariaDisable(bandInviteButton("qr")), () => openBandInvite(site, "qr"), /no Show as QR button on the band page/),
   );
 
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));

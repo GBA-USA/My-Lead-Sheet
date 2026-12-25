@@ -227,10 +227,10 @@ try {
   });
 
   const page = `document.querySelector(${js(`.band-page[data-band="${bandId}"]`)})`;
-  // The band's setlists are under Setlists > Shared with me (cook band-setlists-tab-retire): ROW is that row's list item.
+  // Setlists > Shared with me holds the band's setlists at #/setlists?band=<id> (re-pin band-page-setlists): ROW is that row's list item.
   const ROW = `document.querySelector(${js(`.shared-setlists[data-ready=true] .shared-setlist-row[data-key="${bandId}/${setlistId}"]`)})?.closest("li")`;
   const openSetlists = async () => {
-    await go(`#/band/${bandId}?s=setlists`, `!!${ROW}`, "the band's Setlists");
+    await go(`#/setlists?band=${bandId}`, `!!${ROW}`, "the band's Setlists");
   };
 
   await check("1. a band setlist row at 390x844 keeps the name button at least 180px wide; the title does not wrap one letter per line; Show code, Plan a gig and Edit stay tappable", async () => {

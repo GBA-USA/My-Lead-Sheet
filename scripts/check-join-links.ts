@@ -305,8 +305,8 @@ try {
     await copyOn(`document.querySelector(".friends-sheet")`, "friend Share link");
     await app.click("✕", `document.querySelector(".friends-sheet")`);
 
-    // The band's setlists are under Setlists > Shared with me (cook band-setlists-tab-retire); Show code is in the opened view.
-    await site.evaluate(`location.hash = ${js(`#/band/${lowTides}?s=setlists`)}`);
+    // Re-pin (band-page-setlists): Setlists > Shared with me is at #/setlists?band=<id>; Show code is in the opened view.
+    await site.evaluate(`location.hash = ${js(`#/setlists?band=${lowTides}`)}`);
     const harbor = `document.querySelector(${js(`.shared-setlists[data-ready=true] .shared-setlist-row[data-key="${lowTides}/${setlistId}"]`)})`;
     await waitFor(`!!${harbor}`, "the Harbor set row");
     await site.evaluate(`${harbor}.click()`);
@@ -455,7 +455,7 @@ try {
       await waitFor(`!!document.querySelector(".shared-setlist-open .band-setlist-view")`, "the opened band setlist");
     };
     await site.evaluate(`location.hash = "#/songs"`);
-    await site.evaluate(`location.hash = ${js(`#/band/${lowTides}?s=setlists`)}`);
+    await site.evaluate(`location.hash = ${js(`#/setlists?band=${lowTides}`)}`);
     await waitFor(`!!${row(emptyId)} && !!${row(setlistId)}`, "the Harbor and Empty set rows");
     await openRow(emptyId);
     assert.ok(!(await site.evaluate<string[]>(`[...${view}.querySelectorAll("button")].map((b) => b.textContent.trim())`)).includes("Show code"), "an empty setlist has no Show code");
@@ -500,7 +500,7 @@ try {
       await waitFor(`!!document.querySelector(".band-page .codes-link")`, "the invite link");
       await fitsAt(width, "the invite page");
       await site.evaluate(`location.hash = "#/songs"`);
-      await site.evaluate(`location.hash = ${js(`#/band/${lowTides}?s=setlists`)}`);
+      await site.evaluate(`location.hash = ${js(`#/setlists?band=${lowTides}`)}`);
       const harborRow = `document.querySelector(${js(`.shared-setlists[data-ready=true] .shared-setlist-row[data-key="${lowTides}/${setlistId}"]`)})`;
       await waitFor(`!!${harborRow}`, "the Harbor set row");
       await site.evaluate(`${harborRow}.click()`);

@@ -1,7 +1,7 @@
 import { useEffect, useId, useReducer, useState, useSyncExternalStore } from "react";
 import { plural } from "./band-library";
 import { bandSong } from "./band-setlist-view";
-import { BandStatusFaces } from "./band-status";
+import { BandStatusDoor } from "./band-status";
 import { playersFrom } from "./band-status-model";
 import type { BandView } from "./bands-model";
 import { feedOf, opensTonight, staleNote, TonightsPlayers, useRosterCopy, withCheckIn } from "./gig-check-in";
@@ -417,7 +417,7 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
       ) : null}
       <div className="band-status-slot">
         {opened && band ? (
-          <BandStatusFaces
+          <BandStatusDoor
             players={withCheckIn(playersFrom(opened, band, me), roster)}
             status={status}
             admin={band.role === "admin"}

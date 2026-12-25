@@ -3,53 +3,33 @@ html {
   --band-status-amber-mark: "!";
 }
 
-.band-status-faces {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap);
-}
-
-.band-status-face {
+.band-status-door {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: var(--touch);
-  height: var(--touch);
+  min-width: var(--touch);
   min-height: var(--touch);
-  padding: 0;
-  border: 2px solid var(--border);
-  border-radius: 50%;
+  padding: 0 16px;
+  border: var(--control-border);
+  border-radius: 999px;
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: var(--band-status-font);
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
   cursor: pointer;
 }
 
-.band-status-faces .band-status-face.band-status-face-leader {
-  border-color: var(--accent);
+.band-status-door.band-status-door-amber {
+  border: 2px dashed var(--danger);
+  color: var(--danger);
 }
 
-span.band-status-face {
-  cursor: default;
-}
-
-.band-status-faces .band-status-face.band-status-face-steady {
-  border-color: var(--text);
-}
-
-.band-status-faces .band-status-face.band-status-face-grey {
-  border-style: dotted;
-  border-color: var(--text-dim);
-  color: var(--text-dim);
-}
-
-.band-status-faces .band-status-face.band-status-face-amber {
-  border-style: dashed;
-  border-color: var(--danger);
-  background: transparent;
+.band-status-door.band-status-door-amber::before {
+  content: var(--band-status-amber-mark);
+  margin-right: 6px;
+  font-weight: 800;
 }
 
 .band-status-sheet {

@@ -1,0 +1,11 @@
+
+> lead-sheets@0.1.0 check:band-dead-ends
+> tsc -p worker && node --experimental-strip-types scripts/check-band-dead-ends.ts
+
+ok   malformed band id: #/band/abc, a 200-character id, a trailing slash and ?query show the band-gone page and Back to bands; a well-formed missing id still lands on Bands
+ok   500 try again: /api/bands/open answering 500 shows the page with a Try again that reads the band again, not Loading and not the gone page
+ok   busy with nothing held: /api/bands/open refused 429 busy, with no band and no cache, shows the words with Try again and Back to bands, not Loading
+ok   never answers:/api/bands/open with no answer keeps the header and the offline words, not the gone page
+ok   sign out mid-read: Sign out on a band page with slow band reads shows no "not in this band" words, with PREVIEW_OPEN_ACCESS=1 and without it
+ok   removed after a shared-phone switch: Jon opens the band and signs out, Kim (a real member) opens it on the same phone, the admin removes Kim, and Kim lands on Bands with the not-a-member words
+check:band-dead-ends passed

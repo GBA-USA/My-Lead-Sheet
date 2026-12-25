@@ -84,6 +84,49 @@ The brief says to touch nothing outside the failing items, so these review nits 
 
 One more gap came from reading the code and was not run. If `/api/bands/library` is refused with a status under 500, such as 429, while the band itself was read, the page would show the refusal words above `Loading…` with no `Try again`. The base has the same path on Songs. The findings do not name it.
 
+## Fix round 4 (verify of 556129d failed)
+
+Goal: a setlist open on the band page, and any typed edits in it, survive the signal coming back, and the removed Shared with me assert is back in `check:import-setlist`.
+
+Commits: `2895752` (R6 cases first), `9b60a1e` (fix, `src/band-page.tsx` only), `67d5302` (restored assert), then this paperwork commit.
+
+### Exact failing items
+
+| Item | Answer |
+|---|---|
+| P1, P2, P3, P5, P6, P7, P8, P10, P11, P12, P13: Met (check rerun on head, exit 0) | **WHY NOT.** This line records conditions that are already met, so there is nothing to fix. All eleven cases are still `ok` after the fix (`reports/band-page-setlists/logs/check-band-page-setlists-fixround4.log`). |
+
+### Findings
+
+| Finding | Answer |
+|---|---|
+| 1. P0: `check:import-setlist` lost its Shared with me assert | **FIXED** in `67d5302`. The assert is back through `sharedOf()`, after the band page's Songs and Setlists pass, without the old `.account-error` wait. It passes on the old source too, because the product was never broken there. A mutant that hides the saved rows until the sync answers turns only this case red. |
+| 2. P2: an open setlist closes, and its unsaved edits are lost, when the signal comes back | **FIXED** in `9b60a1e`. The four R6 cases in `check:band-page-setlists` fail on the old source and pass on the fix: the editor at 390 and 360 px, the read-only view, and a library read that fails after the band answered. |
+| Nit: no FIX-PROOF.txt | **FIXED.** See `reports/band-page-setlists/FIX-PROOF.txt`. |
+
+### What changed in `src/band-page.tsx`
+
+- Root cause: the page drew `BandSetlists` directly while offline and while live, but inside a fragment while the band had answered and its library had not. React treats that as a different place and mounts it again, which drops the open setlist and the editor's text.
+- `BandSetlists` now has one place in all three states. Only its rows and its `offline` value change. The `Try again` button sits after it. Songs draws the same as before.
+
+### Runs, all on the laptop
+
+| Run | Exit | Result | Log path |
+|---|---|---|---|
+| `check:band-page-setlists`, R6 on the 556129d source | 1 | 4 FAIL, all R6 | `reports/band-page-setlists/logs/check-band-page-setlists-fixround4-red.log` |
+| `npm run build`, fixed | 0 | clean | `reports/band-page-setlists/logs/build-fixround4.log` |
+| `check:band-page-setlists`, fixed | 0 | 29 of 29 ok | `reports/band-page-setlists/logs/check-band-page-setlists-fixround4.log` |
+| `check:import-setlist`, fixed | 0 | 37 of 37 ok | `reports/band-page-setlists/logs/check-import-setlist-fixround4.log` |
+| `check:band-dead-ends`, fixed | 0 | 6 of 6 ok | `reports/band-page-setlists/logs/check-band-dead-ends-fixround4.log` |
+| `check:import-setlist`, mutant `rows: judged ? read.rows : []` in `src/library-lists.tsx` | 1 | 1 FAIL: the restored assert | `reports/band-page-setlists/logs/bite-import-setlist-fixround4.log` |
+
+The last four checks ran at the same time. The mutant ran in a scratch worktree, now removed. `npm run verify` and the other checks were not run in this round, per the brief.
+
+### Not fixed, and why
+
+- The reviewer's other P3 nits are untouched, because the brief limits this round to the findings above.
+- Seen while reading, not run: `BandOpen.save` in `src/shared-setlists.ts` sends the revision of the newest row, not the one the editor opened on. A player who edits the same setlist on two phones could overwrite the newer change without being told. This was already possible when the library answered first. Keeping the editor open makes it possible when the band answers first too. CoS to decide.
+
 ## Check exit codes
 
 ### Build & 11 CoS-authorized re-pinned checks
@@ -162,7 +205,7 @@ All flips below are within the brief's owned files (`scripts/nav-band.ts`, the l
 | `scripts/check-ux-plan-gig-route.ts` | 137–326 | Opened Gigs before clicking Plan gig / reading `.next-gig` | `.next-gig` moved into Gigs |
 | `scripts/check-gig-date-display.ts` | 479–519 | Opened Gigs to inspect `.next-gig` | `.next-gig` moved into Gigs |
 | `scripts/check-gig-past-dates.ts` | 604–607 | Opened Gigs to inspect `.next-gig` | `.next-gig` moved into Gigs |
-| `scripts/check-import-setlist.ts` | 310–314, 487, 1164–1347 | Navigated via `openBandSection` / `data-section` without `.band-tabs` | `.band-tabs` removed; band lands on Setlists |
+| `scripts/check-import-setlist.ts` | 310–314, 487, 1164–1347 | Navigated via `openBandSection` / `data-section` without `.band-tabs`. Setlists in the hung-library case now means the band page. The Shared with me assert it replaced was dropped by mistake and is back since fix round 4 (`67d5302`). The wait after it reads the offline words from the page, not from `.account-error`, which the page no longer shows there. | `.band-tabs` removed; band lands on Setlists |
 | `scripts/check-metronome-start.ts` | 719–781 | Opened `?s=gigs` before tapping Start gig on `.next-gig` | `.next-gig` moved into Gigs |
 | `scripts/check-ux-gig-view.ts` | 127, 380, 485–487, 593–597 | Opened `?s=gigs` to read `.next-gig` | `.next-gig` moved into Gigs |
 | `scripts/check-band-dead-ends.ts` | 133–134, 213, 244, 270 | `onBand` waits for `data-section === "setlists"` (message `"Setlists"`) instead of `.bands-members`; lines 213, 244, 270 assert `location.hash === "#/band/<id>"` instead of `"#/band/<id>?s=members"` | CoS Fix Note 2026-12-25: bare `#/band/<id>` lands on Setlists and keeps `#/band/<id>` |
@@ -192,6 +235,8 @@ See also `reports/band-page-setlists/EDGE-CASES-row.md`.
 | Band page setlists | The library read sent on the return fails, or no read answers within 15 s, before any library has arrived | If an earlier read works, its rows show, on Setlists and on Songs. If every read fails, the offline words and one `Try again` show, and `Try again` recovers. The page never stays on `Loading…`. | `check:band-page-setlists` R3, R4, R5 |
 | Band page setlists | The sharer opens a setlist that exists only in the band (`localId` is null) from the band page | `Edit` renames it and the row on the band page shows the new name. | `check:band-page-setlists` G2 |
 | Band page setlists | The code for the open setlist view cannot load | The page says `"This setlist couldn't load. Check your connection and try again."` with `Back`. The next tap opens the setlist once the signal is back. | `check:band-page-setlists` G3 |
+| Band page setlists | The signal comes back while a setlist, or its editor with unsaved text, is open on the band page, and the band answers before the library | The setlist stays open and the typed text stays, both while the library read is out and after it lands or fails. Save then works. | `check:band-page-setlists` R6 |
+| Setlists > Shared with me | The library read never answers | The band's setlists saved on this phone show, not `Loading…` for good. | `check:import-setlist` ("the band page whose /api/bands/library never answers") |
 | Band page setlists | Opening `#/band/<id>?invite=1` or `#/band/<id>?s=members&invite=1` | Opens invite view (`data-view="invite"`); `Back` closes it and clears `invite=1`, keeping the section. A member who is not the creator sees who can invite, with no QR code. | `check:band-page-setlists` P9, G1 |
 | Band page setlists | Members section Creator label | Renders `Creator` beside the creator's name on one row without altering `li > span:first-child` text; all member actions stay intact. | `check:band-page-setlists` P10; `check:bands`; `check:hold-members`; `check:display-name-clean` |
 
@@ -202,7 +247,9 @@ See also `reports/band-page-setlists/EDGE-CASES-row.md`.
 | band lands on Setlists, no tabs/gig card | `check:band-page-setlists` P1, P2 (+ bite proof) | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log`, `reports/band-page-setlists/logs/bite-route.log` |
 | rows, open view, offline, share-finish refresh | `check:band-page-setlists` P3, P4, P5, P6, P12, G2, G3 (+ bite proof) | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround3.log`, `reports/band-page-setlists/logs/bite-page-setlists.log` |
 | return refresh, never left on `Loading…` | `check:band-page-setlists` R1 to R5, red on the old source, green on the fix (+ 4 mutants) | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround3-red.log`, `reports/band-page-setlists/logs/check-band-page-setlists-fixround3.log`, `reports/band-page-setlists/logs/bite-return-oldM1.log`, `reports/band-page-setlists/logs/bite-return-oldM2.log`, `reports/band-page-setlists/logs/bite-return-newM1.log`, `reports/band-page-setlists/logs/bite-return-newM2.log` |
+| open setlist and typed edits survive the signal coming back | `check:band-page-setlists` R6, red on the old source, green on the fix | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround4-red.log`, `reports/band-page-setlists/logs/check-band-page-setlists-fixround4.log` |
+| Shared with me shows its saved rows while the library read hangs | `check:import-setlist`, green on the fix (+ 1 mutant) | PASS | `reports/band-page-setlists/logs/check-import-setlist-fixround4.log`, `reports/band-page-setlists/logs/bite-import-setlist-fixround4.log` |
 | routes, &invite=1, unlinked Songs/Gigs | `check:band-page-setlists` P7, P8, P9, `check:routes`, `check:tab-retire`, `check:nav-helpers`, `check:settings-panel`, `check:save-on-exit` | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log`, `reports/band-page-setlists/logs/check-routes-fixround2.log`, `reports/band-page-setlists/logs/check-tab-retire-fixround2.log`, `reports/band-page-setlists/logs/check-nav-helpers-fixround2.log`, `reports/band-page-setlists/logs/check-settings-panel-fixround2.log`, `reports/band-page-setlists/logs/check-save-on-exit-fixround2.log` |
 | Members Creator label + actions | `check:band-page-setlists` P10, P11, P13, `check:bands`, `check:hold-members`, `check:display-name-clean`, `check:band-move` | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log`, `reports/band-page-setlists/logs/check-bands-fixround2.log`, `reports/band-page-setlists/logs/check-hold-members-fixround2.log`, `reports/band-page-setlists/logs/check-display-name-clean-fixround2.log`, `reports/band-page-setlists/logs/check-band-move-fixround2.log` |
 | App.tsx net-zero | `check:edit-cleanup`, `check:metronome-start` G1, `check:one-copy` (`src/App.tsx` +1/-1, 434 lines) | PASS | `reports/band-page-setlists/logs/check-edit-cleanup-fixround2.log`, `reports/band-page-setlists/logs/check-metronome-start-fixround2.log`, `reports/band-page-setlists/logs/check-one-copy-fixround2.log` |
-| nothing else broke | Fix round 3 reran only `npm run build`, `check:band-page-setlists` and `check:band-dead-ends`, all `EXIT=0`. The rest is from fix round 2, before `c48ab1b`: `npm run build`, all 11 CoS-authorized re-pinned CI checks, all 25 queue checks, `check:edit-cleanup`, and UI proof all `EXIT=0` (38/38 green). CI Deep verify on the fix is pending at the merge gate | PASS for the reruns, UNPROVEN for the rest on the fixed source | `reports/band-page-setlists/logs/build-fixround3.log`, `reports/band-page-setlists/logs/check-band-page-setlists-fixround3.log`, `reports/band-page-setlists/logs/check-band-dead-ends-fixround3.log`, `reports/band-page-setlists/logs/build-fixround2.log`, `reports/band-page-setlists/logs/check-e2e-walks-fixround2.log`, `reports/band-page-setlists/logs/check-chordpro-phone-fixround2.log`, `reports/band-page-setlists/logs/check-session-end-fixround2.log` |
+| nothing else broke | Fix round 4 reran only `npm run build`, `check:band-page-setlists`, `check:import-setlist` and `check:band-dead-ends`, all `EXIT=0`. Fix round 3 reran only `npm run build`, `check:band-page-setlists` and `check:band-dead-ends`, all `EXIT=0`. The rest is from fix round 2, before `c48ab1b`: `npm run build`, all 11 CoS-authorized re-pinned CI checks, all 25 queue checks, `check:edit-cleanup`, and UI proof all `EXIT=0` (38/38 green). CI Deep verify on the fix is pending at the merge gate | PASS for the reruns, UNPROVEN for the rest on the fixed source | `reports/band-page-setlists/logs/build-fixround3.log`, `reports/band-page-setlists/logs/check-band-page-setlists-fixround3.log`, `reports/band-page-setlists/logs/check-band-dead-ends-fixround3.log`, `reports/band-page-setlists/logs/build-fixround2.log`, `reports/band-page-setlists/logs/check-e2e-walks-fixround2.log`, `reports/band-page-setlists/logs/check-chordpro-phone-fixround2.log`, `reports/band-page-setlists/logs/check-session-end-fixround2.log` |

@@ -110,11 +110,10 @@ export function NavBandsRow({
     if (!open || !me) return;
     let cancelled = false;
     const refresh = () => {
-      api<{ bands: BandSummary[] }>("/api/bands").then(
+      api<{ bands?: BandSummary[] }>("/api/bands").then(
         (reply) => {
-          if (cancelled) return;
-          const list = Array.isArray(reply.bands) ? reply.bands : [];
-          cache = { userId: me, bands: list };
+          if (cancelled || !Array.isArray(reply.bands)) return;
+          cache = { userId: me, bands: reply.bands };
           setTick((n) => n + 1);
         },
         () => {

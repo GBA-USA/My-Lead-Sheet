@@ -4,7 +4,7 @@ import type { Inbox } from "./chat";
 import { unread } from "./chat-model";
 import { bandMenuHref, navSection, type Route } from "./route";
 import { api } from "./sign-in-methods";
-import { SIGNED_IN_KEY, backupAccount } from "./storage";
+import { SIGNED_IN_KEY, backupAccount, readRaw } from "./storage";
 
 type BandPart = "setlists" | "chat" | "members" | "invite";
 
@@ -19,10 +19,8 @@ const PART_LABELS: Record<BandPart, string> = {
 let cache: { userId: string; bands: BandSummary[] } | null = null;
 
 function keptUserId(): string | null {
-  try {
-    const mark = localStorage.getItem(SIGNED_IN_KEY);
-    if (mark && mark !== "1") return mark;
-  } catch {}
+  const mark = readRaw(SIGNED_IN_KEY);
+  if (mark && mark !== "1") return mark;
   return backupAccount();
 }
 
@@ -80,22 +78,33 @@ export function NavBandsRow({
   const listId = useId();
   const ownerId = me ?? (kept ? keptUserId() : null);
 
-  if (ownerId === null) {
-    if (!kept && keptUserId() === null) cache = null;
-  } else if (cache && cache.userId !== ownerId) {
-    cache = null;
-  }
-
   const [, setTick] = useState(0);
+  const [prevOpen, setPrevOpen] = useState(open);
   const [bandsOverride, setBandsOverride] = useState<boolean | null>(null);
   const [bandOverrides, setBandOverrides] = useState<Record<string, boolean>>({});
 
-  useEffect(() => {
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (!open) {
       setBandsOverride(null);
       setBandOverrides({});
     }
-  }, [open]);
+  }
+
+  useEffect(() => {
+    if (ownerId === null) {
+      if (!kept && keptUserId() === null) cache = null;
+    } else if (cache && cache.userId !== ownerId) {
+      cache = null;
+    }
+  }, [ownerId, kept]);
+
+  useEffect(
+    () => () => {
+      if (keptUserId() === null) cache = null;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!open || !me) return;
@@ -188,9 +197,7 @@ export function NavBandsRow({
                       aria-expanded={bandOpen}
                       aria-controls={partsId}
                       aria-label={bandOpen ? `Collapse ${band.name}` : `Expand ${band.name}`}
-                      onClick={() =>
-                        setBandOverrides((prev) => ({ ...prev, [band.bandId]: !(prev[band.bandId] ?? band.bandId === activeBandId) }))
-                      }
+                      onClick={() => setBandOverrides((prev) => ({ ...prev, [band.bandId]: !(prev[band.bandId] ?? band.bandId === activeBandId) }))}
                     >
                       <ChevronGlyph />
                     </button>

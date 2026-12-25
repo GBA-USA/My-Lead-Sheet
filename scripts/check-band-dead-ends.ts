@@ -130,8 +130,8 @@ try {
   };
   const onBand = (bandId: string, name: string) =>
     app.until(
-      `${page}?.dataset.band === ${js(bandId)} && ${page}.querySelector("h2")?.textContent === ${js(name)} && !!${page}.querySelector(".bands-members")`,
-      `${name}'s page with Members`,
+      `${page}?.dataset.band === ${js(bandId)} && ${page}.querySelector("h2")?.textContent === ${js(name)} && ${page}.dataset.section === "setlists"`,
+      `${name}'s page with Setlists`,
       15000,
     );
 
@@ -210,7 +210,7 @@ try {
         assert.ok(text.includes(OFFLINE_WORDS), `the error words show (${js(text)})`);
         assert.ok(!text.includes("Loading"), `no Loading (${js(text)})`);
         assert.ok(!text.includes(GONE_WORDS), `not the gone page (${js(text)})`);
-        assert.equal(await hash(), `#/band/${bandId}?s=members`, "the page stays on the band");
+        assert.equal(await hash(), `#/band/${bandId}`, "the page stays on the band");
       } finally {
         await rules({});
       }
@@ -241,7 +241,7 @@ try {
         assert.ok(!(await site.evaluate<boolean>(`!!${page}.querySelector("h2")`)), `no band header, since no band read (${js(text)})`);
         const said = await site.evaluate<string>(`${page}.querySelector(".account-error")?.textContent ?? ""`);
         assert.ok(said.length > 0, `the refusal's words show (${js(text)})`);
-        assert.equal(await hash(), `#/band/${bandId}?s=members`, "the page stays on the band");
+        assert.equal(await hash(), `#/band/${bandId}`, "the page stays on the band");
       } finally {
         await rules({});
       }
@@ -267,7 +267,7 @@ try {
       const text = await pageText();
       assert.ok(!text.includes(GONE_WORDS) && !text.includes("Back to bands"), `not the gone page (${js(text)})`);
       assert.ok(!text.includes(RAW_WORDS), `no raw "${RAW_WORDS}" (${js(text)})`);
-      assert.equal(await hash(), `#/band/${bandId}?s=members`, "the page stays on the band");
+      assert.equal(await hash(), `#/band/${bandId}`, "the page stays on the band");
       assert.ok(
         (await site.evaluate<number>(`window.__seen.filter((s) => s.path === "/api/bands/open" && s.rule === "hold").length`)) > 0,
         "/api/bands/open was held",

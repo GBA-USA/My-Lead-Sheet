@@ -230,7 +230,7 @@ async function appChecks() {
     assert.deepEqual(await app.openMenu(), ["Account", "Friends", "Messages"], "signed in, Settings has no Bands row: the Bands tab is the one way in");
     await app.openBands();
     await view("list");
-    assert.deepEqual(await app.texts(".bands-list li > span:first-child"), ["The Blue Notes2 members"],"the Bands list shows The Blue Notes");
+    assert.deepEqual(await app.texts(".bands-list li > span:first-child"), ["The Blue Notes2 members · 0 setlists"],"the Bands list shows The Blue Notes");
     await app.type("New band", "Sam's Trio");
     await app.click("Create band");
     await view("band");
@@ -286,7 +286,7 @@ async function appChecks() {
 
     await app.openBands();
     await view("list");
-    assert.deepEqual(await app.texts(".bands-list li > span:first-child"), ["Sam's TrioAdmin · 2 members", "The Blue Notes2 members"], "the list shows both bands by name, with Sam's role");
+    assert.deepEqual(await app.texts(".bands-list li > span:first-child"), ["Sam's Trio ★2 members · 0 setlists", "The Blue Notes2 members · 0 setlists"], "the list shows both bands by name, with the creator star and counts");
     await app.click("Open", `[...document.querySelectorAll(".bands-list li")].find((li) => li.textContent.startsWith("The Blue Notes"))`);
     await view("band");
     assert.equal(await app.text(".band-page h2"), "The Blue Notes", "Open goes to that band");
@@ -296,7 +296,7 @@ async function appChecks() {
     await app.until(`location.hash === "#/bands"`, "the Bands tab after leaving");
     await noticed("You left The Blue Notes\\.");
     await app.until(`document.querySelectorAll(".bands-tab .song-row").length === 1`, "the Bands tab without The Blue Notes");
-    assert.deepEqual(await app.texts(".bands-tab .song-row"), ["Sam's TrioAdmin · 2 members"], "The Blue Notes is off the list");
+    assert.deepEqual(await app.texts(".bands-tab .song-row"), ["Sam's Trio ★2 members · 0 setlists"], "The Blue Notes is off the list");
     assert.deepEqual(await namesIn(terry, blueNotes), ["Terry Bass (admin)"], "and off Terry's Members");
     await app.shot(shots && `${shots}/bands-list.png`);
     pass("Leave band takes you out");

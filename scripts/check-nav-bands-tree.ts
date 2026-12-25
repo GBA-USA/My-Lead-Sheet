@@ -23,6 +23,8 @@ import { openSite } from "./chrome.ts";
  * - T9 removed from band while menu closed: gone on next open after quiet refresh.
  * - T10 20 bands at 344x600: menu scrolls inside itself, top three rows reachable and My Songs tappable, every row/button >= 44 px.
  * - T11 keyboard: Tab order through rows and toggles, Enter/Space toggles branches, Escape closes and returns focus to ☰.
+ * - T12 a failed refresh (offline, 500, 429, or a 200 page with no list in it) keeps the cached bands and shows no error.
+ * - T13 the menu left open while the signal returns: the list updates in place, still open.
  * - UI proof: 360/390/768/1024/1280 px, light and dark, tap boxes >= 44 px, no horizontal scroll, left rule & indent,
  *      for Bands closed, open, and one band open across 1, 3, and 20 bands.
  */
@@ -436,6 +438,107 @@ try {
     await evaluate(`${BANDS_TOGGLE}.click()`);
     await until(`!(${BANDS_BOX}?.textContent ?? "").includes("Blue Notes") && (${BANDS_BOX}?.textContent ?? "").includes("Pat Only Band")`, "removed band disappears after quiet refresh");
     assert.deepEqual(await visibleBandNames(), ["Pat Only Band"], "only remaining band shown");
+    await closeMenu();
+  });
+
+  // ---------------------------------------------------------------- T12, T13: the refresh fails, or comes back, with a cached list
+  type Canned = { status: number; type: string; body: string };
+  /** Records how each of the app's GET /api/bands reads ended (its status, or "unreachable"). While `__bandsCanned` is set, that reply answers instead of the Worker. */
+  const watchBandsReads = () =>
+    evaluate(`(() => {
+      const realFetch = window.fetch.bind(window);
+      window.__bandsReads = [];
+      window.__bandsCanned = null;
+      window.__unwatchBandsReads = () => { window.fetch = realFetch; };
+      window.fetch = async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (new URL(url, location.href).pathname !== "/api/bands") return realFetch(input, init);
+        const canned = window.__bandsCanned;
+        try {
+          const reply = canned ? new Response(canned.body, { status: canned.status, headers: { "content-type": canned.type } }) : await realFetch(input, init);
+          window.__bandsReads.push(reply.status);
+          return reply;
+        } catch (error) {
+          window.__bandsReads.push("unreachable");
+          throw error;
+        }
+      };
+    })()`);
+  const unwatchBandsReads = () => evaluate(`window.__unwatchBandsReads?.()`);
+  const answerBandsWith = (canned: Canned | null) => evaluate(`(window.__bandsReads = [], window.__bandsCanned = ${js(canned)}, true)`);
+  const bandsRead = async (what: string) => {
+    await until(`window.__bandsReads.length > 0`, `a /api/bands read ended (${what})`);
+    await settle(200);
+    return evaluate<number | string>(`window.__bandsReads.at(-1)`);
+  };
+
+  await check("T12 a failed refresh keeps the cached bands: offline, 500, 429, and a 200 page with no list", async () => {
+    const json = "application/json";
+    const failures: { name: string; ends: number | string; offline?: true; canned: Canned | null }[] = [
+      { name: "offline", ends: "unreachable", offline: true, canned: null },
+      { name: "500", ends: 500, canned: { status: 500, type: json, body: js({ error: "server" }) } },
+      { name: "429", ends: 429, canned: { status: 429, type: json, body: js({ error: "slow-down" }) } },
+      { name: "200 sign-in page from the Wi-Fi", ends: 200, canned: { status: 200, type: "text/html", body: "<html><body>Sign in to this Wi-Fi</body></html>" } },
+    ];
+    const seen: object[] = [];
+    await go("#/songs", SONG_LIST, "My Songs");
+    await watchBandsReads();
+    try {
+      for (const { name, offline, canned } of failures) {
+        await answerBandsWith(null);
+        await openMenu();
+        assert.equal(await bandsRead(`${name}: the good read before it`), 200, `${name}: the list was cached first`);
+        await closeMenu();
+
+        await answerBandsWith(canned);
+        if (offline) await setOffline(true);
+        try {
+          await openMenu();
+          const ends = await bandsRead(name);
+          await evaluate(`${BANDS_TOGGLE}?.click()`);
+          await settle(100);
+          seen.push({
+            name,
+            ends,
+            bands: await visibleBandNames(),
+            saysNoBands: await evaluate<boolean>(`${PANEL}.textContent.includes("No bands yet.")`),
+            alerts: await evaluate<number>(`${PANEL}.querySelectorAll("[role=alert]").length`),
+          });
+          await closeMenu();
+        } finally {
+          if (offline) await setOffline(false);
+        }
+      }
+    } finally {
+      await unwatchBandsReads();
+    }
+    assert.deepEqual(
+      seen,
+      failures.map(({ name, ends }) => ({ name, ends, bands: ["Pat Only Band"], saysNoBands: false, alerts: 0 })),
+      `every failed refresh keeps the cached band (saw ${js(seen)})`,
+    );
+  });
+
+  await check("T13 back online with the menu left open: the list updates in place", async () => {
+    const quietId = ok(await terry.call("/api/bands/create", { name: "Quiet Hour" }), "Terry creates Quiet Hour").bandId as string;
+    const quietCode = ok(await terry.call("/api/codes", { kind: "band", bandId: quietId }), "Terry makes Quiet Hour code").code as string;
+    ok(await appCall("/api/bands/join", { code: quietCode }), "Pat Two joins Quiet Hour");
+    await go("#/songs", SONG_LIST, "My Songs");
+    await openMenu();
+    await until(`!!${BANDS_TOGGLE}`, "Bands toggle");
+    await evaluate(`${BANDS_TOGGLE}.click()`);
+    await until(`(${BANDS_BOX}?.textContent ?? "").includes("Quiet Hour")`, "Quiet Hour listed");
+    await setOffline(true);
+    try {
+      ok(await terry.call("/api/bands/remove", { bandId: quietId, userId: patTwoId }), "Terry removes Pat Two from Quiet Hour");
+      await settle(400);
+      assert.deepEqual(await visibleBandNames(), ["Pat Only Band", "Quiet Hour"], "still the cached list while offline");
+    } finally {
+      await setOffline(false);
+    }
+    await until(`!(${BANDS_BOX}?.textContent ?? "").includes("Quiet Hour")`, "the open menu's list updated once back online");
+    assert.ok(await evaluate<boolean>(OPEN), "the menu stayed open");
+    assert.deepEqual(await visibleBandNames(), ["Pat Only Band"], "Bands stayed expanded with the new list");
     await closeMenu();
   });
 

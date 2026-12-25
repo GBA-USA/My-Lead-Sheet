@@ -224,7 +224,6 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
       const next: BandLibrary = { ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
       setRawSongs(raw.songs);
       setLibrary(next);
-      setError("");
       holdSetlists(me, bandId, next);
       return next;
     } catch (caught) {

@@ -30,6 +30,8 @@ import { leaveScreen } from "./nav-shell.ts";
  * R3  the return's read fails, the older one works: its rows show (Setlists, Songs).
  * R4  every read fails: offline words, one Try again, and it recovers (Setlists, Songs).
  * R5  no read ever answers: the same, past the 15 s read limit.
+ * R6  the signal comes back with a setlist open, the band answering before the library: the view, the
+ *     editor and its typed text stay (390 and 360 px), also when that library read then fails.
  * G1  &invite=1 for a member who can't invite.  G2 the sharer's Edit of a band-only setlist.
  * G3  the open view's code can't load.
  * UI  360/390/768/1024/1280 px, light and dark, tap boxes >= 44 px, no horizontal scroll,
@@ -415,14 +417,17 @@ try {
   const comeBack = () => site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
   const offlineShown = `${back}.textContent.includes("Can't reach the server") && !${back}.textContent.includes("Loading") && [...${back}.querySelectorAll("button")].filter((b) => b.textContent.trim() === "Try again").length === 1`;
 
-  /** Holds every answer to this band's library read in `__lib`, in the order asked, until a case lets it answer or fails it. */
-  const holdReads = () =>
+  /** Holds every answer to the band's library read in `__lib`, in the order asked, until a case lets it answer or fails it. `__bandAnswered` says its band read came back. */
+  const holdReads = (bandId = backBand.bandId) =>
     site.evaluate(`(() => {
       const real = (window.__realFetch ??= window.fetch);
       const lib = (window.__lib = []);
+      window.__bandAnswered = false;
       window.fetch = (input, init) => {
         const reply = real(input, init);
-        if (input !== "/api/bands/library" || !String(init?.body).includes(${js(backBand.bandId)})) return reply;
+        if (!String(init?.body).includes(${js(bandId)})) return reply;
+        if (input === "/api/bands/open") reply.then((r) => r.ok && (window.__bandAnswered = true), () => {});
+        if (input !== "/api/bands/library") return reply;
         const held = { answered: false };
         reply.then(() => (held.answered = true), () => {});
         lib.push(held);
@@ -557,6 +562,95 @@ try {
     await app.until(`!!${open}?.textContent.includes("Saved New Porch.")`, "the save's words", 15000);
     await app.click("Back", open);
     await app.until(`!${open} && !!${page(own)}.querySelector('.band-setlist-row[data-name="New Porch"]')`, "the row has the new name", 15000);
+  });
+
+  /** Sam's own band with one setlist that lives only in the band, opened from the rows this phone holds with no signal.
+   * Then the signal is back: the band answers and its library read is held in `__lib`. */
+  const openThenSignal = async (bandName: string, setName: string, beforeSignal: (open: string) => Promise<void>) => {
+    const own = (await ok("/api/bands/create", { name: bandName }, `Sam creates ${bandName}`)).bandId as string;
+    await ok("/api/bands/library/share-setlist", { bandId: own, name: setName, songIds: [], tags: [], choice: "public", localId: null }, `Sam shares ${setName}`);
+    const row = `${page(own)}?.querySelector('.band-setlist-row[data-name="${setName}"]')`;
+    const open = `${page(own)}?.querySelector(".shared-setlist-open")`;
+    const editShown = `[...(${open}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Edit")`;
+    await goBand(own);
+    await app.until(`!!${row}`, `${setName} row`, 15000);
+    // Once with a signal, so the view's code is on the phone.
+    await site.evaluate(`${row}.click()`);
+    await app.until(editShown, "the view opens with a signal", 15000);
+    await app.click("Back", open);
+    await app.until(`!${open} && !!${row}`, "Back to the rows", 15000);
+    await settle(400);
+    await offline(true);
+    await site.evaluate(`window.__beforeReload = true; location.reload()`);
+    await app.until(`!window.__beforeReload && !!${row} && ${page(own)}.textContent.includes("Can't reach the server")`, "the held row with no signal", 20000);
+    await site.evaluate(`${row}.click()`);
+    await app.until(editShown, "the view opens with no signal", 15000);
+    await beforeSignal(open);
+    await holdReads(own);
+    await offline(false);
+    await comeBack();
+    await app.until(`window.__bandAnswered && window.__lib.length > 0`, "the band answers with its library read held", 15000);
+    await settle(500);
+    return { own, open };
+  };
+  const libraryLands = async (own: string) => {
+    await site.evaluate(`window.__lib.forEach((held) => held.works())`);
+    await app.until(`![...${page(own)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Try again")`, "the library lands", 10000);
+    await settle(500);
+  };
+  const nameField = (open: string) => `[...(${open}?.querySelectorAll("label") ?? [])].find((l) => l.textContent.trim() === "Setlist name")?.control`;
+  const typedName = (open: string) => site.evaluate<string | null>(`${nameField(open)}?.value ?? null`);
+  const typeName = (name: string) => async (open: string) => {
+    await app.click("Edit", open);
+    await site.evaluate(`(() => {
+      const el = ${nameField(open)};
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${js(name)});
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await settle();
+    assert.equal(await typedName(open), name, "the name is typed with no signal");
+  };
+  const signalCase = (name: string, run: () => Promise<void>) =>
+    check(name, async () => {
+      try {
+        await run();
+      } finally {
+        await offline(false);
+        await freeReads();
+        await size(390);
+      }
+    });
+
+  for (const width of [390, 360]) {
+    await signalCase(`R6 ${width} px: the signal comes back with the editor open, the band before the library, and the typed name stays and saves`, async () => {
+      await size(width);
+      const typed = `Typed ${width}`;
+      const { own, open } = await openThenSignal(`Sam Signal ${width}`, "Attic Set", typeName(typed));
+      assert.equal(await typedName(open), typed, "the typed name once the band answers and the library has not");
+      await libraryLands(own);
+      assert.equal(await typedName(open), typed, "the typed name once the library lands");
+      // Free first: Save and Back read the library again.
+      await freeReads();
+      await app.click("Save", open);
+      await app.until(`!!${open}?.textContent.includes(${js(`Saved ${typed}.`)})`, "the save's words", 15000);
+      await app.click("Back", open);
+      await app.until(`!${open} && !!${page(own)}.querySelector('.band-setlist-row[data-name="${typed}"]')`, "the row has the typed name", 15000);
+    });
+  }
+
+  await signalCase("R6 read-only: the signal comes back with a setlist open, the band before the library, and it stays open", async () => {
+    const { own, open } = await openThenSignal("Sam Signal View", "Cellar Set", async () => {});
+    const heading = () => site.evaluate<string | null>(`${open}?.querySelector(".band-setlist-view h3")?.textContent.trim() ?? null`);
+    assert.equal(await heading(), "Cellar Set", "the open setlist once the band answers and the library has not");
+    await libraryLands(own);
+    assert.equal(await heading(), "Cellar Set", "the open setlist once the library lands");
+  });
+
+  await signalCase("R6 library fails: the band answers, its library read fails, and the typed name stays", async () => {
+    const { open } = await openThenSignal("Sam Signal Lost", "Garage Set", typeName("Typed Lost"));
+    await site.evaluate(`window.__lib.forEach((held) => held.fails())`);
+    await settle(500);
+    assert.equal(await typedName(open), "Typed Lost", "the typed name once the library read fails");
   });
 
   await check("G3 the open view's code can't load: the note says so with Back, and it opens once the signal is back", async () => {

@@ -1174,7 +1174,7 @@ try {
     await openBand(blue.bandId);
   });
 
-  await check("the band page whose /api/bands/library never answers: Songs and Setlists show the offline words, not Loading for good", async () => {
+  await check("the band page whose /api/bands/library never answers: Songs and Setlists show the offline words and Shared with me its saved rows, not Loading for good", async () => {
     const before = await held();
     try {
       await hold(["/api/bands/library"]);
@@ -1189,6 +1189,15 @@ try {
           .then(() => true, () => false);
         assert.ok(shown, `${name}: the offline words within 40 s (band page shows: ${js(await pageText(blue.bandId))})`);
       }
+      // Setlists > Shared with me reads the same library: this phone's saved rows, not Loading for good.
+      await sharedOf(blue.bandId);
+      const saved = await app
+        .until(`${sharedRows(blue.bandId)}.length > 0 && !document.querySelector(".shared-setlists").textContent.includes("Loading")`, "the saved rows", 40000)
+        .then(() => true, () => false);
+      assert.ok(saved, "Shared with me: the band's setlists saved on this phone within 40 s");
+      await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
+      await app.until(bandPageReady(blue.bandId), "the band page again", 15000);
+      await app.until(`${page(blue.bandId)}.textContent.includes(${js(OFFLINE_WORDS)}) && !${page(blue.bandId)}.textContent.includes("Loading")`, "the band page's offline words again", 40000);
       assert.ok((await held()) > before, "/api/bands/library was held");
       const again = await site.evaluate<{ name: string; height: number }[]>(
         `[...${page(blue.bandId)}.querySelectorAll("button")].filter((b) => b.textContent.trim() === "Try again").map((b) => ({ name: b.textContent.trim(), height: b.getBoundingClientRect().height }))`,

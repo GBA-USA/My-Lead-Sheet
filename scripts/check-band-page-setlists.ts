@@ -23,8 +23,15 @@ import { leaveScreen } from "./nav-shell.ts";
  * P9  &invite=1 opens invite view via nav-band helpers and closes back.
  * P10 Members shows Creator on one row; all member actions work.
  * P11 removed/gone/signed-out/account-switch words unchanged.
- * P12 owner rename in Mine shows on return (and visibility return refreshes).
+ * P12 owner rename in Mine shows on return, once its share-follow finishes.
  * P13 Shared with me unchanged.
+ * R1  coming back to the page (visibilitychange) reads the library again: a rename and a new setlist show.
+ * R2  an older library read landing after a newer one never puts old rows back.
+ * R3  the return's read fails, the older one works: its rows show (Setlists, Songs).
+ * R4  every read fails: offline words, one Try again, and it recovers (Setlists, Songs).
+ * R5  no read ever answers: the same, past the 15 s read limit.
+ * G1  &invite=1 for a member who can't invite.  G2 the sharer's Edit of a band-only setlist.
+ * G3  the open view's code can't load.
  * UI  360/390/768/1024/1280 px, light and dark, tap boxes >= 44 px, no horizontal scroll,
  *     for setlists (0, 2, 30 rows), opened setlist, Chat, Members, and unlinked Gigs.
  */
@@ -386,6 +393,193 @@ try {
     await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Zebra Set"`, "Shared with me opens read-only view", 15000);
     await app.click("Back", `document.querySelector(".shared-setlist-open")`);
     await app.until(`!document.querySelector(".shared-setlist-open") && !!document.querySelector(".shared-setlists")`, "Back returns to Shared with me", 15000);
+  });
+
+  // ---- Reads that land late, fail or never answer (R), on a band of their own so no other case's row counts move.
+  const backBand = await makeBand(terry, "Back Again");
+  await ok("/api/bands/join", { code: backBand.code }, "Sam joins Back Again");
+  const backSong = (await terry.call("/api/bands/library/share-song", { bandId: backBand.bandId, song: chart("Ferry Bell", "Terry Bass", "Ring the ferry bell"), choice: "public", localId: null })).body.songId as string;
+  const shareSet = async (name: string) => {
+    const reply = await terry.call("/api/bands/library/share-setlist", { bandId: backBand.bandId, name, songIds: [backSong], tags: [], choice: "public", localId: null });
+    assert.equal(reply.status, 200, `Terry shares ${name}`);
+    return reply.body.setlistId as string;
+  };
+  const backSet = await shareSet("Dock Set");
+  const renameSet = async (name: string) => {
+    const now = (await terry.call("/api/bands/library", { bandId: backBand.bandId })).body.setlists.find((row: { setlistId: string }) => row.setlistId === backSet);
+    const reply = await terry.call("/api/bands/library/edit-setlist", { bandId: backBand.bandId, setlistId: backSet, base: now.rev, name, songIds: now.songIds, tags: now.tags });
+    assert.equal(reply.status, 200, `Terry renames the set to ${name} (${js(reply.body)})`);
+  };
+  const back = page(backBand.bandId);
+  const backNames = `[...(${back}?.querySelectorAll(".band-setlists .band-setlist-name") ?? [])].map((n) => n.textContent.trim())`;
+  const comeBack = () => site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+  const offlineShown = `${back}.textContent.includes("Can't reach the server") && !${back}.textContent.includes("Loading") && [...${back}.querySelectorAll("button")].filter((b) => b.textContent.trim() === "Try again").length === 1`;
+
+  /** Holds every answer to this band's library read in `__lib`, in the order asked, until a case lets it answer or fails it. */
+  const holdReads = () =>
+    site.evaluate(`(() => {
+      const real = (window.__realFetch ??= window.fetch);
+      const lib = (window.__lib = []);
+      window.fetch = (input, init) => {
+        const reply = real(input, init);
+        if (input !== "/api/bands/library" || !String(init?.body).includes(${js(backBand.bandId)})) return reply;
+        const held = { answered: false };
+        reply.then(() => (held.answered = true), () => {});
+        lib.push(held);
+        return new Promise((resolve, reject) => {
+          held.works = () => void reply.then(resolve, reject);
+          held.fails = () => reject(new TypeError("Failed to fetch"));
+        });
+      };
+    })()`);
+  const freeReads = () => site.evaluate(`void (window.fetch = window.__realFetch ?? window.fetch)`);
+  /** The band answered and its library read is still out, so the section says Loading. Returns how many reads are out. */
+  const openHeld = async (hash: string) => {
+    await go("#/songs");
+    await app.until(`!!document.querySelector(".song-list")`, "My Songs");
+    await settle(500);
+    await holdReads();
+    await go(hash);
+    await app.until(`!!${back}?.textContent.includes("Loading") && window.__lib.length > 0 && window.__lib.every((held) => held.answered)`, `library reads held at ${hash}`, 15000);
+    await settle(500);
+    return site.evaluate<number>("window.__lib.length");
+  };
+  /** Comes back to the page with `out` reads still held and waits for the read that asks for. */
+  const comeBackHeld = async (out: number) => {
+    await comeBack();
+    await app.until(`window.__lib.length === ${out + 1} && window.__lib[${out}].answered`, "the return asks for the library again", 5000);
+  };
+
+  await check("R1 return refresh: a setlist renamed and one added on the server show when the page comes back, with no reload", async () => {
+    await goBand(backBand.bandId);
+    await app.until(`${js(js(["Dock Set"]))} === JSON.stringify(${backNames})`, "Dock Set on the band page", 15000);
+    await settle(500);
+    await site.evaluate(`window.__sameLoad = true`);
+    await renameSet("Pier Set");
+    await shareSet("Late Set");
+    await settle(500);
+    assert.deepEqual(await site.evaluate<string[]>(backNames), ["Dock Set"], "nothing changes on screen before the return");
+    await comeBack();
+    await app.until(`${js(js(["Pier Set", "Late Set"]))} === JSON.stringify(${backNames})`, "the renamed and the added setlist after the return", 15000);
+    assert.equal(await site.evaluate<boolean>("window.__sameLoad === true"), true, "the page never reloaded");
+  });
+
+  await check("R2 overtaken read: an older answer landing after the newer one never puts the old name back", async () => {
+    try {
+      const out = await openHeld(`#/band/${backBand.bandId}`);
+      await renameSet("Harbor Set");
+      await comeBackHeld(out);
+      await site.evaluate(`window.__lib[${out}].works()`);
+      await app.until(`${backNames}[0] === "Harbor Set"`, "the new name from the newer read", 10000);
+      await site.evaluate(`window.__lib.slice(0, ${out}).forEach((held) => held.works())`);
+      await settle(800);
+      assert.deepEqual(await site.evaluate<string[]>(backNames), ["Harbor Set", "Late Set"], "the new name stays once the older read lands");
+    } finally {
+      await freeReads();
+    }
+  });
+
+  const SHOWN = {
+    Setlists: { hash: `#/band/${backBand.bandId}`, rows: `${back}.querySelectorAll(".band-setlists .band-setlist-row").length === 2` },
+    Songs: { hash: `#/band/${backBand.bandId}?s=songs`, rows: `${back}.querySelectorAll(".band-library-songs li").length === 1` },
+  };
+  for (const [name, { hash, rows }] of Object.entries(SHOWN)) {
+    const live = `${rows} && !${back}.textContent.includes("Can't reach the server") && !${back}.textContent.includes("Loading")`;
+    await check(`R3 ${name}: the return's read fails and the older one works, so its rows show`, async () => {
+      try {
+        const out = await openHeld(hash);
+        await comeBackHeld(out);
+        await site.evaluate(`window.__lib[${out}].fails()`);
+        await settle(300);
+        // Free first: Songs asks once more when its rows first show.
+        await freeReads();
+        await site.evaluate(`window.__lib.slice(0, ${out}).forEach((held) => held.works())`);
+        await app.until(live, `${name} rows from the older read`, 10000);
+      } finally {
+        await freeReads();
+      }
+    });
+
+    await check(`R4 ${name}: every read fails, so the offline words and one Try again show, and Try again recovers`, async () => {
+      try {
+        const out = await openHeld(hash);
+        await comeBackHeld(out);
+        await site.evaluate(`window.__lib[${out}].fails()`);
+        await settle(300);
+        await site.evaluate(`window.__lib.slice(0, ${out}).forEach((held) => held.fails())`);
+        await app.until(offlineShown, `${name} offline words with one Try again`, 10000);
+        await freeReads();
+        await app.click("Try again", back);
+        await app.until(live, `${name} rows after Try again`, 15000);
+      } finally {
+        await freeReads();
+      }
+    });
+  }
+
+  await check("R5 no read ever answers: past the 15 s limit the offline words and Try again show, and Try again recovers", async () => {
+    try {
+      await comeBackHeld(await openHeld(`#/band/${backBand.bandId}`));
+      await app.until(offlineShown, "offline words with one Try again past the read limit", 22000);
+      await freeReads();
+      await app.click("Try again", back);
+      await app.until(SHOWN.Setlists.rows, "rows after Try again", 15000);
+    } finally {
+      await freeReads();
+    }
+  });
+
+  await check("G1 &invite=1 for a member who is not the creator says who can invite, and Back returns to Setlists", async () => {
+    await goBand(tides.bandId, `#/band/${tides.bandId}?invite=1`);
+    await app.until(`${inviteShown()} && ${page(tides.bandId)}.textContent.includes("Only Terry Bass can invite to this band. Ask them for the link.")`, "who can invite", 15000);
+    assert.equal(await site.evaluate<number>(`document.querySelectorAll(".codes-qr").length`), 0, "no QR code for a member who can't invite");
+    await app.click("Back", page(tides.bandId));
+    await app.until(`!(${inviteShown()}) && ${bandSectionSelected(tides.bandId, "Setlists")}`, "Back closes to Setlists", 15000);
+    assert.equal(await site.evaluate<string>("location.hash"), `#/band/${tides.bandId}`, "invite=1 is gone from the address");
+  });
+
+  await check("G2 a setlist its sharer holds only in the band: Edit on the band page renames it and the row follows", async () => {
+    const own = (await ok("/api/bands/create", { name: "Sam Solo" }, "Sam creates Sam Solo")).bandId as string;
+    await ok("/api/bands/library/share-setlist", { bandId: own, name: "Old Porch", songIds: [], tags: [], choice: "public", localId: null }, "Sam shares Old Porch");
+    const open = `${page(own)}.querySelector(".shared-setlist-open")`;
+    await goBand(own);
+    await app.until(`!!${page(own)}.querySelector('.band-setlist-row[data-name="Old Porch"]')`, "Old Porch row", 15000);
+    await site.evaluate(`${page(own)}.querySelector('.band-setlist-row[data-name="Old Porch"]').click()`);
+    await app.until(`[...(${open}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Edit")`, "Edit for the sharer", 15000);
+    await app.click("Edit", open);
+    await site.evaluate(`(() => {
+      const el = [...${open}.querySelectorAll("label")].find((l) => l.textContent.trim() === "Setlist name").control;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "New Porch");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await settle();
+    await app.click("Save", open);
+    await app.until(`!!${open}?.textContent.includes("Saved New Porch.")`, "the save's words", 15000);
+    await app.click("Back", open);
+    await app.until(`!${open} && !!${page(own)}.querySelector('.band-setlist-row[data-name="New Porch"]')`, "the row has the new name", 15000);
+  });
+
+  await check("G3 the open view's code can't load: the note says so with Back, and it opens once the signal is back", async () => {
+    const tidesPage = page(tides.bandId);
+    const tapZebra = `${tidesPage}.querySelector('.band-setlist-row[data-name="Zebra Set"]').click()`;
+    const zebraRow = `!!${tidesPage}?.querySelector('.band-setlist-row[data-name="Zebra Set"]')`;
+    await go(`#/band/${tides.bandId}`);
+    await site.send("Network.setBypassServiceWorker", { bypass: true });
+    await site.send("Network.setBlockedURLs", { urls: ["*/assets/shared-setlists-*"] });
+    try {
+      await site.evaluate(`window.__beforeReload = true; location.reload()`);
+      await app.until(`!window.__beforeReload && ${zebraRow}`, "band page with the view's code blocked", 20000);
+      await site.evaluate(tapZebra);
+      await app.until(`${tidesPage}.querySelector(".shared-setlist-open [role=alert]")?.textContent.trim() === "This setlist couldn't load. Check your connection and try again."`, "the couldn't-load note", 20000);
+      await site.send("Network.setBlockedURLs", { urls: [] });
+      await app.click("Back", `${tidesPage}.querySelector(".shared-setlist-open")`);
+      await app.until(`!${tidesPage}.querySelector(".shared-setlist-open") && ${zebraRow}`, "Back returns to the rows", 15000);
+      await site.evaluate(tapZebra);
+      await app.until(`${tidesPage}.querySelectorAll(".shared-setlist-open .band-setlist-songs li").length === 2`, "the setlist opens on the next tap", 15000);
+    } finally {
+      await site.send("Network.setBlockedURLs", { urls: [] });
+      await site.send("Network.setBypassServiceWorker", { bypass: false });
+    }
   });
 
   await check("UI proof: 360/390/768/1024/1280 px, light and dark, tap boxes >= 44 px, no horizontal scroll", async () => {

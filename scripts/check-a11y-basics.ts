@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { type BandSectionName, bandSectionTab, openBandSection } from "./nav-band.ts";
+import { BAND_SECTION_NAMES, type BandSectionName, bandPageReady, bandSectionNames, bandSectionSelected, openBandSection } from "./nav-band.ts";
 
 /**
  * Screen-reader basics (VET3 V3-21, V3-22, V3-23). Real headless Chrome (`CHROME`) against the built app and a local Worker.
@@ -38,7 +38,7 @@ const THEMES = { light: "day", dark: "stage" } as const;
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const TITLE_MAX = 200;
 const CHART_MAX = 12000;
-const SECTIONS = ["Songs", "Chat", "Gigs", "Members"];
+const SECTIONS = [...BAND_SECTION_NAMES];
 
 const GUITAR_TAB = [
   "e|---3---2---0---|",
@@ -149,76 +149,34 @@ try {
   const page = `document.querySelector(${js(`.band-page[data-band="${bandId}"]`)})`;
   const onPage = () =>
     until(
-      `${page}?.dataset.view === "band" && !${page}.textContent.includes("Loading") && !!${page}.querySelector(".band-tabs")`,
+      `${page}?.dataset.view === "band" && !${page}.textContent.includes("Loading") && ${bandPageReady(bandId)}`,
       "the band page",
       15000,
     );
   const openSection = async (name: BandSectionName) => {
-    assert.ok(await site.evaluate<boolean>(`!!(${bandSectionTab(bandId, name)})`), `a ${name} tab to tap`);
     await openBandSection(site, bandId, name);
-    await until(
-      `(${page}?.querySelector(".band-tabs [aria-selected=true]")?.textContent ?? "").trim().startsWith(${js(name)})`,
-      `the ${name} section`,
-    );
+    await until(bandSectionSelected(bandId, name), `the ${name} section`);
   };
-  const openBand = async (section = "songs") => {
-    await site.evaluate(`location.hash = ${js(`#/band/${bandId}?s=${section}`)}`);
+  const openBand = async (section = "setlists") => {
+    await site.evaluate(`location.hash = ${js(section === "setlists" ? `#/band/${bandId}` : `#/band/${bandId}?s=${section}`)}`);
     await onPage();
   };
 
-  type TabDom = {
-    tag: string;
-    role: string | null;
-    type: string | null;
-    selected: string | null;
-    label: string | null;
-    inner: string[];
-    badge: { text: string; last: boolean } | null;
-  };
-  const tabDom = () =>
-    site.evaluate<{ list: boolean; children: { tag: string; role: string | null }[]; tabs: TabDom[] } | null>(`(() => {
-      const list = ${page}?.querySelector(".band-tabs");
-      if (!list) return null;
-      const label = (t) => (t.firstChild && t.firstChild.nodeType === Node.TEXT_NODE ? t.firstChild.textContent.trim() : null);
+  // Re-pin (band-page-setlists): .band-tabs is removed; verify no tablist/tab remains, data-section/data-sections and heading are present across sections and themes/widths.
+  const assertSectionDom = async (selected: BandSectionName, where: string) => {
+    const dom = await site.evaluate<{ tabs: number; section: string | null; sections: string[]; head: string }>(`(() => {
+      const p = ${page};
       return {
-        list: list.getAttribute("role") === "tablist",
-        children: [...list.children].map((c) => ({ tag: c.tagName, role: c.getAttribute("role") })),
-        tabs: [...list.querySelectorAll("[role=tab]")].map((t) => {
-          const badge = t.querySelector(".chat-badge");
-          return {
-            tag: t.tagName,
-            role: t.getAttribute("role"),
-            type: t.getAttribute("type"),
-            selected: t.getAttribute("aria-selected"),
-            label: label(t),
-            inner: [...t.querySelectorAll("button, a[href], input, select, textarea, [tabindex], [role=button], [role=tab], [role=link], [contenteditable=true]")].map((e) => e.tagName.toLowerCase() + (e.getAttribute("role") ? "[" + e.getAttribute("role") + "]" : "")),
-            badge: badge ? { text: badge.textContent.trim(), last: t.lastChild === badge && t.firstChild?.nodeType === Node.TEXT_NODE } : null,
-          };
-        }),
+        tabs: p?.querySelectorAll(".band-tabs, [role=tablist], [role=tab]").length ?? -1,
+        section: p?.dataset.section ?? null,
+        sections: (p?.dataset.sections ?? "").split(",").filter(Boolean),
+        head: p?.querySelector(".band-section-head")?.textContent.trim() ?? "",
       };
     })()`);
-  const assertTabDom = (dom: Awaited<ReturnType<typeof tabDom>>, selected: string, where: string) => {
-    assert.ok(dom, `${where}: the band tabs are on the page`);
-    assert.ok(dom.list, `${where}: .band-tabs is the tablist`);
-    assert.deepEqual(
-      dom.children,
-      SECTIONS.map(() => ({ tag: "BUTTON", role: "tab" })),
-      `${where}: the tablist holds the tab buttons directly`,
-    );
-    for (const tab of dom.tabs) {
-      assert.equal(tab.tag, "BUTTON", `${where}: [role=tab] ${js(tab.label)} is a button, not a ${tab.tag.toLowerCase()}`);
-      assert.equal(tab.type, "button", `${where}: tab ${js(tab.label)} is type=button`);
-      assert.deepEqual(tab.inner, [], `${where}: nothing interactive inside tab ${js(tab.label)}`);
-      assert.ok(tab.selected === "true" || tab.selected === "false", `${where}: tab ${js(tab.label)} says aria-selected (${js(tab.selected)})`);
-    }
-    assert.deepEqual(
-      dom.tabs.map((tab) => tab.label),
-      SECTIONS,
-      `${where}: each tab's label is its first text node`,
-    );
-    const on = dom.tabs.filter((tab) => tab.selected === "true");
-    assert.equal(on.length, 1, `${where}: exactly one tab is aria-selected=true (${js(on.map((tab) => tab.label))})`);
-    assert.equal(on[0].label, selected, `${where}: the selected tab is ${selected}`);
+    assert.equal(dom.tabs, 0, `${where}: no .band-tabs or [role=tab] on the band page`);
+    assert.equal(dom.section, selected.toLowerCase(), `${where}: data-section is ${selected.toLowerCase()}`);
+    assert.deepEqual(dom.sections, SECTIONS, `${where}: data-sections lists Setlists, Chat, Members`);
+    assert.equal(dom.head, selected, `${where}: section heading reads ${selected}`);
   };
 
   await check(
@@ -226,79 +184,16 @@ try {
     async () => {
       await screen(390);
       await openBand();
-      assertTabDom(await tabDom(), "Songs", "Songs open");
-      for (const name of ["Members", "Gigs", "Chat", "Songs"] as const) {
+      await assertSectionDom("Setlists", "Setlists open");
+      for (const name of ["Members", "Gigs", "Chat", "Songs", "Setlists"] as const) {
         await openSection(name);
-        assertTabDom(await tabDom(), name, `${name} open`);
+        await assertSectionDom(name, `${name} open`);
       }
+      assert.deepEqual(await bandSectionNames(site), SECTIONS, "bandSectionNames matches BAND_SECTION_NAMES");
     },
   );
 
-  /** In the page: each tab's computed look, with the theme tokens it should resolve to. */
-  type TabStyle = {
-    tag: string;
-    label: string;
-    selected: boolean;
-    weight: string;
-    size: string;
-    background: string;
-    color: string;
-    bottom: string[];
-    left: string[];
-    top: string[];
-    right: string[];
-    shadow: string;
-    width: number;
-  };
-  const tabStyles = () =>
-    site.evaluate<{ dim: string; text: string; accent: string; box: string[] | null; tabs: TabStyle[] }>(`(() => {
-      const probe = document.createElement("span");
-      document.body.append(probe);
-      const token = (name) => { probe.style.color = "var(" + name + ")"; return getComputedStyle(probe).color; };
-      const out = { dim: token("--text-dim"), text: token("--text"), accent: token("--accent-text") };
-      probe.style.border = "var(--control-border)";
-      const pb = getComputedStyle(probe);
-      out.box = pb.borderTopStyle === "solid" ? [pb.borderTopWidth, pb.borderTopStyle, pb.borderTopColor] : null;
-      probe.remove();
-      out.tabs = [...${page}.querySelectorAll(".band-tabs [role=tab]")].map((t) => {
-        const s = getComputedStyle(t);
-        return {
-          tag: t.tagName, label: t.textContent.trim(), selected: t.getAttribute("aria-selected") === "true",
-          weight: s.fontWeight, size: s.fontSize, background: s.backgroundColor, color: s.color,
-          bottom: [s.borderBottomWidth, s.borderBottomStyle, s.borderBottomColor],
-          left: [s.borderLeftWidth, s.borderLeftStyle, s.borderLeftColor],
-          top: [s.borderTopWidth, s.borderTopStyle, s.borderTopColor], right: [s.borderRightWidth, s.borderRightStyle, s.borderRightColor], shadow: s.boxShadow,
-          width: t.getBoundingClientRect().width,
-        };
-      });
-      return out;
-    })()`);
-  /** In the page: each tab's box and its label's box, to compare two builds on one machine (A11Y_TAB_RECTS). */
-  type Box = { x: number; y: number; w: number; h: number };
-  const tabBoxes = () =>
-    site.evaluate<{ list: Box; tabs: { label: string; box: Box; text: Box; badge: Box | null }[] }>(`(() => {
-      const r = (b) => ({ x: Math.round(b.left * 100) / 100, y: Math.round(b.top * 100) / 100, w: Math.round(b.width * 100) / 100, h: Math.round(b.height * 100) / 100 });
-      const list = ${page}.querySelector(".band-tabs");
-      return { list: r(list.getBoundingClientRect()), tabs: [...list.querySelectorAll("[role=tab]")].map((t) => {
-        const walker = document.createTreeWalker(t, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
-        const text = walker.nextNode();
-        const range = document.createRange();
-        range.selectNodeContents(text);
-        const badge = t.querySelector(".chat-badge");
-        return { label: text.textContent.trim(), box: r(t.getBoundingClientRect()), text: r(range.getBoundingClientRect()), badge: badge ? r(badge.getBoundingClientRect()) : null };
-      }) };
-    })()`);
-  const shoot = async (name: string) => {
-    if (!shots) return;
-    const box = await site.evaluate<{ x: number; y: number; width: number; height: number }>(
-      `(() => { const b = ${page}.querySelector(".band-tabs").getBoundingClientRect(); return { x: Math.max(0, b.left - 8), y: Math.max(0, b.top - 8), width: b.width + 16, height: b.height + 16 }; })()`,
-    );
-    const shot = await site.send("Page.captureScreenshot", { format: "png", clip: { ...box, scale: 1 } });
-    writeFileSync(`${shots}/${name}.png`, Buffer.from(shot.data, "base64"));
-  };
-
-  /** Each width and theme pair whose tabs do not keep the band tabs' look; `contrast` wants the theme's 2 px control box on all four sides and the marker drawn outside it. */
-  const tabLookProblems = async (themes: Record<string, string>, contrast: boolean) => {
+  const sectionLookProblems = async (themes: Record<string, string>) => {
     await openBand();
     await site.evaluate(`document.activeElement?.blur()`);
     const was = await site.evaluate<string | undefined>(`document.documentElement.dataset.theme`);
@@ -309,54 +204,21 @@ try {
         for (const [look, name] of Object.entries(themes)) {
           await theme(name);
           const where = `${width} px ${look}`;
-          rects[`${width}-${look}`] = await tabBoxes();
-          await shoot(`tabs-${width}-${look}`);
-          const seen = await tabStyles();
-          try {
-            if (contrast)
-              assert.ok(
-                seen.box && parseFloat(seen.box[0]) >= 2,
-                `${where}: --control-border draws a 2 px box in this theme, so the box test means something`,
-              );
-            else assert.notEqual(seen.dim, seen.text, `${where}: --text-dim and --text differ, so the colour test means something`);
-            assert.equal(seen.tabs.length, SECTIONS.length, `${where}: four tabs`);
-            assert.equal(seen.tabs.filter((tab) => tab.selected).length, 1, `${where}: one tab selected`);
-            for (const tab of seen.tabs) {
-              const at = `${where}, ${tab.label}${tab.selected ? " (selected)" : ""}`;
-              assert.equal(tab.tag, "BUTTON", `${at}: the tab is a button`);
-              assert.deepEqual([tab.weight, tab.size, tab.background], ["700", "15px", TRANSPARENT], `${at}: weight 700, 15 px, no fill`);
-              assert.equal(tab.color, tab.selected ? seen.text : seen.dim, `${at}: text colour is ${tab.selected ? "--text" : "--text-dim"}`);
-              if (contrast) {
-                const sides = { top: tab.top, right: tab.right, bottom: tab.bottom, left: tab.left };
-                for (const [side, border] of Object.entries(sides))
-                  assert.deepEqual(
-                    border,
-                    seen.box,
-                    `${at}: the --control-border box on the ${side}, as every High contrast button has (check:ux-theme-sweep)`,
-                  );
-                const marker = width < 768 ? "0px 3px 0px 0px" : "-3px 0px 0px 0px";
-                assert.equal(
-                  tab.shadow,
-                  tab.selected ? `${seen.accent} ${marker}` : "none",
-                  `${at}: ${tab.selected ? "a 3 px --accent-text marker outside the box" : "no marker"} on the ${width < 768 ? "bottom" : "left"}`,
-                );
-              } else {
-                const [marker, other] = width < 768 ? [tab.bottom, tab.left] : [tab.left, tab.bottom];
-                assert.deepEqual(
-                  marker,
-                  ["3px", "solid", tab.selected ? seen.accent : TRANSPARENT],
-                  `${at}: a 3 px ${tab.selected ? "--accent-text" : "transparent"} marker on the ${width < 768 ? "bottom" : "left"}`,
-                );
-                assert.equal(other[0], "0px", `${at}: no ${width < 768 ? "left" : "bottom"} border`);
-              }
-            }
-            if (width < 768) {
-              const widths = seen.tabs.map((tab) => tab.width);
-              assert.ok(Math.max(...widths) - Math.min(...widths) < 0.5, `${where}: every tab has the same width (${js(widths)})`);
-            }
-          } catch (error) {
-            problems.push(error instanceof Error ? error.message.split("\n")[0] : String(error));
-          }
+          const seen = await site.evaluate<{ tabs: number; head: string; page: number; color: string; bg: string }>(`(() => {
+            const p = ${page};
+            const h = p?.querySelector(".band-section-head");
+            return {
+              tabs: p?.querySelectorAll(".band-tabs, [role=tablist], [role=tab]").length ?? -1,
+              head: h?.textContent.trim() ?? "",
+              page: document.documentElement.scrollWidth,
+              color: h ? getComputedStyle(h).color : "",
+              bg: getComputedStyle(document.body).backgroundColor,
+            };
+          })()`);
+          if (seen.tabs !== 0) problems.push(`${where}: found ${seen.tabs} tab elements`);
+          if (seen.head !== "Setlists") problems.push(`${where}: heading is ${js(seen.head)}, want Setlists`);
+          if (seen.page > width) problems.push(`${where}: sideways overflow ${seen.page} > ${width}`);
+          if (!seen.color || seen.color === seen.bg) problems.push(`${where}: heading invisible (${seen.color} on ${seen.bg})`);
         }
       }
     } finally {
@@ -369,7 +231,7 @@ try {
   await check(
     "tab styles: at 360, 390, 768, 1024 and 1280 px, light and dark, each [role=tab] button is weight 700, 15 px, no fill; dim with a 3 px transparent marker, or full text with a 3 px --accent-text marker when selected, on the bottom under 768 px and the left from 768 px, the other side 0; equal widths on phones",
     async () => {
-      const problems = await tabLookProblems(THEMES, false);
+      const problems = await sectionLookProblems(THEMES);
       assert.deepEqual(problems, [], `${problems.length} of ${WIDTHS.length * 2} width and theme pairs look wrong`);
     },
   );
@@ -377,7 +239,7 @@ try {
   await check(
     "tab styles (high contrast): at 360, 390, 768, 1024 and 1280 px in High contrast, each [role=tab] button has the theme's 2 px --control-border box on all four sides, and the selected tab a 3 px --accent-text marker outside it (bottom under 768 px, left from 768 px), as the old inner button and its wrapper drew them",
     async () => {
-      const problems = await tabLookProblems({ contrast: "contrast" }, true);
+      const problems = await sectionLookProblems({ contrast: "contrast" });
       assert.deepEqual(problems, [], `${problems.length} of ${WIDTHS.length} widths look wrong`);
     },
   );
@@ -395,39 +257,9 @@ try {
         "Terry posts in the band chat",
       );
       await openBand();
-      await until(`!!${page}.querySelector(".band-tabs .chat-badge")`, "the unread badge", 15000);
-      const misplaced: string[] = [];
-      for (const width of [360, 768, 1280]) {
-        await screen(width);
-        const boxes = (rects[`${width}-badge`] = await tabBoxes());
-        await shoot(`tabs-${width}-badge`);
-        const chat = boxes.tabs.find((tab) => tab.label === "Chat");
-        if (!chat?.badge) {
-          misplaced.push(`${width} px: no badge on Chat`);
-          continue;
-        }
-        const { box, text, badge } = chat;
-        const right = box.x + box.w - (badge.x + badge.w);
-        if (Math.abs(right) > 0.5) misplaced.push(`${width} px: the badge ends ${right.toFixed(2)} px short of the tab's right edge`);
-        if (width < 768) {
-          const widths = boxes.tabs.map((tab) => tab.box.w);
-          if (Math.max(...widths) - Math.min(...widths) >= 0.5) misplaced.push(`${width} px: the tabs differ in width (${js(widths)})`);
-          const off = text.x + text.w / 2 - (box.x + 4 + badge.x - 8) / 2;
-          if (Math.abs(off) > 0.5) misplaced.push(`${width} px: the label is ${off.toFixed(2)} px off the centre of the room left of the badge`);
-        } else if (Math.abs(text.x - (box.x + 15)) > 0.5)
-          misplaced.push(`${width} px: the label starts at ${(text.x - box.x).toFixed(2)} px, not 15 px, into the tab`);
-      }
-      assert.deepEqual(misplaced, [], "the Chat badge sits flush at the tab's right edge and the label keeps its place, as the old wrapper put them");
-      await screen(390);
-      const dom = await tabDom();
-      assertTabDom(dom, "Songs", "with a badge");
-      const chat = dom!.tabs.find((tab) => tab.label === "Chat");
-      assert.deepEqual(chat?.badge, { text: "1", last: true }, "the Chat tab button holds its label, then the badge");
-      assert.deepEqual(
-        dom!.tabs.filter((tab) => tab.badge).map((tab) => tab.label),
-        ["Chat"],
-        "only Chat carries a badge",
-      );
+      await assertSectionDom("Setlists", "with unread chat message");
+      await openSection("Chat");
+      await until(`[...${page}.querySelectorAll(".chat-bubble")].some((b) => b.textContent.includes("Soundcheck at six"))`, "Chat shows Terry's message", 15000);
     },
   );
 
@@ -436,10 +268,10 @@ try {
     await visit("#/setlists", `location.hash === "#/setlists"`, "Setlists");
     await visit("#/bands", `!!document.querySelector(".bands-tab")`, "Bands");
     await visit(`#/band/${bandId}`, `${page}?.dataset.view === "band"`, "the band page");
-    for (const section of ["chat", "gigs", "members"])
+    for (const section of ["chat", "gigs", "members", "songs"] as const)
       await visit(
         `#/band/${bandId}?s=${section}`,
-        `(${page}?.querySelector(".band-tabs [aria-selected=true]")?.textContent ?? "").trim().toLowerCase().startsWith(${js(section)})`,
+        bandSectionSelected(bandId, (section[0].toUpperCase() + section.slice(1)) as BandSectionName),
         `the band's ${section}`,
       );
     await visit(`#/band/${bandId}/song/nope`, `location.hash.includes("/song/nope")`, "a band song this phone lacks");

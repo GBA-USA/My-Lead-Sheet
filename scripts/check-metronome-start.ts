@@ -716,7 +716,8 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
       const bandPage = `document.querySelector(${js(`.band-page[data-band="${bandId}"]`)})`;
       const card = `${bandPage}?.querySelector(".next-gig")`;
       const strip = `document.querySelector(".gig-strip")`;
-      await phone.go(`#/band/${bandId}`, `!!${bandPage} && /Pack 2 of 2 downloaded/.test(${card}?.textContent ?? "")`, "the gig's pack", 25000);
+      // Re-pin (band-page-setlists): next-gig card lives in Gigs (?s=gigs).
+      await phone.go(`#/band/${bandId}?s=gigs`, `!!${bandPage} && /Pack 2 of 2 downloaded/.test(${card}?.textContent ?? "")`, "the gig's pack", 25000);
       await phone.evaluate(`${phone.buttonIn(card, "Start gig")}.click()`);
       await phone.until(`!!${phone.buttonIn(strip, "Hold to start the gig")}`, "Hold to start the gig", 15000);
       await phone.press(phone.buttonIn(strip, "Hold to start the gig"), "Hold to start the gig", 900);
@@ -776,7 +777,7 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
         await who.go("#/songs", `!!document.querySelector(".shell-header") && !document.querySelector("article.sheet")`, "My Songs");
       }
       const card = `${bandPage}?.querySelector(".next-gig")`;
-      await leader.go(`#/band/${bandId}`, `!!${bandPage} && /Pack 2 of 2 downloaded/.test(${card}?.textContent ?? "")`, "the gig's pack on the leader's phone", 25000);
+      await leader.go(`#/band/${bandId}?s=gigs`, `!!${bandPage} && /Pack 2 of 2 downloaded/.test(${card}?.textContent ?? "")`, "the gig's pack on the leader's phone", 25000);
       await leader.evaluate(`${leader.buttonIn(card, "Start gig")}.click()`);
       await leader.until(`!!${leader.buttonIn(`document.querySelector(".gig-strip")`, "Hold to start the gig")}`, "Hold to start the gig", 15000);
       const sentAtStart = await leader.countIns();

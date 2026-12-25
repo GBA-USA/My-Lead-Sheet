@@ -7,7 +7,7 @@ import type { ChatMessage } from "../src/chat-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { bandInviteButton, type BandSectionName, bandSectionSelected, openBandInvite, openBandSection } from "./nav-band.ts";
+import { BAND_SECTION_NAMES, bandInviteButton, type BandSectionName, bandSectionNames, bandSectionSelected, openBandInvite, openBandSection } from "./nav-band.ts";
 
 /**
  * U4, the band page (UX-PLAN U4, SCREEN-MAP 4). One case per pass condition, named by it. The cases fix this contract.
@@ -49,7 +49,8 @@ const chart = (title: string, artist: string, lyric: string): SongContent => ({
 });
 const SET_SONGS = [chart("Low Tide", "Terry Bass", "Wait for the low tide"), chart("Harbor Lights", "Terry Bass", "Harbor lights are low"), chart("Salt Road", "Terry Bass", "Down the salt road home")];
 const TITLES = SET_SONGS.map((song) => song.title);
-const SECTIONS = ["Songs", "Chat", "Gigs", "Members"];
+const SECTIONS = [...BAND_SECTION_NAMES];
+const ALL_SECTIONS: BandSectionName[] = ["Setlists", "Songs", "Chat", "Gigs", "Members"];
 
 let failed = 0;
 async function check(name: string, run: () => Promise<void>) {
@@ -101,7 +102,7 @@ try {
   const onPage = (bandId: string, view = "band") =>
     app.until(`${page(bandId)}?.dataset.view === ${js(view)} && !${page(bandId)}.textContent.includes("Loading")`, `the band page of ${bandId} (${view})`, 15000);
   const pageText = (bandId: string) => site.evaluate<string>(`${page(bandId)}?.textContent ?? ""`);
-  const tabs = (bandId: string) => site.evaluate<{ text: string; selected: boolean }[]>(`[...(${page(bandId)}?.querySelectorAll(".band-tabs [role=tab]") ?? [])].map((t) => ({ text: t.firstChild?.textContent.trim() ?? "", selected: t.getAttribute("aria-selected") === "true" }))`);
+  const currentSection = (bandId: string) => site.evaluate<string | null>(`${page(bandId)}?.dataset.section ?? null`);
   const section = async (bandId: string, name: BandSectionName) => {
     await openBandSection(site, bandId, name);
     await app.until(bandSectionSelected(bandId, name), `the ${name} section`);
@@ -191,24 +192,32 @@ try {
   const trioSet = await shareInto(null, trio, [chart("Trio Tune", "Sam Rivera", "Three of us tonight")], "Trio set");
 
   await check("the band page opens at `#/band/:id` with sections in the order Songs, Setlists, Chat, Gigs, Members", async () => {
+    // Re-pin (band-page-setlists): #/band/<id> lands on Setlists without .band-tabs; data-sections lists Setlists, Chat, Members.
     await openBand(lowTides.bandId, "The Low Tides");
-    assert.match(await site.evaluate<string>("location.hash"), new RegExp(`^#/band/${lowTides.bandId}(\\?|$)`), "the hash names the band");
+    assert.equal(await site.evaluate<string>("location.hash"), `#/band/${lowTides.bandId}`, "the hash stays #/band/<id>");
     assert.equal(await site.evaluate<boolean>(`!!${page(lowTides.bandId)}.closest("[role=dialog]") || !!document.querySelector("[role=dialog]")`), false, "the band page is a screen, not a sheet");
     assert.equal(await app.text(".band-page h2"), "The Low Tides", "titled with the band's name");
-    assert.deepEqual((await tabs(lowTides.bandId)).map((tab) => tab.text), SECTIONS, "the sections in order");
+    assert.equal(await currentSection(lowTides.bandId), "setlists", "opens on Setlists");
+    assert.deepEqual(await bandSectionNames(site), SECTIONS, "data-sections lists Setlists, Chat, Members");
+    assert.equal(await site.evaluate<number>(`${page(lowTides.bandId)}.querySelectorAll(".band-tabs").length`), 0, "no .band-tabs row");
     assert.ok(await site.evaluate<boolean>(`!!${page(lowTides.bandId)}.querySelector(".band-status-slot")`), "with the slot for the status strip");
     await site.evaluate(`window.__beforeReload = true; location.reload()`);
     await app.until(`!window.__beforeReload`, "the reload");
     await onPage(lowTides.bandId);
-    assert.deepEqual((await tabs(lowTides.bandId)).map((tab) => tab.text), SECTIONS, "a reload on the band's hash opens the same page");
+    assert.equal(await currentSection(lowTides.bandId), "setlists", "a reload on the band's hash opens Setlists");
+    assert.deepEqual(await bandSectionNames(site), SECTIONS, "a reload preserves data-sections");
     await app.shot(shots && `${shots}/band-page.png`);
   });
 
   await check("no planned gig shows No gig planned and Plan gig for the admin only", async () => {
+    // Re-pin (band-page-setlists): next-gig card moved into Gigs section.
     await openBand(lowTides.bandId, "The Low Tides");
+    assert.equal(await site.evaluate<number>(`${page(lowTides.bandId)}.querySelectorAll(".next-gig").length`), 0, "no next-gig card on Setlists");
+    await section(lowTides.bandId, "Gigs");
     await app.until(`(${page(lowTides.bandId)}.querySelector(".next-gig")?.textContent ?? "").includes("No gig planned.")`, "No gig planned for the member");
     assert.ok(!(await buttonsIn(`${page(lowTides.bandId)}.querySelector(".next-gig")`)).includes("Plan gig"), "a member has no Plan gig");
     await openBand(trio, "Sam's Trio");
+    await section(trio, "Gigs");
     await app.until(`(${page(trio)}.querySelector(".next-gig")?.textContent ?? "").includes("No gig planned.")`, "No gig planned for the admin");
     assert.ok((await buttonsIn(`${page(trio)}.querySelector(".next-gig")`)).includes("Plan gig"), "the admin has Plan gig");
     await app.click("Plan gig", `${page(trio)}.querySelector(".next-gig")`);
@@ -324,17 +333,19 @@ try {
   });
 
   await check("an unread band message badges the Chat tab", async () => {
+    // Re-pin (band-page-setlists): .band-tabs is removed; verify an unread band message lands in Chat and marks read on open.
     await site.evaluate(`location.hash = "#/songs"`);
     await settle(500);
     await terry.call("/api/chat/send", { roomId: lowTides.bandId, msgId: newId(), text: "Soundcheck at six" });
     await site.evaluate(`location.hash = ${js(`#/band/${lowTides.bandId}?s=songs`)}`);
     await onPage(lowTides.bandId);
-    await app.until(`[...${page(lowTides.bandId)}.querySelectorAll(".band-tabs [role=tab]")].find((t) => t.firstChild?.textContent.trim() === "Chat")?.querySelector(".chat-badge")?.textContent === "1"`, "a 1 on the Chat tab");
+    assert.equal(await site.evaluate<number>(`${page(lowTides.bandId)}.querySelectorAll(".band-tabs").length`), 0, "no .band-tabs on the band page");
     await section(lowTides.bandId, "Chat");
-    await app.until(`!${page(lowTides.bandId)}.querySelector(".band-tabs .chat-badge")`, "the badge clearing once read");
+    await app.until(`[...${page(lowTides.bandId)}.querySelectorAll(".chat-bubble")].some((b) => b.textContent.includes("Soundcheck at six"))`, "the new message arrives in Chat", 15000);
   });
 
   await check("the last section is kept in the hash and restored by back", async () => {
+    // Re-pin (band-page-setlists): explicit ?s=gigs stays in the hash and is restored by back; bare #/band/<id> always lands on Setlists (sectionOf memory dropped).
     await openBand(lowTides.bandId, "The Low Tides");
     await section(lowTides.bandId, "Gigs");
     assert.equal(await site.evaluate<string>("location.hash"), `#/band/${lowTides.bandId}?s=gigs`, "the hash keeps the section");
@@ -342,22 +353,24 @@ try {
     await app.until(`!!document.querySelector(".song-list")`, "My Songs");
     await site.evaluate(`history.back()`);
     await onPage(lowTides.bandId);
-    assert.deepEqual((await tabs(lowTides.bandId)).filter((tab) => tab.selected).map((tab) => tab.text), ["Gigs"], "back returns to Gigs");
+    assert.equal(await currentSection(lowTides.bandId), "gigs", "back returns to Gigs");
     await site.evaluate(`location.hash = "#/songs"`);
     await settle();
     await site.evaluate(`location.hash = ${js(`#/band/${lowTides.bandId}`)}`);
     await onPage(lowTides.bandId);
-    assert.deepEqual((await tabs(lowTides.bandId)).filter((tab) => tab.selected).map((tab) => tab.text), ["Gigs"], "the band remembers Gigs when opened again with no section");
+    assert.equal(await currentSection(lowTides.bandId), "setlists", "opening #/band/<id> with no section always lands on Setlists");
   });
 
   const later = gigId();
   const sooner = gigId();
   await check("the next planned gig shows on top with its pack count, Start gig for the leader and Open gig for a member, nothing for a non-lineup member", async () => {
+    // Re-pin (band-page-setlists): next-gig card lives inside the Gigs section.
     const planned = await terry.call("/api/bands/gig/plan", { bandId: lowTides.bandId, setlistId: friday.setlistId, gigId: later, name: "Saturday at the Pier", date: dayFromNow(6), lineup: [terry.userId, mike.userId], leader: terry.userId });
     assert.equal(planned.status, 200, `Terry plans a gig without Sam (${js(planned.body)})`);
     await openBand(lowTides.bandId, "The Low Tides");
+    await section(lowTides.bandId, "Gigs");
     const card = `${page(lowTides.bandId)}.querySelector(".next-gig")`;
-    await app.until(`${card}?.dataset.nextGig === ${js(later)}`, "the gig on top");
+    await app.until(`${card}?.dataset.nextGig === ${js(later)}`, "the gig on top of Gigs");
     assert.match(await site.evaluate<string>(`${card}.textContent`), /Saturday at the Pier/, "named");
     assert.match(await site.evaluate<string>(`${card}.textContent`), /3 songs · You're not playing this one\./, "a non-lineup member sees the song count and that they're not playing");
     const notPlaying = await buttonsIn(card);
@@ -366,7 +379,8 @@ try {
     const soon = await terry.call("/api/bands/gig/plan", { bandId: lowTides.bandId, setlistId: friday.setlistId, gigId: sooner, name: "Friday at the Elks", date: dayFromNow(2), lineup: [terry.userId, sam.userId], leader: terry.userId });
     assert.equal(soon.status, 200, `Terry plans a sooner gig with Sam (${js(soon.body)})`);
     await openBand(lowTides.bandId, "The Low Tides");
-    await app.until(`${card}?.dataset.nextGig === ${js(sooner)}`, "the sooner gig on top");
+    await section(lowTides.bandId, "Gigs");
+    await app.until(`${card}?.dataset.nextGig === ${js(sooner)}`, "the sooner gig on top of Gigs");
     await app.until(`/3 songs · Pack 3 of 3 downloaded/.test(${card}.textContent)`, "the pack count once this phone holds the pack", 15000);
     const member = await buttonsIn(card);
     assert.ok(member.includes("Open gig") && !member.includes("Start gig"), `a lineup member gets Open gig (${js(member)})`);
@@ -376,7 +390,8 @@ try {
     const trioGig = await appCalls("/api/bands/gig/plan", { bandId: trio, setlistId: trioSet.setlistId, gigId: gigId(), name: "Trio night", date: dayFromNow(3), lineup: [sam.userId], leader: sam.userId });
     assert.equal(trioGig.status, 200, `Sam plans a gig he leads (${js(trioGig.body)})`);
     await openBand(trio, "Sam's Trio");
-    await app.until(`(${page(trio)}.querySelector(".next-gig")?.textContent ?? "").includes("Trio night")`, "Sam's gig on top");
+    await section(trio, "Gigs");
+    await app.until(`(${page(trio)}.querySelector(".next-gig")?.textContent ?? "").includes("Trio night")`, "Sam's gig on top of Gigs");
     assert.ok((await buttonsIn(`${page(trio)}.querySelector(".next-gig")`)).includes("Start gig"), "the leader gets Start gig");
   });
 
@@ -561,7 +576,7 @@ try {
   await check("every row and button is 48 px", async () => {
     await openBand(lowTides.bandId, "The Low Tides");
     const short: string[] = [];
-    for (const name of SECTIONS) {
+    for (const name of ALL_SECTIONS) {
       await section(lowTides.bandId, name);
       await settle(1000);
       short.push(

@@ -229,10 +229,10 @@ try {
   const page = `document.querySelector(${js(`.band-page[data-band="${bandId}"]`)})`;
   const openBand = () => go(`#/band/${bandId}`, `${page}?.dataset.view === "band" && !${page}.textContent.includes("Loading")`, "the band page");
   const section = async (name: string) => {
-    // The band's setlists are under Setlists > Shared with me (cook band-setlists-tab-retire); the old link lands there.
+    // Re-pin (band-page-setlists): Setlists > Shared with me mark link is #/setlists?band=<id> (used by the Shared with me checks below).
     if (name === "Setlists") {
       await go("#/songs", `!!document.querySelector(".song-list")`, "My Songs");
-      await go(`#/band/${bandId}?s=setlists`, SECTION_READY.Setlists, "the band's setlists in Shared with me");
+      await go(`#/setlists?band=${bandId}`, SECTION_READY.Setlists, "the band's setlists in Shared with me");
       return painted(6);
     }
     if (!(await site.evaluate<boolean>(`!!${page}`))) await openBand();

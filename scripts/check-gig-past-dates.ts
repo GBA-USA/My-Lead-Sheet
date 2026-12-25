@@ -601,8 +601,9 @@ try {
   });
 
   await check('"zero songs" (V4-7): a gig from a 3-song setlist says 3 songs on the next-gig card, the Gigs tab and the gig view, also after a refresh', async () => {
+    // Re-pin (band-page-setlists): next-gig card lives in Gigs (?s=gigs).
     const zeroSongs = /(^|\D)0 songs/;
-    await site.evaluate(`location.hash = ${js(`#/band/${blue}`)}`);
+    await site.evaluate(`location.hash = ${js(`#/band/${blue}?s=gigs`)}`);
     await onPage(blue);
     const nextCard = `${page(blue)}?.querySelector(".next-gig[data-next-gig]")`;
     await app.until(`/^3 songs/.test([...(${nextCard}?.querySelectorAll("p") ?? [])].map((p) => p.textContent.trim()).find((t) => / songs? /.test(t)) ?? "")`, "next-gig card says 3 songs", 15000);

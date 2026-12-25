@@ -1,0 +1,68 @@
+.band-section-head {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.band-setlists {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.band-setlists li {
+  display: flex;
+  min-width: 0;
+}
+
+.band-setlist-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 16px;
+  text-align: left;
+  color: var(--text);
+  background: var(--surface);
+  border: var(--control-border);
+  border-radius: 16px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.band-setlist-row:active {
+  background: var(--accent-wash);
+}
+
+.band-setlist-name {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.band-setlist-meta {
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+.band-setlists-empty {
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.band-page .shared-setlist-open {
+  padding: 0;
+}
+
+.band-member-creator {
+  color: var(--text-dim);
+  font-size: 13px;
+}

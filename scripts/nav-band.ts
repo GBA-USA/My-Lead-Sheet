@@ -1,43 +1,60 @@
 /**
- * The band page's ways around, one home for every check: its section tabs (`.band-tabs [role=tab]`, src/band-page.tsx), and the
- * header's Invite and Show as QR with Show as QR's Reset link. A Bands UI change that moves these edits this file, not each check.
+ * The band page's ways around, one home for every check: its sections (`data-section` / `data-sections` on `.band-page`,
+ * src/band-page.tsx, navigated by `#/band/<id>` or `#/band/<id>?s=<section>`), and the header's Invite and Show as QR
+ * with Show as QR's Reset link. A Bands UI change that moves these edits this file, not each check.
  *
- * Same rules as scripts/nav-shell.ts (`tapFound`): the smallest driver (`evaluate`), a tap is a click on the element as the checks
- * did before, a missing, unseen or disabled control throws, and waiting for what the tap opens stays in the check through the expressions
- * below. A check that taps with a real touch takes the element from `bandInviteButton` or `RESET_LINK_BUTTON`.
+ * Same rules as scripts/nav-shell.ts (`tapFound`): the smallest driver (`evaluate`), a missing, unseen or disabled
+ * control throws, and waiting for what opens stays in the check through the expressions below. A check that taps with a
+ * real touch takes the element from `bandInviteButton` or `RESET_LINK_BUTTON`.
  * The invite view's own Back (text "Back") is a page button, not the header arrow, and stays in the checks.
  */
 import { tapFound, type Driver } from "./nav-shell.ts";
 
-/** The band page's section tabs in order, in the words the player reads. */
-export const BAND_SECTION_NAMES = ["Songs", "Chat", "Gigs", "Members"] as const;
-export type BandSectionName = (typeof BAND_SECTION_NAMES)[number];
+/** The band page's menu sections in order, in the words the player reads. Songs and Gigs stay reachable by address. */
+export const BAND_SECTION_NAMES = ["Setlists", "Chat", "Members"] as const;
+export type BandSectionName = (typeof BAND_SECTION_NAMES)[number] | "Songs" | "Gigs";
 
 const js = (value: unknown) => JSON.stringify(value);
 /** The band page for `bandId`, or whichever band page is open when the check has no id at hand. */
 const bandPage = (bandId: string | null) => (bandId === null ? ".band-page" : `.band-page[data-band=${js(bandId)}]`);
-/** A tab's own words: its first text node, so the Chat tab's unread badge is not part of its name. */
-const tabName = (tab: string) => `(${tab}.firstChild?.textContent ?? "").trim()`;
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-/** A JS expression for the band page's `name` section tab, or undefined (for checks whose own loop does the tap). */
+/** Legacy tab selector (kept for callers not yet retired; `.band-tabs` is removed). */
 export const bandSectionTab = (bandId: string | null, name: BandSectionName) =>
-  `[...document.querySelectorAll(${js(`${bandPage(bandId)} .band-tabs [role=tab]`)})].find((t) => ${tabName("t")} === ${js(name)})`;
+  `[...document.querySelectorAll(${js(`${bandPage(bandId)} .band-tabs [role=tab]`)})].find((t) => (t.firstChild?.textContent ?? "").trim() === ${js(name)})`;
 
-/** Taps the `name` section tab on the band page. */
-export const openBandSection = (page: Driver, bandId: string | null, name: BandSectionName) =>
-  tapFound(page, bandSectionTab(bandId, name), `${name} tab on ${bandPage(bandId)}`);
+/** Opens the `name` section on the band page by address and waits until `data-section` reflects it. */
+export async function openBandSection(page: Driver, bandId: string | null, name: BandSectionName): Promise<void> {
+  const lower = name.toLowerCase();
+  const target = await page.evaluate<string | null>(`(() => {
+    const el = document.querySelector(${js(bandPage(bandId))});
+    if (!el || !el.getClientRects().length || getComputedStyle(el).visibility === "hidden") return null;
+    const id = ${js(bandId)} ?? el.dataset.band ?? null;
+    if (!id) return null;
+    location.hash = ${lower === "setlists" ? "`#/band/${id}`" : "`#/band/${id}?s=" + lower + "`"};
+    return id;
+  })()`);
+  if (!target) throw new Error(`no ${name} section on ${bandPage(bandId)}`);
+  for (const end = Date.now() + 5000; Date.now() < end; await wait(50)) {
+    const ok = await page.evaluate<boolean>(bandSectionSelected(target, name));
+    if (ok) {
+      await page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+      return;
+    }
+  }
+  throw new Error(`timed out waiting for ${name} section on ${bandPage(target)}`);
+}
 
-/** A JS expression, true while `name` is the selected section tab on the band page. */
-export const bandSectionSelected = (bandId: string | null, name: BandSectionName) => {
-  const tab = `document.querySelector(${js(`${bandPage(bandId)} .band-tabs [aria-selected=true]`)})`;
-  return `(${tab} ? ${tabName(tab)} : null) === ${js(name)}`;
-};
+/** A JS expression, true while `name` is the open section on the band page (`data-section`). */
+export const bandSectionSelected = (bandId: string | null, name: BandSectionName) =>
+  `(document.querySelector(${js(bandPage(bandId))})?.dataset.section ?? null) === ${js(name.toLowerCase())}`;
 
-/** The words on the band page's section tabs, in order (compare with `BAND_SECTION_NAMES`). */
-export const bandSectionNames = (page: Driver) => page.evaluate<string[]>(`[...document.querySelectorAll(".band-page .band-tabs [role=tab]")].map((el) => el.textContent.trim())`);
+/** The band page's menu section names, in order (reads `data-sections`, compare with `BAND_SECTION_NAMES`). */
+export const bandSectionNames = (page: Driver) =>
+  page.evaluate<string[]>(`(document.querySelector(".band-page")?.dataset.sections ?? "").split(",").filter(Boolean)`);
 
-/** A JS expression, true once `bandId`'s page shows its section tabs. */
-export const bandPageReady = (bandId: string) => `!!document.querySelector(${js(`${bandPage(bandId)} .band-tabs`)})`;
+/** A JS expression, true once `bandId`'s page has rendered its `data-section`. */
+export const bandPageReady = (bandId: string) => `!!document.querySelector(${js(`${bandPage(bandId)}[data-section]`)})`;
 
 const INVITE_WORDS = { share: "Invite", qr: "Show as QR" } as const;
 /** A JS expression for the band page header's Invite (`share`) or Show as QR (`qr`) button, or undefined. */

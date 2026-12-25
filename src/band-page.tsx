@@ -492,26 +492,23 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     </>
   );
 
-  /** The band answered but its library read failed: the offline view and one read again, not Loading for good. */
-  const libraryMissed = (offline: ReactNode) => (
-    <>
-      {offline}
-      <button
-        type="button"
-        className="account-secondary"
-        onClick={() => {
-          setError("");
-          void refreshLibrary();
-        }}
-      >
-        Try again
-      </button>
-    </>
+  /** The band answered but its library read failed: shown under the offline view, not Loading for good. */
+  const readLibraryAgain = (
+    <button
+      type="button"
+      className="account-secondary"
+      onClick={() => {
+        setError("");
+        void refreshLibrary();
+      }}
+    >
+      Try again
+    </button>
   );
   /** The gigs this phone can run with no signal: every pack it holds for this band whose gig is not over. */
   const held = Object.values(packs).filter((pack) => pack.gig.bandId === bandId && pack.gig.status !== "ended");
   const offlineSetlistItems: BandSetlist[] = (cachedSetlists ?? []).map((row) => row.setlist);
-  const offlineSetlists = <BandSetlists me={me} bandId={bandId} bandName={name} setlists={offlineSetlistItems} offline />;
+  const live = band ? library : null;
   const nextGigBlock =
     band && gigs ? (
       <NextGigCard
@@ -537,16 +534,26 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
 
   const sections: Record<BandSection, () => ReactNode> = {
     setlists: () =>
-      !band ? (
-        offlineSetlists
-      ) : library ? (
-        <BandSetlists me={me} bandId={bandId} bandName={band.name} setlists={library.setlists} offline={false} onChanged={refreshLibrary} />
-      ) : cached ? (
-        libraryMissed(offlineSetlists)
-      ) : (
+      band && !library && !cached ? (
         loading
+      ) : (
+        <>
+          {/* One position with and without a signal: a second one would remount it and lose an open setlist's edits. */}
+          <BandSetlists me={me} bandId={bandId} bandName={name} setlists={live?.setlists ?? offlineSetlistItems} offline={!live} onChanged={live ? refreshLibrary : undefined} />
+          {band && !library ? readLibraryAgain : null}
+        </>
       ),
-    songs: () => (!band ? offlineSongs : library || !cached ? libraryTab(band) : libraryMissed(offlineSongs)),
+    songs: () =>
+      !band ? (
+        offlineSongs
+      ) : library || !cached ? (
+        libraryTab(band)
+      ) : (
+        <>
+          {offlineSongs}
+          {readLibraryAgain}
+        </>
+      ),
     chat: () =>
       inbox.chats === null && !inbox.failed ? (
         loading

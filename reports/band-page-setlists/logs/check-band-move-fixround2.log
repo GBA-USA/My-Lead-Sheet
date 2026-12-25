@@ -1,0 +1,12 @@
+﻿
+> lead-sheets@0.1.0 check:band-move
+> tsc -p worker && node --experimental-strip-types scripts/check-band-move.ts
+
+ok   an admin downloads the band file and a member is refused
+ok   chat and gig logs are absent from the file
+ok   songs, setlists and timing versions arrive deep-equal with ids remapped and their Private or Public flags kept
+ok   importing the same file twice adds nothing
+ok   a file from another band or with a tampered item is refused kindly
+ok   the Band settings button is admin-only and downloads a file named after the band
+ok   import shows its counts, and already-here, bad-file, own-file and offline each get a clear message
+check:band-move passed

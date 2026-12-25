@@ -10,77 +10,88 @@ DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and end
 ## What changed
 
 Commits already on `cook/band-page-setlists` (off `bacde9aa`):
-- `d241c14c` (`band-page-setlists: tests first`): `package.json` (+1 line `check:band-page-setlists`), new `scripts/check-band-page-setlists.ts` (536 lines), and re-pins across 14 owned check files (`scripts/check-routes.ts`, `check-tab-retire.ts`, `check-ux-band-page.ts`, `check-a11y-basics.ts`, `check-ux-theme-sweep.ts`, `check-ux-collapse-everywhere.ts`, `check-ux-layout-fix.ts`, `check-ux-band-status.ts`, `check-ux-plan-gig-route.ts`, `check-gig-date-display.ts`, `check-gig-past-dates.ts`, `check-import-setlist.ts`, `check-metronome-start.ts`, `check-ux-gig-view.ts`; `check-gig-plan-record.ts` passed without edits).
+- `d241c14c` (`band-page-setlists: tests first`): `package.json` (+1 line `check:band-page-setlists`), new `scripts/check-band-page-setlists.ts` (536 lines), and re-pins across 14 owned check files.
 - `1d5402a2` / `bc02e6cd` (`band-page-setlists: agy Neon writer`): `src/route.ts`, `src/band-page.tsx`, new `src/band-setlists.tsx`, new `src/band-setlists.css`, `src/App.tsx` (+1/-1 net-zero passing `invite={route.invite}`), `scripts/nav-band.ts`, and initial verification logs/reports.
+- `245ae877` / `721a9799` (fix round 1, CoS Fix Note 2026-12-25): `src/band-page.tsx` (`reloadLibrary` stopped clearing unrelated `/api/bands/open` errors while `band` is null) and authorized re-pin of `scripts/check-band-dead-ends.ts`.
 
-Fix-round changes (working tree ready for harness commit on `cook/band-page-setlists`, per CoS Fix Note 2026-12-25):
-- `src/band-page.tsx` (`reloadLibrary`, line 227, -1 line): removed `setError("")` on library read success so that when `/api/bands/open` returns `429 busy` and `/api/bands/library` resolves `200` immediately afterward, the `/api/bands/open` error is preserved while `band` is still `null`, showing the refusal words with `Try again` and `Back to bands` instead of sticking on `Loading…`.
-- `scripts/check-band-dead-ends.ts` (authorized re-pin, +5/-5 lines): updated `onBand` (lines 133–134) to wait for `data-section === "setlists"` (message `"${name}'s page with Setlists"`) instead of `.bands-members`, and updated lines 213, 244, and 270 to assert `location.hash === \`#/band/${bandId}\`` instead of `\`#/band/${bandId}?s=members\``.
-- Re-ran `npm run build`, all 25 required checks (`check:band-page-setlists` 3/3 runs green), and `check:edit-cleanup` sequentially: **27/27 passed (`EXIT=0`)**. Removed the resolved `REPIN-NEEDED` section.
+Fix-round 2 changes (working tree ready for harness commit on `cook/band-page-setlists`, per CoS Fix-Round Note — 11 files changed, +66/-51 lines):
+- Re-pinned all 11 CI-failing check scripts authorized by CoS:
+  1. `scripts/check-phone-layout.ts` (+2/-2)
+  2. `scripts/check-list-rows.ts` (+2/-2)
+  3. `scripts/check-join-links.ts` (+4/-4)
+  4. `scripts/check-chordpro-phone.ts` (+14/-6)
+  5. `scripts/check-band-move.ts` (+2/-1)
+  6. `scripts/check-e2e-walks.ts` (+20/-19)
+  7. `scripts/check-nav-helpers.ts` (+9/-9)
+  8. `scripts/check-session-end.ts` (+2/-1)
+  9. `scripts/check-settings-panel.ts` (+4/-2)
+  10. `scripts/check-save-on-exit.ts` (+4/-4)
+  11. `scripts/check-display-name-clean.ts` (+6/-4)
+- Ran `npm run build`, all 11 newly re-pinned CI-failing checks, all 25 queue checks, and `check:edit-cleanup` sequentially: **38/38 passed (`EXIT=0`)**.
 
 ## Check exit codes
 
+### Build & 11 CoS-authorized re-pinned checks
+
 | Check | Exit | Notes | Log path |
 |---|---|---|---|
-| `npm run build` | 0 | `tsc --noEmit && vite build` clean | `reports/band-page-setlists/logs/build-fixround.log` |
-| `npm run check:band-page-setlists` (run 1) | 0 | P1–P13 + UI proof + no page errors all ok | `reports/band-page-setlists/logs/check-band-page-setlists-fixround.log` |
-| `npm run check:band-page-setlists` (run 2) | 0 | P1–P13 + UI proof + no page errors all ok | `reports/band-page-setlists/logs/check-band-page-setlists-fixround-run2.log` |
-| `npm run check:band-page-setlists` (run 3) | 0 | P1–P13 + UI proof + no page errors all ok (3/3 green) | `reports/band-page-setlists/logs/check-band-page-setlists-fixround-run3.log` |
-| `npm run check:routes` | 0 | all passed | `reports/band-page-setlists/logs/check-routes-fixround.log` |
-| `npm run check:tab-retire` | 0 | all 12 cases ok | `reports/band-page-setlists/logs/check-tab-retire-fixround.log` |
-| `npm run check:ux-band-page` | 0 | all 21 cases ok | `reports/band-page-setlists/logs/check-ux-band-page-fixround.log` |
-| `npm run check:a11y-basics` | 0 | all 9 cases ok | `reports/band-page-setlists/logs/check-a11y-basics-fixround.log` |
-| `npm run check:ux-theme-sweep` | 0 | 13,720 contrast + 430 overflow checks ok | `reports/band-page-setlists/logs/check-ux-theme-sweep-fixround.log` |
-| `npm run check:ux-collapse-everywhere` | 0 | all 6 cases ok | `reports/band-page-setlists/logs/check-ux-collapse-everywhere-fixround.log` |
-| `npm run check:ux-layout-fix` | 0 | all 11 cases ok | `reports/band-page-setlists/logs/check-ux-layout-fix-fixround.log` |
-| `npm run check:ux-band-status` | 0 | all 24 cases ok | `reports/band-page-setlists/logs/check-ux-band-status-fixround.log` |
-| `npm run check:ux-plan-gig-route` | 0 | all 13 cases ok | `reports/band-page-setlists/logs/check-ux-plan-gig-route-fixround.log` |
-| `npm run check:gig-date-display` | 0 | all 16 cases ok | `reports/band-page-setlists/logs/check-gig-date-display-fixround.log` |
-| `npm run check:gig-past-dates` | 0 | all 14 cases ok | `reports/band-page-setlists/logs/check-gig-past-dates-fixround.log` |
-| `npm run check:import-setlist` | 0 | all 37 cases ok | `reports/band-page-setlists/logs/check-import-setlist-fixround.log` |
-| `npm run check:metronome-start` | 0 | all 24 cases ok (incl. G1 App.tsx line guard) | `reports/band-page-setlists/logs/check-metronome-start-fixround.log` |
-| `npm run check:ux-gig-view` | 0 | all 18 cases ok | `reports/band-page-setlists/logs/check-ux-gig-view-fixround.log` |
-| `npm run check:gig-plan-record` | 0 | all 18 cases ok | `reports/band-page-setlists/logs/check-gig-plan-record-fixround.log` |
-| `npm run check:bands` | 0 | all 12 cases ok | `reports/band-page-setlists/logs/check-bands-fixround.log` |
-| `npm run check:shared-setlists` | 0 | all 15 cases ok | `reports/band-page-setlists/logs/check-shared-setlists-fixround.log` |
-| `npm run check:share-follow` | 0 | all 31 cases ok | `reports/band-page-setlists/logs/check-share-follow-fixround.log` |
-| `npm run check:setlist-code` | 0 | all passed | `reports/band-page-setlists/logs/check-setlist-code-fixround.log` |
-| `npm run check:chat` | 0 | all 17 cases ok | `reports/band-page-setlists/logs/check-chat-fixround.log` |
-| `npm run check:hold-members` | 0 | all 31 cases ok | `reports/band-page-setlists/logs/check-hold-members-fixround.log` |
-| `npm run check:band-dead-ends` | 0 | all 6 cases ok (fixed `reloadLibrary` + CoS-authorized re-pin) | `reports/band-page-setlists/logs/check-band-dead-ends-fixround.log` |
-| `npm run check:gig-pack-band` | 0 | all 6 cases ok | `reports/band-page-setlists/logs/check-gig-pack-band-fixround.log` |
-| `npm run check:one-copy` | 0 | all passed (`src/App.tsx` 434 lines) | `reports/band-page-setlists/logs/check-one-copy-fixround.log` |
-| `npm run check:edit-cleanup` | 0 | all 9 pins ok (N1–N4, R1–R5) | `reports/band-page-setlists/logs/check-edit-cleanup-fixround.log` |
+| `npm run build` | 0 | `tsc --noEmit && vite build` clean | `reports/band-page-setlists/logs/build-fixround2.log` |
+| `npm run check:nav-helpers` | 0 | all 13 cases ok | `reports/band-page-setlists/logs/check-nav-helpers-fixround2.log` |
+| `npm run check:phone-layout` | 0 | all 10 cases (incl. FRAME) ok | `reports/band-page-setlists/logs/check-phone-layout-fixround2.log` |
+| `npm run check:list-rows` | 0 | R1–R10 all ok | `reports/band-page-setlists/logs/check-list-rows-fixround2.log` |
+| `npm run check:join-links` | 0 | all 14 cases ok | `reports/band-page-setlists/logs/check-join-links-fixround2.log` |
+| `npm run check:chordpro-phone` | 0 | P1–P18 all ok (incl. P14 & P18 v3 fix) | `reports/band-page-setlists/logs/check-chordpro-phone-fixround2.log` |
+| `npm run check:band-move` | 0 | all 7 cases ok | `reports/band-page-setlists/logs/check-band-move-fixround2.log` |
+| `npm run check:e2e-walks` | 0 | all 5 walks + twins at folded & unfolded ok | `reports/band-page-setlists/logs/check-e2e-walks-fixround2.log` |
+| `npm run check:session-end` | 0 | 11 of 11 cases ok | `reports/band-page-setlists/logs/check-session-end-fixround2.log` |
+| `npm run check:settings-panel` | 0 | all cases (incl. G1, R1) ok | `reports/band-page-setlists/logs/check-settings-panel-fixround2.log` |
+| `npm run check:save-on-exit` | 0 | all cases (incl. X23) ok | `reports/band-page-setlists/logs/check-save-on-exit-fixround2.log` |
+| `npm run check:display-name-clean` | 0 | all 9 cases ok | `reports/band-page-setlists/logs/check-display-name-clean-fixround2.log` |
+
+### 25 queue checks + `check:edit-cleanup`
+
+| Check | Exit | Notes | Log path |
+|---|---|---|---|
+| `npm run check:band-page-setlists` | 0 | P1–P13 + UI proof + no page errors all ok (also 3/3 runs in fix round 1) | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log` |
+| `npm run check:routes` | 0 | all passed | `reports/band-page-setlists/logs/check-routes-fixround2.log` |
+| `npm run check:tab-retire` | 0 | all 12 cases ok | `reports/band-page-setlists/logs/check-tab-retire-fixround2.log` |
+| `npm run check:ux-band-page` | 0 | all 21 cases ok | `reports/band-page-setlists/logs/check-ux-band-page-fixround2.log` |
+| `npm run check:a11y-basics` | 0 | all 9 cases ok | `reports/band-page-setlists/logs/check-a11y-basics-fixround2.log` |
+| `npm run check:ux-theme-sweep` | 0 | 13,720 contrast + 430 overflow checks ok | `reports/band-page-setlists/logs/check-ux-theme-sweep-fixround2.log` |
+| `npm run check:ux-collapse-everywhere` | 0 | all 6 cases ok | `reports/band-page-setlists/logs/check-ux-collapse-everywhere-fixround2.log` |
+| `npm run check:ux-layout-fix` | 0 | all 11 cases ok | `reports/band-page-setlists/logs/check-ux-layout-fix-fixround2.log` |
+| `npm run check:ux-band-status` | 0 | all 24 cases ok | `reports/band-page-setlists/logs/check-ux-band-status-fixround2.log` |
+| `npm run check:ux-plan-gig-route` | 0 | all 13 cases ok | `reports/band-page-setlists/logs/check-ux-plan-gig-route-fixround2.log` |
+| `npm run check:gig-date-display` | 0 | all 16 cases ok | `reports/band-page-setlists/logs/check-gig-date-display-fixround2.log` |
+| `npm run check:gig-past-dates` | 0 | all 14 cases ok | `reports/band-page-setlists/logs/check-gig-past-dates-fixround2.log` |
+| `npm run check:import-setlist` | 0 | all 37 cases ok | `reports/band-page-setlists/logs/check-import-setlist-fixround2.log` |
+| `npm run check:metronome-start` | 0 | all 24 cases ok (incl. G1 App.tsx line guard) | `reports/band-page-setlists/logs/check-metronome-start-fixround2.log` |
+| `npm run check:ux-gig-view` | 0 | all 18 cases ok | `reports/band-page-setlists/logs/check-ux-gig-view-fixround2.log` |
+| `npm run check:gig-plan-record` | 0 | all 18 cases ok | `reports/band-page-setlists/logs/check-gig-plan-record-fixround2.log` |
+| `npm run check:bands` | 0 | all 12 cases ok | `reports/band-page-setlists/logs/check-bands-fixround2.log` |
+| `npm run check:shared-setlists` | 0 | all 15 cases ok | `reports/band-page-setlists/logs/check-shared-setlists-fixround2.log` |
+| `npm run check:share-follow` | 0 | all 31 cases ok | `reports/band-page-setlists/logs/check-share-follow-fixround2.log` |
+| `npm run check:setlist-code` | 0 | all passed | `reports/band-page-setlists/logs/check-setlist-code-fixround2.log` |
+| `npm run check:chat` | 0 | all 17 cases ok | `reports/band-page-setlists/logs/check-chat-fixround2.log` |
+| `npm run check:hold-members` | 0 | all 31 cases ok | `reports/band-page-setlists/logs/check-hold-members-fixround2.log` |
+| `npm run check:band-dead-ends` | 0 | all 6 cases ok | `reports/band-page-setlists/logs/check-band-dead-ends-fixround2.log` |
+| `npm run check:gig-pack-band` | 0 | all 6 cases ok | `reports/band-page-setlists/logs/check-gig-pack-band-fixround2.log` |
+| `npm run check:one-copy` | 0 | all passed (`src/App.tsx` 434 lines) | `reports/band-page-setlists/logs/check-one-copy-fixround2.log` |
+| `npm run check:edit-cleanup` | 0 | all 9 pins ok (N1–N4, R1–R5) | `reports/band-page-setlists/logs/check-edit-cleanup-fixround2.log` |
 
 ## Bite proof
 
-Two targeted throwaway mutations were applied, run against `npm run check:band-page-setlists`, confirmed red on the exact affected cases, and reverted cleanly (verified by `git diff` empty and subsequent 3/3 green runs):
+Two targeted throwaway mutations were applied in the initial round, run against `npm run check:band-page-setlists`, confirmed red on the exact affected cases, and reverted cleanly (verified by subsequent green runs):
 
 1. **Route mutation (`src/route.ts:72-76`)**: reverted `parseHash` default section from `"setlists"` to `"members"`, `/band/<id>/setlists` back to Setlists mark redirect, and `&invite=1` to `{}`.
-   - Result: **EXIT=1**, 11 cases failed (`reports/band-page-setlists/logs/bite-route.log`):
-     - `FAIL P1 #/band/<id> shows Setlists, hash stays, header 'Groovist – <name>'`
-     - `FAIL P2 no tab row, gig card, circles, or links to Songs/Gigs`
-     - `FAIL P3 rows show name, song count, updated date in server order`
-     - `FAIL P4 member opens setlist read-only, Live plays, song opens, return lands on band setlists`
-     - `FAIL P5 empty shows 'No setlists yet.' (present, not whole page)`
-     - `FAIL P6 offline held rows + note + Try again once`
-     - `FAIL P7 old band setlists addresses open band setlists; mark link still marks Shared with me`
-     - `FAIL P8 ?s=songs and ?s=gigs render (gig card in Gigs); unknown ?s= shows Setlists`
-     - `FAIL P9 &invite=1 opens invite view via nav-band helpers and closes back`
-     - `FAIL P12 owner rename in Mine shows on return`
-     - `FAIL UI proof: 360/390/768/1024/1280 px, light and dark, tap boxes >= 44 px, no horizontal scroll`
+   - Result: **EXIT=1**, 11 cases failed (`reports/band-page-setlists/logs/bite-route.log`): P1, P2, P3, P4, P5, P6, P7, P8, P9, P12, and UI proof.
 2. **Page & setlists mutation (`src/band-page.tsx` Creator label + `useShareView` refresh; `src/band-setlists.tsx` `WORDS.empty` + `updatedLabel`)**: disabled `isCreator` prop (`false`), disabled `useShareView` reload, replaced `"No setlists yet."` with `"Empty"`, and returned `""` from `updatedLabel`.
-   - Result: **EXIT=1**, 5 cases failed (`reports/band-page-setlists/logs/bite-page-setlists.log`):
-     - `FAIL P3 rows show name, song count, updated date in server order: Zebra Set meta ("2 songs")`
-     - `FAIL P5 empty shows 'No setlists yet.' (present, not whole page)`
-     - `FAIL P10 Members shows Creator on one row; all member actions work: actual [] vs expected ['Sam Rivera']`
-     - `FAIL P12 owner rename in Mine shows on return`
-     - `FAIL UI proof: 360/390/768/1024/1280 px, light and dark, tap boxes >= 44 px, no horizontal scroll`
-3. **Fix-round dead-end proof (`src/band-page.tsx:227`)**: CoS receipt `ctx-band-page-setlists-20261225-003223.md` showed `check:band-dead-ends` case 3 (`busy with nothing held`) failing when `reloadLibrary()` called `setError("")` on 200 after `/api/bands/open` returned 429; removing `setError("")` turned all 6 cases of `check:band-dead-ends` green (`reports/band-page-setlists/logs/check-band-dead-ends-fixround.log`).
+   - Result: **EXIT=1**, 5 cases failed (`reports/band-page-setlists/logs/bite-page-setlists.log`): P3, P5, P10, P12, and UI proof.
+3. **Fix-round 1 dead-end proof (`src/band-page.tsx:227`)**: CoS receipt `ctx-band-page-setlists-20261225-003223.md` showed `check:band-dead-ends` case 3 (`busy with nothing held`) failing when `reloadLibrary()` called `setError("")` on 200 after `/api/bands/open` returned 429; removing `setError("")` turned all 6 cases of `check:band-dead-ends` green (`reports/band-page-setlists/logs/check-band-dead-ends-fixround2.log`).
 
 ## Rule flips
 
-All flips below are within the brief's owned files (`scripts/nav-band.ts`, the listed Re-pins, and CoS-authorized `scripts/check-band-dead-ends.ts`):
+All flips below are within the brief's owned files (`scripts/nav-band.ts`, the listed Re-pins) and the CoS-authorized re-pins from fix round 1 (`scripts/check-band-dead-ends.ts`) and fix round 2 (11 CI-failing checks):
 
 | File | Lines | Flip | Reason |
 |---|---|---|---|
@@ -99,7 +110,18 @@ All flips below are within the brief's owned files (`scripts/nav-band.ts`, the l
 | `scripts/check-import-setlist.ts` | 310–314, 487, 1164–1347 | Navigated via `openBandSection` / `data-section` without `.band-tabs` | `.band-tabs` removed; band lands on Setlists |
 | `scripts/check-metronome-start.ts` | 719–781 | Opened `?s=gigs` before tapping Start gig on `.next-gig` | `.next-gig` moved into Gigs |
 | `scripts/check-ux-gig-view.ts` | 127, 380, 485–487, 593–597 | Opened `?s=gigs` to read `.next-gig` | `.next-gig` moved into Gigs |
-| `scripts/check-band-dead-ends.ts` | 133–134, 213, 244, 270 | `onBand` waits for `data-section === "setlists"` (message `"Setlists"`) instead of `.bands-members`; lines 213, 244, 270 assert `location.hash === "#/band/<id>"` instead of `"#/band/<id>?s=members"` | CoS Fix Note 2026-12-25: bare `#/band/<id>` now lands on Setlists and keeps `#/band/<id>` without rewriting to `?s=members` |
+| `scripts/check-band-dead-ends.ts` | 133–134, 213, 244, 270 | `onBand` waits for `data-section === "setlists"` (message `"Setlists"`) instead of `.bands-members`; lines 213, 244, 270 assert `location.hash === "#/band/<id>"` instead of `"#/band/<id>?s=members"` | CoS Fix Note 2026-12-25: bare `#/band/<id>` lands on Setlists and keeps `#/band/<id>` |
+| `scripts/check-phone-layout.ts` | 230–234 | Pointed `openSetlists()` at `#/setlists?band=${bandId}` instead of `#/band/${bandId}?s=setlists` | CoS Fix-Round Note (1): `#/band/<id>?s=setlists` no longer redirects to Setlists > Shared with me |
+| `scripts/check-list-rows.ts` | 455–456 | Pointed R6 at `#/setlists?band=${bandId}` instead of `#/band/${bandId}?s=setlists` | CoS Fix-Round Note (1): `#/band/<id>?s=setlists` no longer redirects to Setlists > Shared with me |
+| `scripts/check-join-links.ts` | 355–356, 478, 517 | Pointed all 3 Shared with me navigations at `#/setlists?band=${lowTides}` instead of `#/band/${lowTides}?s=setlists` | CoS Fix-Round Note (1): `#/band/<id>?s=setlists` no longer redirects to Setlists > Shared with me |
+| `scripts/check-chordpro-phone.ts` | 1410–1416, 1425–1427, 1723–1732 | Pointed P14 Shared with me check at `#/setlists?band=${p14BandId}`; opened `mls-phone` without pinning v2 in P14 read check and at v3 with store upgrades in P18 | CoS Fix-Round Note (1): `#/band/<id>?s=setlists` stays on band page; BandSetlists upgrades `mls-phone` to v3, preventing P18 `VersionError (v2 < v3)` |
+| `scripts/check-band-move.ts` | 11, 254 | Imported `openBandSection` and navigated to `Members` (`?s=members`) before clicking `Band settings` | CoS Fix-Round Note (2): band page now lands on Setlists; `Band settings` is in Members |
+| `scripts/check-e2e-walks.ts` | 7, 46–47, 144–152, 344–352, 370–383, 410, 446–474 | Replaced `.band-tabs` waits/assertions with `.band-page[data-section=...]`, `bandSectionNames` / `bandSectionSelected`, and bare `#/band/<id>` Setlists landing (`Setlists` added to `bandSectionsShown`; reload test visits Gigs after reopening on Setlists and checks band-page `.band-setlist-row`) | CoS Fix-Round Note (3): `.band-tabs` removed; band opens on Setlists; `sectionOf` memory dropped |
+| `scripts/check-nav-helpers.ts` | 7–17, 99, 116, 175–181 | Allowed `Setlists` on bare `#/band/<id>` instead of `Songs`; matched `/no Chat section/` instead of `/no Chat tab/`; hid `.band-page` instead of removed `.band-tabs`; tested `aria-disabled` on `bandInviteButton("qr")` / `openBandInvite` instead of removed `bandSectionTab` | CoS Fix-Round Note (4): re-pinned all 4 cases to the new `nav-band.ts` |
+| `scripts/check-session-end.ts` | 500–502 | Pointed offline relaunch `bandPage()` at `#/band/${BAND.bandId}?s=gigs` instead of `#/band/${BAND.bandId}` | CoS Fix-Round Note (5): next gig card (`Open Friday`) moved into `?s=gigs` |
+| `scripts/check-settings-panel.ts` | 413–417 | Allowed intentional `parseHash` diff in R1 where bare `#/band/<id>` (no `?s=`) now parses as `section: "setlists"` vs base default | CoS Fix-Round Note (6): intentional `#/band/<id>` default section change in `src/route.ts` |
+| `scripts/check-save-on-exit.ts` | 1210–1218 | Updated X23 `leaveByTyping(hash)` to expect settled `hash` (plain `#/band/<id>`, `?s=members`, or trailing slash `#/band/<id>/`) instead of rewritten `MEMBERS` | CoS Fix-Round Note (7): `#/band/<id>` and `#/band/<id>/` no longer rewrite to `?s=members` |
+| `scripts/check-display-name-clean.ts` | 370–389, 424–426 | Selected `@handle` with `:scope > small:not(.band-member-creator)` and allowed `.band-member-creator` between the name `span` and `@handle` | CoS Fix-Round Note (8): Members creator row renders `<small class="band-member-creator">Creator</small>` before `@handle` |
 
 ## EDGE-CASES rows
 
@@ -112,15 +134,15 @@ See also `reports/band-page-setlists/EDGE-CASES-row.md`.
 | Band page setlists | `/api/bands/open` returns `429 busy` while `/api/bands/library` resolves `200` with no cached band | `reloadLibrary()` does not wipe `error` on library success, so the refusal words remain visible with `Try again` and `Back to bands` instead of sticking on `Loading…`. | `check:band-dead-ends` (busy with nothing held) |
 | Band page setlists | Owner renames a shared setlist in Mine and returns immediately to `#/band/<id>` | `BandPage` refreshes library on `useShareView` finish and `visibilitychange` return so the updated name appears without reload. | `check:band-page-setlists` P12 |
 | Band page setlists | Opening `#/band/<id>?invite=1` or `#/band/<id>?s=members&invite=1` | Opens invite view (`data-view="invite"`); `Back` closes it and clears `invite=1`, keeping the section. | `check:band-page-setlists` P9 |
-| Band page setlists | Members section Creator label | Renders `Creator` beside the creator's name on one row without altering `li > span:first-child` text; all member actions stay intact. | `check:band-page-setlists` P10; `check:bands`; `check:hold-members` |
+| Band page setlists | Members section Creator label | Renders `Creator` beside the creator's name on one row without altering `li > span:first-child` text; all member actions stay intact. | `check:band-page-setlists` P10; `check:bands`; `check:hold-members`; `check:display-name-clean` |
 
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| band lands on Setlists, no tabs/gig card | `check:band-page-setlists` P1, P2 (3/3 runs green + bite proof) | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround-run3.log`, `reports/band-page-setlists/logs/bite-route.log` |
-| rows, open view, offline, refresh | `check:band-page-setlists` P3, P4, P5, P6, P12 (3/3 runs green + bite proof) | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround-run3.log`, `reports/band-page-setlists/logs/bite-page-setlists.log` |
-| routes, &invite=1, unlinked Songs/Gigs | `check:band-page-setlists` P7, P8, P9, `check:routes`, `check:tab-retire` | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround-run3.log`, `reports/band-page-setlists/logs/check-routes-fixround.log`, `reports/band-page-setlists/logs/check-tab-retire-fixround.log` |
-| Members Creator label + actions | `check:band-page-setlists` P10, P11, P13, `check:bands`, `check:hold-members` | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround-run3.log`, `reports/band-page-setlists/logs/check-bands-fixround.log`, `reports/band-page-setlists/logs/check-hold-members-fixround.log` |
-| App.tsx net-zero | `check:edit-cleanup`, `check:metronome-start` G1, `check:one-copy` (`src/App.tsx` +1/-1, 434 lines) | PASS | `reports/band-page-setlists/logs/check-edit-cleanup-fixround.log`, `reports/band-page-setlists/logs/check-metronome-start-fixround.log`, `reports/band-page-setlists/logs/check-one-copy-fixround.log` |
-| nothing else broke | `npm run build`, all 25 named checks (including `check:band-dead-ends`, `check:gig-pack-band`, `check:one-copy`), `check:edit-cleanup`, and UI proof all `EXIT=0` (CI Deep verify pending runner/CI gate) | PASS | `reports/band-page-setlists/logs/build-fixround.log`, `reports/band-page-setlists/logs/check-band-dead-ends-fixround.log`, `reports/band-page-setlists/logs/check-band-page-setlists-fixround-run3.log` |
+| band lands on Setlists, no tabs/gig card | `check:band-page-setlists` P1, P2 (+ bite proof) | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log`, `reports/band-page-setlists/logs/bite-route.log` |
+| rows, open view, offline, refresh | `check:band-page-setlists` P3, P4, P5, P6, P12 (+ bite proof) | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log`, `reports/band-page-setlists/logs/bite-page-setlists.log` |
+| routes, &invite=1, unlinked Songs/Gigs | `check:band-page-setlists` P7, P8, P9, `check:routes`, `check:tab-retire`, `check:nav-helpers`, `check:settings-panel`, `check:save-on-exit` | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log`, `reports/band-page-setlists/logs/check-routes-fixround2.log`, `reports/band-page-setlists/logs/check-tab-retire-fixround2.log`, `reports/band-page-setlists/logs/check-nav-helpers-fixround2.log`, `reports/band-page-setlists/logs/check-settings-panel-fixround2.log`, `reports/band-page-setlists/logs/check-save-on-exit-fixround2.log` |
+| Members Creator label + actions | `check:band-page-setlists` P10, P11, P13, `check:bands`, `check:hold-members`, `check:display-name-clean`, `check:band-move` | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log`, `reports/band-page-setlists/logs/check-bands-fixround2.log`, `reports/band-page-setlists/logs/check-hold-members-fixround2.log`, `reports/band-page-setlists/logs/check-display-name-clean-fixround2.log`, `reports/band-page-setlists/logs/check-band-move-fixround2.log` |
+| App.tsx net-zero | `check:edit-cleanup`, `check:metronome-start` G1, `check:one-copy` (`src/App.tsx` +1/-1, 434 lines) | PASS | `reports/band-page-setlists/logs/check-edit-cleanup-fixround2.log`, `reports/band-page-setlists/logs/check-metronome-start-fixround2.log`, `reports/band-page-setlists/logs/check-one-copy-fixround2.log` |
+| nothing else broke | `npm run build`, all 11 CoS-authorized re-pinned CI checks, all 25 queue checks, `check:edit-cleanup`, and UI proof all `EXIT=0` (38/38 green; CI Deep verify pending runner/CI gate) | PASS | `reports/band-page-setlists/logs/build-fixround2.log`, `reports/band-page-setlists/logs/check-e2e-walks-fixround2.log`, `reports/band-page-setlists/logs/check-chordpro-phone-fixround2.log`, `reports/band-page-setlists/logs/check-session-end-fixround2.log` |

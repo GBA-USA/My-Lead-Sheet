@@ -1,0 +1,15 @@
+﻿
+> lead-sheets@0.1.0 check:phone-layout
+> tsc -p worker && node --experimental-strip-types scripts/check-phone-layout.ts
+
+ok   2d. with three bands named like "The Saturday Night Wedding Band 12345" at 360x800 and visualViewport.height shrunk by 336px, Band name and Create band on the New band sheet are fully inside the visual viewport
+ok   2a. with no bands yet and visualViewport.height shrunk by 336px, Band name and Create band on the New band sheet are fully inside the visual viewport
+ok   2b. with a band listed and visualViewport.height shrunk by 336px, Band name and Create band on the New band sheet are fully inside the visual viewport
+ok   2c. with six short-named bands at 360x800 and visualViewport.height shrunk by 336px, Band name and Create band on the New band sheet are fully inside the visual viewport
+ok   1. a band setlist row at 390x844 keeps the name button at least 180px wide; the title does not wrap one letter per line; Show code, Plan a gig and Edit stay tappable
+ok   1b. song rows on the band Songs tab keep their actions beside the title
+ok   3a. on a gig sheet, the last line of Fire Away, How to play included, scrolls fully above the Prev/Scroll/Next bar, and the padding covers the bar plus the safe area
+ok   3b. on a band setlist sheet, the last line of Fire Away, How to play included, scrolls fully above the Prev/Scroll/Next bar
+ok   4. at 390x844, ☰ and Settings are at least 44px by 44px, the ☰ menu's My Songs / Setlists / Bands rows and + New band are at least 44px tall, and + Add a song is at least 44px tall
+ok   FRAME: the setlist row, the Bands tab and the gig sheet fit at 344, 390, 820, 884 and 1280 px with no sideways scroll
+check:phone-layout passed

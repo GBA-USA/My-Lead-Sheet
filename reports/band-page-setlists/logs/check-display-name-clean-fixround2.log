@@ -1,0 +1,15 @@
+﻿
+> lead-sheets@0.1.0 check:display-name-clean
+> tsc -p worker && node --experimental-strip-types scripts/check-display-name-clean.ts
+
+ok   bidi zero-width (displayName)
+     seed 20261215: {"saved":460,"refused":40,"stripped":409,"keptJoiner":14}
+ok   bidi zero-width (seeded 500)
+ok   accents emoji (displayName)
+ok   no literal credential
+ok   bidi zero-width (sign-up API)
+ok   bidi zero-width (Google name)
+ok   accents emoji (sign-up API)
+ok   member row handle (every BandView reply)
+ok   member row handle (Members row at every width, light and dark)
+check:display-name-clean: all passed

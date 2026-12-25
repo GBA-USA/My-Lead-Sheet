@@ -1,0 +1,18 @@
+﻿
+> lead-sheets@0.1.0 check:ux-plan-gig-route
+> tsc -p worker && node --experimental-strip-types scripts/check-ux-plan-gig-route.ts
+
+ok   signed out, the Plan gig route shows the sign-in wall with no close button and nothing of the band
+ok   Plan gig opens at its route from the next-gig card and from a setlist row with that setlist named
+ok   Send to band returns to the band page with the notice and the card shows the gig
+ok   Cancel returns to the band page and sends nothing
+ok   with no band setlist the screen says Share a setlist first. and its button opens the Setlists section
+ok   a band setlist in Shared with me offers no Download or Download all and asks for no pack
+ok   offline, a band setlist in Shared with me offers no Download, shows no Wi-Fi line and no row flips
+ok   after Send to band the card shows Pack 0 of N downloaded and fills as receipts arrive
+ok   a non-admin never sees Plan gig and a direct open of the route shows Only a band admin can do that
+ok   Gigs' Plan a gig opens the Setlist step, and a band setlist there opens the form from it (import-setlist)
+ok   the form's controls are 48 px at 390 and the date field is native
+ok   at 344, 390, 820, 884 and 1280 the Plan gig heading, date field and Send are uncovered and each connection's line sits under its name
+ok   no page errors
+check:ux-plan-gig-route passed

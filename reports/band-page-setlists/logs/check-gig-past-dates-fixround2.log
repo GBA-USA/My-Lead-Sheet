@@ -1,0 +1,20 @@
+﻿
+> lead-sheets@0.1.0 check:gig-past-dates
+> tsc -p worker && node --experimental-strip-types scripts/check-gig-past-dates.ts
+
+ok   "before bound refused" (direct room): day before UTC day of now - 12 h is 400 gig-date-past; bound day and tomorrow plan
+ok   "ET evening today": fixed clock 8 PM ET (01:00 UTC next day) accepts ET today and refuses ET yesterday
+ok   "timing bounds": lower-bound edge in UTC-12, UTC and UTC+14, year rollover and leap day
+ok   "repeat POST and past gig lineup": repeat POST of existing past gig returns it; lineup change saves
+     500 loop seed 1761141980 (SEED=1761141980 reruns it): {"accepted":298,"refused":202,"phoneTodayAccepted":181}
+ok   "500 loop": seeded loop of 500 random dates against UTC-12..UTC+14 lower-bound rule
+ok   "year": gigLine shows year outside now's year, omits in same year and when now is omitted
+ok   "form" (pure): past day disables Send to band and shows new note; today enables Send; draftProblem untouched
+ok   "before bound refused": Worker POST /api/bands/gig/plan refuses day before bound with 400 gig-date-past and accepts bound + tomorrow
+ok   "form": past day disables Send and shows one-line note at 360/390/768/1024/1280 px light and dark; today sends
+ok   "year" in app: next-year gig shows year on gig card and gig view at five widths, not in Worker chat text
+ok   "live reset" (V4-21): live gig does not reset to Hold to start after refresh
+ok   "live reset" (V4-21): session ends (401) mid-gig, the leader signs back in, and the strip never shows Hold to start
+ok   "zero songs" (V4-7): a gig from a 3-song setlist says 3 songs on the next-gig card, the Gigs tab and the gig view, also after a refresh
+ok   no page errors
+check:gig-past-dates passed

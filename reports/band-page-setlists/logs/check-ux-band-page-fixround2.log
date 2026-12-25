@@ -1,0 +1,26 @@
+﻿
+> lead-sheets@0.1.0 check:ux-band-page
+> tsc -p worker && node --experimental-strip-types scripts/check-ux-band-page.ts
+
+ok   signed out, the Bands tab and band route show the sign-in wall with no close button and nothing of the band
+ok   the band page opens at `#/band/:id` with sections in the order Songs, Setlists, Chat, Gigs, Members
+ok   no planned gig shows No gig planned and Plan gig for the admin only
+ok   Band songs stay here shows and Add songs opens the My Songs picker
+ok   a band song has no Save link, opens locked with no Save or Send, and a direct copy-song is 403 band-only
+ok   a member who is not admin sees Invite but not Reset link
+ok   Invite opens the share sheet with the band's join link in the same tap
+ok   without navigator.share the link is copied and Link copied shows
+ok   Show as QR renders the QR for the same link
+ok   the Chat section shows the band thread, sends a message, and the Messages sheet's band row lands on it
+ok   an unread band message badges the Chat tab
+ok   the last section is kept in the hash and restored by back
+ok   the next planned gig shows on top with its pack count, Start gig for the leader and Open gig for a member, nothing for a non-lineup member
+ok   a band setlist opens the read-only view with Show code, Live, Downloaded marks, and Edit only for the sharer, not an admin
+ok   Live on a band setlist opens the first band song with no server call
+ok   a DM'd song in My Songs can be added to a setlist and shared into the band
+ok   Leave band removes the band's songs and packs from this phone
+ok   a removed member gets the not-a-member word and lands on Bands
+ok   offline, the band page shows cached band songs and Can't reach the server on live sections
+ok   every row and button is 48 px
+ok   no page errors
+check:ux-band-page passed

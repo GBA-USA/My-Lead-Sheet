@@ -215,22 +215,23 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     }
   };
 
-  const librarySeq = useRef(0);
+  /** Library reads by the order sent. Only a later read that landed overtakes one, so a failed read never costs the rows an earlier one brings. */
+  const libraryReads = useRef({ sent: 0, landed: 0 });
   const reloadLibrary = async () => {
-    const seq = ++librarySeq.current;
-    try {
-      const raw = await read<WireBandLibrary>("/api/bands/library", { bandId });
-      if (seq !== librarySeq.current) return null;
-      const next: BandLibrary = { ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
-      setRawSongs(raw.songs);
-      setLibrary(next);
-      holdSetlists(me, bandId, next);
-      return next;
-    } catch (caught) {
-      if (seq !== librarySeq.current) return null;
-      throw caught;
-    }
+    const seq = ++libraryReads.current.sent;
+    const raw = await read<WireBandLibrary>("/api/bands/library", { bandId });
+    if (seq < libraryReads.current.landed) return;
+    libraryReads.current.landed = seq;
+    const next: BandLibrary = { ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
+    setRawSongs(raw.songs);
+    setLibrary(next);
+    holdSetlists(me, bandId, next);
   };
+  /** The page's own library read. It never rejects: a failure shows the offline view while no library has landed, and leaves the rows alone after. */
+  const refreshLibrary = () =>
+    reloadLibrary().catch((caught) => {
+      if (libraryReads.current.landed === 0) loaded(caught);
+    });
 
   /**
    * The band's gigs and the packs this phone holds for them, set together so a card never pairs a gig with a pack it lacks.
@@ -245,7 +246,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   };
 
   useEffect(() => {
-    reloadLibrary().catch(loaded);
+    void refreshLibrary();
   }, []);
   /** The gigs on open and again while the page stays up, so a gig going live or ending reaches the card and Band status with no reload. */
   useGigRefresh((alive) => void loadGigs().catch((caught) => alive() && loaded(caught)), []);
@@ -260,7 +261,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     const back = () => {
       if (document.visibilityState === "visible") {
         reread().catch(() => {});
-        reloadLibrary().catch(() => {});
+        void refreshLibrary();
       }
     };
     document.addEventListener("visibilitychange", back);
@@ -273,7 +274,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   useEffect(() => {
     const finished = wasShareBusy.current && !shareView.busy && shareView.owner === me;
     wasShareBusy.current = shareView.busy;
-    if (finished) reloadLibrary().catch(() => {});
+    if (finished) void refreshLibrary();
   }, [shareView.busy, shareView.owner, me]);
 
   const publishedName = band?.name ?? cached?.[0]?.bandName ?? cachedSetlists?.[0]?.bandName;
@@ -377,7 +378,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
       onClick={() => {
         setError("");
         reread().catch(loaded);
-        if (!library) reloadLibrary().catch(loaded);
+        if (!library) void refreshLibrary();
         if (!gigs) loadGigs().catch(loaded);
       }}
     >
@@ -462,7 +463,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
       band={shown}
       me={me}
       library={library}
-      reload={() => reloadLibrary().then(() => {})}
+      reload={reloadLibrary}
       busy={busy}
       run={run}
       notify={setNotice}
@@ -500,7 +501,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
         className="account-secondary"
         onClick={() => {
           setError("");
-          void reloadLibrary().catch(loaded);
+          void refreshLibrary();
         }}
       >
         Try again
@@ -539,7 +540,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
       !band ? (
         offlineSetlists
       ) : library ? (
-        <BandSetlists me={me} bandId={bandId} bandName={band.name} setlists={library.setlists} offline={false} onChanged={() => void reloadLibrary().catch(() => {})} />
+        <BandSetlists me={me} bandId={bandId} bandName={band.name} setlists={library.setlists} offline={false} onChanged={refreshLibrary} />
       ) : cached ? (
         libraryMissed(offlineSetlists)
       ) : (

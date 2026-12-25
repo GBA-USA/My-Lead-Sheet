@@ -8,6 +8,7 @@ import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle, WIDTH } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite } from "./chrome.ts";
+import { leaveScreen } from "./nav-shell.ts";
 
 /**
  * U6, the gig view and the gig-mode sheet (UX-PLAN U6, SCREEN-MAP 5). One case per pass condition, named by it. The
@@ -26,7 +27,7 @@ import { openSite } from "./chrome.ts";
  *
  * The gig-mode sheet at `#/gig/<bandId>/<gigId>/<index>` shows `LeadSheet` (`.sheet .sheet-name`) under the song
  * header and a bottom bar `.live-nav` with Prev, "Scroll: On|Off" and Next at 64 px, with no `.controls`, Key, Notes,
- * Metronome pill or Send. Back from the sheet is the gig view at the same index. The setlist's `#/live/<id>/<index>`
+ * Metronome pill or Send. The ☰ menu's Tonight's gig row from the sheet is the gig view at the same index. The setlist's `#/live/<id>/<index>`
  * gets the same bottom bar under its own song chrome, with the setlist count in `.live-count`, no `.band-status-slot`
  * and no End. Band Live keeps an enabled Prev and Next on a song that is not on this phone. The gig routes take this
  * phone's theme, so with day mode on they are in day mode too.
@@ -275,7 +276,7 @@ try {
     assert.ok(stageRows.length > 0 && stageRows.some((row) => row.lyrics.trim().length > 0), "the stage sheet has lyrics");
     assert.deepEqual(chordAnchors(stageRows), chordAnchors(soloRows), "every chord sits on the same syllable as on the solo sheet");
     await app.shot(shots && `${shots}/gig-sheet.png`);
-    await site.evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
+    await leaveScreen(site);
     await app.until(`location.hash === ${js(`#/gig/${bandId}/${friday}`)}`, "back on the gig view");
     await onGigView(friday);
     assert.equal(await nowTitle(), TITLES[1], "at the same index");
@@ -450,7 +451,7 @@ try {
         await app.click("Open sheet", `document.querySelector(".gig-now")`);
         await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === ${js(TITLES[1])} && document.querySelectorAll(".chart .pair").length > 0`, "the stage sheet with no signal");
         await stageBar("the gig-mode sheet offline");
-        await site.evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
+        await leaveScreen(site);
         await onGigView(late);
         assert.equal(await nowTitle(), TITLES[1], "back on the gig view at the same song");
         assert.ok((await text(`.gig-view[data-gig="${late}"]`)).includes(NEEDS_CONNECTION), "still Needs a connection");

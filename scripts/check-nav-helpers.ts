@@ -19,10 +19,10 @@ import { leaveScreen, openSection, SECTION_NAMES, type SectionName, sectionNames
 
 /**
  * The checks' ways around the app (scripts/nav-shell.ts, scripts/nav-band.ts) land where they say, on the built app. Every
- * check that taps a top tab, the header Back arrow, a band tab, or Show as QR's Reset link goes through these, so a Bands UI
+ * check that opens a section or leaves a screen through the ☰ menu, taps a band tab, or Show as QR's Reset link goes through these, so a Bands UI
  * change that moves one of them shows here first, by name, and is fixed in one helper.
  *
- * - `openSection` lands on each top tab's route `#/<name>` with that tab selected; `sectionNames` reads `SECTION_NAMES` in order.
+ * - `openSection` lands on each menu section's route `#/<name>` with that row current; `sectionNames` reads `SECTION_NAMES` in order.
  * - `openBandSection` lands on each band section (`?s=<section>`, Songs may be the bare band route) with that tab selected;
  *   `bandSectionNames` reads `BAND_SECTION_NAMES` in order.
  * - `leaveScreen` from a song lands on the song list.
@@ -157,17 +157,18 @@ try {
       assert.equal(await hash(), at, "nothing moved");
     } finally {
       await unhide();
+      await site.evaluate(`(() => { const menu = document.querySelector(".shell-header .nav-menu-btn"); if (menu?.getAttribute("aria-expanded") === "true") menu.click(); return true; })()`);
     }
   };
   const SONG_SCREEN: [string, string, string] = [`#/song/${SONG.id}`, `!!document.querySelector(".sheet .sheet-name")`, SONG.title];
   const BAND_SCREEN: [string, string, string] = [`#/band/${bandId}`, bandPageReady(bandId), "the band page"];
 
-  await check("a header Back arrow the player cannot see (display: none) throws instead of being clicked", () =>
-    refuses(SONG_SCREEN, hideWith(`.shell-header [aria-label="Back"] { display: none !important; }`), () => leaveScreen(site), /no header Back arrow/),
+  await check("a header ☰ the player cannot see (display: none) is not clicked, so leaving the screen throws", () =>
+    refuses(SONG_SCREEN, hideWith(`.shell-header .nav-menu-btn { display: none !important; }`), () => leaveScreen(site), /no menu row that leaves the screen/),
   );
 
-  await check("a top tab with visibility: hidden throws instead of being clicked", () =>
-    refuses(["#/songs", `!!document.querySelector(".song-list")`, "My Songs"], hideWith(`#tab-setlists { visibility: hidden !important; }`), () => openSection(site, "setlists"), /no #tab-setlists/),
+  await check("a menu row with visibility: hidden throws instead of being clicked", () =>
+    refuses(["#/songs", `!!document.querySelector(".song-list")`, "My Songs"], hideWith(`.nav-menu-panel [data-nav=setlists] { visibility: hidden !important; }`), () => openSection(site, "setlists"), /no menu row setlists/),
   );
 
   await check("a band tab inside a band-tabs bar that is not shown throws instead of being clicked", () =>

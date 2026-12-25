@@ -312,7 +312,7 @@ try {
     await clearsBar("band-live");
   });
 
-  await check("4. at 390x844, Back and Settings are at least 44px by 44px, the My Songs / Setlists / Bands tabs and + New band are at least 44px tall, and + Add a song is at least 44px tall", async () => {
+  await check("4. at 390x844, ☰ and Settings are at least 44px by 44px, the ☰ menu's My Songs / Setlists / Bands rows and + New band are at least 44px tall, and + Add a song is at least 44px tall", async () => {
     await phone();
     const small: string[] = [];
     const atLeast = (name: string, b: Box | null, w: number, h: number) => {
@@ -320,15 +320,21 @@ try {
     };
     await go("#/songs", `!!document.querySelector(".song-list-add")`, "My Songs with + Add a song");
     atLeast("Settings", await box(`document.querySelector(".shell-header [aria-label=Settings]")`), 44, 44);
-    for (const tab of ["My Songs", "Setlists", "Bands"]) atLeast(`tab ${tab}`, await box(`[...document.querySelectorAll(".tabs .tab")].find((t) => t.textContent.trim() === ${js(tab)})`), 0, 44);
+    const MENU = `document.querySelector(".shell-header .nav-menu-btn")`;
+    atLeast("☰ on My Songs", await box(MENU), 44, 44);
+    await site.evaluate(`${MENU}.click()`);
+    await app.until(`document.querySelector(".nav-menu-panel")?.getClientRects().length > 0`, "the ☰ menu open");
+    for (const tab of ["My Songs", "Setlists", "Bands"]) atLeast(`menu row ${tab}`, await box(`[...document.querySelectorAll(".nav-menu-panel [data-nav]")].find((t) => t.textContent.trim() === ${js(tab)})`), 0, 44);
+    await site.evaluate(`${MENU}.click()`);
+    await app.until(`${MENU}.getAttribute("aria-expanded") === "false"`, "the ☰ menu shut");
     atLeast("+ Add a song", await box(`document.querySelector(".song-list-add")`), 0, 44);
     await go("#/bands", `!!${button("+ New band")}`, "+ New band");
     atLeast("+ New band", await box(button("+ New band")), 0, 44);
     await shoot("bands-390");
-    await go(`#/band/${bandId}`, `!!${page} && !!document.querySelector(".shell-header [aria-label=Back]")`, "the band page");
-    atLeast("Back on the band page", await box(`document.querySelector(".shell-header [aria-label=Back]")`), 44, 44);
-    await go("#/settings", `!!document.querySelector(".settings") && !!document.querySelector(".shell-header [aria-label=Back]")`, "Settings");
-    atLeast("Back on Settings", await box(`document.querySelector(".shell-header [aria-label=Back]")`), 44, 44);
+    await go(`#/band/${bandId}`, `!!${page} && !!${MENU}`, "the band page");
+    atLeast("☰ on the band page", await box(MENU), 44, 44);
+    await go("#/settings", `!!document.querySelector(".settings") && !!document.querySelector(".settings-panel-head [aria-label=Close]")`, "Settings");
+    atLeast("Close on Settings", await box(`document.querySelector(".settings-panel-head [aria-label=Close]")`), 44, 44);
     assert.deepEqual(small, [], "every one is at least 44px");
   });
 

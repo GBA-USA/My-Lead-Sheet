@@ -7,6 +7,7 @@ import type { ChatMessage } from "../src/chat-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { openSection } from "./nav-shell.ts";
 
 /**
  * check:saved-links (share-revoke-phone). A friend's song or setlist is kept on the phone as a read-only saved link,
@@ -667,9 +668,7 @@ try {
     await settle();
   };
   const openSetlists = async () => {
-    await site.evaluate(
-      `[...document.querySelectorAll("[role=tab]")].find((t) => t.textContent.trim() === "Setlists")?.click() ?? (location.hash = "#/setlists")`,
-    );
+    await openSection(site, "setlists");
     await until(`location.hash === "#/setlists" && !!document.querySelector(".setlists-new-btn")`, "the Setlists tab");
   };
   const openBuilder = async (name: string) => {
@@ -1067,7 +1066,7 @@ try {
     );
     assert.equal(await site.evaluate<boolean>("window.__sameScreen === true"), true, "with no reload");
     await escape();
-    await site.evaluate(`[...document.querySelectorAll("[role=tab]")].find((t) => t.textContent.trim() === "My Songs").click()`);
+    await openSection(site, "songs");
     await until(`location.hash === "#/songs" && document.querySelectorAll(".song-row").length > 0`, "My Songs");
     assert.ok(
       !(await site.evaluate<boolean>(`[...document.querySelectorAll(".song-row")].some((r) => r.textContent.includes("Lantern Hill"))`)),

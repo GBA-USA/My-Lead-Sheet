@@ -1,0 +1,31 @@
+Before: src/ as at 8e7c6b0. After: src/quick-edit.tsx:395-396 on document. Windows laptop, headless Chrome, one check at a time.
+Log folder: C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-nav-hamburger-fix-third_20261224-190612/tool-logs
+
+BEFORE  npm run check:delete-tap-through
+exit=1  20261224-190938-77370-delete-tap-through-red.log
+FAIL triple tap on Delete confirm at 360x780 stage: song deleted, My Songs on screen, no song opened: the third tap came 690 ms after Delete, between 300 and 500
+FAIL a tap 600 ms after Delete at 360x780 stage opens the song under it: My Songs is on screen before the tap
+FAIL listener removed: at 390x844 day Delete adds the shield's three listeners and they are gone from 500 ms on: no shield before Delete
+FAIL listener removed: at 1280x800 stage Delete adds the shield's three listeners and they are gone from 500 ms on: no shield before Delete
+FAIL Cancel in the Delete sheet at 360x780 stage: no shield, the next tap works at once, and a Delete after it shields: Cancel adds no listener
+FAIL Cancel in the Delete sheet at 1280x800 day: no shield, the next tap works at once, and a Delete after it shields: Cancel adds no listener
+FAIL Delete the phone can't write: no shield, and the next Delete tap retries at once and deletes: a failed Delete adds no listener
+7 failed
+
+AFTER
+npm run build  exit=0  20261224-191138-77440-build.log
+npm run check:delete-tap-through  exit=0  ok=40 FAIL=0  20261224-191437-77535-fix-delete-tap-through.log
+npm run check:lyric-edit  exit=0  ok=28 FAIL=0  20261224-191745-77679-fix-lyric-edit.log
+npm run check:nav-hamburger  exit=0  ok=20 FAIL=0  20261224-192858-78437-fix-nav-hamburger.log
+npm run check:guest-identity  exit=0  ok=16 FAIL=0  20261224-193105-78575-fix-guest-identity.log
+
+ok   triple tap on Delete confirm at 360x780 stage: song deleted, My Songs on screen, no song opened
+ok   a tap 600 ms after Delete at 360x780 stage opens the song under it
+ok   listener removed: at 390x844 day Delete adds the shield's three listeners and they are gone from 500 ms on
+ok   listener removed: at 1280x800 stage Delete adds the shield's three listeners and they are gone from 500 ms on
+ok   listener removed: the shield's listeners stay for the whole 500 ms
+ok   Cancel in the Delete sheet at 360x780 stage: no shield, the next tap works at once, and a Delete after it shields
+ok   Cancel in the Delete sheet at 1280x800 day: no shield, the next tap works at once, and a Delete after it shields
+ok   Delete the phone can't write: no shield, and the next Delete tap retries at once and deletes
+ok   L7 where it is off
+ok   L7b a double-tap that ends the take opens nothing

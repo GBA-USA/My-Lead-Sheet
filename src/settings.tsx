@@ -49,15 +49,7 @@ function applyTheme(theme: Theme) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(root).getPropertyValue("--bg").trim());
 }
 
-function MenuIcon() {
-  return (
-    <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
-      <path d="M3 5.5h14M3 10h14M3 14.5h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
+export function CloseIcon() {
   return (
     <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
       <path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -75,7 +67,7 @@ function PersonIcon() {
 }
 
 /**
- * The one door to Settings, upper right on every screen. It is also the account indicator: ☰ and Guest, or the initial.
+ * The one door to Settings, upper right on every screen. It is also the account indicator: the word Guest, or the initial.
  * A phone that is signed in but has not heard its account yet, as with no signal, shows the circle without a letter.
  */
 export function SettingsDoor({ account, owner, unread }: { account: Account | null; owner: Owner; unread: number }) {
@@ -91,10 +83,7 @@ export function SettingsDoor({ account, owner, unread }: { account: Account | nu
       {member ? (
         <span className="settings-door-initial">{initial || <PersonIcon />}</span>
       ) : (
-        <>
-          <MenuIcon />
-          <span className="settings-door-word">Guest</span>
-        </>
+        <span className="settings-door-word">Guest</span>
       )}
       {unread > 0 ? <span className="chat-badge" data-count={unread} /> : null}
     </button>

@@ -385,6 +385,17 @@ export function useQuickEdit(
 
   const editable = Boolean(edit);
 
+  // Whether each of the last two presses came down while editing was off. A press that ends a take turns editing on before its
+  // own touchstart, so only the capture phase of its pointerdown can tell. Such a press starts no double-tap and no hold.
+  const offPresses = useRef([false, false]);
+  useEffect(() => {
+    const onPress = () => {
+      offPresses.current = [offPresses.current[1], !stateRef.current.edit];
+    };
+    document.addEventListener("pointerdown", onPress, true);
+    return () => document.removeEventListener("pointerdown", onPress, true);
+  }, []);
+
   // Sheet words stay unselectable in read mode, before the first tap. Quiet fold is only for a real tap.
   useLayoutEffect(() => {
     debounceSheetTap(false);
@@ -536,6 +547,11 @@ export function useQuickEdit(
       }
       const touch = event.touches[0];
       finger = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
+      if (offPresses.current[1]) {
+        track = null;
+        lastTap = null;
+        return;
+      }
       // A tap or double-tap acts as before: the lyric tracking runs whether or not a chord press starts too.
       // Only a hold (promotePress) turns the touch into a chord gesture. This start stays passive, so the finger can still scroll.
       const target = readTarget(event.target);
@@ -660,7 +676,7 @@ export function useQuickEdit(
     };
 
     const onMouseDown = (event: globalThis.MouseEvent) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || offPresses.current[1]) return;
       const chordTarget = readChordTarget(event.target);
       if (!chordTarget) return;
       startChordPress("mouse", 0, event.clientX, event.clientY, event.timeStamp, chordTarget);
@@ -724,7 +740,7 @@ export function useQuickEdit(
 
   const onDoubleClick = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
-      if (!edit) return;
+      if (!edit || offPresses.current.includes(true)) return;
       const target = readTarget(event.target);
       if (!target) return;
       activate(target.section, target.line, target.element, event.clientX, event.clientY, target.from);

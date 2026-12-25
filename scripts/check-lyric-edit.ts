@@ -1,5 +1,5 @@
 /**
- * Quick lyric edit: cases L1 to L23 and guards G1 to G3.
+ * Quick lyric edit: cases L1 to L24, L7b, and guards G1 to G3.
  * Drives the built app in headless Chrome (360 x 740 default, plus L19 across 360, 390, 768, 1024, 1280, 1440 px)
  * with touch emulation on, real touch events (with explicit event-clock timestamps), and a real Worker for L12, L13, L14 and L7.
  * Set LYRIC_EDIT_SHOTS to a directory path to save 360 px light and dark screenshots.
@@ -2170,6 +2170,103 @@ try {
     const reply = await syncUser.call("/api/backup", { since: 0, changes: [] }, { "x-song-shape": "chordpro" });
     return (reply.body.rows as { key: string; value: string }[]).find((r) => r.key === key)?.value ?? null;
   };
+
+  // ---------------------------------------------------------------------------
+  // L7b a gesture whose first press came while a take was running
+  // ---------------------------------------------------------------------------
+  await test("L7b a double-tap that ends the take opens nothing", async () => {
+    // Every press as the page saw it, with whether the take bar was still up, so a take that ended early cannot pass as "off".
+    const startTake = async () => {
+      await openHash(siteA, `#/song/${MAIN_ID}`);
+      await pageA.until(`document.readyState === "complete" && !!document.querySelector(".chart .pair")`, "song for take");
+      // L7 leaves the song in Chords only view.
+      await siteA.evaluate(`[...document.querySelectorAll('.controls [role="radio"]')].find((b) => b.textContent.trim() === "Chords").click()`);
+      await pageA.until(`!!document.querySelector(".chart .pair .lyrics")`, "Chords view");
+      await siteA.evaluate(`(() => {
+        window.__presses = [];
+        for (const type of ["pointerdown", "click", "dblclick"]) window.addEventListener(type, (e) => window.__presses.push({ type, take: !!document.querySelector(".teach-bar"), lyric: !!e.target.closest?.(".lyrics") }), true);
+        document.querySelector(".scroll-caret").click();
+      })()`);
+      await pageA.click("Learn this song");
+      await pageA.until(`!!document.querySelector('button[aria-label="Learn by user"]')`, "learn chooser");
+      await siteA.evaluate(`document.querySelector('button[aria-label="Learn by user"]').click()`);
+      await pageA.until(`!!document.querySelector(".teach-bar")`, "take bar");
+      await settle(300);
+      await siteA.evaluate(`void (window.__presses = [])`);
+    };
+    // A lyric nothing covers, found without scrolling: a scroll ends the take before the first tap.
+    const openLyric = async () => {
+      const point = await siteA.evaluate<{ x: number; y: number } | null>(`(() => {
+        for (const el of document.querySelectorAll(".chart .pair .lyrics")) {
+          const r = el.getBoundingClientRect();
+          const x = Math.round(r.left + Math.min(r.width / 2, 60));
+          const y = Math.round(r.top + r.height / 2);
+          if (r.width > 0 && el.contains(document.elementFromPoint(x, y))) return { x, y };
+        }
+        return null;
+      })()`);
+      if (!point) throw new Failed("no uncovered lyric while the take is running");
+      return point;
+    };
+    type Press = { type: string; take: boolean; lyric: boolean };
+    const presses = () => siteA.evaluate<Press[]>(`window.__presses`);
+    const opened = async () => (await inputState(siteA)).count > 0;
+
+    // Touch: tap 1 ends the take, tap 2 lands on a sheet that can be edited again.
+    await startTake();
+    const lyric = await openLyric();
+    await doubleTap(siteA, lyric.x, lyric.y, 120);
+    const touched = await presses();
+    const downs = touched.filter((p) => p.type === "pointerdown");
+    expect(downs.length === 2 && downs[0].take && downs[0].lyric, `the first tap did not land on a lyric during the take: ${js(touched)}`);
+    expect(!(await opened()), `a double-tap that began during a take opened typing: ${js(touched)}`);
+
+    // Mouse: the same on a computer.
+    await startTake();
+    const at = await openLyric();
+    for (const clickCount of [1, 2]) {
+      await siteA.send("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button: "left", clickCount });
+      await siteA.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button: "left", clickCount });
+    }
+    await settle(150);
+    const clicked = await presses();
+    expect(clicked.some((p) => p.type === "dblclick") && clicked[0].take, `no double-click that began during the take: ${js(clicked)}`);
+    expect(!(await opened()), `a double-click that began during a take opened typing: ${js(clicked)}`);
+
+    // Holding a chord: the hold that ends the take does not go on to lift the chord either.
+    await startTake();
+    const chord = await siteA.evaluate<{ x: number; y: number } | null>(`(() => {
+      for (const el of document.querySelectorAll(".chart .pair .chords")) {
+        const r = el.getBoundingClientRect();
+        const x = Math.round(r.left + 5);
+        const y = Math.round(r.top + r.height / 2);
+        if (/^\\S/.test(el.textContent) && el.contains(document.elementFromPoint(x, y))) return { x, y };
+      }
+      return null;
+    })()`);
+    if (!chord) throw new Failed("no uncovered chord while the take is running");
+    const held = await nextGesture();
+    await sendTouch(siteA, "touchStart", [{ ...chord, id: 1 }], held);
+    await sendTouch(siteA, "touchEnd", [], held + 0.7);
+    await settle(150);
+    expect((await presses())[0]?.take === true, "the hold did not begin during the take");
+    expect(await siteA.evaluate<boolean>(`!document.querySelector('[role="dialog"]')`), "a hold that began during a take opened the chord picker");
+
+    // The take is over, so the next double-tap is an ordinary one.
+    await pageA.until(`!document.querySelector(".teach-bar")`, "the take to end");
+    const after = await openLyric();
+    await doubleTap(siteA, after.x, after.y, 120);
+    expect(await opened(), "a fresh double-tap after the take did not open typing");
+    // And right after the tap that ended a take: that tap must not count against the pair that follows it.
+    await startTake();
+    const three = await openLyric();
+    const t = await nextGesture();
+    await touchTap(siteA, three.x, three.y, t);
+    await touchTap(siteA, three.x, three.y, t + 0.5);
+    await touchTap(siteA, three.x, three.y, t + 0.62);
+    await settle(150);
+    expect(await opened(), "a double-tap half a second after the tap that ended the take did not open typing");
+  });
 
   await test("L12 two phones, real Worker", async () => {
     // Phone A signs in with seeded song 901 and syncs

@@ -206,7 +206,7 @@ try {
       }
     }
     const backdrop = panel.closest(".learn-backdrop");
-    const under = [".shell-header", ".tabs", ".controls"].flatMap((selector) => {
+    const under = [".shell-header", ".controls"].flatMap((selector) => {
       const bar = document.querySelector(selector).getBoundingClientRect();
       return [0.1, 0.5, 0.9].flatMap((across) => {
         const hit = document.elementFromPoint(bar.left + bar.width * across, bar.top + bar.height / 2);

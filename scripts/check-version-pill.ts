@@ -10,6 +10,7 @@ import { build as bundle } from "esbuild";
 import { appPage, returningPhone, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { contrastRatio, parseColor } from "./contrast.ts";
+import { leaveScreen } from "./nav-shell.ts";
 import { songDraftKey } from "./seeded-keys.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -443,7 +444,7 @@ try {
 
     await tapRadio("My version");
 
-    await tap("Back", HEADER);
+    await leaveScreen(s);
     await app.until(`location.hash === "#/songs"`, "return to songs list", 3000);
     const endRaw = await storedRaw(VERSIONS_KEY(PORCH));
     expect(endRaw === seededRaw, `versions key bytes changed after switching both ways and leaving: ${endRaw} !== ${seededRaw}`);
@@ -459,7 +460,7 @@ try {
     expect(!before.hasLine && !before.hasGroup, `song with no version drew .song-line or pill: ${js(before)}`);
 
     await tap("Transpose up", CONTROLS);
-    await tap("Back", HEADER);
+    await leaveScreen(s);
     await app.until(`!!${QUESTION}`, "save-on-exit question", 4000);
     await tap("Save", QUESTION);
     await app.until(`!${QUESTION}`, "question to close", 4000);
@@ -741,7 +742,7 @@ try {
     expect((await keyReadout()) === "A major", `locked My version brought back ${js(await keyReadout())}, want Sunday live's "A major"`);
     expect((await storedRaw(VERSIONS_KEY(COPY))) === seededRaw, "switching locked copy back to My version wrote to storage");
 
-    await tap("Back", HEADER);
+    await leaveScreen(s);
     await app.until(`location.hash === "#/songs"`, "back to songs from locked copy", 3000);
     await openSong(COPY);
     expect((await keyReadout()) === "G major", `reopening locked copy did not restore stored choice (got ${js(await keyReadout())})`);

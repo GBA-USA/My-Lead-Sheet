@@ -63,7 +63,7 @@ const LOOK = `window.__look = {
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return !!hit && (hit === el || el.contains(hit));
   },
-  top() { return [...document.querySelectorAll(".shell-header button, .shell-header .shell-title, .tabs .tab, .controls button, .controls [role=group], .live-nav button, .live-nav .live-count")].filter((el) => __look.shown(el)); },
+  top() { return [...document.querySelectorAll(".shell-header button, .shell-header .shell-title, .controls button, .controls [role=group], .live-nav button, .live-nav .live-count")].filter((el) => __look.shown(el)); },
   reach() { return Math.max(0, ...__look.top().map((el) => el.getBoundingClientRect().bottom)); },
   lowest(scope) {
     for (const el of [scope, ...scope.querySelectorAll("*")]) {
@@ -103,7 +103,7 @@ const LOOK = `window.__look = {
     const r = rects[0];
     const scroller = document.getElementById("sheet-scroll").getBoundingClientRect();
     const hits = [[r.left + 1, r.top + 1], [r.right - 1, r.top + 1], [r.left + 1, r.bottom - 1], [r.right - 1, r.bottom - 1]].map(([x, y]) => document.elementFromPoint(x, y));
-    const under = hits.map((hit) => (hit && (hit === h || h.contains(hit)) ? null : hit?.closest(".shell-header, .tabs, .controls, .live-nav, .song-chrome") ? "the top" : String(hit?.className || hit?.tagName))).filter(Boolean);
+    const under = hits.map((hit) => (hit && (hit === h || h.contains(hit)) ? null : hit?.closest(".shell-header, .controls, .live-nav, .song-chrome") ? "the top" : String(hit?.className || hit?.tagName))).filter(Boolean);
     return { what: h.textContent.trim().slice(0, 24), top: r.top, bottom: r.bottom, reach: __look.reach(), inView: r.top >= scroller.top - 0.5 && r.bottom <= scroller.bottom + 0.5, under };
   },
 };`;
@@ -130,7 +130,19 @@ try {
   const appCalls = (path: string, body: object) =>
     site.evaluate<{ status: number; body: Record<string, any> }>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
   const shown = (selector: string) => site.evaluate<boolean>(`__look.shown(document.querySelector(${js(selector)}))`);
+  /** The song chrome is open: its bar carries no `data-folded` (the library tabs that signalled it are gone, nav-hamburger). */
+  const unfolded = () => site.evaluate<boolean>(`!document.querySelector(".song-chrome-bar")?.hasAttribute("data-folded")`);
   const reach = () => site.evaluate<number>(`__look.reach()`);
+  /**
+   * Folded after scrolling: a song's top drops FOLD_BY or more. A list screen's top lost the tab row that folded away
+   * (nav-hamburger), so at rest it is already the folded bar: it is folded when its bar carries data-folded="list" and the
+   * top reaches no lower than that bar.
+   */
+  const isFolded = async (rest: number) => {
+    const down = await reach();
+    const flat = await site.evaluate<number | null>(`document.querySelector(".song-chrome.is-list") ? (document.querySelector(".song-chrome-bar")?.dataset.folded === "list" ? document.querySelector(".song-chrome.is-list").getBoundingClientRect().bottom : -1) : null`);
+    return flat !== null ? down <= flat + 1 : down <= rest - FOLD_BY;
+  };
   const scrollBy = (by: number, step: number) =>
     site.evaluate(`(async () => {
       const el = document.getElementById("sheet-scroll");
@@ -151,7 +163,7 @@ try {
   };
   const lowest = () => site.evaluate<{ what: string; bottom: number; view: number; covered: boolean } | null>(`__look.lowest(document.getElementById("sheet-scroll"))`);
   const KEEP_LIST: Record<string, string> = {
-    Back: `document.querySelector(".shell-header [aria-label=Back]")`,
+    "☰ menu": `document.querySelector(".shell-header .nav-menu-btn")`,
     title: `document.querySelector(".shell-header .shell-title")`,
   };
   const KEEP_SONG: Record<string, string> = {
@@ -169,12 +181,12 @@ try {
     const rest = await reach();
     await scrollBy(600, 20);
     const down = await reach();
-    assert.ok(down <= rest - FOLD_BY, `${what}: scrolling down folds the top (reach ${Math.round(down)} px, at rest ${Math.round(rest)} px)`);
+    assert.ok(await isFolded(rest), `${what}: scrolling down folds the top (reach ${Math.round(down)} px, at rest ${Math.round(rest)} px)`);
     assert.deepEqual(await missing(keep), [], `${what}: the folded top keeps its controls`);
     await scrollBy(-80, 10);
     assert.ok((await reach()) >= rest - 1, `${what}: scrolling up 80 px opens the top again (reach ${Math.round(await reach())} px, at rest ${Math.round(rest)} px)`);
     await scrollBy(300, 20);
-    assert.ok((await reach()) <= rest - FOLD_BY, `${what}: scrolling down again folds it`);
+    assert.ok(await isFolded(rest), `${what}: scrolling down again folds it`);
     await tapBar();
     assert.ok((await reach()) >= rest - 1, `${what}: a tap on the folded bar opens it (reach ${Math.round(await reach())} px, at rest ${Math.round(rest)} px)`);
   };
@@ -305,7 +317,7 @@ try {
       const down = await reach();
       if (route.folds && room < FOLD_BY + 24) {
         if (LONG.has(route.what)) wrong.push(`${route.what}: the page scrolls only ${room} px, too little to show the fold`);
-      } else if (route.folds && down > rest - FOLD_BY) wrong.push(`${route.what}: top ${Math.round(top)} px did not fold (reach ${Math.round(down)}, at rest ${Math.round(rest)})`);
+      } else if (route.folds && !(await isFolded(rest))) wrong.push(`${route.what}: top ${Math.round(top)} px did not fold (reach ${Math.round(down)}, at rest ${Math.round(rest)})`);
       else if (!route.folds && Math.abs(down - rest) > 1) wrong.push(`${route.what}: a small top changed while scrolling (reach ${Math.round(down)}, at rest ${Math.round(rest)})`);
     }
     assert.ok(wrong.length === 0, `the route set folds where its top is taller than 120 px and stays as is elsewhere: ${wrong.join("; ")}`);
@@ -332,7 +344,7 @@ try {
           await app.until(`/ bpm$/.test(document.querySelector(".controls .metronome-pill")?.getAttribute("aria-label") ?? "") && !!document.querySelector(".beat-dot")`, `the metronome on with its beat dot, ${where}`);
         }
         await scrollBy(600, 20);
-        if ((await reach()) > rest - FOLD_BY) wrong.push(`${where}: the top did not fold`);
+        if (!(await isFolded(rest))) wrong.push(`${where}: the top did not fold`);
         const gone = await missing(screen.song ? KEEP_SONG : KEEP_LIST);
         if (gone.length) wrong.push(`${where}: the folded bar lost ${gone.join(", ")}`);
         if (screen.song) {
@@ -340,7 +352,7 @@ try {
             const dot = document.querySelector(".beat-dot");
             const r = dot.getBoundingClientRect();
             const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-            return { underTop: !hit || !!hit.closest(".shell-header, .tabs, .controls, .song-chrome"), box: __look.box(dot), scroller: __look.box(document.getElementById("sheet-scroll")) };
+            return { underTop: !hit || !!hit.closest(".shell-header, .controls, .song-chrome"), box: __look.box(dot), scroller: __look.box(document.getElementById("sheet-scroll")) };
           })()`);
           if (dot.underTop || dot.box.r > at.width || dot.box.t < dot.scroller.t - 0.5) wrong.push(`${where}: the four-state dot is not clear of the folded bar (${js(dot)})`);
           await setMetronome(site, "off");
@@ -348,7 +360,7 @@ try {
         }
         const last = await lowest();
         await painted(4);
-        if ((await reach()) > rest - FOLD_BY) wrong.push(`${where}: the top is open at the bottom of the page`);
+        if (!(await isFolded(rest))) wrong.push(`${where}: the top is open at the bottom of the page`);
         if (!last || last.bottom > last.view - at.bottom + 0.5 || last.covered) wrong.push(`${where}: the last item is cut off (${js(last)})`);
       }
     }
@@ -374,14 +386,19 @@ try {
         const rest = await reach();
         const count = await site.evaluate<number>(`__look.headings().length`);
         if (count === 0) wrong.push(`${where}: no section heading to look at`);
-        for (let moved = 0; moved < 600 && (await reach()) > rest - FOLD_BY; moved += 40) await scrollBy(40, 20);
-        if ((await reach()) > rest - FOLD_BY) wrong.push(`${where}: the top did not fold`);
+        for (let moved = 0; moved < 600 && !(await isFolded(rest)); moved += 40) await scrollBy(40, 20);
+        if (!(await isFolded(rest))) wrong.push(`${where}: the top did not fold`);
         const lifted = new Set<number>();
         for (let step = 0; step < 4; step += 1) {
           const at = await site.evaluate<number>(`(() => {
             const edge = Math.max(__look.reach(), document.getElementById("sheet-scroll").getBoundingClientRect().top);
-            const at = __look.headings().findIndex((h) => h.getBoundingClientRect().top > edge + 1);
-            if (at >= 0) document.getElementById("sheet-scroll").scrollTop += __look.headings()[at].getBoundingClientRect().top - edge;
+            const tops = __look.headings().map((h) => h.getBoundingClientRect().top);
+            let at = tops.findIndex((top) => top > edge + 1);
+            // nav-hamburger: a list top no longer drops a tab row as it folds, so a page whose one heading sat just under the open
+            // top has it under the bar the moment it folds. Then the nearest heading above is brought back down to the edge, by
+            // less than the 24 px that would open the top again, and judged the same way.
+            if (at < 0 && ${step} === 0) at = tops.findLastIndex((top) => top < edge - 1 && edge - top < 24);
+            if (at >= 0) document.getElementById("sheet-scroll").scrollTop += tops[at] - edge;
             return at;
           })()`);
           if (at < 0) break;
@@ -413,23 +430,23 @@ try {
       await mySong();
       await toTop();
       const rest = await reach();
-      assert.ok(await shown(".tabs"), `the song opens with the library tabs at ${at.name}`);
+      assert.ok(await unfolded(), `the song opens with the chrome open at ${at.name}`);
       await scrollBy(20, 20);
       assert.ok(Math.abs((await reach()) - rest) <= 1, `20 px of scroll leaves it open at ${at.name}`);
       await scrollBy(600, 20);
       const down = await reach();
-      assert.ok(!(await shown(".tabs")), `scrolling down hides the library tabs at ${at.name}`);
+      assert.ok(!(await unfolded()), `scrolling down folds the chrome at ${at.name}`);
       assert.ok(down <= at.top + 116 + 0.5, `the folded bar ends ${Math.round(down)} px down, within the safe area plus 116 px at ${at.name}`);
       assert.deepEqual(await missing({ ...KEEP_SONG, Scroll: `[...document.querySelectorAll(".controls button")].find((b) => /^Scroll: (On|Off)$/.test(b.textContent.trim()))`, Metronome: `[...document.querySelectorAll(".controls button")].find((b) => (b.getAttribute("aria-label") ?? "").startsWith("Metronome: "))` }), [], `the folded bar keeps every playing control at ${at.name}`);
       await scrollBy(-10, 10);
-      assert.ok(!(await shown(".tabs")), `10 px back up keeps it folded at ${at.name}`);
+      assert.ok(!(await unfolded()), `10 px back up keeps it folded at ${at.name}`);
       await scrollBy(-20, 10);
-      assert.ok(await shown(".tabs"), `30 px back up opens it at ${at.name}`);
+      assert.ok(await unfolded(), `30 px back up opens it at ${at.name}`);
       assert.ok(Math.abs((await reach()) - rest) <= 1, `opened, it reaches where it did at rest at ${at.name}`);
       await scrollBy(300, 20);
-      assert.ok(!(await shown(".tabs")), `scrolling down folds it again at ${at.name}`);
+      assert.ok(!(await unfolded()), `scrolling down folds it again at ${at.name}`);
       await tapBar();
-      assert.ok(await shown(".tabs") && (await shown("[aria-label='Scroll settings']")), `a tap on the folded bar opens it at ${at.name}`);
+      assert.ok((await unfolded()) && (await shown("[aria-label='Scroll settings']")), `a tap on the folded bar opens it at ${at.name}`);
     }
   });
 

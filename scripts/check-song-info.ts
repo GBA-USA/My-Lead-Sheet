@@ -458,8 +458,13 @@ try {
     // Held, the open panel grew upward and took the row up with it. Bring the row back into view and scroll on again.
     await s.evaluate(`document.querySelector(".scroll-pill").click()`);
     await app.until(`document.querySelector(".scroll-pill")?.getAttribute("aria-pressed") === "false"`, "auto-scroll off");
-    await s.evaluate(`(() => { const sheet = ${scroller}, r = ${ROW}.getBoundingClientRect(), box = sheet.getBoundingClientRect(); sheet.scrollTop += r.top - (box.top + sheet.clientHeight * 0.3); })()`);
+    // Re-pin (nav-hamburger): the row goes a tenth of the way down, not 0.3. The top lost the tab row, so the sheet is 60 px
+    // taller and 0.3 of it left less scrolled above the chart than the panel gives back on closing; the browser clamps at 0 and
+    // the row moved 3.4 px. The case is about the hold, so it asks first that the room is there.
+    await s.evaluate(`(() => { const sheet = ${scroller}, r = ${ROW}.getBoundingClientRect(), box = sheet.getBoundingClientRect(); sheet.scrollTop += r.top - (box.top + sheet.clientHeight * 0.1); })()`);
     await settle(400);
+    const room = await s.evaluate<{ scrolled: number; panel: number }>(`(() => { const row = ${ROW}, panel = document.getElementById(row.getAttribute("aria-controls")); return { scrolled: ${scroller}.scrollTop, panel: panel.getBoundingClientRect().height }; })()`);
+    assert.ok(room.scrolled > room.panel + 8, `the sheet has more scrolled above the chart than the panel gives back on closing (${js(room)})`);
     await s.evaluate(`document.querySelector(".scroll-pill").click()`);
     await app.until(`document.querySelector(".scroll-pill")?.getAttribute("aria-pressed") === "true"`, "auto-scroll on again");
     const againTop = await s.evaluate<number>(`${scroller}.scrollTop`);

@@ -6,7 +6,7 @@ import { BandPage, BandsSheet, BandsTab, PlanGigScreen, type BandLanding } from 
 import { goneWords, openDm, queueOwner, useInbox } from "./chat";
 import { readPayload, type CodeScreen } from "./code-link";
 import { landSyncCheck } from "./connection-setting";
-import { BackIcon, OverflowMenu, SongControls, TextSizeButtons } from "./controls";
+import { OverflowMenu, SongControls, TextSizeButtons } from "./controls";
 import { LearnedCues } from "./cues";
 import { APP_NAME } from "./data-kinds";
 import { LiveGigStrip, useBandFollow, useGigStage } from "./gig-live";
@@ -14,16 +14,17 @@ import { GigSongMissing, GigViewScreen } from "./gig-view";
 import { GuestHome } from "./guest-home"; import { GuestPassSheet } from "./guest-pass"; import { useGuestPhone } from "./guest-phone";
 import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
 import { LearnSong } from "./learn-sheet";
-import { SetlistList, SongBody, SongList, Tabs } from "./library-lists";
+import { SetlistList, SongBody, SongList } from "./library-lists";
 import { useSendSong } from "./send-song";
 import { initialMetronomeBpm } from "./metronome";
 import { MessagesScreen } from "./messages";
 import { MissingPage } from "./missing-page";
+import { NavMenu, screenLabel } from "./nav-menu";
 import { useInvite } from "./pending-invite";
 import { useMetronome } from "./metronome-view";
 import { clampScrollPercent, displayKeyLabel } from "./music";
 import type { PersonalDefaults } from "./personal-settings-model";
-import { backHref, bandHref, messagesHref, parseHash, roomHref, screenHash, type Route, type TabName } from "./route";
+import { backHref, bandHref, messagesHref, navSection, parseHash, roomHref, screenHash, type Route } from "./route";
 import { Room } from "./room";
 import { READING_LINE, changeTempo, evenPlan, scrollMotion, toggleHold, type ScrollVersion, type Take } from "./scroll-timing";
 import { ScrollSheet } from "./scroll-sheet";
@@ -52,8 +53,6 @@ type SongDataByRef = Record<SongRef, SongData>;
 type Teaching = { take: Take } | { learning: true };
 
 const BACKUP_EVERY_MS = 60_000;
-
-const SCREEN_TITLES: Partial<Record<Route["name"], string>> = { messages: "Messages", room: "Messages" };
 
 /** Below 390 px a gig sheet's title is the count alone ("10/12"), so it stays whole beside the door (CoS, 2026-11-29). */
 const NARROW = "(max-width: 389px)";
@@ -155,11 +154,10 @@ export function App() {
   const liveRoute = route.name === "live" || route.name === "band-live", forced = ended && signal && !onStage && !liveRoute;
   // The wall (docs/PLAN-signin-guest.md 4.1): no account mark, no live guest pass, no guest invite waiting, and the server requires an account. Held on Checking… while the launch's answer is out.
   const walled = owner === null && required && guest.me === null && guestPass === null && readPayload(invite?.code ?? "")?.kind !== "guest";
-  const showTabs = !["live", "band-live", "gig", "messages", "room", "missing"].includes(route.name);
-  const tab: TabName = route.name === "bands" || route.name === "band" || route.name === "band-song" || route.name === "band-plan" || route.name === "gig" ? "bands" : route.name === "setlists" || (route.name === "song" && route.from === "setlists") ? "setlists" : "songs";
+  const bandsTab = navSection(route) === "bands" && !liveRoute;
   useShareFollow(me, stored, route.name === "setlists", runBackup);
-  const entering = usePreviewEntry(tab === "bands" || invite !== null, owner, checking, onAccount);
-  const holding = entering && tab === "bands";
+  const entering = usePreviewEntry(bandsTab || invite !== null, owner, checking, onAccount);
+  const holding = entering && bandsTab;
 
   useEffect(() => {
     if (!invite || checking || entering) return;
@@ -169,7 +167,7 @@ export function App() {
     landings[invite.screen](invite.code);
   }, [invite, account, checking, entering, accountOpen, holdSheet]);
 
-  const back = backHref(route) ?? (under === hash ? null : under);
+  const back = backHref(route);
   const play = useBandPlay(route, owner ?? null), held = useHeldBandSongs(owner ?? null);
   const { live, pack, position, following, sink, unread } = useGigStage({ me: onStage ? gigMe : me, route: gigRoute, personal, setPersonal });
   const stage = onStage || liveRoute ? stageSetOf(route, library, play, pack, position, held) : null;
@@ -275,20 +273,8 @@ export function App() {
     <div className={onStage ? "app gig-stage" : "app"} role="main">
       <SongChromeSlot chrome={chrome} list={fold === "list"}>
         <header className={activeSong ? "shell-header song-header" : "shell-header"}>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Back"
-            disabled={back === null}
-            onClick={() => back && (window.location.hash = back)}
-          >
-            <BackIcon />
-          </button>
-          {activeSong ? (
-            <p className="shell-title">{gigRoute && stage && shownSong && draft ? (narrow ? `${stage.index + 1}/${stage.count}` : `${stage.index + 1} of ${stage.count} · ${displayKeyLabel(shownSong, draft.semitones)} · ${tempoText(shownSong.tempo)}`) : APP_NAME}</p>
-          ) : (
-            <h1 className="shell-title">{SCREEN_TITLES[route.name] ?? APP_NAME}</h1>
-          )}
+          <NavMenu route={route} me={me} kept={kept} inbox={inbox} guest={guest.me !== null}
+            song={activeSong ? (gigRoute && stage && shownSong && draft ? (narrow ? `${stage.index + 1}/${stage.count}` : `${stage.index + 1} of ${stage.count} · ${displayKeyLabel(shownSong, draft.semitones)} · ${tempoText(shownSong.tempo)}`) : APP_NAME) : null} />
           {activeSong ? <TextSizeButtons {...text.steps} /> : null}
           {activeSong ? (
             <OverflowMenu label="More" size="shell" open={menu === "shell"} onToggle={() => toggleMenu("shell")} onClose={closeMenu} onSongData={notOwn ? undefined : () => setEditing("timing")} {...(!notOwn && (route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>
@@ -298,8 +284,6 @@ export function App() {
           <SettingsDoor account={account} owner={owner} unread={unread(inbox.chats, inbox.unread)} />
           {activeSong && !onStage ? <SongLine key={activeSong.ref} state={songVersion} menu={menu} onToggleMenu={toggleMenu} onCloseMenu={closeMenu} /> : null}
         </header>
-
-        {showTabs ? <Tabs tab={tab} /> : null}
 
         {activeSong && shownSong && draft && !onStage ? (
           <SongControls
@@ -380,13 +364,7 @@ export function App() {
       {sendSong.sheet}<VersionExit state={songVersion} />
       <LiveGigStrip live={live} />
 
-      <div
-        className="scroll"
-        id="sheet-scroll"
-        role={showTabs ? "tabpanel" : undefined}
-        aria-labelledby={showTabs ? `tab-${tab}` : undefined}
-        style={chrome.sheetStyle}
-      >
+      <div className="scroll" id="sheet-scroll" aria-label={screenLabel(route, guest.me !== null)} style={chrome.sheetStyle}>
         <SongChromeRoom chrome={chrome} />
         {performance.scrolling && learned && motion.kind === "learned" ? (
           <LearnedCues learned={learned} clock={clock} rate={motion.rate} metronomeOn={metronome.playing} />

@@ -153,6 +153,20 @@ await check("readGuest: 500 seeded random and edited cookies read as no guest, a
   }
 });
 
+await check("readGuest: a signature respelled in its last character's 2 unused bits reads as no guest", async () => {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const now = Date.now();
+  const value = await guestSession.signGuest(TEST_SECRET, { guestId: `guest_${randomBytes(16).toString("base64url")}`, version: 1, issuedAt: now });
+  const last = letters.indexOf(value[value.length - 1]);
+  assert.equal(last % 4, 0, "a signed cookie writes the unused bits as 0");
+  const accepted: string[] = [];
+  for (const bits of [1, 2, 3]) {
+    const respelled = value.slice(0, -1) + letters[last + bits];
+    if ((await guestSession.readGuest(TEST_SECRET, `mls_guest=${respelled}`, now)) !== null) accepted.push(`...${value.slice(-4)} as ...${respelled.slice(-4)}`);
+  }
+  assert.deepEqual(accepted, [], "an edited cookie read as a guest");
+});
+
 const state = mkdtempSync(join(tmpdir(), "check-guest-identity-state-"));
 let { worker, base } = await startApi({ PASSWORD_PEPPER }, state);
 

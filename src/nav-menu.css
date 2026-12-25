@@ -1,0 +1,55 @@
+/* The ☰ menu (src/nav-menu.tsx). The wrapper takes no box, so ☰ is the header's first grid item; the dim and the panel are
+   positioned and take no grid cell. */
+.nav-menu {
+  display: contents;
+}
+
+.nav-menu-btn {
+  position: relative;
+  z-index: 2;
+}
+
+.nav-menu-icon {
+  display: grid;
+  place-items: center;
+}
+
+.nav-menu-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: var(--shadow);
+  opacity: 0.35;
+}
+
+.shell-header .nav-menu-panel {
+  left: 12px;
+  min-width: 200px;
+  max-width: calc(100vw - 24px);
+}
+
+.nav-menu-panel button {
+  min-height: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-menu-panel button.is-current {
+  color: var(--accent);
+}
+
+.nav-menu-panel button:hover {
+  background: var(--hover);
+}
+
+.shell-header .nav-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.song-chrome-bar[data-folded="song"] .nav-menu-btn {
+  grid-area: back;
+}

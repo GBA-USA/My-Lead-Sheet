@@ -2,7 +2,7 @@
 GOAL: Opening a band lands on that band's setlists; remove the tab row, next gig card, and links to Songs/Gigs from the page while keeping Songs and Gigs reachable at their addresses.
 DECIDED: Antigravity Gemini Neon (gemini-4-neon-high), deep (batch bands-redesign-20261222, wave 3). Base origin/mls-int-20261113 (bacde9aa), with Waves 1-2 merged.
 - Route (`src/route.ts`): `BAND_SECTIONS = ["setlists","chat","members","songs","gigs"]`; new `BAND_MENU_SECTIONS = ["setlists","chat","members"]`. `#/band/<id>` shows Setlists and keeps that address (dropped `sectionOf` memory). `#/band/<id>?s=setlists` and `#/band/<id>/setlists` open the band's setlists (removed old Setlists redirect). Kept `bandHref(bandId,"setlists",setlistId)` and `#/setlists?band=<id>&setlist=<sid>` unchanged. `?s=songs` and `?s=gigs` render as before; unknown `?s=` shows Setlists. `&invite=1` sets `invite: true` (opens Show as QR invite view; wave 4 swaps in sheet). `backHref` unchanged.
-- Page (`src/band-page.tsx`, new `src/band-setlists.tsx`, `src/band-setlists.css`, `src/App.tsx` +1/-1 net-zero line passing `invite={route.invite}`): `.band-page` carries `data-section` and `data-sections`; removed `.band-tabs`; added `.band-section-head` (`Setlists`, `Chat`, `Members`, `Songs`, `Gigs`). Setlists rows show name and `"N songs · updated <date>"` in server order; tap opens `SharedSetlistsArea`'s open view imported lazily from `src/shared-setlists.ts` (not copied). Empty shows `"No setlists yet."`. Offline shows held setlists under `"Can't reach the server. Check your connection and try again."` with one `Try again`. Refreshes library on `visibilitychange` return and `useShareView` finish without clearing unrelated `/api/bands/open` errors while `band` is null. Members keeps all actions and adds `"Creator"` beside the creator's name. Moved next gig card and `"Gigs on this phone"` into Gigs section body; kept gig list load and `LiveGigStrip` untouched. Left top Invite/Show as QR buttons for wave 4. Published band name with `publishBandName`.
+- Page (`src/band-page.tsx`, new `src/band-setlists.tsx`, `src/band-setlists.css`, `src/App.tsx` +1/-1 net-zero line passing `invite={route.invite}`): `.band-page` carries `data-section` and `data-sections`; removed `.band-tabs`; added `.band-section-head` (`Setlists`, `Chat`, `Members`, `Songs`, `Gigs`). Setlists rows show name and `"N songs · updated <date>"` in server order; tap opens `SharedSetlistsArea`'s open view imported lazily from `src/shared-setlists.ts` (not copied). Empty shows `"No setlists yet."`. Offline shows held setlists under `"Can't reach the server. Check your connection and try again."` with one `Try again`. Refreshes library on `visibilitychange` return and `useShareView` finish without clearing unrelated `/api/bands/open` errors while `band` is null. A failed refresh shows the offline view while no library has arrived (fix round 3). Members keeps all actions and adds `"Creator"` beside the creator's name. Moved next gig card and `"Gigs on this phone"` into Gigs section body; kept gig list load and `LiveGigStrip` untouched. Left top Invite/Show as QR buttons for wave 4. Published band name with `publishBandName`.
 REJECTED: touching Setlists > Shared with me; removing `?s=songs` or `?s=gigs` routes; copying `SharedSetlistsArea`; changing Invite/QR buttons before wave 4.
 Ruled out: deleting Songs/Gigs routes or member actions.
 DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
@@ -28,6 +28,61 @@ Fix-round 2 changes (working tree ready for harness commit on `cook/band-page-se
   10. `scripts/check-save-on-exit.ts` (+4/-4)
   11. `scripts/check-display-name-clean.ts` (+6/-4)
 - Ran `npm run build`, all 11 newly re-pinned CI-failing checks, all 25 queue checks, and `check:edit-cleanup` sequentially: **38/38 passed (`EXIT=0`)**.
+
+## Fix round 3 (laptop check of 08aca7ab failed)
+
+Goal: coming back to the band page never leaves Setlists or Songs on `Loading…`, and `check:band-page-setlists` fails if the return refresh breaks.
+
+Commits: `56e2dd0` (cases first), `c48ab1b` (fix, `src/band-page.tsx` only), `92ecf43` (logs), then this paperwork commit.
+
+### Exact failing items
+
+| Item | Answer |
+|---|---|
+| GUARD tests: FAIL the brief's "Refresh library on visibility return" has no happy-path and no failure test; deleting it leaves check:band-page-setlists fully green | **FIXED** in `56e2dd0` and `c48ab1b`. `check:band-page-setlists` R1 is the happy path. R3, R4 and R5 are the failure cases. Deleting the refresh now fails 7 cases (`reports/band-page-setlists/logs/bite-return-oldM1.log`, `reports/band-page-setlists/logs/bite-return-newM1.log`). |
+| P1, P2, P3, P5, P6, P7, P8: Met (CI, and the diff read against the brief) | **WHY NOT.** This line records conditions that are already met, so there is nothing to fix. All seven cases are still `ok` after the fix (`reports/band-page-setlists/logs/check-band-page-setlists-fixround3.log`). |
+
+### Findings
+
+| Finding | Answer |
+|---|---|
+| 1. The return refresh and the overtaken-read guard are untested | **FIXED** in `56e2dd0`. R1 covers the refresh and R2 covers the guard. Both pass on the old source because that behavior already worked. The mutants below prove that they fail when it breaks. |
+| 1. Smaller gaps | **FIXED** in `56e2dd0`. G1 covers `&invite=1` for a member who is not the creator. G2 covers the sharer's Edit from the band page. G3 covers the note when the open view cannot load. All three pass on the old source, so they needed no product change. |
+| 1. P12 was credited with the visibility refresh | **FIXED.** The check's header (`56e2dd0`), the EDGE-CASES table below and `EDGE-CASES-row.md` now credit R1 to R5. |
+| 2. A failed return refresh leaves Setlists and Songs on `Loading…` | **FIXED** in `c48ab1b`. R3, R4 and R5 fail on the old source and pass on the fixed source. |
+| Nit: the check-ux-collapse-everywhere Rule flips row is incomplete | **FIXED** in the Rule flips table below. |
+
+### What changed in `src/band-page.tsx`
+
+- A library read is dropped only when a later read has already succeeded. Before, any later read dropped it, even one that failed.
+- `refreshLibrary()` is the one function for every read the page starts itself: open, return, share finish, setlist change and both `Try again` buttons. It handles its own failure, so none of those callers can swallow one. While no library has arrived, a failure shows the offline view with `Try again`.
+- `BandLibraryTab` and the chat room still get `reloadLibrary()`, which rejects, because they handle the failure themselves.
+
+### Runs, all on the laptop
+
+| Run | Exit | Result | Log path |
+|---|---|---|---|
+| `check:band-page-setlists`, new cases on the 08aca7ab source | 1 | 5 FAIL: R3 and R4 on Setlists, R3 and R4 on Songs, R5 | `reports/band-page-setlists/logs/check-band-page-setlists-fixround3-red.log` |
+| `npm run build`, fixed | 0 | clean | `reports/band-page-setlists/logs/build-fixround3.log` |
+| `check:band-page-setlists`, fixed | 0 | 25 of 25 ok | `reports/band-page-setlists/logs/check-band-page-setlists-fixround3.log` |
+| `check:band-dead-ends`, fixed | 0 | 6 of 6 ok | `reports/band-page-setlists/logs/check-band-dead-ends-fixround3.log` |
+| Old source, no refresh on return (reviewer's mutant 1) | 1 | 7 FAIL: R1 to R5 | `reports/band-page-setlists/logs/bite-return-oldM1.log` |
+| Old source, both overtaken-read guards off (reviewer's mutant 2) | 1 | 1 FAIL: R2 | `reports/band-page-setlists/logs/bite-return-oldM2.log` |
+| Fixed source, no refresh on return | 1 | 7 FAIL: R1 to R5 | `reports/band-page-setlists/logs/bite-return-newM1.log` |
+| Fixed source, overtaken-read guard off | 1 | 1 FAIL: R2 | `reports/band-page-setlists/logs/bite-return-newM2.log` |
+
+`npm run verify` and the other checks were not run in this round, per the brief. Their results in the next section are from fix round 2, before `c48ab1b`.
+
+### Not fixed, and why
+
+The brief says to touch nothing outside the failing items, so these review nits are unchanged:
+
+- Songs in the opened band setlist are plain text (`src/band-setlist-view.tsx:117`). The review leaves this decision to CoS.
+- `bandMenuHref(id, "invite")` lands on Setlists (`src/route.ts:120`). It was there before this PR and has no caller yet.
+- Band settings stays on screen after going to `?s=chat`. The base does the same.
+- A player who was never in the band can be told "You're not in this band any more." after an account switch. The base does the same.
+
+One more gap came from reading the code and was not run. If `/api/bands/library` is refused with a status under 500, such as 429, while the band itself was read, the page would show the refusal words above `Loading…` with no `Try again`. The base has the same path on Songs. The findings do not name it.
 
 ## Check exit codes
 
@@ -101,7 +156,7 @@ All flips below are within the brief's owned files (`scripts/nav-band.ts`, the l
 | `scripts/check-ux-band-page.ts` | 52, 105, 195–221, 336–395, 579 | `#/band/<id>` lands on `setlists` with no `.band-tabs`; `sectionOf` memory dropped; `.next-gig` checked inside Gigs; Chat unread checked without `.band-tabs` | Tab row removed; next-gig card moved into Gigs; band lands on Setlists |
 | `scripts/check-a11y-basics.ts` | 152–275 | Replaced `.band-tabs [role=tab]` DOM/style checks with `.band-section-head` + `data-section`/`data-sections` + zero-tabs + overflow/contrast assertions across all widths and themes | `.band-tabs` removed |
 | `scripts/check-ux-theme-sweep.ts` | 362–367, 562–594 | Opened Gigs for next-gig check and verified band page layout/contrast without `.band-tabs` | `.band-tabs` removed; next-gig moved to Gigs |
-| `scripts/check-ux-collapse-everywhere.ts` | 222–296 | Updated band route section visits to use `data-section` and Gigs address | `.band-tabs` removed; band lands on Setlists |
+| `scripts/check-ux-collapse-everywhere.ts` | 222–296 | Updated band route section visits to use `data-section` and Gigs address. Every band section now has `likeMySetlists: true` (before, only Setlists had it), so each section's top may be at most `TALL`, where the other four had to be taller. Seeding went from 6 to 14 extra setlists, and Setlists waits for 15 rows on the band page. | `.band-tabs` removed, so every section has a small top; band lands on Setlists, which has no Mine section above it and needs more rows to scroll |
 | `scripts/check-ux-layout-fix.ts` | 232–235 | Used `openBandSection` / `data-section` without `.band-tabs` | `.band-tabs` removed |
 | `scripts/check-ux-band-status.ts` | 85–87, 164, 238–279, 481, 529 | Opened `?s=gigs` where `.next-gig` is checked; removed `.band-tabs` box assertion | `.band-tabs` removed; next-gig moved to Gigs |
 | `scripts/check-ux-plan-gig-route.ts` | 137–326 | Opened Gigs before clicking Plan gig / reading `.next-gig` | `.next-gig` moved into Gigs |
@@ -132,8 +187,12 @@ See also `reports/band-page-setlists/EDGE-CASES-row.md`.
 | Band page setlists | Opening `#/band/<id>`, `#/band/<id>?s=setlists`, `#/band/<id>/setlists`, or unknown `?s=<other>` | Lands on the band page's Setlists section (`data-section="setlists"`) with no `.band-tabs`, no top `.next-gig` card, no circles, and no links to Songs/Gigs; bare `#/band/<id>` keeps that hash; header reads `Groovist – <name>`. Mark links (`#/setlists?band=<id>&setlist=<sid>`) still mark Shared with me. | `check:band-page-setlists` P1, P2, P7, P8; `check:routes`; `check:tab-retire` |
 | Band page setlists | Band has 0 setlists, or phone opens `#/band/<id>` offline | 0 setlists renders `"No setlists yet."` inside the band page. Offline renders held setlists under `"Can't reach the server. Check your connection and try again."` with one `Try again` button. | `check:band-page-setlists` P5, P6 |
 | Band page setlists | `/api/bands/open` returns `429 busy` while `/api/bands/library` resolves `200` with no cached band | `reloadLibrary()` does not wipe `error` on library success, so the refusal words remain visible with `Try again` and `Back to bands` instead of sticking on `Loading…`. | `check:band-dead-ends` (busy with nothing held) |
-| Band page setlists | Owner renames a shared setlist in Mine and returns immediately to `#/band/<id>` | `BandPage` refreshes library on `useShareView` finish and `visibilitychange` return so the updated name appears without reload. | `check:band-page-setlists` P12 |
-| Band page setlists | Opening `#/band/<id>?invite=1` or `#/band/<id>?s=members&invite=1` | Opens invite view (`data-view="invite"`); `Back` closes it and clears `invite=1`, keeping the section. | `check:band-page-setlists` P9 |
+| Band page setlists | Owner renames a shared setlist in Mine and returns immediately to `#/band/<id>` | `BandPage` refreshes library on `useShareView` finish so the updated name appears without reload. | `check:band-page-setlists` P12 |
+| Band page setlists | The player leaves the app and comes back (`visibilitychange`) after a setlist was renamed or added on the server | The page reads the library again, and the new name and the new row show with no reload. If an older read answers after a newer one, the page drops the older answer. | `check:band-page-setlists` R1, R2 |
+| Band page setlists | The library read sent on the return fails, or no read answers within 15 s, before any library has arrived | If an earlier read works, its rows show, on Setlists and on Songs. If every read fails, the offline words and one `Try again` show, and `Try again` recovers. The page never stays on `Loading…`. | `check:band-page-setlists` R3, R4, R5 |
+| Band page setlists | The sharer opens a setlist that exists only in the band (`localId` is null) from the band page | `Edit` renames it and the row on the band page shows the new name. | `check:band-page-setlists` G2 |
+| Band page setlists | The code for the open setlist view cannot load | The page says `"This setlist couldn't load. Check your connection and try again."` with `Back`. The next tap opens the setlist once the signal is back. | `check:band-page-setlists` G3 |
+| Band page setlists | Opening `#/band/<id>?invite=1` or `#/band/<id>?s=members&invite=1` | Opens invite view (`data-view="invite"`); `Back` closes it and clears `invite=1`, keeping the section. A member who is not the creator sees who can invite, with no QR code. | `check:band-page-setlists` P9, G1 |
 | Band page setlists | Members section Creator label | Renders `Creator` beside the creator's name on one row without altering `li > span:first-child` text; all member actions stay intact. | `check:band-page-setlists` P10; `check:bands`; `check:hold-members`; `check:display-name-clean` |
 
 ## EVIDENCE
@@ -141,8 +200,9 @@ See also `reports/band-page-setlists/EDGE-CASES-row.md`.
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
 | band lands on Setlists, no tabs/gig card | `check:band-page-setlists` P1, P2 (+ bite proof) | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log`, `reports/band-page-setlists/logs/bite-route.log` |
-| rows, open view, offline, refresh | `check:band-page-setlists` P3, P4, P5, P6, P12 (+ bite proof) | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log`, `reports/band-page-setlists/logs/bite-page-setlists.log` |
+| rows, open view, offline, share-finish refresh | `check:band-page-setlists` P3, P4, P5, P6, P12, G2, G3 (+ bite proof) | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround3.log`, `reports/band-page-setlists/logs/bite-page-setlists.log` |
+| return refresh, never left on `Loading…` | `check:band-page-setlists` R1 to R5, red on the old source, green on the fix (+ 4 mutants) | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround3-red.log`, `reports/band-page-setlists/logs/check-band-page-setlists-fixround3.log`, `reports/band-page-setlists/logs/bite-return-oldM1.log`, `reports/band-page-setlists/logs/bite-return-oldM2.log`, `reports/band-page-setlists/logs/bite-return-newM1.log`, `reports/band-page-setlists/logs/bite-return-newM2.log` |
 | routes, &invite=1, unlinked Songs/Gigs | `check:band-page-setlists` P7, P8, P9, `check:routes`, `check:tab-retire`, `check:nav-helpers`, `check:settings-panel`, `check:save-on-exit` | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log`, `reports/band-page-setlists/logs/check-routes-fixround2.log`, `reports/band-page-setlists/logs/check-tab-retire-fixround2.log`, `reports/band-page-setlists/logs/check-nav-helpers-fixround2.log`, `reports/band-page-setlists/logs/check-settings-panel-fixround2.log`, `reports/band-page-setlists/logs/check-save-on-exit-fixround2.log` |
 | Members Creator label + actions | `check:band-page-setlists` P10, P11, P13, `check:bands`, `check:hold-members`, `check:display-name-clean`, `check:band-move` | PASS | `reports/band-page-setlists/logs/check-band-page-setlists-fixround2.log`, `reports/band-page-setlists/logs/check-bands-fixround2.log`, `reports/band-page-setlists/logs/check-hold-members-fixround2.log`, `reports/band-page-setlists/logs/check-display-name-clean-fixround2.log`, `reports/band-page-setlists/logs/check-band-move-fixround2.log` |
 | App.tsx net-zero | `check:edit-cleanup`, `check:metronome-start` G1, `check:one-copy` (`src/App.tsx` +1/-1, 434 lines) | PASS | `reports/band-page-setlists/logs/check-edit-cleanup-fixround2.log`, `reports/band-page-setlists/logs/check-metronome-start-fixround2.log`, `reports/band-page-setlists/logs/check-one-copy-fixround2.log` |
-| nothing else broke | `npm run build`, all 11 CoS-authorized re-pinned CI checks, all 25 queue checks, `check:edit-cleanup`, and UI proof all `EXIT=0` (38/38 green; CI Deep verify pending runner/CI gate) | PASS | `reports/band-page-setlists/logs/build-fixround2.log`, `reports/band-page-setlists/logs/check-e2e-walks-fixround2.log`, `reports/band-page-setlists/logs/check-chordpro-phone-fixround2.log`, `reports/band-page-setlists/logs/check-session-end-fixround2.log` |
+| nothing else broke | Fix round 3 reran only `npm run build`, `check:band-page-setlists` and `check:band-dead-ends`, all `EXIT=0`. The rest is from fix round 2, before `c48ab1b`: `npm run build`, all 11 CoS-authorized re-pinned CI checks, all 25 queue checks, `check:edit-cleanup`, and UI proof all `EXIT=0` (38/38 green). CI Deep verify on the fix is pending at the merge gate | PASS for the reruns, UNPROVEN for the rest on the fixed source | `reports/band-page-setlists/logs/build-fixround3.log`, `reports/band-page-setlists/logs/check-band-page-setlists-fixround3.log`, `reports/band-page-setlists/logs/check-band-dead-ends-fixround3.log`, `reports/band-page-setlists/logs/build-fixround2.log`, `reports/band-page-setlists/logs/check-e2e-walks-fixround2.log`, `reports/band-page-setlists/logs/check-chordpro-phone-fixround2.log`, `reports/band-page-setlists/logs/check-session-end-fixround2.log` |

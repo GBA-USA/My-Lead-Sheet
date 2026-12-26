@@ -7,7 +7,7 @@ REJECTED: bringing back a pass that has ended (Terry decision 8); extending a pa
 Ruled out: the reminders and their words (cook signin-guest-reminders); the sign-in screen itself and `src/account.tsx`; `src/App.tsx` (the call starts from `src/guest-phone.ts` on the account change it already watches; if that needs an App.tsx line, stop and say so).
 DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
 SOURCE: docs/PLAN-signin-guest.md section 3.6; Terry decisions 3 and 8 (card t1923s8733, Dec 15 2026 8:10 PM ET).
-NEEDS TERRY: plan section 9 Q2, whether a guest who creates an account inside the 7 days keeps the gig to its end. Do not start until CoS writes the answer here. If the answer is no, this cook is dropped and the reminder words already say the gig is not kept.
+NEEDS TERRY: none. Answered by Terry, card t1962s8884, Dec 16 2026 10:16 AM ET: Q2, yes, a guest who creates an account inside the 7 days keeps the gig to its end.
 Context budget: 200K, reason: 6 files, one route, 5 checks.
 Changes: new route `POST /api/guest/keep`; a pass can change holder once, from a guest id to an account.
 

@@ -524,22 +524,25 @@ try {
     const quietCode = ok(await terry.call("/api/codes", { kind: "band", bandId: quietId }), "Terry makes Quiet Hour code").code as string;
     ok(await appCall("/api/bands/join", { code: quietCode }), "Pat Two joins Quiet Hour");
     await go("#/songs", SONG_LIST, "My Songs");
-    await openMenu();
-    await until(`!!${BANDS_TOGGLE}`, "Bands toggle");
-    await evaluate(`${BANDS_TOGGLE}.click()`);
-    await until(`(${BANDS_BOX}?.textContent ?? "").includes("Quiet Hour")`, "Quiet Hour listed");
-    await setOffline(true);
     try {
-      ok(await terry.call("/api/bands/remove", { bandId: quietId, userId: patTwoId }), "Terry removes Pat Two from Quiet Hour");
-      await settle(400);
-      assert.deepEqual(await visibleBandNames(), ["Pat Only Band", "Quiet Hour"], "still the cached list while offline");
+      await openMenu();
+      await until(`!!${BANDS_TOGGLE}`, "Bands toggle");
+      await evaluate(`${BANDS_TOGGLE}.click()`);
+      await until(`(${BANDS_BOX}?.textContent ?? "").includes("Quiet Hour")`, "Quiet Hour listed");
+      await setOffline(true);
+      try {
+        ok(await terry.call("/api/bands/remove", { bandId: quietId, userId: patTwoId }), "Terry removes Pat Two from Quiet Hour");
+        await settle(400);
+        assert.deepEqual(await visibleBandNames(), ["Pat Only Band", "Quiet Hour"], "still the cached list while offline");
+      } finally {
+        await setOffline(false);
+      }
+      await until(`!(${BANDS_BOX}?.textContent ?? "").includes("Quiet Hour")`, "the open menu's list updated once back online");
+      assert.ok(await evaluate<boolean>(OPEN), "the menu stayed open");
+      assert.deepEqual(await visibleBandNames(), ["Pat Only Band"], "Bands stayed expanded with the new list");
     } finally {
-      await setOffline(false);
+      await closeMenu();
     }
-    await until(`!(${BANDS_BOX}?.textContent ?? "").includes("Quiet Hour")`, "the open menu's list updated once back online");
-    assert.ok(await evaluate<boolean>(OPEN), "the menu stayed open");
-    assert.deepEqual(await visibleBandNames(), ["Pat Only Band"], "Bands stayed expanded with the new list");
-    await closeMenu();
   });
 
   await check("T11 keyboard: Tab order, Enter/Space toggle, Escape closes", async () => {

@@ -33,6 +33,7 @@ import { bandPageReady, bandSectionSelected, inviteShown, RESET_LINK_BUTTON } fr
  *     and non-creator's words.
  */
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Reply = { status: number; body: Record<string, any> };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -491,7 +492,16 @@ try {
   // I6: Reset link asks first; Cancel keeps old; Yes stops old and shows new QR
   // --------------------------------------------------------------------------
   await check("I6 Reset link asks first; after Yes old link says reset and sheet shows new QR", async () => {
-    await goBand(trioId, `#/band/${trioId}?s=invite`);
+    // Also reproduce check:member-confirms flow: remove Lee Joiner (creates a .bands-notice on .band-page),
+    // then open Invite and reset the link — the sheet's "Link reset." must be the first .bands-notice in the DOM.
+    await goBand(trioId, `#/band/${trioId}?s=members`);
+    await until(`${page(trioId)}.textContent.includes("Lee Joiner")`, "Lee Joiner on Trio Members", 15000);
+    const leeRow = `[...${page(trioId)}.querySelectorAll(".bands-members li")].find((li) => li.textContent.includes("Lee Joiner"))`;
+    await app.click("Remove", leeRow);
+    await app.click("Yes, remove", leeRow);
+    await until(`(document.querySelector(".bands-notice")?.textContent ?? "").includes("Removed Lee Joiner.")`, "Removed Lee Joiner notice", 10000);
+
+    await evaluate(`location.hash = ${js(`#/band/${trioId}?s=invite`)}`);
     await until(`${inviteShown()} && !!${QR_SVG} && !!(${RESET_LINK_BUTTON})`, "Trio invite sheet with Reset link", 6000);
     const oldLink = readQr(await evaluate<string>(`${QR_BOX}.innerHTML`));
 
@@ -505,6 +515,10 @@ try {
     await until(`${SHEET}.textContent.includes("Reset the link? The old link and QR stop working.")`, "Reset link question again", 5000);
     await app.click("Yes, reset", SHEET);
     await until(`!!${QR_SVG} && ${SHEET}.textContent.includes("Link reset.")`, "Link reset notice and new QR", 15000);
+    assert.ok(
+      (await evaluate<string>(`document.querySelector(".bands-notice")?.textContent ?? ""`)).includes("Link reset."),
+      "first .bands-notice in DOM shows Link reset. (no stale band-page notice ahead of sheet)",
+    );
     await until(`(() => { const svg = ${QR_BOX}?.innerHTML ?? ""; return svg.includes("<svg"); })()`, "new QR rendered", 10000);
     const newLink = readQr(await evaluate<string>(`${QR_BOX}.innerHTML`));
     assert.notEqual(newLink, oldLink, "sheet shows a new QR after Yes, reset");
@@ -802,15 +816,42 @@ try {
           if (width === 390) await shot(`invite-qr-large-${width}-${look}`);
           await evaluate(`${ROWS}[0].click()`);
           await settle(100);
-          // Reset question
+          // Reset question (also verify Yes, reset and Cancel are hit-testable without scrolling at 800px laptop height)
           await evaluate(`(${RESET_LINK_BUTTON}).click()`);
           await until(`${SHEET}.textContent.includes("Reset the link?")`, "reset question", 5000);
           await assertLayout("reset question", width, look);
+          const resetBtns = await evaluate<{ label: string; hit: boolean; h: number; w: number; lines: number }[]>(`(() => {
+            return ["Yes, reset", "Cancel"].map((label) => {
+              const el = [...${SHEET}.querySelectorAll("button")].find((b) => b.textContent.trim() === label);
+              if (!el) return { label, hit: false, h: 0, w: 0, lines: 0 };
+              const r = el.getBoundingClientRect();
+              const x = r.left + r.width / 2, y = r.top + r.height / 2;
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              const lines = new Set([...range.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size;
+              return { label, hit: el.contains(document.elementFromPoint(x, y)), h: r.height, w: r.width, lines };
+            });
+          })()`);
+          for (const b of resetBtns) {
+            assert.ok(b.hit && b.h >= 44 && b.w >= 44 && b.lines === 1, `reset button ${b.label} hit-testable 1-line 44px at ${width}px ${look} (${js(b)})`);
+          }
           if (width === 390) await shot(`invite-reset-${width}-${look}`);
           await app.click("Cancel", SHEET);
           await until(`!!(${RESET_LINK_BUTTON})`, "reset question closed", 5000);
         }
       }
+
+      // High-contrast 2px border check (pins check:ux-theme-sweep BORDERS rule)
+      await evaluate(`document.documentElement.dataset.theme = "contrast"`);
+      await size(390, 844);
+      const thinControls = await evaluate<string[]>(`(() => {
+        const s = ${SHEET};
+        return [...s.querySelectorAll("button, a.band-invite-row")].filter((el) => {
+          const st = getComputedStyle(el);
+          return ["Top", "Right", "Bottom", "Left"].some((side) => parseFloat(st["border" + side + "Width"]) < 2 || st["border" + side + "Style"] === "none");
+        }).map((el) => el.textContent.trim());
+      })()`);
+      assert.deepEqual(thinControls, [], `all invite sheet controls have 2px border in high contrast (${js(thinControls)})`);
 
       // Non-creator state
       await goBand(adminBandId, `#/band/${adminBandId}?s=invite`);

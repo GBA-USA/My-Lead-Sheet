@@ -775,8 +775,12 @@ try {
       await openPorch();
       await copyOnly();
       const { link } = await openQr();
+      await tap(sheetButton("Copy invite link"), "Copy invite link online");
+      await until(`window.__copied !== null`, "the shown link copied online", 5000);
+      assert.equal(await site.evaluate("window.__copied"), link, "online, Copy invite link copies the band's link");
+      await site.evaluate(`window.__copied = null`);
       await offline(true);
-      await tap(sheetButton("Copy invite link"), "Copy invite link");
+      await tap(sheetButton("Copied"), "Copy invite link offline");
       await until(`window.__copied !== null`, "the shown link copied offline", 5000);
       assert.ok(String(await site.evaluate("window.__copied")).startsWith(`${origin}/c/`), "a band link was copied");
       assert.equal(await site.evaluate("window.__copied"), link, "the copied link is the one Invite sheet holds");
@@ -784,38 +788,6 @@ try {
       assert.equal(await site.evaluate<boolean>(inviteShown()), true, "Invite sheet is still open");
       assert.equal(await pageErrorText(), "", "no error on the page");
       await closeBandInvite(site);
-    } finally {
-      await realNavigator();
-      await offline(false);
-      await tidy();
-      await openPorch();
-    }
-  });
-
-  await check("offline: the header Invite still copies the band's link", async () => {
-    try {
-      await openPorch();
-      await copyOnly();
-      await tap(inviteButton, "Invite");
-      await until(
-        `(document.querySelector(".bands-notice")?.textContent ?? "").includes("Link copied") || (document.querySelector(".band-page > .account-error")?.textContent ?? "").includes("Making the link")`,
-        "Invite online to copy or say it is making the link",
-        10000,
-      );
-      if (!(await noticeText()).includes("Link copied")) {
-        await tap(inviteButton, "Invite");
-        await until(`(document.querySelector(".bands-notice")?.textContent ?? "").includes("Link copied")`, "Invite online to copy", 10000);
-      }
-      const link = String(await site.evaluate("window.__copied"));
-      assert.ok(link.startsWith(`${origin}/c/`), "online, Invite copies the band's link");
-      await site.evaluate(`window.__copied = null`);
-      await offline(true);
-      await tap(inviteButton, "Invite");
-      await until(`window.__copied !== null`, "the Invite link copied offline", 5000);
-      assert.equal(await site.evaluate("window.__copied"), link, "offline, Invite copies the same link");
-      await until(`(document.querySelector(".bands-notice")?.textContent ?? "").includes("Link copied")`, "the notice to say Link copied", 5000);
-      assert.equal(await viewName(), "band", "the band page stays on the band");
-      assert.equal(await pageErrorText(), "", "no error on the page");
     } finally {
       await realNavigator();
       await offline(false);

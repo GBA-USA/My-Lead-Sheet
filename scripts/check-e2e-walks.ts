@@ -465,7 +465,7 @@ try {
       await leaveScreen(p);
       assert.equal(await hash(), "#/bands", "Back from the band lands on the Bands list");
       await p.ui.until(".bands-tab .song-row", bandName);
-      assert.deepEqual(await shownTexts(".bands-tab .song-row"), [`${bandName}Admin · 2 members`], "the list shows the band, its maker as admin and both members");
+      assert.deepEqual(await shownTexts(".bands-tab .song-row"), [`${bandName} ★2 members · 1 setlist`], "the list shows the band, its creator star and counts");
       await p.ui.press(bandName, { within: ".bands-tab", match: "start" });
       await p.ui.until(".band-page[data-section=setlists]");
       await onBandAt("setlists");

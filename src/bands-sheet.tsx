@@ -53,6 +53,44 @@ export const listed = (bands: BandSummary[]) => {
   return bands;
 };
 
+const CREATED = "a band you created";
+
+/** Gold star marking a band this account created. The space is inside the no-wrap span, so the star wraps with the last word. */
+export function CreatorStar() {
+  return (
+    <span className="creator-star" role="img" aria-label={CREATED}>
+      {" ★"}
+    </span>
+  );
+}
+
+/** Second line of a band list row: members, then setlists when the server sent a count. */
+export const bandCounts = (band: Pick<BandSummary, "members" | "setlists">) =>
+  typeof band.setlists === "number" && Number.isFinite(band.setlists)
+    ? `${plural(band.members, "member")} · ${plural(band.setlists, "setlist")}`
+    : plural(band.members, "member");
+
+/** A list of bands, then the star's legend when at least one of them carries a star. */
+export function BandList({ bands, className, row }: { bands: BandSummary[]; className: string; row: (band: BandSummary) => ReactNode }) {
+  return (
+    <>
+      <ul className={className}>
+        {bands.map((band) => (
+          <li key={band.bandId}>{row(band)}</li>
+        ))}
+      </ul>
+      {bands.some((band) => band.created === true) ? (
+        <p className="bands-legend">
+          <span className="creator-star" aria-hidden="true">
+            ★
+          </span>{" "}
+          = {CREATED}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 export function Status({ notice, error }: { notice: string; error: string }) {
   return (
     <>
@@ -199,22 +237,24 @@ export function BandsSheet({
           ) : bands.length === 0 ? (
             <p className="account-note">No bands yet. Make one, or scan a bandmate's code.</p>
           ) : (
-            <ul className="friends-list bands-list">
-              {bands.map((item) => (
-                <li key={item.bandId}>
+            <BandList
+              bands={bands}
+              className="friends-list bands-list"
+              row={(item) => (
+                <>
                   <span>
-                    {item.name}
-                    <small>
-                      {item.role === "admin" ? "Admin · " : ""}
-                      {plural(item.members, "member")}
-                    </small>
+                    <span className="bands-list-name">
+                      {item.name}
+                      {item.created === true ? <CreatorStar /> : null}
+                    </span>
+                    <small>{bandCounts(item)}</small>
                   </span>
                   <button type="button" className="account-secondary" onClick={() => onBand({ bandId: item.bandId })}>
                     Open
                   </button>
-                </li>
-              ))}
-            </ul>
+                </>
+              )}
+            />
           )}
           <form className="account-form" onSubmit={create}>
             <label className="account-field" htmlFor={nameId}>

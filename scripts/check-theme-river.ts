@@ -56,7 +56,7 @@ type Theme = (typeof THEMES)[number];
 const KEPT: Theme[] = ["cb-rg", "cb-by", "contrast"];
 /** REVIEW.md layout widths, each with a usual height: two phones, two tablets, two desktops. */
 const VIEWPORTS = [[360, 800], [390, 844], [768, 1024], [1024, 768], [1280, 800], [1440, 900]] as const;
-const NEW_TOKENS = ["--bg-wash", "--accent-fill", "--chord", "--panel-border", "--panel-scheme", "--chip", "--chip-text", "--chord-mark"];
+const NEW_TOKENS = ["--bg-wash", "--accent-fill", "--chord", "--panel-border", "--panel-scheme", "--chip", "--chip-text", "--chord-mark", "--creator-star"];
 
 let failures = 0;
 const check = (ok: boolean, message: string) => {
@@ -120,6 +120,7 @@ const keptNew = (theme: Theme): Record<string, string> => ({
   "--chip": BASE[theme]["--surface-2"],
   "--chip-text": BASE[theme]["--text"],
   "--chord-mark": "transparent",
+  "--creator-star": theme === "cb-rg" ? "#e1a01e" : theme === "cb-by" ? "#f2c94c" : "#ff0",
 });
 
 // ---------------------------------------------------------------- colour math (WCAG 2)
@@ -627,7 +628,7 @@ try {
     const bands = document.createElement("div");
     bands.className = "bands-tab";
     bands.dataset.riverProbe = "";
-    bands.innerHTML = '<ul class="song-list">' + ${js(probeRow("The Tuesday Band", "Admin · 3 members") + probeRow("Church Team", "5 members"))} + '</ul>';
+    bands.innerHTML = '<ul class="song-list">' + ${js(probeRow("The Tuesday Band", "3 members · 2 setlists") + probeRow("Church Team", "5 members"))} + '</ul>';
     list.parentElement.append(results, bands);
   })()`);
   await sweep("My Songs, song-search results and the bands tab", ["My Songs", "search results", "bands tab"]);

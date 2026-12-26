@@ -23,6 +23,7 @@
                     "check:band-dead-ends":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-band-dead-ends.ts",
                     "check:band-move":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-band-move.ts",
                     "check:bands":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-bands.ts",
+                    "check:bands-list-star":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-bands-list-star.ts",
                     "check:band-settings":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-band-settings.ts",
                     "check:band-status":  "node --experimental-strip-types scripts/check-band-status.ts",
                     "check:bar":  "node --experimental-strip-types scripts/check-bar.ts",

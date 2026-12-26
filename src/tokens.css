@@ -58,6 +58,7 @@
   --chip: rgba(255, 255, 255, 0.09);
   --chip-text: #6FD3E7;
   --chord-mark: #EAF6FF;
+  --creator-star: #f2c94c;
   color-scheme: dark;
 }
 
@@ -121,6 +122,7 @@ html[data-theme="day"] {
   --chip: #E3F2F1;
   --chip-text: #0B7A6E;
   --chord-mark: transparent;
+  --creator-star: #8a5a00;
   color-scheme: light;
 }
 
@@ -184,6 +186,7 @@ html[data-theme="cb-rg"] {
   --chip: #2b323a;
   --chip-text: #f3f4f6;
   --chord-mark: transparent;
+  --creator-star: #e1a01e;
   color-scheme: dark;
 }
 
@@ -247,6 +250,7 @@ html[data-theme="cb-by"] {
   --chip: #332c28;
   --chip-text: #f7f2e8;
   --chord-mark: transparent;
+  --creator-star: #f2c94c;
   color-scheme: dark;
 }
 
@@ -310,6 +314,7 @@ html[data-theme="contrast"] {
   --chip: #000;
   --chip-text: #fff;
   --chord-mark: transparent;
+  --creator-star: #ff0;
   color-scheme: dark;
 }
 

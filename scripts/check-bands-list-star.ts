@@ -19,7 +19,7 @@ import { contrastRatio, parseColor, type Rgb, type Rgba } from "./contrast.ts";
  * S7 star contrast >= 3:1 in all 5 themes (scripts/contrast.ts) + spoken text "a band you created".
  * S8 40-letter band name at every width, stage and day: wraps cleanly, star stays on row, legend below the last row, tap boxes >= 44 px, no horizontal overflow.
  * S9 lists of 0, 1 and 8 bands at every width, stage and day: the same layout rules.
- * S10 the star shares a line with the end of the name, for names of 20 to 40 letters.
+ * S10 the star shares a line with the last word of the name, for names of 20 to 40 letters.
  *
  * Set SHOTS to a folder to save the S9 screens.
  */
@@ -135,12 +135,13 @@ try {
     const seen = await layoutOf(scope);
     assert.ok(seen.sideways <= 0.5, `${where}: scrolls sideways by ${seen.sideways}px`);
     const inside = (inner: Box, outer: Box) => inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 && inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
-    for (const { name, row, button, text, count, star } of seen.rows) {
+    for (const { name, row, button, text, count, star, lastLetter } of seen.rows) {
       const at = `${where}, "${name}"`;
       assert.ok(row.left >= -0.5 && row.right <= width + 0.5, `${at}: row leaves the screen (${js(row)})`);
       assert.ok(row.height >= 44, `${at}: row is ${row.height}px tall (< 44px)`);
       assert.ok(button.width >= 44 && button.height >= 44, `${at}: tap box is ${button.width} by ${button.height}px (< 44px)`);
       assert.ok(inside(text, row), `${at}: name leaves its row (${js({ text, row })})`);
+      if (name.length <= 16) assert.ok(text.height < lastLetter.height * 1.5, `${at}: a short name wraps onto a second line (${js({ text, lastLetter })})`);
       if (!star) continue;
       assert.ok(inside(star, row), `${at}: star leaves its row (${js({ star, row })})`);
       assert.ok(star.bottom <= count.top + 0.5, `${at}: star overlaps the counts (${js({ star, count })})`);
@@ -468,9 +469,8 @@ try {
       );
     });
 
-  await check("S10: the star shares a line with the end of the name, 20 to 40 letters at 390 px", async () => {
-    const lengths = Array.from({ length: 21 }, (_, i) => 20 + i);
-    const names = lengths.flatMap((n) => ["The Saturday Night Wedding Band 123456789".slice(0, n).trim(), "W".repeat(n), "n".repeat(n)]);
+  await check("S10: the star shares a line with the last word of the name, 20 to 40 letters at 390 px", async () => {
+    const names = Array.from({ length: 21 }, (_, i) => 20 + i).flatMap((n) => ["The Saturday Night Wedding Band 123456789", "Mmmm Wwww Mmmm Wwww Mmmm Wwww Mmmm Wwwww"].map((name) => name.slice(0, n).trim()));
     await withBands(names.map((name, i) => mockBand(name, i, true)), async () => {
       const alone: string[] = [];
       const collect = async (scope: string) => {

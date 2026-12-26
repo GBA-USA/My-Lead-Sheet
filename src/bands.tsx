@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { OFFLINE, type BandSummary } from "./bands-model";
-import { bandCounts, CreatorLegend, CreatorStar, hasCreatedBand, listed, message, SignInToBands, Status } from "./bands-sheet";
+import { bandCounts, BandList, CreatorStar, listed, message, SignInToBands, Status } from "./bands-sheet";
 import { bandHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
 import "./friends.css";
@@ -71,22 +71,19 @@ export function BandsTab({ me, kept, notice, onNew, onSignIn, onSignedOut }: { m
       ) : bands.length === 0 ? (
         <p className="bands-tab-note">No bands yet. Make one, or scan a bandmate's code.</p>
       ) : (
-        <>
-          {hasCreatedBand(bands) ? <CreatorLegend /> : null}
-          <ul className="song-list">
-            {bands.map((band) => (
-              <li key={band.bandId}>
-                <button type="button" className="song-row" onClick={() => (window.location.hash = bandHref(band.bandId))}>
-                  <span className="bands-title-row">
-                    <span className="song-title">{band.name}</span>
-                    {band.created === true ? <CreatorStar /> : null}
-                  </span>
-                  <span className="song-artist">{bandCounts(band)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
+        <BandList
+          bands={bands}
+          className="song-list"
+          row={(band) => (
+            <button type="button" className="song-row" onClick={() => (window.location.hash = bandHref(band.bandId))}>
+              <span className="bands-title-row">
+                <span className="song-title">{band.name}</span>
+                {band.created === true ? <CreatorStar /> : null}
+              </span>
+              <span className="song-artist">{bandCounts(band)}</span>
+            </button>
+          )}
+        />
       )}
       <button type="button" className="live-launch bands-tab-button" onClick={onNew}>
         + New band

@@ -1,13 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { BandView } from "./bands-model";
-import { message, Status } from "./bands-sheet";
+import { message, Status, unreachable } from "./bands-sheet";
 import { useCode } from "./codes";
 import { APP_NAME } from "./data-kinds";
 import { trapTab, useEscape } from "./hooks";
 import { qrSvg } from "./qr-svg";
 import { ApiError, api } from "./sign-in-methods";
+import { READ_TIMEOUT_MS, within } from "./within";
 import "./band-invite.css";
+
+const SEND_TIMEOUT_MS = 15_000;
 
 /** What anyone other than the band's creator sees in Invite, with no request to the server. */
 function askCreator(band: BandView): string {
@@ -44,6 +47,8 @@ export function BandInviteSheet({ bandId, band, bandName, bandError, onRetryBand
   const resetRef = useRef<HTMLButtonElement>(null);
   const cancelResetRef = useRef<HTMLButtonElement>(null);
   const backToReset = useRef(false);
+  /** False once the sheet has closed. A reply after that belongs to nobody: another player may be signed in by then. */
+  const alive = useRef(true);
 
   const isCreator = band?.created === true;
   const { shown, problem, retry } = useCode(isCreator ? { kind: "band", bandId } : null, (caught) => {
@@ -53,6 +58,11 @@ export function BandInviteSheet({ bandId, band, bandName, bandError, onRetryBand
 
   const [retryingProblem, setRetryingProblem] = useState<unknown>(null);
   const retrying = retryingProblem !== null && retryingProblem === problem && shown === null;
+  const waiting = isCreator && shown === null && (!problem || retrying);
+  const [asks, setAsks] = useState(0);
+  const [stalledAsk, setStalledAsk] = useState<number | null>(null);
+  const linkProblem = waiting ? (stalledAsk === asks ? new ApiError("timed-out") : null) : shown ? null : problem;
+  const linkError = linkProblem ? message(linkProblem) : "";
   const [qrLarge, setQrLarge] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [copyRefused, setCopyRefused] = useState(false);
@@ -62,6 +72,19 @@ export function BandInviteSheet({ bandId, band, bandName, bandError, onRetryBand
   const [error, setError] = useState("");
 
   useEscape(onClose);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setStalledAsk(asks), READ_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, asks]);
 
   useEffect(() => {
     const prior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -103,7 +126,17 @@ export function BandInviteSheet({ bandId, band, bandName, bandError, onRetryBand
 
   const retryCode = () => {
     setRetryingProblem(problem);
+    setAsks((n) => n + 1);
     retry();
+  };
+
+  const resetLanded = () => {
+    if (!alive.current) return;
+    setCopied(null);
+    setCopyRefused(false);
+    setError("");
+    retryCode();
+    setNotice("Link reset. Old codes and links don't work any more.");
   };
 
   const doReset = () => {
@@ -111,17 +144,17 @@ export function BandInviteSheet({ bandId, band, bandName, bandError, onRetryBand
     setBusy(true);
     setError("");
     setNotice("");
-    void api("/api/bands/reset-link", { bandId })
-      .then(() => {
-        setCopied(null);
-        setCopyRefused(false);
-        retry();
-        setNotice("Link reset. Old codes and links don't work any more.");
-      })
+    const sent = api("/api/bands/reset-link", { bandId });
+    void within(sent, SEND_TIMEOUT_MS)
+      .then(resetLanded)
       .catch((caught: unknown) => {
+        if (!alive.current) return;
         if (caught instanceof ApiError && caught.status === 401) return onSignedOut();
         if (caught instanceof ApiError && caught.reason === "not-creator") onReread().catch(() => {});
         setError(message(caught));
+        // The reset may have reached the server, so the link on the sheet may be dead: ask for the live one.
+        if (unreachable(caught)) retryCode();
+        if (caught instanceof ApiError && caught.reason === "timed-out") sent.then(resetLanded, () => {});
       })
       .finally(() => {
         setBusy(false);
@@ -172,7 +205,7 @@ export function BandInviteSheet({ bandId, band, bandName, bandError, onRetryBand
           </>
         ) : (
           <>
-            <Status notice={notice} error={error} />
+            <Status notice={notice} error={error === linkError ? "" : error} />
 
             {shown ? (
               <div
@@ -182,12 +215,19 @@ export function BandInviteSheet({ bandId, band, bandName, bandError, onRetryBand
                 aria-label={`QR code to join ${name}`}
                 dangerouslySetInnerHTML={{ __html: qrSvg(shown.link) }}
               />
-            ) : problem && !retrying ? (
+            ) : linkError ? (
               <>
                 <p className="account-error" role="alert">
-                  {message(problem)}
+                  {linkError}
                 </p>
-                <button type="button" className="account-secondary" onClick={retryCode}>
+                <button
+                  type="button"
+                  className="account-secondary"
+                  onClick={() => {
+                    setError("");
+                    retryCode();
+                  }}
+                >
                   Try again
                 </button>
               </>

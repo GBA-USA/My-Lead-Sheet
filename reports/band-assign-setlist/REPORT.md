@@ -1,0 +1,131 @@
+## HANDOFF
+GOAL: Inside a band, the creator's "+ Add setlist" opens one sheet: assign one of their own setlists, or Create new and have it assigned on save. The creator can remove a setlist from the band; it stays under Setlists. Members see and play, with no + and no remove.
+DECIDED: Claude Code claude-opus-5-6, deep (batch bands-redesign-20261222, wave 4; plan named Claude Duet deep, run on Claude Code because both laptops are idle). Base origin/mls-int-20261113 (74a73cf), Waves 1-3 merged.
+- Button (src/band-setlists.tsx, src/band-setlists.css): only when the band view says created. Label "+ Add setlist" (Q-D). Empty band: under "No setlists yet."; a member sees "No setlists yet." alone.
+- Sheet (new src/band-assign.tsx), title "Add a setlist to <band>": first row "Create new", then the creator's own setlists on this phone with song counts. A friend's saved link is not listed. Already in this band: "Added", off. Blocked by shareBlock (a song from another band, a Private copy): off, with the existing BLOCKED_WORDS. None: "No setlists yet. Create new to start one."
+- Assign: one tap, no question, choice private (Q-C), through the existing requestFollow(owner, { setlistId, bandId, choice }) in src/share-sync.ts (import only). Row reads "Adding…"; sheet closes; list reads again and says "Added <name>."
+- Create new opens the setlist builder as Setlists does. src/setlist-builder.tsx: on save, hand the new setlist's id to onClose so the sheet assigns it. Close without saving assigns nothing and leaves no empty setlist. Its own "Share with a band" view is unchanged.
+- Row menu on the creator's own rows (src/hold-menu.tsx; hold, menu key or right-click): "Edit" opens the builder on the Mine copy; "Remove from this band" asks "Remove <name> from <band>? It stays in your Setlists." then sends unshare-setlist.
+- A row another member shared before the creator rule shows "Shared by <name>" and has no menu for the creator.
+- Refusals in words: offline, signed out, switched account, not-creator; the list stays as it was. Offline is a retry, not a queue. A second tap while one assign runs sends nothing; a lost reply never makes a second band row.
+REJECTED: new sync code or server routes; changing Setlists > Shared with me; a Private/Public question in the sheet.
+Ruled out: editing src/share-sync.ts, src/shared-setlists.ts, worker files, or scripts/check-band-page-setlists.ts.
+DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
+SOURCE: fable-plan.md 5.10, 3, 4, 6, 7, Q-C, Q-D; Terry go t2302u (Waves 3-5).
+NEEDS TERRY: none.
+Decisions locked (planning grill): assign sends private silently (Q-C default); button label "+ Add setlist" (Q-D default).
+Context budget: 200K.
+Changes: band setlists add "+ Add setlist" and the add sheet for the creator, and a row menu with Edit and Remove from this band.
+
+## Result
+
+The feature is built and committed on `cook/band-assign-setlist`. `check:band-assign` and the 10 other named commands exit 0
+on this laptop. CI Deep verify has not run, because this cook may not push.
+
+Every log named here is in `C:\Users\guard\cooks\runs\My-Lead-Sheet_band-assign-setlist_20261225-222717\tool-logs\`.
+
+## Decisions the brief left open
+
+- **Create new saves an empty setlist into the band.** Save closes the builder and adds the setlist at once, as plan 5.10
+  says. The builder only takes songs after a save, so the new setlist goes in with 0 songs. Songs are added through Edit.
+- **Built-in sample setlists are not listed.** They are not the creator's own. The gig picker leaves them out too.
+- **A creator's own row with no copy in Setlists** has no Edit. Its question is "Remove <name> from <band>? It isn't in your
+  Setlists, so this deletes it.", because the brief's words would be untrue there.
+- **"Shared by <name>" shows to everyone**, on rows the creator did not share. If the sharer has left, it reads "Shared by
+  someone who left the band".
+- **One more request per open.** `src/band-page.tsx` does not pass `created` and is not ours, so `src/band-setlists.tsx`
+  reads `/api/bands/open` itself. The button and row menus appear once that answer lands. A band page opened with no
+  signal has no button.
+- **Builder.** `onCreated` is now optional. Callers that pass it behave as before. Without it, Save calls `onClose(id)`.
+- **Third copy of the builder's loading note** (`BuilderNote` in `src/band-assign.tsx`). The other two are private to
+  `src/library-lists.tsx` and `src/gig-setlist-pick.tsx`, which are not ours. `check:one-copy` passes. Worth one shared
+  home later.
+
+## Not done as briefed
+
+- `pstack:poteto-mode` was not loaded. The Skill tool refused it in session 0 ("disable-model-invocation"), and it was not
+  in the skill list after that.
+- package.json has no `lint` script. ESLint run by hand on the four touched files: `src/setlist-builder.tsx` has the same 9
+  findings as the base, `src/band-setlists.tsx` has none, `src/band-assign.tsx` has 1 Fast Refresh warning, and the new
+  check has 2 style errors (`any`, unused `_id`).
+
+## Rule flips
+
+No existing check was edited. `scripts/check-setlist-builder.ts` stayed green, so it was not touched. The new check changed
+after its first commit (4b858fdc). The first two rows are mistakes found on its first runs. The third made a passing case
+stricter:
+
+| Case | Before | After | Why |
+|---|---|---|---|
+| A4, A7, A9 | `localId` read as Mike | read as Sam | The server tells `localId` only to the row's own sharer, so Mike always gets null. A7's "gone from Porch Band" could not have failed before. |
+| A4, A5, A7, A9, A12 | menu opened at once | waits for the row to have a menu | The menu is there once the band view has loaded. |
+| A4 | a made-up key event, falling back to a right-click | a real menu key press, a right-click and a real 800 ms touch hold, each asserted | The fallback hid a menu key that did nothing. |
+
+## Bite proof
+
+Red on the base, before any src change: 16 cases FAIL. Only A14 and "no page errors" pass, and both describe what must stay
+the same. Log `20261225-224813-108367-assign-base-red.log`.
+
+One break at a time, each put back afterwards. m01 to m13 ran on the check at 8ac42e21, m14 and m15 on 70578c67. Later
+cases also fail when an earlier one leaves the band different; the table names the case aimed at.
+
+| Mutant | Exit | Caught by | Log |
+|---|---|---|---|
+| m01 button for everyone | 1 | A1, A10, A11 | `20261225-234358-111692-bite-m01-button-for-everyone.log` |
+| m02 saved link listed | 1 | A2 | `20261225-234606-111802-bite-m02-saved-link-listed.log` |
+| m03 "Added" not marked | 1 | A8 | `20261225-234854-112075-bite-m03-added-not-marked.log` |
+| m04 sent as public | 1 | A3 | `20261225-235124-112193-bite-m04-sent-public.log` |
+| m05 Save drops the new id | 1 | A6 | `20261225-235310-112397-bite-m05-save-drops-id.log` |
+| m06 Edit opens a new setlist | 1 | A4 | `20261225-235509-112526-bite-m06-edit-opens-new.log` |
+| m07 Remove sends nothing | 1 | A5, A7 | `20261225-235748-112654-bite-m07-remove-sends-nothing.log` |
+| m08 offline gives the wrong words | 1 | A9 | `20261225-235941-112735-bite-m08-offline-says-refused.log` |
+| m09 menu on another member's row | 1 | A12 | `20261226-000131-112853-bite-m09-menu-on-others-rows.log` |
+| m10 band-only row says "It stays" | 1 | A12 | `20261226-000300-112929-bite-m10-band-only-says-stays.log` |
+| m11 tap guard removed | **0** | **survived** | `20261226-000427-113024-bite-m11-no-double-tap-guard.log` |
+| m12 another account's setlists listed | 1 | A13 | `20261226-000557-113127-bite-m12-left-by-others-shown.log` |
+| m13 blocked setlist not marked | 1 | A8 | `20261226-000714-113194-bite-m13-block-ignored.log` |
+| m14 no hold on the row | 1 | A4 | `20261226-001634-113459-bite-m14-no-hold-or-key.log` |
+| m15 tap guard and row-off both removed | 1 | A3, A13 (the "Adding…" words), not A8 | `20261226-001509-113422-bite-m15-no-guard-no-disable.log` |
+
+m11 and m15 together: with both page guards gone, a double tap still sends one request, so something past the page stops
+the second one. That is most likely `requestFollow`, which reads the band before it writes; I did not trace it. A8 therefore proves the outcome, one request and one
+row, but would not notice if only the page's own guard were lost.
+
+## Named commands
+
+All ran on the final src code (19d89ff1). Only the new check changed after that commit.
+
+| Command | Exit | Log |
+|---|---|---|
+| `check:band-assign`, final check, run 1 | 0 | `20261226-001128-113323-assign-5.log` |
+| `check:band-assign`, final check, run 2 | 0 | `20261226-001245-113362-final-2.log` |
+| `check:band-assign`, final check, run 3 | 0 | `20261226-001354-113360-final-3.log` |
+| `build` | 0 | `20261225-231415-109980-named-build.log` |
+| `check:band-page-setlists` | 0 | `20261225-231516-110095-named-band-page-setlists.log` |
+| `check:setlist-builder` | 0 | `20261225-232229-110539-named-setlist-builder.log` |
+| `check:share-follow` | 0 | `20261225-233024-110949-named-share-follow.log` |
+| `check:shared-setlists` | 0 | `20261225-233240-111081-named-shared-setlists.log` |
+| `check:shared-by-me` | 0 | `20261225-233428-111175-named-shared-by-me.log` |
+| `check:hold-setlists` | 0 | `20261225-233539-111236-named-hold-setlists.log` |
+| `check:setlist-tap-guard` | 0 | `20261225-233949-111458-named-setlist-tap-guard.log` |
+| `check:unsaved-edit-guard` | 0 | `20261225-234229-111570-named-unsaved-edit-guard.log` |
+| `check:one-copy` (`worker/.wrangler/tmp` cleared first) | 0 | `20261225-234335-111648-named-one-copy.log` |
+
+## UI proof
+
+The check measures 8 states at 360, 390, 768, 1024 and 1280 px in day and stage (80 screens): no sideways scroll, tap boxes
+of at least 44 px (0.5 px tolerance), nothing past the edge, sheet inside the screen. States: empty band for the creator and
+for a member, band with setlists for each, sheet with 0, 3 (one Added, one blocked) and 30 setlists, and the remove question.
+
+Screenshots are in `C:\Users\guard\cooks\reports\band-assign-setlist-shots\`. I looked at 13 of the 80: all 8 states at 360 px
+(four in day, four in stage), and five at 768, 1024 and 1280 px. The rest were measured by the check only.
+
+## EVIDENCE
+
+| Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
+|---|---|---|---|
+| Creator-only + and sheet contents | check:band-assign A1, A2, A8, A11 | PASS | `tool-logs\20261226-001354-113360-final-3.log` |
+| Assign, follow edits, create new | check:band-assign A3, A4, A6, A7 | PASS | `tool-logs\20261226-001354-113360-final-3.log` |
+| Remove, refusals, account switch | check:band-assign A5, A9, A10, A12, A13 | PASS | `tool-logs\20261226-001354-113360-final-3.log` |
+| Nothing else broke, on this laptop | A14, the 10 other named commands, UI cases | PASS | "Named commands" table above |
+| Nothing else broke, full set | CI Deep verify | UNPROVEN (needs a push, which this cook may not do) | none |

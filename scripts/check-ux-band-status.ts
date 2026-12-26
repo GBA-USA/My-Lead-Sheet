@@ -82,9 +82,9 @@ try {
     await app.until(ready, what, 15000);
   };
   const bandPage = (id: string) => `document.querySelector(${js(`.band-page[data-band="${id}"]`)})`;
-  const openBand = async (id: string) => {
+  const openBand = async (id: string, section?: "gigs") => {
     await go("#/songs", `!document.querySelector(".band-page")`, "off the band page");
-    await go(`#/band/${id}`, `${bandPage(id)}?.dataset.view === "band" && !${bandPage(id)}.textContent.includes("Loading")`, "the band page");
+    await go(section ? `#/band/${id}?s=${section}` : `#/band/${id}`, `${bandPage(id)}?.dataset.view === "band" && !${bandPage(id)}.textContent.includes("Loading")`, "the band page");
   };
   const gigViewOf = (id: string) => `document.querySelector(${js(`.gig-view[data-gig="${id}"]`)})`;
   const openGigView = (band: string, id: string) =>
@@ -161,7 +161,8 @@ try {
     "Terry plans Pier night on Auto",
   ).gig;
 
-  await openBand(blue.bandId);
+  // Re-pin (band-page-setlists): next-gig card lives in Gigs (?s=gigs).
+  await openBand(blue.bandId, "gigs");
   await app.until(`/Pack 2 of 2 downloaded/.test(${bandPage(blue.bandId)}.querySelector(".next-gig")?.textContent ?? "")`, "Sam's pack on this phone", 20000);
   const fresh = viewOf(await terry.call("/api/bands/gig/open", { bandId: blue.bandId, gigId: friday }), "Friday after the downloads");
   const names = Object.fromEntries(((await terry.call("/api/bands/open", { bandId: blue.bandId })).body.members as { userId: string; name: string }[]).map((m) => [m.userId, m.name]));
@@ -234,11 +235,11 @@ try {
   await check("no circles or door on the band page with or without a planned gig, and none on an ended gig", async () => {
     await openBand(tide.bandId);
     assert.ok(!(await has(".band-status-faces")) && !(await has(FACE)) && !(await has(DOOR)), "Low Tide band page has no circles or door while planned");
-    await openBand(quiet.bandId);
+    await openBand(quiet.bandId, "gigs");
     await app.until(`/No gig planned/.test(${bandPage(quiet.bandId)}.textContent)`, "Quiet Room says No gig planned");
     assert.ok(!(await has(".band-status-faces")) && !(await has(FACE)) && !(await has(DOOR)), "Quiet Room has no circles or door");
     assert.equal((await terry.call("/api/bands/gig/end", { bandId: tide.bandId, gigId: lowTide.gigId })).status, 200, "Terry ends Pier night");
-    await openBand(tide.bandId);
+    await openBand(tide.bandId, "gigs");
     await app.until(`/No gig planned/.test(${bandPage(tide.bandId)}.textContent)`, "Low Tide has no gig left");
     assert.ok(!(await has(".band-status-faces")) && !(await has(FACE)) && !(await has(DOOR)), "Low Tide has no circles or door once the only gig is over");
   });
@@ -271,8 +272,10 @@ try {
       await site.evaluate(`document.fonts.ready.then(() => true)`);
       assert.ok(await site.evaluate<boolean>(`document.documentElement.scrollWidth <= ${WIDTH}`), `${where}: the page does not scroll sideways`);
       if (where === "band page") {
-        const tabs = await box(".band-page .band-tabs");
-        assert.ok(tabs, "the section tabs are on the band page");
+        // Re-pin (band-page-setlists): .band-tabs removed; check band page section heading fits with no door or circles.
+        const head = await box(".band-page .band-section-head");
+        assert.ok(head, "the section heading is on the band page");
+        assert.ok(!(await has(".band-page .band-tabs")), "no .band-tabs on the band page");
         assert.ok(!(await has(`.band-page ${DOOR}`)) && !(await has(`.band-page ${FACE}`)), "no door or circles on the band page");
       } else {
         await app.until(`!!document.querySelector(${js(DOOR)})`, "the Band status door on the gig view");
@@ -475,7 +478,7 @@ try {
       return true;
     })()`);
     try {
-      await openBand(band.bandId);
+      await openBand(band.bandId, "gigs");
       await app.until(`/No gig planned/.test(${bandPage(band.bandId)}.textContent)`, "Back Again says No gig planned");
       await new Promise((done) => setTimeout(done, 1000));
       const asked = await site.evaluate<number>("window.__gigLists");
@@ -523,7 +526,7 @@ try {
       await new Promise((done) => setTimeout(done, 1500));
     };
     try {
-      await openBand(band.bandId);
+      await openBand(band.bandId, "gigs");
       await app.until(`/Pack 2 of 2 downloaded/.test(${bandPage(band.bandId)}.querySelector(".next-gig")?.textContent ?? "")`, "the first auto-download", 20000);
       assert.equal((await calls()).pack, 1, "opening the band page downloads the pack once");
       assert.ok(await site.evaluate<boolean>("window.__ticks.length > 0"), "the band page set its 15 s refresh");

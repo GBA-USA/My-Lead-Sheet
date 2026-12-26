@@ -375,7 +375,7 @@ export function App() {
         {holding ? <div className="bands-tab"><p className="bands-tab-note">Checking…</p></div> : null}
         {route.name === "bands" && !holding ? <BandsTab me={me} kept={kept} notice={notice} onNew={() => setBands({})} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} /> : null}
         {route.name === "band" && !holding ? (
-          <BandPage key={`${owner}/${route.bandId}`} me={bandMe} bandId={route.bandId} section={route.section} landing={landing?.bandId === route.bandId ? landing : undefined}
+          <BandPage key={`${owner}/${route.bandId}`} me={bandMe} bandId={route.bandId} section={route.section} invite={route.invite} landing={landing?.bandId === route.bandId ? landing : undefined}
             inbox={inbox} onMessage={messageUser} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} onGone={(words) => gone("#/bands", words)} />
         ) : null}
         {route.name === "band-plan" && !holding ? <PlanGigScreen key={`${owner}/${route.bandId}/${route.gigId}`} me={me} checking={checking} bandId={route.bandId} gigId={route.gigId} setlistId={route.setlistId} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} onDone={(next) => openBand(next, true)} /> : null}

@@ -1,8 +1,12 @@
 const TABS = ["songs", "setlists", "bands"] as const;
 export type TabName = (typeof TABS)[number];
 
-export const BAND_SECTIONS = ["songs", "chat", "gigs", "members"] as const;
+export const BAND_SECTIONS = ["setlists", "chat", "members", "songs", "gigs"] as const;
 export type BandSection = (typeof BAND_SECTIONS)[number];
+
+/** The sections a band lists in the Bands menu; Songs and Gigs stay reachable at their addresses. */
+export const BAND_MENU_SECTIONS = ["setlists", "chat", "members"] as const;
+export type BandMenuSection = (typeof BAND_MENU_SECTIONS)[number];
 
 /** The band, and the setlist when one is named, whose rows Setlists > Shared with me marks. */
 export type SetlistMark = { bandId: string; setlistId: string | null };
@@ -16,7 +20,7 @@ export type Route =
   | { name: "settings"; from: TabName }
   | { name: "messages" }
   | { name: "room"; roomId: string }
-  | { name: "band"; bandId: string; section: BandSection | null }
+  | { name: "band"; bandId: string; section: BandSection; invite?: true }
   | { name: "band-song"; bandId: string; songId: string }
   | { name: "band-plan"; bandId: string; gigId: string; setlistId: string | null }
   | { name: "band-live"; bandId: string; setlistId: string; index: number }
@@ -65,12 +69,11 @@ export function parseHash(hash: string): Route {
   if (bandSong) return { name: "band-song", bandId: bandSong[1], songId: bandSong[2] };
   const bandPlan = path.match(new RegExp(`^/band/${ID}/plan/${ID}$`));
   if (bandPlan) return { name: "band-plan", bandId: bandPlan[1], gigId: bandPlan[2], setlistId: query.get("setlist") || null };
-  // A band's Setlists tab is gone: its old addresses open Setlists with that band's rows marked.
+  const invite = query.get("invite") === "1" ? { invite: true as const } : {};
   const bandSetlists = path.match(new RegExp(`^/band/${ID}/setlists$`));
-  if (bandSetlists) return { name: "setlists", mark: { bandId: bandSetlists[1], setlistId: null } };
+  if (bandSetlists) return { name: "band", bandId: bandSetlists[1], section: "setlists", ...invite };
   const band = path.match(new RegExp(`^/band/${ID}$`));
-  if (band && query.get("s") === "setlists") return { name: "setlists", mark: { bandId: band[1], setlistId: null } };
-  if (band) return { name: "band", bandId: band[1], section: BAND_SECTIONS.find((section) => section === query.get("s")) ?? null };
+  if (band) return { name: "band", bandId: band[1], section: BAND_SECTIONS.find((section) => section === query.get("s")) ?? "setlists", ...invite };
   const room = path.match(new RegExp(`^/messages/${ID}$`));
   if (room) return { name: "room", roomId: room[1] };
   if (path === "/messages") return { name: "messages" };
@@ -92,19 +95,10 @@ export function songHref(id: number, from: TabName): string {
   return from === "setlists" ? `#/song/${id}?from=setlists` : `#/song/${id}`;
 }
 
-const lastSection = new Map<string, BandSection>();
-
-/** The section a band page opens on: the one its hash names, else the last one opened for that band, else Members. */
-export function sectionOf(bandId: string, asked: BandSection | null): BandSection {
-  const section = asked ?? lastSection.get(bandId) ?? "members";
-  lastSection.set(bandId, section);
-  return section;
-}
-
 /** Setlists marking the band's rows, or with `setlistId` that one row of Shared with me. */
 export const setlistsHref = (bandId: string, setlistId?: string | null) => `#/setlists?band=${bandId}${setlistId ? `&setlist=${setlistId}` : ""}`;
 /** A band page, or for "setlists" (a setlist code, Plan gig's Go to Setlists) Setlists with that band's setlist marked. */
-export const bandHref = (bandId: string, section?: BandSection | "setlists", setlistId?: string) =>
+export const bandHref = (bandId: string, section?: BandSection, setlistId?: string) =>
   section === "setlists" ? setlistsHref(bandId, setlistId) : section ? `#/band/${bandId}?s=${section}` : `#/band/${bandId}`;
 export const bandSongHref = (bandId: string, songId: string) => `#/band/${bandId}/song/${songId}`;
 export const bandPlanHref = (bandId: string, gigId: string, setlistId: string | null) => `#/band/${bandId}/plan/${gigId}${setlistId ? `?setlist=${setlistId}` : ""}`;

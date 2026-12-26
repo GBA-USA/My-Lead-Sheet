@@ -1,0 +1,23 @@
+﻿
+> lead-sheets@0.1.0 check:gig-plan-record
+> tsc -p worker && node --experimental-strip-types scripts/check-gig-plan-record.ts
+
+ok   a rehearsal shows as Rehearsal on the card, the chat line and the live screen title (pure)
+ok   draft survives a reload and is offered back; a reload or tab close with a non-blank draft warns (pure)
+ok   Plan again pre-fills everything but the date (pure)
+ok   plan form saves type, start time, call time, venue, address and notes and the card shows them
+ok   a rehearsal shows as Rehearsal on the card, the chat line and the live screen title
+ok   ending a gig moves it to Past; it is not deleted
+ok   Plan again pre-fills everything but the date
+ok   draft survives a reload and is offered back; a reload or tab close with a non-blank draft warns
+ok   a hung request re-enables Send with Try again after the timeout
+ok   Send to band with a session for another account shows a message next to the button, not nothing
+ok   Reload with another account signed in, the launch check still out: Plan gig shows Loading, then that account's screen, never the stale-tab words
+ok   Reload with another account signed in and the launch check offline: Plan gig ends in the stale-tab words and Reload
+ok   Reload with another account signed in and the launch check hung: Plan gig ends in the stale-tab words and Reload, not Loading forever
+ok   Reload with the launch check cut off mid-reply: the app keeps Sam and asks again on the next Reload
+ok   Reload with the launch check answering account: null: the app signs the phone out
+ok   at 344, 390, 820, 884 and 1280 the new plan fields, Send and the Past card fit uncovered
+ok   no page errors
+ok   gigs created before the new columns still list, open, start and end
+check:gig-plan-record passed

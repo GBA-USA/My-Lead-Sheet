@@ -1,0 +1,17 @@
+﻿
+> lead-sheets@0.1.0 check:setlist-code
+> tsc -p worker && node --experimental-strip-types scripts/check-setlist-code.ts
+
+ok   the top menu has Songs, Setlists and Bands tabs, and Bands lists the player's bands
+ok   opening a band shows Songs, Setlists, Chat, Gigs and Members, and band songs are not added to My Songs
+ok   a member opens a band setlist code and lands on that setlist
+ok   a copy code for my own setlist delivers only the ticked songs and asks Private or Public first
+ok   a Private setlist gets no code
+ok   a tampered, expired or stopped setlist code is refused at the link and in the app
+ok   a signed-out visitor who opens a setlist link sees the sign-in wall with no close button, and lands on the link after signing in
+ok   a non-member gets 'This setlist belongs to a band you're not in' and the response holds no name or song
+pending  a guest opens only their gig's setlist: guest passes arrive with C21c, so the guest on gig g1 opening s1 and refused s2 is not checked yet
+ok   a guest opens only their gig's setlist
+ok   the setlist code carries no band name, setlist name or song
+ok   no page errors
+check:setlist-code passed

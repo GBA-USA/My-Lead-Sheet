@@ -1,0 +1,18 @@
+﻿
+> lead-sheets@0.1.0 check:nav-helpers
+> tsc -p worker && node --experimental-strip-types scripts/check-nav-helpers.ts
+
+ok   openSection lands on each top tab's route with that tab selected, from every other tab
+ok   sectionNames reads the top tabs in SECTION_NAMES order
+ok   openBandSection lands on each band section with that tab selected
+ok   openBandSection with no band id taps the open band page's tab
+ok   bandSectionNames reads the band tabs in BAND_SECTION_NAMES order
+ok   a tab that is not there throws instead of passing quietly
+ok   leaveScreen from a song lands on the song list
+ok   openBandInvite(qr) opens the invite view, and resetBandLink there asks Reset the link?
+ok   a header ☰ the player cannot see (display: none) is not clicked, so leaving the screen throws
+ok   a menu row with visibility: hidden throws instead of being clicked
+ok   a band page that is not shown throws instead of navigating
+ok   a band button marked aria-disabled throws instead of being clicked
+ok   no page errors
+check:nav-helpers passed

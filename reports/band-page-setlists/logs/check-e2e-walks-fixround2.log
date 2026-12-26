@@ -1,0 +1,51 @@
+﻿
+> lead-sheets@0.1.0 check:e2e-walks
+> tsc -p worker && node --experimental-strip-types scripts/check-e2e-walks.ts
+
+ok   walk 1 start twin: offline start shows the sign-in wall with the offline note and Try again @ Fold 7 folded 344x882
+ok   walk 1 start twin: wrong password refused @ Fold 7 folded 344x882
+ok   walk 1 start @ Fold 7 folded 344x882
+ok   walk 2 song @ Fold 7 folded 344x882
+ok   walk 2 song twin: unknown song link fails kindly @ Fold 7 folded 344x882
+ok   walk 3 setlist twin: a setlist with no name is refused @ Fold 7 folded 344x882
+ok   walk 3 setlist @ Fold 7 folded 344x882
+ok   walk 4 live @ Fold 7 folded 344x882
+ok   walk 4 live twin: empty setlist cannot start Live @ Fold 7 folded 344x882
+ok   walk 5 band @ Fold 7 folded 344x882
+ok   walk 5 band twin: a signed-out visitor opening the band link sees the sign-in wall, nothing of the band, and joins once after sign-in @ Fold 7 folded 344x882
+ok   walk 1 start twin: offline start shows the sign-in wall with the offline note and Try again @ Fold 7 unfolded 884x1104
+ok   walk 1 start twin: wrong password refused @ Fold 7 unfolded 884x1104
+ok   walk 1 start @ Fold 7 unfolded 884x1104
+ok   walk 2 song @ Fold 7 unfolded 884x1104
+ok   walk 2 song twin: unknown song link fails kindly @ Fold 7 unfolded 884x1104
+ok   walk 3 setlist twin: a setlist with no name is refused @ Fold 7 unfolded 884x1104
+ok   walk 3 setlist @ Fold 7 unfolded 884x1104
+ok   walk 4 live @ Fold 7 unfolded 884x1104
+ok   walk 4 live twin: empty setlist cannot start Live @ Fold 7 unfolded 884x1104
+ok   walk 5 band @ Fold 7 unfolded 884x1104
+ok   walk 5 band twin: a signed-out visitor opening the band link sees the sign-in wall, nothing of the band, and joins once after sign-in @ Fold 7 unfolded 884x1104
+time 0.46s  walk 1 start twin: offline start shows the sign-in wall with the offline note and Try again @ Fold 7 folded 344x882
+time 0.55s  walk 1 start twin: wrong password refused @ Fold 7 folded 344x882
+time 0.65s  walk 1 start @ Fold 7 folded 344x882
+time 1.14s  walk 2 song @ Fold 7 folded 344x882
+time 0.18s  walk 2 song twin: unknown song link fails kindly @ Fold 7 folded 344x882
+time 0.56s  walk 3 setlist twin: a setlist with no name is refused @ Fold 7 folded 344x882
+time 0.74s  walk 3 setlist @ Fold 7 folded 344x882
+time 0.37s  walk 4 live @ Fold 7 folded 344x882
+time 0.70s  walk 4 live twin: empty setlist cannot start Live @ Fold 7 folded 344x882
+time 4.64s  walk 5 band @ Fold 7 folded 344x882
+time 1.33s  walk 5 band twin: a signed-out visitor opening the band link sees the sign-in wall, nothing of the band, and joins once after sign-in @ Fold 7 folded 344x882
+time 0.38s  walk 1 start twin: offline start shows the sign-in wall with the offline note and Try again @ Fold 7 unfolded 884x1104
+time 0.53s  walk 1 start twin: wrong password refused @ Fold 7 unfolded 884x1104
+time 0.67s  walk 1 start @ Fold 7 unfolded 884x1104
+time 1.18s  walk 2 song @ Fold 7 unfolded 884x1104
+time 0.20s  walk 2 song twin: unknown song link fails kindly @ Fold 7 unfolded 884x1104
+time 0.57s  walk 3 setlist twin: a setlist with no name is refused @ Fold 7 unfolded 884x1104
+time 0.67s  walk 3 setlist @ Fold 7 unfolded 884x1104
+time 0.35s  walk 4 live @ Fold 7 unfolded 884x1104
+time 0.75s  walk 4 live twin: empty setlist cannot start Live @ Fold 7 unfolded 884x1104
+time 4.33s  walk 5 band @ Fold 7 unfolded 884x1104
+time 1.33s  walk 5 band twin: a signed-out visitor opening the band link sees the sign-in wall, nothing of the band, and joins once after sign-in @ Fold 7 unfolded 884x1104
+time 11.33s  all walks @ Fold 7 folded 344x882
+time 10.96s  all walks @ Fold 7 unfolded 884x1104
+check:e2e-walks passed: five walks and their failure twins at Fold 7 folded and unfolded

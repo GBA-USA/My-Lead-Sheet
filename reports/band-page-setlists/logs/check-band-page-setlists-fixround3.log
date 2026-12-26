@@ -1,0 +1,30 @@
+
+> lead-sheets@0.1.0 check:band-page-setlists
+> tsc -p worker && node --experimental-strip-types scripts/check-band-page-setlists.ts
+
+ok   P1 #/band/<id> shows Setlists, hash stays, header 'Groovist – <name>'
+ok   P2 no tab row, gig card, circles, or links to Songs/Gigs
+ok   P3 rows show name, song count, updated date in server order
+ok   P4 member opens setlist read-only, Live plays, song opens, return lands on band setlists
+ok   P5 empty shows 'No setlists yet.' (present, not whole page)
+ok   P6 offline held rows + note + Try again once
+ok   P7 old band setlists addresses open band setlists; mark link still marks Shared with me
+ok   P8 ?s=songs and ?s=gigs render (gig card in Gigs); unknown ?s= shows Setlists
+ok   P9 &invite=1 opens invite view via nav-band helpers and closes back
+ok   P10 Members shows Creator on one row; all member actions work
+ok   P12 owner rename in Mine shows on return
+ok   P13 Shared with me unchanged
+ok   R1 return refresh: a setlist renamed and one added on the server show when the page comes back, with no reload
+ok   R2 overtaken read: an older answer landing after the newer one never puts the old name back
+ok   R3 Setlists: the return's read fails and the older one works, so its rows show
+ok   R4 Setlists: every read fails, so the offline words and one Try again show, and Try again recovers
+ok   R3 Songs: the return's read fails and the older one works, so its rows show
+ok   R4 Songs: every read fails, so the offline words and one Try again show, and Try again recovers
+ok   R5 no read ever answers: past the 15 s limit the offline words and Try again show, and Try again recovers
+ok   G1 &invite=1 for a member who is not the creator says who can invite, and Back returns to Setlists
+ok   G2 a setlist its sharer holds only in the band: Edit on the band page renames it and the row follows
+ok   G3 the open view's code can't load: the note says so with Back, and it opens once the signal is back
+ok   UI proof: 360/390/768/1024/1280 px, light and dark, tap boxes >= 44 px, no horizontal scroll
+ok   P11 removed/gone/signed-out/account-switch words unchanged
+ok   no page errors
+check:band-page-setlists passed

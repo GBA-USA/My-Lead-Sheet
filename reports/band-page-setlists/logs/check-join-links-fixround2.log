@@ -1,0 +1,19 @@
+﻿
+> lead-sheets@0.1.0 check:join-links
+> tsc -p worker && node --experimental-strip-types scripts/check-join-links.ts
+
+ok   refreshDelay caps a code's refresh timer at one day and keeps a short one as it is
+ok   the refusal word table says why each code fails
+ok   every refused code says WHY on the /c/ landing page, with Open the app
+ok   fresh invite link opened signed out in a new browser joins the band
+ok   a band member who is not admin makes no /api/codes request on the band page
+ok   invite page shows the full link text and a Copy link button
+ok   Copy link puts the server's link on the clipboard on the Invite page and every Share link page
+ok   when the clipboard is refused, Copy link selects the link and says to copy it
+ok   pasting a band, setlist, gig or friend link, or a bare code, opens the same screen the camera scan opens
+ok   a refused or offline paste says why in the app and joins nobody
+ok   a band setlist code says up front who can open it and an empty setlist asks for a song first
+ok   invite page and Scan a code sheets fit at 344, 390, 820, 884 and 1280 px
+ok   a never-ending code (band setlist) does not re-request itself
+ok   no page errors
+check:join-links passed

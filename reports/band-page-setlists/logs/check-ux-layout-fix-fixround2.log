@@ -1,0 +1,16 @@
+﻿
+> lead-sheets@0.1.0 check:ux-layout-fix
+> tsc -p worker && node --experimental-strip-types scripts/check-ux-layout-fix.ts
+
+ok   the header's ☰, title and Settings door stay on one row at 360, 390, 412, and 430 CSS pixels, and do not cover content underneath
+ok   the last item on every main page is fully visible or reachable by scrolling, including with a realistic iPhone safe-area-inset-bottom, at 360, 390, 412, and 430 CSS pixels
+ok   the layout check runs at 360, 390, 412, and 430 CSS pixels with a non-zero safe-area inset, so a wrap or a clipped last row fails the check
+ok   the band library filter pill label reads Shared by me
+ok   Shared by me keeps the same filter behavior as Mine
+ok   the Shared by me pill fits on its row at 360, 390, 412, and 430 CSS pixels
+ok   scrolling down a song collapses the header chrome to one or two tight rows
+ok   the collapsed song chrome keeps back, title, Key −/+, the notation switch, Scroll on/off, Metronome, and the four-state tap on the dot in the top-right corner
+ok   the expanded song chrome returns when the player scrolls up or taps the collapsed bar
+ok   collapsing the song chrome does not fight auto-scroll or jump the chart, and check:chords anchors stay stable
+ok   the collapse works on the player's own songs, locked songs, and band songs
+check:ux-layout-fix passed

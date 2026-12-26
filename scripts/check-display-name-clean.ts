@@ -368,7 +368,7 @@ try {
         await site.evaluate(`document.documentElement.dataset.theme = ${js(look)}`);
         await site.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
         const rows = await site.evaluate<Loose[]>(`[...document.querySelectorAll(".band-page .bands-members li")].map((li) => {
-          const tag = li.querySelector(":scope > small");
+          const tag = li.querySelector(":scope > small:not(.band-member-creator)");
           const probe = document.createElement("i");
           probe.style.color = "var(--text-dim)";
           li.append(probe);
@@ -378,8 +378,10 @@ try {
           const r = tag.getBoundingClientRect();
           const s = getComputedStyle(tag);
           const message = [...li.querySelectorAll("button")].map((b) => b.getBoundingClientRect().height);
+          const prev = tag.previousElementSibling;
+          const afterName = prev === li.firstElementChild || (!!prev?.classList.contains("band-member-creator") && prev.previousElementSibling === li.firstElementChild);
           return {
-            name: li.firstElementChild.firstChild.textContent.trim(), tag: tag.textContent, afterName: tag.previousElementSibling === li.firstElementChild,
+            name: li.firstElementChild.firstChild.textContent.trim(), tag: tag.textContent, afterName,
             inside: !li.firstElementChild.contains(tag), color: s.color, dim, oneLine: r.height < parseFloat(s.fontSize) * 2, nowrap: s.whiteSpace === "nowrap",
             ellipsis: s.textOverflow === "ellipsis" && s.overflow === "hidden", whole: tag.scrollWidth <= tag.clientWidth + 1, onScreen: r.left >= 0 && r.right <= innerWidth && r.width > 0,
             buttons: message,
@@ -419,9 +421,9 @@ try {
     // A row squeezed narrower than its handle cuts the handle with an ellipsis on one line.
     await site.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 844, deviceScaleFactor: 2, mobile: true });
     const squeezed = await site.evaluate<Loose>(`(() => {
-      const li = [...document.querySelectorAll(".band-page .bands-members li")].find((row) => row.querySelector(":scope > small")?.textContent === "@maximilianawolfesch2");
+      const li = [...document.querySelectorAll(".band-page .bands-members li")].find((row) => row.querySelector(":scope > small:not(.band-member-creator)")?.textContent === "@maximilianawolfesch2");
       li.style.width = "96px";
-      const tag = li.querySelector(":scope > small");
+      const tag = li.querySelector(":scope > small:not(.band-member-creator)");
       const out = { cut: tag.scrollWidth > tag.clientWidth, height: tag.getBoundingClientRect().height, font: parseFloat(getComputedStyle(tag).fontSize), right: tag.getBoundingClientRect().right, edge: li.getBoundingClientRect().right };
       li.style.width = "";
       return out;

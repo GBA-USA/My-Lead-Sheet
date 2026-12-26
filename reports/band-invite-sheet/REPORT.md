@@ -24,13 +24,13 @@ NEEDS TERRY: none.
 
 ## What changed
 
-All edits are strictly inside Owned files plus one `check:band-invite-sheet` line in `package.json`:
+All edits are inside Owned files, except three re-pinned checks that CoS authorized or made (last three rows of Rule flips), plus one `check:band-invite-sheet` line in `package.json`:
 - `src/route.ts` (+1/-1, zero new lines): `parseHash` sets `invite: true` for `?s=invite` as well as `?invite=1`.
-- `src/band-invite.tsx` (new, 294 lines): `BandInviteSheet` modal sheet and `askCreator`.
+- `src/band-invite.tsx` (new, 334 lines after the fix round): `BandInviteSheet` modal sheet and `askCreator`.
 - `src/band-invite.css` (new, 83 lines): theme-token-only styles (zero color literals; verified 0 found across all 39 stylesheets by `check:ux-theme-tokens`).
 - `src/band-page.tsx`: removed header `Invite` / `Show as QR` buttons, old inline `invite` view, `shareInvite`, `asCreator`, and `ShowCode`/`useCode` imports; preserved `shownSection` while `?s=invite` is open over the band page and cleared stale page notice/error/confirming on open; mounted `<BandInviteSheet>` when `openInvite` is true; updated `MEMBER_MENU.removeAsk` `"under Show as QR"` -> `"under Invite"`.
 - `scripts/nav-band.ts`: updated `openBandInvite`, `inviteShown`, `RESET_LINK_BUTTON`, `resetBandLink` to follow `.band-invite-sheet` and `#/band/<id>?s=invite`; added `closeBandInvite`.
-- `scripts/check-band-invite-sheet.ts` (new) + `package.json` (+1 line): `check:band-invite-sheet` covering I1–I14 and UI proof across 360/390/768/1024/1280 px in `day`, `stage`, and `contrast`.
+- `scripts/check-band-invite-sheet.ts` (new) + `package.json` (+1 line): `check:band-invite-sheet` covering I1–I14 (I15–I19 added in the fix round) and UI proof across 360/390/768/1024/1280 px in `day`, `stage`, and `contrast`.
 - Owned re-pins (10 files, logged under Rule flips below): `scripts/check-bands.ts`, `scripts/check-join-links.ts`, `scripts/check-hold-members.ts`, `scripts/check-member-confirms.ts`, `scripts/check-removed-member-code.ts`, `scripts/check-ux-band-page.ts`, `scripts/check-ux-theme-sweep.ts`, `scripts/check-band-move.ts`, `scripts/check-band-settings.ts`, `scripts/check-security-headers.ts`.
 - Report files: `.cook-report.md`, `reports/band-invite-sheet/REPORT.md`, `reports/band-invite-sheet/EDGE-CASES-row.md`.
 
@@ -99,7 +99,7 @@ Sandbox note (Windows laptop, AGY sandbox):
 
 ## Rule flips
 
-All flips are inside the brief's Owned files (`scripts/nav-band.ts` and the 10 listed Re-pins) and cover only the removed header buttons (`Invite`, `Show as QR`), old inline invite view words/selectors, and `"under Show as QR"` -> `"under Invite"`:
+The first 11 rows are inside the brief's Owned files (`scripts/nav-band.ts` and the 10 listed Re-pins). The last three, `scripts/check-nav-helpers.ts`, `scripts/check-band-page-setlists.ts` and `scripts/check-band-creator-gates.ts`, are outside that list. CoS authorized the setlists and creator-gates re-pins in `cooks\state\fixround-decision-band-invite-sheet.used-20261226-000520.txt` (also in `brief-band-invite-sheet-cos-unhold.md`, lines 55 and 56), and recorded the nav-helpers re-pin in `cooks\state\fixround-decision-band-invite-sheet.txt`. All 14 rows cover only the removed header buttons (`Invite`, `Show as QR`), old inline invite view words/selectors, and `"under Show as QR"` -> `"under Invite"`:
 
 | Check (file:line) | Old expectation | New expectation | Reason |
 |---|---|---|---|
@@ -114,10 +114,54 @@ All flips are inside the brief's Owned files (`scripts/nav-band.ts` and the 10 l
 | `scripts/check-band-move.ts:234-252` | Waited on `view("invite")` and clicked `"Back"` | Waits on `inviteShown()` and closes via `closeBandInvite(site)` | Invite view replaced by modal sheet |
 | `scripts/check-band-settings.ts:120-127` | Waited on `view("invite")` and clicked `"Back"` | Waits on `inviteShown()` and closes via `closeBandInvite(site)` | Invite view replaced by modal sheet |
 | `scripts/check-security-headers.ts:521` | Waited on `.band-page .codes-qr svg` | Waits on `.band-invite-sheet .codes-qr svg` | Invite sheet portaled to `document.body` |
+| `scripts/check-nav-helpers.ts:136,178-180` (`bc6a2d55`, outside Owned files) | `"Reset the link?"` read from `.band-page`; with `aria-disabled` on `Show as QR`, `openBandInvite` refuses | `"Reset the link?"` read from `.band-invite-sheet`; with `aria-disabled` on `Reset link`, `resetBandLink` refuses | The ask moved into the sheet and the `Show as QR` button is gone |
+| `scripts/check-band-page-setlists.ts:294-305,541-546` P9, G1 (`c63b4932`, outside Owned files) | `"Back"` closed the inline invite view; the member's words were read from `.band-page` | `closeBandInvite` closes the sheet, to the same section and with the same address assert; the member's words are read from `.band-invite-sheet` | Invite view replaced by a modal sheet |
+| `scripts/check-band-creator-gates.ts:617-717` case 9 (`c63b4932`, outside Owned files) | Header `Invite` showed an alert with the creator words; `Show as QR` showed them in `.band-page`, with `Back`; tap boxes for `Invite`, `Show as QR` and `Back` | The words are read from `.band-invite-sheet`; tap boxes for `×` and `Close`; the header `Invite` alert steps are gone. Added: no QR and no `Reset link` for a member or when the creator has left. Still no `/api/codes` request | Header buttons and their alert removed by the brief |
 
 ## Re-pins resolved in round 3 (`c63b4932`)
 
 CoS authorized re-pinning `scripts/check-band-page-setlists.ts` (P9, G1) and `scripts/check-band-creator-gates.ts` (Case 9) on 2026-12-26 12:02 AM ET; both were updated in `c63b4932` and passed GBA local verify along with all 20 required checks (after removing untracked `worker/.wrangler/tmp`).
+
+## Fix round after the laptop check (Opus 5.6, 2026-12-26)
+
+The laptop check failed `bc6a2d55`. The failing cases are in `feabbb08` and the fix is in `677b9a3e`. The only product file changed is `src/band-invite.tsx`.
+
+Exact failing item: **GUARD runtime: FAIL** is **FIXED** in `677b9a3e`, proven by `check:band-invite-sheet` I15, I16, I17 and I19.
+
+| Finding | Answer | Case | Old code | Fixed code |
+|---|---|---|---|---|
+| 1. Reset link has no timeout | FIXED `677b9a3e`. The request gives up after 15 s. The sheet shows the offline words and Reset link is enabled. If the reset lands later, the sheet swaps in the new link. | I15 | FAIL | ok |
+| 2. A late 401 ends the next player's session | FIXED `677b9a3e`. A reset reply is ignored once the sheet has closed. | I19 | FAIL | ok |
+| 3. A lost reply leaves the dead link on the sheet | FIXED `677b9a3e`. After an offline, 5xx or timed-out reset, the sheet asks for the live link again. | I16, I17 | FAIL | ok |
+| 4. The "band not read yet" branch has no test | FIXED `feabbb08`. The branch already worked, so I18 passes on the old code too. Two mutants prove it can fail. | I18 | ok | ok |
+| 5. Three Rule flips rows missing, line 102 wrong | FIXED in this report. The CoS message for the other two checks was found, see Rule flips. | none | | |
+
+Finding 3 needed one more change. Asking for the link again drops the QR, and `useCode` never gives up, so a stalled server would have left the sheet on "Making the link…" with no way on. The sheet now shows the offline words and Try again after 15 s (I17). This also covers the reviewer's `useCode` nit, for this sheet only. A timed read inside `useCode` would cover every caller, but `src/codes.tsx` is not in this PR.
+
+One visible change follows from finding 3. If a reset fails with no signal, the QR goes away and Try again shows, because the phone cannot tell whether the old link still works.
+
+| Run | Exit | Result | Log (in `FIXLOGS`) |
+|---|---|---|---|
+| Old product code, new cases | 1 | I15, I16, I17, I19 FAIL; the other 17 ok | `20261226-051129-1916-red2-base.log` |
+| Fixed code, run 1 | 0 | 21/21 ok | `20261226-051129-1917-green1-invite.log` |
+| Fixed code, run 2 | 0 | 21/21 ok | `20261226-051559-118-green2-invite.log` |
+| Mutant: Try again on the unread band does nothing | 1 | only I18 FAIL | `20261226-051129-1918-mut1-tryagain.log` |
+| Mutant: the unread band's error branch never shows (I18 only) | 1 | I18 FAIL | `20261226-051348-197-mut2-errorbranch.log` |
+| Mutant: a reset that lands late is ignored (I15 only) | 1 | I15 FAIL | `20261226-051348-195-mut3-latelanding.log` |
+| `npm run build` | 0 | clean | `20261226-051348-196-build.log` |
+| `check:nav-helpers` | 0 | passed | `20261226-051348-198-nav-helpers.log` |
+| `check:band-page-setlists` | 0 | passed | `20261226-051348-199-band-page-setlists.log` |
+| `check:band-creator-gates` | 0 | passed | `20261226-051348-203-band-creator-gates.log` |
+
+`FIXLOGS` is `C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-band-invite-sheet-fix_20261226-050532/tool-logs/`.
+
+An earlier red run (`20261226-050907-446-red-invite.log`) also shows I19 red, but for a mistake in the test (it read the wrong name field). It is not proof of finding 2. `red2-base` is.
+
+Not run: `check:removed-member-code`, which also resets the link with no signal. The findings do not name it. By reading, its asserts still hold: offline words, the ask closed, Reset link enabled and focused, no "Link reset." notice, one reset sent. CI Deep verify has not run on the new commits.
+
+Prevention: the new cases are assertions in the PR's own check (level 4). A lint rule against a bare `api()` write would flag older files outside this PR.
+
+Nits left alone: the offline words on `src/band-page.tsx` stay up while Try again is in flight, and `ShowCode`'s `gate` prop has no caller.
 
 ## EDGE-CASES rows
 
@@ -130,4 +174,5 @@ See `reports/band-invite-sheet/EDGE-CASES-row.md`.
 | sheet contents, QR, SMS and mail links | `check:band-invite-sheet` I1, I2, I3, I13 (+ bite proofs `bite-sheet.log`, `bite-sms-encode.log`) | PASS (SMS/mail opening external apps needs 1 real iPhone + 1 real Android phone) | `LOGS/green-1.log`, `LOGS/green-2.log`, `LOGS/green-3.log`, `PRIOR_LOGS/bite-sheet.log`, `PRIOR_LOGS/bite-sms-encode.log` |
 | menu Invite and &invite=1 open the sheet | `check:band-invite-sheet` I14 (+ bite proof `bite-route.log`); `check:band-page-setlists` P9 (re-pinned in `c63b4932`) | PASS (`check:band-invite-sheet` I14 + `check:band-page-setlists` P9 on GBA) | `LOGS/green-1.log`, `PRIOR_LOGS/bite-route.log` |
 | join, expiry, reset, non-creator, close | `check:band-invite-sheet` I4–I9, I11, I12 (+ stale notice repro `repro-red.log`); `check:band-invite-forever`; `check:band-creator-gates` cases 1–8 | PASS | `LOGS/repro-red.log`, `LOGS/green-1.log`, `LOGS/band-invite-forever.log`, `PRIOR_LOGS/bcg-api.log` |
-| old buttons gone, nothing else broke | `check:band-invite-sheet` I10 + UI proof (360–1280 px day/stage/contrast), `npm run build`, `check:portable`, `check:one-copy`, `eslint` exit 0, 12/12 edited scripts syntax & undef clean; existing browser checks & CI Deep verify pending | PASS for `build`, I10, UI proof, `check:band-invite-sheet`, `check:band-invite-forever`, `check:portable`, `check:one-copy`; UNPROVEN for existing browser checks (sandbox Edge renderer) & CI Deep verify | `LOGS/build.log`, `LOGS/green-1.log`, `LOGS/portable.log`, `LOGS/one-copy.log` |
+| stalled, lost or late reset reply; band read stalled or failed | `check:band-invite-sheet` I15–I19, red on the old code except I18, which is proven by two mutants | PASS | `FIXLOGS/20261226-051129-1916-red2-base.log`, `FIXLOGS/20261226-051129-1917-green1-invite.log`, `FIXLOGS/20261226-051129-1918-mut1-tryagain.log`, `FIXLOGS/20261226-051348-197-mut2-errorbranch.log` |
+| old buttons gone, nothing else broke | `check:band-invite-sheet` I10 + UI proof (360–1280 px day/stage/contrast), `npm run build`, `check:portable`, `check:one-copy`, `eslint` exit 0, 12/12 edited scripts syntax & undef clean; existing browser checks through CI Deep verify run 51927717197, green at `bc6a2d55` per the laptop reviewer | PASS for `build`, I10, UI proof, `check:band-invite-sheet`, `check:band-invite-forever`, `check:portable`, `check:one-copy`; PASS for existing browser checks at `bc6a2d55` in CI; UNPROVEN in CI for the fix commits until the next Deep verify | `LOGS/build.log`, `LOGS/green-1.log`, `LOGS/portable.log`, `LOGS/one-copy.log` |

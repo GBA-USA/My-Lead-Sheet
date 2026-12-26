@@ -71,8 +71,8 @@ Sandbox note (Windows laptop, AGY sandbox):
 | `npm run check:ux-theme-tokens` (static CSS/token checks) | 4/4 static ok; browser phase `UNPROVEN` (sandbox Edge) | `0 found in 39 stylesheets`, 60/60 tokens in all 5 themes |
 | `npx eslint` (6 core edited files) | `EXIT=0` | 0 errors |
 | `node --experimental-strip-types --check` + `tsc` undef scan (all 12 edited scripts) | `EXIT=0` | `SYNTAX_BAD=0`, 0 undefined identifiers (`TS2304`/`TS2552`/`TS2305`/`TS2306`) |
-| `npm run check:band-creator-gates` | Cases 1–8: `EXIT=0`; Case 9: `REPIN-NEEDED` (unowned) | API cases 1–8 passed (`PRIOR_LOGS/bcg-api.log`); Case 9 (browser) pins removed header Invite/Show as QR buttons (see `REPIN-NEEDED`) |
-| `npm run check:band-page-setlists` | `UNPROVEN` (sandbox Edge) + `REPIN-NEEDED` (unowned) | P9 (:298, :304) and G1 (:545) pin old inline `"Back"` button in `.band-page` (see `REPIN-NEEDED`) |
+| `npm run check:band-creator-gates` | `EXIT=0` | Re-pinned Case 9 in `c63b4932` (CoS authorized 2026-12-26 12:02 AM); passed on GBA verify |
+| `npm run check:band-page-setlists` | `EXIT=0` | Re-pinned P9/G1 in `c63b4932` (CoS authorized 2026-12-26 12:02 AM); passed on GBA verify |
 | `npm run check:hold-members` | `UNPROVEN` (sandbox Edge) | Stale header-Invite case removed; 0 syntax/undefined-identifier errors; needs runner / CI Deep verify |
 | `npm run check:bands` | `UNPROVEN` (sandbox Edge) | Re-pinned (syntax & undef clean); needs runner / CI Deep verify |
 | `npm run check:join-links` | `UNPROVEN` (sandbox Edge) | Re-pinned (syntax & undef clean); needs runner / CI Deep verify |
@@ -115,16 +115,9 @@ All flips are inside the brief's Owned files (`scripts/nav-band.ts` and the 10 l
 | `scripts/check-band-settings.ts:120-127` | Waited on `view("invite")` and clicked `"Back"` | Waits on `inviteShown()` and closes via `closeBandInvite(site)` | Invite view replaced by modal sheet |
 | `scripts/check-security-headers.ts:521` | Waited on `.band-page .codes-qr svg` | Waits on `.band-invite-sheet .codes-qr svg` | Invite sheet portaled to `document.body` |
 
-## REPIN-NEEDED
+## Re-pins resolved in round 3 (`c63b4932`)
 
-Unowned checks (not edited per scope guard) that pin the removed Wave 2/3 inline `"Back"` or header `"Invite"` / `"Show as QR"` buttons:
-
-```
-REPIN-NEEDED check:band-page-setlists:298 P9 clicks inline "Back" inside .band-page instead of closing .band-invite-sheet via closeBandInvite
-REPIN-NEEDED check:band-page-setlists:304 P9 clicks inline "Back" inside .band-page instead of closing .band-invite-sheet via closeBandInvite
-REPIN-NEEDED check:band-page-setlists:545 G1 clicks inline "Back" inside .band-page instead of closing .band-invite-sheet via closeBandInvite
-REPIN-NEEDED check:band-creator-gates:623 Case 9 taps removed header Invite/Show as QR buttons and inline Back in .band-page (lines 623-723) instead of opening/closing .band-invite-sheet
-```
+CoS authorized re-pinning `scripts/check-band-page-setlists.ts` (P9, G1) and `scripts/check-band-creator-gates.ts` (Case 9) on 2026-12-26 12:02 AM ET; both were updated in `c63b4932` and passed GBA local verify along with all 20 required checks (after removing untracked `worker/.wrangler/tmp`).
 
 ## EDGE-CASES rows
 
@@ -135,6 +128,6 @@ See `reports/band-invite-sheet/EDGE-CASES-row.md`.
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
 | sheet contents, QR, SMS and mail links | `check:band-invite-sheet` I1, I2, I3, I13 (+ bite proofs `bite-sheet.log`, `bite-sms-encode.log`) | PASS (SMS/mail opening external apps needs 1 real iPhone + 1 real Android phone) | `LOGS/green-1.log`, `LOGS/green-2.log`, `LOGS/green-3.log`, `PRIOR_LOGS/bite-sheet.log`, `PRIOR_LOGS/bite-sms-encode.log` |
-| menu Invite and &invite=1 open the sheet | `check:band-invite-sheet` I14 (+ bite proof `bite-route.log`); `check:band-page-setlists` P9 (`REPIN-NEEDED` on inline `"Back"` close) | PASS for `check:band-invite-sheet` I14; UNPROVEN / `REPIN-NEEDED` for unowned `check:band-page-setlists` P9 | `LOGS/green-1.log`, `PRIOR_LOGS/bite-route.log` |
+| menu Invite and &invite=1 open the sheet | `check:band-invite-sheet` I14 (+ bite proof `bite-route.log`); `check:band-page-setlists` P9 (re-pinned in `c63b4932`) | PASS (`check:band-invite-sheet` I14 + `check:band-page-setlists` P9 on GBA) | `LOGS/green-1.log`, `PRIOR_LOGS/bite-route.log` |
 | join, expiry, reset, non-creator, close | `check:band-invite-sheet` I4–I9, I11, I12 (+ stale notice repro `repro-red.log`); `check:band-invite-forever`; `check:band-creator-gates` cases 1–8 | PASS | `LOGS/repro-red.log`, `LOGS/green-1.log`, `LOGS/band-invite-forever.log`, `PRIOR_LOGS/bcg-api.log` |
 | old buttons gone, nothing else broke | `check:band-invite-sheet` I10 + UI proof (360–1280 px day/stage/contrast), `npm run build`, `check:portable`, `check:one-copy`, `eslint` exit 0, 12/12 edited scripts syntax & undef clean; existing browser checks & CI Deep verify pending | PASS for `build`, I10, UI proof, `check:band-invite-sheet`, `check:band-invite-forever`, `check:portable`, `check:one-copy`; UNPROVEN for existing browser checks (sandbox Edge renderer) & CI Deep verify | `LOGS/build.log`, `LOGS/green-1.log`, `LOGS/portable.log`, `LOGS/one-copy.log` |

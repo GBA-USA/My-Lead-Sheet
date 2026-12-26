@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Inbox } from "./chat";
 import { APP_NAME } from "./data-kinds";
 import { focusable, trapTab, useEscape } from "./hooks";
+import { NavBandsRow } from "./nav-bands";
 import { publishBandName, useBandName } from "./nav-title";
 import { backHref, bandHref, gigHref, messagesHref, navSection, type Route, type TabName } from "./route";
 import { CloseIcon } from "./settings";
@@ -69,7 +70,7 @@ function rowsOf(route: Route, guest: boolean, band: string): Row[] {
  * Back shuts the menu and stays; a pick replaces that entry, so Back after it returns to the screen the menu was opened on.
  * `me` and `kept` are the Bands rows' account, for the band list under Bands.
  */
-export function NavMenu({ route, inbox, guest, song }: { route: Route; me: string | null; kept: boolean; inbox: Inbox; guest: boolean; song: string | null }) {
+export function NavMenu({ route, me, kept, inbox, guest, song }: { route: Route; me: string | null; kept: boolean; inbox: Inbox; guest: boolean; song: string | null }) {
   const [open, setOpen] = useState(false);
   const entry = useRef<Entry>("none"), wasOpen = useRef(false);
   const button = useRef<HTMLButtonElement>(null), panel = useRef<HTMLElement>(null);
@@ -105,8 +106,10 @@ export function NavMenu({ route, inbox, guest, song }: { route: Route; me: strin
   }, [where]);
 
   useEffect(() => {
-    if (open) focusable(panel.current!)[0]?.focus();
-    else if (wasOpen.current && (!document.activeElement || document.activeElement === document.body || panel.current?.contains(document.activeElement))) button.current?.focus();
+    if (open) {
+      if (panel.current) panel.current.scrollTop = 0;
+      focusable(panel.current!)[0]?.focus();
+    } else if (wasOpen.current && (!document.activeElement || document.activeElement === document.body || panel.current?.contains(document.activeElement))) button.current?.focus();
     wasOpen.current = open;
   }, [open]);
 
@@ -135,11 +138,26 @@ export function NavMenu({ route, inbox, guest, song }: { route: Route; me: strin
         </button>
         {open ? <div className="nav-menu-dim" aria-hidden="true" onClick={(event) => { event.stopPropagation(); shut(); }} /> : null}
         <nav ref={panel} id={id} className="nav-menu-panel menu menu-start" aria-label="Menu" hidden={!open}>
-          {rows.map((row) => (
-            <button key={row.nav} type="button" data-nav={row.nav} aria-current={row.current ? "page" : undefined} className={row.current ? "is-current" : undefined} onClick={() => pick(row.to)}>
-              {row.label}
-            </button>
-          ))}
+          {rows.map((row) =>
+            row.nav === "bands" ? (
+              <NavBandsRow
+                key={row.nav}
+                label={row.label}
+                to={row.to}
+                current={row.current}
+                open={open}
+                route={route}
+                me={me}
+                kept={kept}
+                inbox={inbox}
+                onPick={pick}
+              />
+            ) : (
+              <button key={row.nav} type="button" data-nav={row.nav} aria-current={row.current ? "page" : undefined} className={row.current ? "is-current" : undefined} onClick={() => pick(row.to)}>
+                {row.label}
+              </button>
+            ),
+          )}
         </nav>
       </div>
       {song !== null ? <p className="shell-title">{song}</p> : <h1 className="shell-title nav-title" title={title}>{title}</h1>}

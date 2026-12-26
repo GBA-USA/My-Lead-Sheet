@@ -8,23 +8,30 @@ import { openSite } from "./chrome.ts";
 import { contrastRatio, parseColor, type Rgb, type Rgba } from "./contrast.ts";
 
 /**
- * Bands list creator star, counts, legend, legacy cache tolerance, 5-theme contrast, a11y spoken text, and 344 px wrap.
+ * Bands list creator star, counts, legend, legacy cache tolerance, 5-theme contrast, a11y spoken text, and layout at 344 to 1440 px.
  *
  * S1 two bands, one created: one star on the right row in tab list and sheet list.
- * S2 legend exact words present with created band, absent with none (including empty list keeping empty copy).
+ * S2 legend exact words present below the last row with created band, absent with none (including empty list keeping empty copy).
  * S3 second line for 1/many members and 0/1/many setlists, with no "Admin · " prefix.
  * S4 setlist count updates after assign/unassign on the 10 s refresh.
  * S5 non-creator admin gets no star, no legend, no "Admin · " prefix.
  * S6 mocked /api/bands missing created/setlists: rows render, no star, no legend, no "undefined".
  * S7 star contrast >= 3:1 in all 5 themes (scripts/contrast.ts) + spoken text "a band you created".
- * S8 40-letter band name at 344 px: wraps cleanly, star stays on row, row >= 44 px tall, no horizontal overflow.
+ * S8 40-letter band name at every width, stage and day: wraps cleanly, star stays on row, legend below the last row, tap boxes >= 44 px, no horizontal overflow.
+ * S9 lists of 0, 1 and 8 bands at every width, stage and day: the same layout rules.
+ * S10 the star shares a line with the end of the name, for names of 20 to 40 letters.
+ *
+ * Set SHOTS to a folder to save the S9 screens.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
 const THEMES = ["stage", "day", "cb-rg", "cb-by", "contrast"] as const;
-const LEGEND_TEXT = "★ A band you created";
+const LEGEND_TEXT = "★ = a band you created";
 const SPOKEN_TEXT = "a band you created";
+/** REVIEW.md layout widths after the 344 px narrow phone: two phones, two tablets, two desktops. */
+const WIDTHS = [344, 360, 390, 768, 1024, 1280, 1440] as const;
+const shots = process.env.SHOTS;
 const EMPTY_TEXT = "No bands yet. Make one, or scan a bandmate's code.";
 
 const seed = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as { songs: (SongContent & { id: number })[] };
@@ -99,6 +106,88 @@ try {
     })`);
   const legendOf = (scope: string) =>
     site.evaluate<string[]>(`[...document.querySelectorAll(${js(`${scope} .bands-legend`)})].map((el) => el.textContent?.trim() ?? "")`);
+
+  type Box = { left: number; right: number; top: number; bottom: number; width: number; height: number };
+  type ListLayout = {
+    sideways: number;
+    rows: { name: string; row: Box; button: Box; text: Box; count: Box; star: Box | null; lastLetter: Box }[];
+    legend: Box | null;
+    next: Box;
+  };
+  const layoutOf = (scope: string) =>
+    site.evaluate<ListLayout>(`(() => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+      const root = document.querySelector(${js(scope)});
+      const legend = root.querySelector(".bands-legend");
+      const rows = [...root.querySelectorAll("ul > li")].map((li) => {
+        const name = li.querySelector(".song-title, .bands-list-name");
+        const letters = document.createTreeWalker(name, NodeFilter.SHOW_TEXT).nextNode();
+        const range = (from) => { const r = document.createRange(); r.setStart(letters, from); r.setEnd(letters, letters.length); return r; };
+        const star = li.querySelector(".creator-star");
+        return { name: letters.data, row: box(li.querySelector(".song-row") ?? li), button: box(li.querySelector("button")), text: box(range(0)), count: box(li.querySelector(".song-artist, small")), star: star && box(star), lastLetter: box(range(letters.length - 1)) };
+      });
+      const next = root.querySelector(":scope > .bands-tab-button, :scope > form");
+      return { sideways: Math.max(document.documentElement.scrollWidth - document.documentElement.clientWidth, root.scrollWidth - root.clientWidth), rows, legend: legend && box(legend), next: box(next) };
+    })()`);
+
+  /** Every row, star and legend of one list, inside a screen `width` px wide. */
+  const assertLayout = async (scope: string, width: number, where: string) => {
+    const seen = await layoutOf(scope);
+    assert.ok(seen.sideways <= 0.5, `${where}: scrolls sideways by ${seen.sideways}px`);
+    const inside = (inner: Box, outer: Box) => inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 && inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+    for (const { name, row, button, text, count, star } of seen.rows) {
+      const at = `${where}, "${name}"`;
+      assert.ok(row.left >= -0.5 && row.right <= width + 0.5, `${at}: row leaves the screen (${js(row)})`);
+      assert.ok(row.height >= 44, `${at}: row is ${row.height}px tall (< 44px)`);
+      assert.ok(button.width >= 44 && button.height >= 44, `${at}: tap box is ${button.width} by ${button.height}px (< 44px)`);
+      assert.ok(inside(text, row), `${at}: name leaves its row (${js({ text, row })})`);
+      if (!star) continue;
+      assert.ok(inside(star, row), `${at}: star leaves its row (${js({ star, row })})`);
+      assert.ok(star.bottom <= count.top + 0.5, `${at}: star overlaps the counts (${js({ star, count })})`);
+    }
+    assert.equal(!!seen.legend, seen.rows.some((r) => r.star), `${where}: legend shows exactly when a star does`);
+    if (!seen.legend) return seen;
+    assert.ok(seen.legend.left >= -0.5 && seen.legend.right <= width + 0.5, `${where}: legend leaves the screen (${js(seen.legend)})`);
+    const lastRow = Math.max(...seen.rows.map((r) => r.row.bottom));
+    assert.ok(seen.legend.top >= lastRow - 0.5, `${where}: legend top ${seen.legend.top}px is above the last row's bottom ${lastRow}px`);
+    assert.ok(seen.legend.bottom <= seen.next.top + 0.5, `${where}: legend overlaps the control under it (${js({ legend: seen.legend, next: seen.next })})`);
+    return seen;
+  };
+
+  /** Runs `each` at every width in the dark and the light theme, then puts the phone back. */
+  const atEveryWidth = async (each: (width: number, where: string) => Promise<void>) => {
+    try {
+      for (const theme of ["stage", "day"] as const) {
+        await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+        for (const width of WIDTHS) {
+          await site.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 2, mobile: width < 1024 });
+          await each(width, `${width}px ${theme}`);
+        }
+      }
+    } finally {
+      await site.evaluate(`document.documentElement.dataset.theme = "stage"`);
+      await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    }
+  };
+
+  /** Runs `work` with GET /api/bands answering `bands`. */
+  const withBands = async (bands: object[], work: () => Promise<void>) => {
+    await site.evaluate(`(() => {
+      window.__realFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/bands") && (!init?.method || init.method.toUpperCase() === "GET")) {
+          return Promise.resolve(new Response(JSON.stringify({ bands: ${js(bands)} }), { status: 200, headers: { "content-type": "application/json" } }));
+        }
+        return window.__realFetch(input, init);
+      };
+    })()`);
+    try {
+      await work();
+    } finally {
+      await site.evaluate(`if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch; }`);
+    }
+  };
 
   const starContrast = (scope: string) =>
     site.evaluate<{ fg: string; layers: string[]; bgImage: string } | null>(`(() => {
@@ -210,6 +299,16 @@ try {
     await closeSheet();
   });
 
+  for (const [scope, open, close] of [[".bands-tab", openTab, async () => {}], [".bands-sheet", openSheet, closeSheet]] as const)
+    await check(`S2 (place): legend is below the last row in ${scope}`, async () => {
+      await open();
+      try {
+        assert.ok((await assertLayout(scope, 390, "390px")).legend, "a legend to place");
+      } finally {
+        await close();
+      }
+    });
+
   // Share 1 song and 1 setlist into Sam Solo (1 member, 1 setlist) and 2 setlists into Blue Notes (2 members, 2 setlists).
   const soloSong = (await inPage("/api/bands/library/share-song", { bandId: soloId, song: content(seed.songs[0]), choice: "public", localId: null })).body.songId as string;
   assert.ok(soloSong, "shared song into Sam Solo");
@@ -314,22 +413,11 @@ try {
   });
 
   await check("S6: mocked /api/bands missing created/setlists renders cleanly with no star, legend, or undefined", async () => {
-    await site.evaluate(`(() => {
-      window.__realFetch = window.fetch.bind(window);
-      window.fetch = (input, init) => {
-        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (url.endsWith("/api/bands") && (!init?.method || init.method.toUpperCase() === "GET")) {
-          return Promise.resolve(new Response(JSON.stringify({
-            bands: [
-              { bandId: "legacy_1", name: "Old Cache Admin", role: "admin", members: 3 },
-              { bandId: "legacy_2", name: "Old Cache Member", role: "member", members: 1 },
-            ],
-          }), { status: 200, headers: { "content-type": "application/json" } }));
-        }
-        return window.__realFetch(input, init);
-      };
-    })()`);
-    try {
+    const legacy = [
+      { bandId: "legacy_1", name: "Old Cache Admin", role: "admin", members: 3 },
+      { bandId: "legacy_2", name: "Old Cache Member", role: "member", members: 1 },
+    ];
+    await withBands(legacy, async () => {
       await openTab();
       const tabRows = await readTabRows();
       assert.equal(tabRows.length, 2, "two mocked rows on tab");
@@ -344,47 +432,58 @@ try {
       assert.ok(sheetRows.every((r) => r.stars === 0 && !r.full.includes("undefined") && !r.full.includes("★")), "no star, no undefined on sheet");
       assert.deepEqual(await legendOf(".bands-sheet"), [], "no legend on sheet when created is missing");
       await closeSheet();
-    } finally {
-      await site.evaluate(`if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch; }`);
-    }
+    });
   });
 
-  await check("S8: 40-letter band name at 344 px wraps cleanly, star stays on row, row >= 44 px tall", async () => {
+  await check("S8: 40-letter band name at 344 to 1440 px wraps cleanly, star stays on row, row >= 44 px tall", async () => {
     const longName = "A".repeat(40);
     assert.equal((await inPage("/api/bands/create", { name: longName })).status, 200, "created 40-letter band");
-    await site.send("Emulation.setDeviceMetricsOverride", { width: 344, height: 844, deviceScaleFactor: 2, mobile: true });
-    try {
+    await atEveryWidth(async (width, where) => {
       await openTab();
-      const tabMeasure = await site.evaluate<{ overflow: number; row: DOMRect; star: DOMRect; title: DOMRect }>(`(() => {
-        const row = [...document.querySelectorAll(".bands-tab .song-row")].find((r) => r.textContent?.includes(${js(longName)}));
-        const star = row.querySelector(".creator-star");
-        const title = row.querySelector(".song-title");
-        const b = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
-        return { overflow: document.documentElement.scrollWidth - innerWidth, row: b(row), star: b(star), title: b(title) };
-      })()`);
-      assert.ok(tabMeasure.overflow <= 0.5, `tab horizontal overflow ${tabMeasure.overflow}px at 344px`);
-      assert.ok(tabMeasure.row.height >= 44, `tab row height ${tabMeasure.row.height}px < 44px`);
-      assert.ok(tabMeasure.star.left >= tabMeasure.row.left - 0.5 && tabMeasure.star.right <= tabMeasure.row.right + 0.5, `tab star outside row (${js(tabMeasure)})`);
-      assert.ok(tabMeasure.star.top >= tabMeasure.row.top - 0.5 && tabMeasure.star.bottom <= tabMeasure.row.bottom + 0.5, `tab star vertically outside row (${js(tabMeasure)})`);
-      assert.ok(tabMeasure.title.right <= tabMeasure.row.right + 0.5, `tab title overflows row (${js(tabMeasure)})`);
-
+      const tab = await assertLayout(".bands-tab", width, `tab at ${where}`);
+      assert.ok(tab.rows.find((r) => r.name === longName)?.star, `tab at ${where}: star on the 40-letter band`);
       await openSheet();
-      const sheetMeasure = await site.evaluate<{ overflow: number; row: DOMRect; star: DOMRect; title: DOMRect }>(`(() => {
-        const row = [...document.querySelectorAll(".bands-sheet .bands-list li")].find((r) => r.textContent?.includes(${js(longName)}));
-        const star = row.querySelector(".creator-star");
-        const title = row.querySelector(".bands-list-name");
-        const b = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
-        return { overflow: document.documentElement.scrollWidth - innerWidth, row: b(row), star: b(star), title: b(title) };
-      })()`);
-      assert.ok(sheetMeasure.overflow <= 0.5, `sheet horizontal overflow ${sheetMeasure.overflow}px at 344px`);
-      assert.ok(sheetMeasure.row.height >= 44, `sheet row height ${sheetMeasure.row.height}px < 44px`);
-      assert.ok(sheetMeasure.star.left >= sheetMeasure.row.left - 0.5 && sheetMeasure.star.right <= sheetMeasure.row.right + 0.5, `sheet star outside row (${js(sheetMeasure)})`);
-      assert.ok(sheetMeasure.star.top >= sheetMeasure.row.top - 0.5 && sheetMeasure.star.bottom <= sheetMeasure.row.bottom + 0.5, `sheet star vertically outside row (${js(sheetMeasure)})`);
-      assert.ok(sheetMeasure.title.right <= sheetMeasure.row.right + 0.5, `sheet title overflows row (${js(sheetMeasure)})`);
+      const sheet = await assertLayout(".bands-sheet", width, `sheet at ${where}`);
+      assert.ok(sheet.rows.find((r) => r.name === longName)?.star, `sheet at ${where}: star on the 40-letter band`);
       await closeSheet();
-    } finally {
-      await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-    }
+    });
+  });
+
+  const mockBand = (name: string, index: number, created: boolean) => ({ bandId: `mock_${index}`, name, role: created ? "admin" : "member", members: index + 1, setlists: index, created });
+  const EIGHT = ["Sam Solo", "Blue Notes", "The Saturday Night Wedding Band 12345", "W".repeat(40), "Church Team", "Trio", "The Tuesday Band", "Pit Orchestra"].map((name, i) => mockBand(name, i, i % 2 === 0 || i === 3));
+
+  for (const count of [0, 1, 8])
+    await check(`S9: list of ${count} band(s) fits at 344 to 1440 px, tab and sheet, stage and day`, async () => {
+      await withBands(EIGHT.slice(0, count), () =>
+        atEveryWidth(async (width, where) => {
+          const file = (screen: string) => shots && `${shots}/${screen}-${count}-${where.replace(" ", "-")}.png`;
+          await openTab();
+          assert.equal((await assertLayout(".bands-tab", width, `tab at ${where}`)).rows.length, count, "tab rows");
+          await app.shot(file("tab"));
+          await openSheet();
+          assert.equal((await assertLayout(".bands-sheet", width, `sheet at ${where}`)).rows.length, count, "sheet rows");
+          await app.shot(file("sheet"));
+          await closeSheet();
+        }),
+      );
+    });
+
+  await check("S10: the star shares a line with the end of the name, 20 to 40 letters at 390 px", async () => {
+    const lengths = Array.from({ length: 21 }, (_, i) => 20 + i);
+    const names = lengths.flatMap((n) => ["The Saturday Night Wedding Band 123456789".slice(0, n).trim(), "W".repeat(n), "n".repeat(n)]);
+    await withBands(names.map((name, i) => mockBand(name, i, true)), async () => {
+      const alone: string[] = [];
+      const collect = async (scope: string) => {
+        for (const { name, star, lastLetter } of (await layoutOf(scope)).rows)
+          if (!star || star.top >= lastLetter.bottom - 0.5) alone.push(`${scope} "${name}"`);
+      };
+      await openTab();
+      await collect(".bands-tab");
+      await openSheet();
+      await collect(".bands-sheet");
+      await closeSheet();
+      assert.deepEqual(alone, [], "names whose star sits alone on the next line");
+    });
   });
 } finally {
   await site.close();

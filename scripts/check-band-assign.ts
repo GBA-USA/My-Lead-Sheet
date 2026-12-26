@@ -126,6 +126,7 @@ try {
   const adminBand = await band("Admin Band");
   await sam.ok("/api/bands/make-admin", { bandId: adminBand, userId: mikeId });
   const old = await band("Old Band");
+  /** A band's library as `phone` reads it. The server tells `localId` only to the row's own sharer, so those asserts read as Sam. */
   const lib = async (bandId: string, phone = mike) => (await phone.ok("/api/bands/library", { bandId })) as { songs: { songId: string }[]; setlists: BandRow[] };
 
   // A12: "Mike's old set" was shared by Mike before only a creator could. The row is rewritten in the band's own database.
@@ -188,7 +189,10 @@ try {
     return app.texts(".band-page .hold-menu .hold-menu-item");
   };
   const ask = () => app.text(".band-page .hold-menu-ask");
+  /** A row has its menu once the band view has said who created the band. */
+  const ownRow = (bandId: string, name: string) => app.until(`!!${ITEM(bandId, name)}?.classList.contains("hold-menu-row")`, `${name} as Sam's own row`, 10000);
   const openRemove = async (bandId: string, name: string) => {
+    await ownRow(bandId, name);
     await menuOf(bandId, name);
     await app.click("Remove from this band", `document.querySelector(".hold-menu")`);
   };
@@ -345,8 +349,9 @@ try {
 
   await check("A4 Edit from the row menu opens the Mine copy, and its rename, added song and new order reach the band", async () => {
     await fresh(porch);
-    const before = (await lib(porch)).setlists.find((row) => row.name === "Bar set")!;
+    const before = (await lib(porch, sam)).setlists.find((row) => row.name === "Bar set")!;
     assert.equal(before.localId, 902, "the band row is linked by Sam's own id");
+    await ownRow(porch, "Bar set");
     assert.deepEqual(await menuOf(porch, "Bar set", `new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true })`).then((items) => (items.length ? items : menuOf(porch, "Bar set"))), ["Edit", "Remove from this band"]);
     await app.click("Edit", `document.querySelector(".hold-menu")`);
     await app.until(`${BUILDER}?.querySelector("h2")?.textContent.trim() === "Bar set"`, "the builder on Bar set", 15000);
@@ -371,7 +376,7 @@ try {
     const seen = await mike.app.texts(".band-page .band-setlist-songs li");
     assert.equal(titles.length, 2, "the builder names both songs");
     assert.ok(seen[0].includes(titles[0]) && seen[1].includes(titles[1]), `Mike sees Sam's order (${js(titles)} / ${js(seen)})`);
-    const after = (await lib(porch)).setlists.find((row) => row.name === "Late set")!;
+    const after = (await lib(porch, sam)).setlists.find((row) => row.name === "Late set")!;
     assert.deepEqual([after.setlistId, after.localId], [before.setlistId, 902], "the same band row, still linked to Sam's 902");
     assert.notEqual(after.setlistId, String(after.localId), "the band copy has its own id");
   });
@@ -435,13 +440,13 @@ try {
     await assign(porch, "Porch set");
     await sam.openBand(side);
     await assign(side, "Porch set");
-    const kept = (await lib(side)).setlists;
+    const kept = (await lib(side, sam)).setlists;
     assert.deepEqual(kept.map((row) => [row.name, row.localId]), [["Porch set", 901]]);
     await sam.openBand(porch);
     await remove(porch, "Porch set");
     await settle(1500);
-    assert.ok(!(await lib(porch)).setlists.some((row) => row.localId === 901), "gone from Porch Band");
-    assert.deepEqual((await lib(side)).setlists, kept, "Side Band's row is as it was");
+    assert.ok(!(await lib(porch, sam)).setlists.some((row) => row.localId === 901), "gone from Porch Band");
+    assert.deepEqual((await lib(side, sam)).setlists, kept, "Side Band's row is as it was");
   });
 
   const OFFLINE = "Can't reach the server. Check your connection and try again.";
@@ -480,7 +485,7 @@ try {
     await tapOwn("Porch set");
     await said("Added Porch set.");
     await settle(1500);
-    assert.equal((await lib(porch)).setlists.filter((row) => row.localId === 901).length, 1, "one band row after a lost reply");
+    assert.equal((await lib(porch, sam)).setlists.filter((row) => row.localId === 901).length, 1, "one band row after a lost reply");
   });
 
   await check("A10 a member's direct share is refused not-creator and the page is unchanged", async () => {
@@ -504,6 +509,7 @@ try {
     await sam.untilRows(old, ["Mike's old set", "Band only set"], "Old Band");
     await app.until(`${ITEM(old, "Mike's old set")}.textContent.includes("Shared by Mike Keys")`, "Shared by Mike Keys", 6000);
     assert.ok(!(await site.evaluate<string>(`${ITEM(old, "Band only set")}.textContent`)).includes("Shared by"), "Sam's own row does not say it");
+    await ownRow(old, "Band only set");
     assert.deepEqual(await menuOf(old, "Mike's old set"), [], "no menu on Mike's row");
     assert.deepEqual(await menuOf(old, "Band only set"), ["Remove from this band"], "no Mine copy, so no Edit");
     await app.click("Remove from this band", `document.querySelector(".hold-menu")`);

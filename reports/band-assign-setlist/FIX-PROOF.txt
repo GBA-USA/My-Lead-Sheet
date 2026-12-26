@@ -1,7 +1,35 @@
 CHECK=check:band-assign
 CLASS=state-machine
-WHY=All seven findings are missing tests, not product bugs, so check:band-assign exits 0 at 5c351cbc and at the fix and a before/after run reads holds=False. The fail-before is the reviewer's 12 edits, each applied alone to src/ in a scratch worktree at aabb754f. Each one exits 1 and fails the case aimed at it. Unbroken, 3 runs in a row and the build exit 0. src/ is the same as at 5c351cbc.
+WHY=All eight findings are missing tests, not product bugs, so check:band-assign exits 0 at b51489e5 and at the fix and a before/after run reads holds=False; the fail-before is the reviewer's eight edits, each of which, applied alone, now exits 1 on the case aimed at it, and all eight together exit 1 too.
 
+Check file: scripts/check-band-assign.ts, git blob a2b0b371f601c1a6208e826663637e050d13e9e8, commit ee231c55. src/ is the same as at b51489e5.
+Before: the reviewer applied all eight edits at b51489e5 and the check gave exit 0 (20261226-053220-125686-mut-final-survivors.log).
+Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-band-assign-setlist-fix_20261226-054123\tool-logs\
+
+ROUND 4 MUTATIONS (one edit each, check stopped after its target case)
+P2-1 | src/band-assign.tsx:246 | exit=1 | failed: A3 | 20261226-061011-127341-mut-P2-1.log
+    FAIL A3 one tap adds: one share, the row here, and the row on the member's phone when it comes back: every setlist row is off while the add runs + actual - expected  + [ +   'Porch set', +   'Bar set'
+P2-2 | src/band-assign.tsx:219 | exit=1 | failed: A6 | 20261226-061535-127470-mut-P2-2.log
+    FAIL A6 Create new: closing adds nothing; Save adds the new setlist: timed out waiting for the focus on the sheet after the builder's Close at http://localhost:57842/#/band/band_Jiq7hNzQhYCt1QEChXxZgA
+P2-3 | src/band-setlists.tsx:194 | exit=1 | failed: A23 | 20261226-061845-127638-mut-P2-3.log
+    FAIL A23 a remove whose reply never comes gives up with the offline words, and Try again finishes it: both buttons are off while it runs + actual - expected    [ +   false, +   false
+P2-4 | src/band-setlists.tsx:178 | exit=1 | failed: A23 | 20261226-061958-127751-mut-P2-4.log
+    FAIL A23 a remove whose reply never comes gives up with the offline words, and Try again finishes it: the retry clears the old words  true !== false
+P2-5 | src/band-assign.tsx:163 | exit=1 | failed: A16 | 20261226-062536-127932-mut-P2-5.log
+    FAIL A16 a refused add says so, an unclear one asks the band, and one that landed reads as Added: Create new clears the last refusal's words  true !== false
+P2-6 | src/band-assign.tsx:242 | exit=1 | failed: A26 | 20261226-063117-128247-mut-P2-6.log
+    FAIL A26 a setlist in the band that then gets a Private song says Added alone, not why it can't be added: Expected values to be strictly deep-equal: + actual - expected ... Skipped lines    [     {
+P2-7 | src/band-assign.tsx:86 | exit=1 | failed: A16 | 20261226-062822-128095-mut-P2-7.log
+    FAIL A16 a refused add says so, an unclear one asks the band, and one that landed reads as Added: timed out waiting for the words "Can't reach the server. Check your connection and try again." at http://localhost:64162/#/band/band_o8Lc1WfL9FqWWuGAiBciEA
+P2-8 | src/band-assign.tsx:73 | exit=1 | failed: A27 | 20261226-064245-128661-mut-P2-8.log
+    FAIL A27 an add to a band Sam left on another phone is refused in words, though another band holds the setlist: timed out waiting for the words "The band didn't take the setlist. Try again later." at http://localhost:56245/#/bands
+all eight together, committed check | exit=1 | failed: A3 A6 A16 A23 A26 A27, knock-ons A22 UI WORDS | 20261226-061030-127359-mut-all8.log
+
+ROUND 4 CLEAN RUN AND BUILD (src/ unchanged)
+npm run check:band-assign | exit=0 | 32 ok, 0 FAIL | 20261226-054320-126349-clean-draft.log
+npm run build | exit=0 | 20261226-055211-126883-build.log
+
+ROUND 3 PROOF (the seven findings at 5c351cbc)
 Check file: every run used scripts/check-band-assign.ts with git blob 3c2a309210f40b3bdaf81ff2bec59ce04412d2e5, the one in this commit. aabb754f was a local wip commit, now folded into this one.
 Before: the reviewer's runs at 5c351cbc gave exit 0, 25 ok, 0 FAIL for each of the 12 edits (cooks\state\verify-band-assign-setlist-pr303-findings.md).
 

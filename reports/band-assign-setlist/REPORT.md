@@ -20,7 +20,7 @@ Changes: band setlists add "+ Add setlist" and the add sheet for the creator, an
 ## Result
 
 The feature is built and committed on `cook/band-assign-setlist`. `check:band-assign` and the 10 other named commands exit 0
-on this laptop. CI Deep verify has not run, because this cook may not push.
+on this laptop. CI Deep verify passed at `b51489e5` (run 51925763760). It has not run on fix round 4, because this cook may not push.
 
 Every log named here is in `C:\Users\guard\cooks\runs\My-Lead-Sheet_band-assign-setlist_20261225-222717\tool-logs\`.
 
@@ -186,6 +186,62 @@ at a time, each in a scratch worktree at `aabb754f`. Logs are in
 - Not run: the full suite and `npm run verify`, as briefed. Nothing was pushed.
 - The reviewer's P3 nits and the `running` guard were left alone, as briefed.
 
+## Fix round 4 (2026-12-26)
+
+The check of `b51489e5` found eight more test gaps and no product bug. This round changes `scripts/check-band-assign.ts` and the
+paperwork in this folder. `git diff b51489e5 -- src worker package.json` is empty. The cases are in commit `ee231c55`.
+
+| Finding | Answer | Proof (`check:band-assign`) |
+|---|---|---|
+| P2-1 Other setlist rows are off while an add runs | FIXED in `ee231c55`, one assert added | A3 |
+| P2-2 Focus returns to the sheet after the builder closes | FIXED in `ee231c55`, asserted after Close and after Escape | A6 |
+| P2-3 Yes and Cancel are off while a remove runs | FIXED in `ee231c55`, one assert added, and one that both are on again after | A23 |
+| P2-4 A remove retry clears the old refusal words | FIXED in `ee231c55`, the retry is held and the confirm has no alert | A23 |
+| P2-5 Create new clears an earlier add refusal | FIXED in `ee231c55`, one step added at the end | A16 |
+| P2-6 A row both Added and blocked says Added alone | FIXED in `ee231c55`, new case | A26 |
+| P2-7 The band re-read never answers after a refused add | FIXED in `ee231c55`, one entry added to the list of refusals | A16 |
+| P2-8 A share in another band is not success | FIXED in `ee231c55`, new case | A27 |
+
+- **P2-7** leaves the re-read unanswered for the real 15 s limit, so the case also fails if that read loses its limit.
+- **P2-8** has Sam leave the second band through `/api/bands/leave` while the sheet is open, because no route deletes a band. Porch
+  Band holds "Porch set" the whole time. The case expects the refusal words, no share request and Porch Band's row unchanged.
+- **Fetch spy.** It has one new option, `hangs`, for a call that never answers. No existing assertion was removed or loosened.
+- **EDGE-CASES row.** `EC-next+6` is in `EDGE-CASES-row.md`. It still needs pasting into `cooks\EDGE-CASES.md`, which is outside this
+  cook's path jail.
+
+### Fails before, passes after
+
+The cases pass on the product at `b51489e5`, because that code was already right. The fail-before is the reviewer's eight edits, in
+scratch worktrees at `b51489e5`. Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-band-assign-setlist-fix_20261226-054123\tool-logs\`.
+
+| Finding | Edit | Where | Exit | The only failure | Log |
+|---|---|---|---|---|---|
+| P2-1 | drop `|| adding !== null` from the rows' `disabled` | `src/band-assign.tsx:246` | 1 | A3: every setlist row is off while the add runs | `20261226-061011-127341-mut-P2-1.log` |
+| P2-2 | `}, [covered]);` to `}, []);` | `src/band-assign.tsx:219` | 1 | A6: the focus is on the sheet after the builder's Close | `20261226-061535-127470-mut-P2-2.log` |
+| P2-3 | `busy={busy}` to `busy={false}` | `src/band-setlists.tsx:194` | 1 | A23: both buttons are off while the remove runs | `20261226-061845-127638-mut-P2-3.log` |
+| P2-4 | delete `setProblem("");` | `src/band-setlists.tsx:178` | 1 | A23: the retry clears the old words | `20261226-061958-127751-mut-P2-4.log` |
+| P2-5 | delete `setError("");` in `onCreate` | `src/band-assign.tsx:163` | 1 | A16: Create new clears the last refusal's words | `20261226-062536-127932-mut-P2-5.log` |
+| P2-6 | drop `added ? null :` before `shareBlock` | `src/band-assign.tsx:242` | 1 | A26: the Added row has no why line | `20261226-063117-128247-mut-P2-6.log` |
+| P2-7 | drop `caught.status === 0 \|\|` | `src/band-assign.tsx:86` | 1 | A16: the offline words when the re-read never answers | `20261226-062822-128095-mut-P2-7.log` |
+| P2-8 | `?.some(...)` to `?.length` | `src/band-assign.tsx:73` | 1 | A27: the refusal words | `20261226-064245-128661-mut-P2-8.log` |
+| **all eight** | the reviewer's own proof, exit 0 before this round | | **1** | A3, A6, A16, A23, A26 and A27, and knock-ons in A22, UI and WORDS | `20261226-061030-127359-mut-all8.log` |
+| **none** | **final check, product unchanged** (32 `ok`, 0 `FAIL`) | | **0** | none | `20261226-054320-126349-clean-draft.log` |
+| none | `npm run build` | | 0 | none | `20261226-055211-126883-build.log` |
+
+- The one-edit runs used a scratch copy of the check that stops after the target case and skips the layout measurements. The
+  all-eight run and the final check used the committed file, git blob `a2b0b371`.
+- With all eight edits in, A16 stops at P2-7 before it reaches P2-5, and A23 stops at P2-3 before P2-4. The one-edit runs prove those two.
+- The P2-2 edit stops A6 at the Close step, so no edit here proves the Escape step alone.
+- A first batch ran three checks at once beside another session's tests. The laptop ran out of CPU and memory, and four runs failed
+  in setup, before any case. That batch was stopped and none of its runs (`mut-` logs from `0552` to `0605`) is proof. The runs above
+  went two at a time.
+- P2-8 ran twice. In the first run A27 failed as meant, and A11 failed too (`20261226-063259-128341-mut-P2-8.log`). A11 runs before any
+  add, so the edit cannot reach it, and it passed in the rerun shown above. A11 looks for "No setlists yet." as soon as the button shows,
+  without waiting for the words, so it can miss on a loaded machine. It is an older case and was left alone.
+- A second all-eight run (`20261226-064056-128583-mut-all8.log`) was stopped partway because the first had already given the answer.
+- Not run: the full suite and `npm run verify`, as briefed. Nothing was pushed. The reviewer's three code nits were left alone, and the
+  paperwork nit is fixed in the EVIDENCE table.
+
 ## Decisions the brief left open
 
 - **Create new saves an empty setlist into the band.** Save closes the builder and adds the setlist at once, as plan 5.10
@@ -290,7 +346,9 @@ Screenshots are in `C:\Users\guard\cooks\reports\band-assign-setlist-shots\`. I 
 | Assign, follow edits, create new | check:band-assign A3, A4, A6, A7 | PASS | `tool-logs\20261226-001354-113360-final-3.log` |
 | Remove, refusals, account switch | check:band-assign A5, A9, A10, A12, A13 | PASS | `tool-logs\20261226-001354-113360-final-3.log` |
 | Nothing else broke, on this laptop | A14, the 10 other named commands, UI cases | PASS | "Named commands" table above |
-| Nothing else broke, full set | CI Deep verify | UNPROVEN (needs a push, which this cook may not do) | none |
+| Nothing else broke, full set, at `b51489e5` | CI Deep verify | PASS | GitHub run 51925763760 |
+| Nothing else broke, full set, at the fix round 4 commit | CI Deep verify | UNPROVEN (needs a push, which this cook may not do). Only the check file and this folder changed. | none |
 | Fix round 1: P2-1 and P2-2 have cases that fail when the code breaks | check:band-assign A15 to A18 and WORDS, six breaks, build | PASS | "Fix round 1" tables above |
 | Fix round 2: P2-1 and P2-2 have cases that fail when the code breaks | check:band-assign A19 and A20, three breaks, build | PASS | "Fix round 2" tables above |
 | Fix round 3: P2-1 to P2-7 have cases that fail when the code breaks | check:band-assign A3, A16 and A21 to A25, 12 breaks, 3 clean runs, build | PASS | "Fix round 3" tables above |
+| Fix round 4: P2-1 to P2-8 have cases that fail when the code breaks | check:band-assign A3, A6, A16, A23, A26 and A27, 8 edits alone and together, build | PASS | "Fix round 4" tables above |

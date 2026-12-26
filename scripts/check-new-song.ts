@@ -963,7 +963,7 @@ async function phoneChecks(site: Site, base: string, origin: string) {
   };
   const setTiming = async (length: string, bpm: string, time: string) => {
     await showTiming();
-    await fill("Length (m:ss)", length, timingSheet);
+    for (const [i, part] of ["Min", "Sec"].entries()) await fill(part, length.split(":")[i], timingSheet);
     await fill("BPM", bpm, timingSheet);
     await fill("Time signature", time, timingSheet);
     await tapIn(timingSheet, "Save");
@@ -971,7 +971,7 @@ async function phoneChecks(site: Site, base: string, origin: string) {
   };
   const timingShown = async () => {
     await showTiming();
-    const shown = [await value("Length (m:ss)", timingSheet), await value("BPM", timingSheet), await value("Time signature", timingSheet)];
+    const shown = [`${await value("Min", timingSheet)}:${await value("Sec", timingSheet)}`, await value("BPM", timingSheet), await value("Time signature", timingSheet)];
     await tapIn(timingSheet, "Cancel");
     return shown;
   };

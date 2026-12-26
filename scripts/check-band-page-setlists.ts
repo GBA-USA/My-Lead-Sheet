@@ -6,7 +6,7 @@ import { APP_NAME } from "../src/data-kinds.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { BAND_SECTION_NAMES, bandPageReady, bandSectionNames, bandSectionSelected, inviteShown, openBandSection } from "./nav-band.ts";
+import { BAND_SECTION_NAMES, bandPageReady, bandSectionNames, bandSectionSelected, closeBandInvite, inviteShown, openBandSection } from "./nav-band.ts";
 import { leaveScreen } from "./nav-shell.ts";
 
 /**
@@ -291,18 +291,18 @@ try {
     await app.until(`${bandSectionSelected(tides.bandId, "Setlists")} && ${page(tides.bandId)}.querySelectorAll(".band-setlists .band-setlist-row").length === 2`, "unknown ?s= shows Setlists", 15000);
   });
 
-  await check("P9 &invite=1 opens invite view via nav-band helpers and closes back", async () => {
+  await check("P9 &invite=1 opens invite sheet via nav-band helpers and closes back", async () => {
     await goBand(samsBand, `#/band/${samsBand}?invite=1`);
-    await app.until(inviteShown(), "invite view opened by ?invite=1", 15000);
+    await app.until(inviteShown(), "invite sheet opened by ?invite=1", 15000);
     await app.until(`!!document.querySelector(".codes-qr svg")`, "QR code rendered for creator", 15000);
-    await app.click("Back", page(samsBand));
-    await app.until(`!(${inviteShown()}) && ${bandSectionSelected(samsBand, "Setlists")}`, "Back closes invite view to Setlists", 15000);
-    assert.equal(await site.evaluate<boolean>(`location.hash.includes("invite=1")`), false, "invite=1 cleared from hash on Back");
+    await closeBandInvite(site);
+    await app.until(`!(${inviteShown()}) && ${bandSectionSelected(samsBand, "Setlists")}`, "Close dismisses invite sheet to Setlists", 15000);
+    assert.equal(await site.evaluate<boolean>(`location.hash.includes("invite=1")`), false, "invite=1 cleared from hash on Close");
 
     await goBand(samsBand, `#/band/${samsBand}?s=members&invite=1`);
-    await app.until(inviteShown(), "invite view opened by ?s=members&invite=1", 15000);
-    await app.click("Back", page(samsBand));
-    await app.until(`!(${inviteShown()}) && ${bandSectionSelected(samsBand, "Members")}`, "Back returns to Members", 15000);
+    await app.until(inviteShown(), "invite sheet opened by ?s=members&invite=1", 15000);
+    await closeBandInvite(site);
+    await app.until(`!(${inviteShown()}) && ${bandSectionSelected(samsBand, "Members")}`, "Close returns to Members", 15000);
     assert.equal(await site.evaluate<string>("location.hash"), `#/band/${samsBand}?s=members`, "hash returns to Members without invite=1");
   });
 
@@ -538,12 +538,12 @@ try {
     }
   });
 
-  await check("G1 &invite=1 for a member who is not the creator says who can invite, and Back returns to Setlists", async () => {
+  await check("G1 &invite=1 for a member who is not the creator says who can invite, and Close returns to Setlists", async () => {
     await goBand(tides.bandId, `#/band/${tides.bandId}?invite=1`);
-    await app.until(`${inviteShown()} && ${page(tides.bandId)}.textContent.includes("Only Terry Bass can invite to this band. Ask them for the link.")`, "who can invite", 15000);
+    await app.until(`${inviteShown()} && (document.querySelector(".band-invite-sheet")?.textContent ?? "").includes("Only Terry Bass can invite to this band. Ask them for the link.")`, "who can invite", 15000);
     assert.equal(await site.evaluate<number>(`document.querySelectorAll(".codes-qr").length`), 0, "no QR code for a member who can't invite");
-    await app.click("Back", page(tides.bandId));
-    await app.until(`!(${inviteShown()}) && ${bandSectionSelected(tides.bandId, "Setlists")}`, "Back closes to Setlists", 15000);
+    await closeBandInvite(site);
+    await app.until(`!(${inviteShown()}) && ${bandSectionSelected(tides.bandId, "Setlists")}`, "Close returns to Setlists", 15000);
     assert.equal(await site.evaluate<string>("location.hash"), `#/band/${tides.bandId}`, "invite=1 is gone from the address");
   });
 

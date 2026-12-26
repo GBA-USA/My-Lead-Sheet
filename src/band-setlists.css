@@ -53,6 +53,92 @@
   color: var(--text-dim);
 }
 
+.band-setlist-by {
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+.band-assign-open {
+  justify-self: start;
+}
+
+/* The list scrolls inside the sheet, so the title and Close stay on screen with any number of setlists. */
+.band-assign {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
+.band-assign-list {
+  display: grid;
+  gap: 8px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.band-assign-new,
+.band-assign-row {
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px;
+  text-align: left;
+  color: var(--text);
+  background: var(--surface);
+  border: var(--control-border);
+  border-radius: 12px;
+  font: inherit;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.band-assign-new {
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.band-assign-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  align-items: center;
+}
+
+.band-assign-name {
+  font-weight: 700;
+}
+
+.band-assign-count,
+.band-assign-state,
+.band-assign-why {
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+.band-assign-state {
+  grid-area: 1 / 2 / span 2;
+}
+
+.band-assign-why {
+  grid-column: 1 / -1;
+}
+
+.band-assign-new:disabled,
+.band-assign-row:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.band-assign-new:focus-visible,
+.band-assign-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .band-setlists-empty {
   margin: 0;
   color: var(--text-dim);

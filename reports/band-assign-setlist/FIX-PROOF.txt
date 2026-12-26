@@ -1,3 +1,47 @@
 CHECK=check:band-assign
 CLASS=state-machine
-WHY=Both findings are missing tests, not product bugs, so check:band-assign exits 0 at 61fe6b17 and at the fix and a before/after run reads holds=False. The fail-before is the reviewer's own two breaks: each exited 0 on the old check and now exits 1. Breaking src/band-assign.tsx:147 fails A19 (tool-logs/20261226-024821-2048-mut-m1.log), breaking src/band-setlists.tsx:90 fails A20 (20261226-024821-2047-mut-m2.log), and dropping the clear when the sheet opens fails A19 (20261226-024822-2084-mut-m3.log). Unbroken, 25 ok and 0 FAIL (20261226-025020-802-final.log). Neither branch can now be lost without a red check.
+WHY=All seven findings are missing tests, not product bugs, so check:band-assign exits 0 at 5c351cbc and at the fix and a before/after run reads holds=False. The fail-before is the reviewer's 12 edits, each applied alone to src/ in a scratch worktree at aabb754f. Each one exits 1 and fails the case aimed at it. Unbroken, 3 runs in a row and the build exit 0. src/ is the same as at 5c351cbc.
+
+Check file: every run used scripts/check-band-assign.ts with git blob 3c2a309210f40b3bdaf81ff2bec59ce04412d2e5, the one in this commit. aabb754f was a local wip commit, now folded into this one.
+Before: the reviewer's runs at 5c351cbc gave exit 0, 25 ok, 0 FAIL for each of the 12 edits (cooks\state\verify-band-assign-setlist-pr303-findings.md).
+
+Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-band-assign-setlist-fix-third_20261226-033341\tool-logs\
+
+MUTATIONS (npm run check:band-assign, one edit each)
+P2-1 retryClears src/band-assign.tsx:124 | delete setError(""); in add | exit=1 | failed: A16 | 20261226-034048-351-m3-retryClears.log
+    FAIL A16 a refused add says so, an unclear one asks the band, and one that landed reads as Added: the last refusal's words are gone once an add lands + actual - expected  + 'You switched accounts. Nothing was added.' - ''
+P2-2 createDisabled src/band-assign.tsx:236 | drop disabled={adding !== null} from Create new | exit=1 | failed: A3 | 20261226-034052-371-m3-createDisabled.log
+    FAIL A3 one tap adds: one share, the row here, and the row on the member's phone when it comes back: Create new is off while the add runs  false !== true
+P2-3 blockedReason src/band-assign.tsx:79 | if (!me && block) return | exit=1 | failed: A24 | 20261226-034513-1019-m3-blockedReason.log
+    FAIL A24 a new setlist that gets a Private song while its add is on the way says why it can't be added: timed out waiting for the words "Can't be added: it has a song someone shared with you as Private." at http://localhost:60110/#/band/band_oxV9urjKFD_CnOHgi2-PmA
+P2-4 editHeld src/band-setlists.tsx:316 | held={[]} on the edit builder | exit=1 | failed: A25 | 20261226-034101-436-m3-editHeld.log
+    FAIL A25 Edit from the band page shows a band song by its title: timed out waiting for the band song's title, Fire Away at http://localhost:50509/#/band/band_CMjU5zTf5MW2QNpzrzUv9g
+P2-5 removeNoTimeout src/band-setlists.tsx:180 | api( for read( in the remove | exit=1 | failed: A23 | 20261226-034521-1066-m3-removeNoTimeout.log
+    FAIL A23 a remove whose reply never comes gives up with the offline words, and Try again finishes it: timed out waiting for the offline words once the 15 s limit is past at http://localhost:64749/#/band/band_eH7UXiYEiK1tHrPPlIU_XQ
+P2-6 noticeOnSheet src/band-setlists.tsx:276 | onOpen={() => {}} | exit=1 | failed: A22 | 20261226-034730-1126-m3-noticeOnSheet.log
+    FAIL A22 the Added or Removed line goes when a setlist or the add sheet opens: no old Removed line behind the add sheet + actual - expected  + 'Removed Friday set.' - ''
+P2-6 noticeOnRow src/band-setlists.tsx:292 | delete setNotice(""); in the row's open | exit=1 | failed: A22 | 20261226-034742-1157-m3-noticeOnRow.log
+    FAIL A22 the Added or Removed line goes when a setlist or the add sheet opens: no old Added line after opening a setlist + actual - expected  + 'Added Friday set.' - ''
+P2-7 sheetFocus src/band-assign.tsx:218 | delete the sheet's focus call | exit=1 | failed: A21 | 20261226-034941-1248-m3-sheetFocus.log
+    FAIL A21 the sheet takes the focus, keeps Tab inside, closes on its backdrop and hands the focus back; Edit closes the row menu: opening the sheet moves the focus into it
+P2-7 tabTrap src/band-assign.tsx:222 | onKeyDown={false ? trapTab : undefined} | exit=1 | failed: A21 | 20261226-035132-1321-m3-tabTrap.log
+    FAIL A21 the sheet takes the focus, keeps Tab inside, closes on its backdrop and hands the focus back; Edit closes the row menu: Tab goes through the sheet and round to its first button + actual - expected    [     'Close',     'Create new',
+P2-7 backdrop src/band-assign.tsx:221 | delete the backdrop's onClick | exit=1 | failed: A21 | 20261226-035105-1290-m3-backdrop.log
+    FAIL A21 the sheet takes the focus, keeps Tab inside, closes on its backdrop and hands the focus back; Edit closes the row menu: timed out waiting for a tap on the backdrop to close the sheet at http://localhost:49196/#/band/band_jnzsnGR5I-jP1e51fmw81A
+P2-7 closeFocus src/band-assign.tsx:117 | delete the focus line in close | exit=1 | failed: A21 | 20261226-034915-1217-m3-closeFocus.log
+    FAIL A21 the sheet takes the focus, keeps Tab inside, closes on its backdrop and hands the focus back; Edit closes the row menu: the focus is back on + Add setlist
+P2-7 editClosesMenu src/band-setlists.tsx:165 | delete close(); before onEdit() | exit=1 | failed: A21 | 20261226-035257-1352-m3-editClosesMenu.log
+    FAIL A21 the sheet takes the focus, keeps Tab inside, closes on its backdrop and hands the focus back; Edit closes the row menu: Edit closes the row menu  true !== false
+
+CLEAN RUNS (src/ unchanged, one after another)
+run 1 | exit=0 | 30 ok, 0 FAIL | 20261226-034514-1048-clean-1.log
+run 2 | exit=0 | 30 ok, 0 FAIL | 20261226-034656-1095-clean-2.log
+run 3 | exit=0 | 30 ok, 0 FAIL | 20261226-034835-1186-clean-3.log
+
+BUILD
+npm run build | exit=0 | 20261226-034505-992-build.log
+
+ROUND 2 PROOF (P2-1 and P2-2 of the 61fe6b17 verify, logs in the fix-deep run folder)
+src/band-assign.tsx:147 broken fails A19 (20261226-024821-2048-mut-m1.log)
+src/band-setlists.tsx:90 broken fails A20 (20261226-024821-2047-mut-m2.log)
+the clear on opening the sheet dropped fails A19 (20261226-024822-2084-mut-m3.log)

@@ -25,6 +25,9 @@ import { bandPageReady, openBandSection } from "./nav-band.ts";
  * A15 each refused remove and its retry.       A16 a refused or unclear add asks the band itself.
  * A17 the builder's code held, then blocked.    A18 a row whose sharer left the band.
  * A19 an add refused after its sheet closed.   A20 a first band view read that failed is tried again.
+ * A21 the sheet's keyboard and backdrop, Edit.  A22 the "Added" and "Removed" line goes on the next step.
+ * A23 a remove whose reply never comes.        A24 a setlist blocked while its add is on the way.
+ * A25 Edit names a band's song by its title.
  * WORDS every line the two files can say was on a screen in this run.
  * UI  360/390/768/1024/1280 px, light and dark. `SHOTS=<dir>` also saves each state as a PNG.
  */
@@ -86,14 +89,15 @@ function linesOf(file: string) {
 }
 
 /**
- * Each new page logs its API calls and can drop a reply after it landed, refuse a path, or hold one until released. A
+ * Each new page logs its API calls and can drop a reply after it landed, refuse a path, or hold one until released: the
+ * call before it is sent (`__gate`), or its reply after it landed (`__late`). A
  * refusal can let the write land first (`lands`), keep to one band (`only`), and set the refusals that follow it (`then`). A
  * held call looks for its refusal once released, so a test can refuse it after the page has moved on.
  */
 const SPY = `(() => {
   const real = window.fetch.bind(window);
   window.__calls = [];
-  window.__lose = null; window.__refuse = {}; window.__gate = null; window.__release = () => {};
+  window.__lose = null; window.__refuse = {}; window.__gate = null; window.__late = null; window.__release = () => {};
   window.fetch = async (input, init) => {
     const path = new URL(typeof input === "string" ? input : (input.url ?? String(input)), location.href).pathname;
     window.__calls.push({ path, body: typeof init?.body === "string" ? init.body : "" });
@@ -105,6 +109,7 @@ const SPY = `(() => {
       return new Response(JSON.stringify({ error: refusal.reason }), { status: refusal.status, headers: { "content-type": "application/json" } });
     }
     const reply = await real(input, init);
+    if (window.__late === path) await new Promise((done) => (window.__release = done));
     if (window.__lose === path) { window.__lose = null; throw new TypeError("Failed to fetch"); }
     return reply;
   };
@@ -211,10 +216,12 @@ try {
   };
   /** Ends whatever a failed case left open, so the next case starts clean. */
   const fresh = async (bandId: string) => {
-    await site.evaluate(`window.__refuse = {}; window.__lose = null; window.__gate = null; window.__release(); void 0`);
+    await site.evaluate(`window.__refuse = {}; window.__lose = null; window.__gate = null; window.__late = null; window.__release(); void 0`);
     for (const left of [BUILDER, SHEET]) await site.evaluate(`${left}?.querySelector(".account-close")?.click()`);
     await sam.openBand(bandId);
   };
+  /** The words under "+ Add setlist" once its sheet is closed, or "". */
+  const underAdd = (bandId: string) => site.evaluate<string>(`(() => { const next = ${ADD(bandId)}?.nextElementSibling; return next?.getAttribute("role") === "alert" ? next.textContent.trim() : ""; })()`);
   type SheetRow = { name: string; count: string; state: string; why: string; off: boolean };
   const sheetRows = () =>
     site.evaluate<SheetRow[]>(`[...(${SHEET}?.querySelectorAll(".band-assign-row") ?? [])].map((b) => {
@@ -384,6 +391,7 @@ try {
     await tapOwn("Bar set");
     await app.until(`window.__calls.some((c) => c.path === ${js(SHARE)})`, "the share request", 15000);
     assert.equal((await sheetRows()).find((row) => row.name === "Bar set")?.state, "Adding…", "the row says Adding… while it runs");
+    assert.equal(await site.evaluate<boolean>(`${SHEET}.querySelector(".band-assign-new").disabled`), true, "Create new is off while the add runs");
     await site.evaluate(`window.__gate = null; window.__release(); void 0`);
     await said("Added Bar set.");
     assert.equal(await site.evaluate<boolean>(`!!${SHEET}`), false, "the sheet closed");
@@ -681,6 +689,7 @@ try {
     await refuse({ [SHARE]: { ...no, lands: true } });
     await tapOwn("Late set");
     await said("Added Late set.");
+    assert.equal(await underAdd(porch), "", "the last refusal's words are gone once an add lands");
     await refuse({});
     await sam.untilRows(porch, [...before, "Late set"], "Sam's band page after the add");
     assert.equal((await lib(porch, sam)).setlists.filter((row) => row.localId === 902).length, 1, "one band row");
@@ -733,7 +742,7 @@ try {
   await check("A19 an add refused after its sheet closed says so under the button; opening the sheet again clears it", async () => {
     await fresh(side);
     const before = (await lib(side)).setlists;
-    const under = () => site.evaluate<string>(`(() => { const next = ${ADD(side)}?.nextElementSibling; return next?.getAttribute("role") === "alert" ? next.textContent.trim() : ""; })()`);
+    const under = () => underAdd(side);
     await openSheet(side);
     await forget();
     await site.evaluate(`void (window.__gate = ${js(SHARE)})`);
@@ -778,6 +787,76 @@ try {
     await ownRow(side, "Porch set");
   });
 
+  await check("A21 the sheet takes the focus, keeps Tab inside, closes on its backdrop and hands the focus back; Edit closes the row menu", async () => {
+    await fresh(side);
+    await ownRow(side, "Porch set");
+    const at = () =>
+      site.evaluate<string>(`(() => { const el = document.activeElement; return !${SHEET}?.contains(el) ? "outside the sheet" : el === ${SHEET} ? "the sheet" : (el.getAttribute("aria-label") ?? el.querySelector(".band-assign-name")?.textContent ?? el.textContent).trim(); })()`);
+    const tab = async (back = false) => {
+      for (const type of ["rawKeyDown", "keyUp"]) await site.send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: back ? 8 : 0 });
+      return at();
+    };
+    await site.evaluate(`${ADD(side)}.focus()`);
+    await openSheet(side);
+    await settle();
+    assert.notEqual(await at(), "outside the sheet", "opening the sheet moves the focus into it");
+    const stops = ["Close", "Create new", ...(await sheetRows()).filter((row) => !row.off).map((row) => row.name)];
+    const walked: string[] = [];
+    for (let i = 0; i <= stops.length; i += 1) walked.push(await tab());
+    assert.deepEqual(walked, [...stops, "Close"], "Tab goes through the sheet and round to its first button");
+    assert.equal(await tab(true), stops.at(-1), "Shift+Tab from the first button goes to the last");
+    const spot = { x: 195, y: 20 };
+    assert.ok(await site.evaluate<boolean>(`document.elementFromPoint(${spot.x}, ${spot.y}) === ${SHEET}.parentElement`), "a spot on the backdrop, outside the sheet");
+    for (const type of ["mousePressed", "mouseReleased"]) await site.send("Input.dispatchMouseEvent", { type, ...spot, button: "left", clickCount: 1 });
+    await app.until(`!${SHEET}`, "a tap on the backdrop to close the sheet");
+    assert.ok(await site.evaluate<boolean>(`document.activeElement === ${ADD(side)}`), "the focus is back on + Add setlist");
+    await menuOf(side, "Porch set");
+    await app.click("Edit", `document.querySelector(".hold-menu")`);
+    await app.until(`!!${BUILDER}`, "the builder", 15000);
+    const menuLeft = () => site.evaluate<boolean>(`!!document.querySelector(".hold-menu")`);
+    assert.equal(await menuLeft(), false, "Edit closes the row menu");
+    await site.evaluate(`${BUILDER}.querySelector(".setlist-builder-close").click()`);
+    await app.until(`!${BUILDER}`, "the builder to close");
+    assert.equal(await menuLeft(), false, "no row menu after the builder");
+    assert.ok(await site.evaluate<boolean>(`document.activeElement === ${ITEM(side, "Porch set")}`), "the focus is back on the row");
+  });
+
+  await check("A22 the Added or Removed line goes when a setlist or the add sheet opens", async () => {
+    await fresh(side);
+    const notice = () => app.text(".band-setlists-notice");
+    await assign(side, "Friday set");
+    await sam.untilRows(side, ["Porch set", "Friday set"], "Sam's band page");
+    await site.evaluate(`${ITEM(side, "Porch set")}.click()`);
+    await app.until(`!!${sam.page(side)}.querySelector(".shared-setlist-open h3")`, "Porch set's view", 15000);
+    await app.click("Back", `${sam.page(side)}.querySelector(".shared-setlist-open")`);
+    await sam.untilRows(side, ["Porch set", "Friday set"], "back on the band page");
+    assert.equal(await notice(), "", "no old Added line after opening a setlist");
+    await remove(side, "Friday set");
+    await said("Removed Friday set.");
+    await openSheet(side);
+    assert.equal(await notice(), "", "no old Removed line behind the add sheet");
+    await closeSheet();
+    assert.equal(await notice(), "", "nor once it closes");
+  });
+
+  await check("A23 a remove whose reply never comes gives up with the offline words, and Try again finishes it", async () => {
+    await fresh(side);
+    const MENU = `document.querySelector(".hold-menu")`;
+    const before = await sam.rows(side);
+    await openRemove(side, "Porch set");
+    await site.evaluate(`void (window.__late = ${js(UNSHARE)})`);
+    await app.click(YES, MENU);
+    assert.deepEqual(await app.texts(".hold-menu button"), ["Removing…", "Cancel"], "the remove is on its way");
+    await app.until(`(${MENU}?.querySelector("[role=alert]")?.textContent ?? "").trim() === ${js(OFFLINE)}`, "the offline words once the 15 s limit is past", 20000);
+    assert.deepEqual(await app.texts(".hold-menu button"), ["Try again", "Cancel"], "the button offers another try");
+    assert.deepEqual(await sam.rows(side), before, "the row is still there");
+    await site.evaluate(`window.__late = null; window.__release(); void 0`);
+    await app.click("Try again", MENU);
+    await said("Removed Porch set.");
+    await sam.untilRows(side, before.filter((name) => name !== "Porch set"), "Sam's band page after the retry");
+    assert.ok(!(await lib(side, sam)).setlists.some((row) => row.localId === 901), "gone from Side Band");
+  });
+
   await check("UI the sheet with 30 setlists scrolls inside itself", async () => {
     await stock(`for (let i = 1; i <= 26; i += 1) lib.setlists.push({ id: 1000 + i, name: i === 26 ? "Zydeco and swamp pop for the long Sunday afternoon porch party" : "Set " + i, songIds: [1] })`);
     await sam.openBand(porch);
@@ -788,6 +867,49 @@ try {
     const box = await site.evaluate<{ close: boolean; last: boolean }>(`(() => { const seen = (el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }; return { close: seen(${SHEET}.querySelector(".account-close")), last: seen(${ROW("Zydeco and swamp pop for the long Sunday afternoon porch party")}) }; })()`);
     assert.deepEqual(box, { close: true, last: true }, "the last row is reachable with Close still on screen");
     await closeSheet();
+  });
+
+  await check("A24 a new setlist that gets a Private song while its add is on the way says why it can't be added", async () => {
+    await fresh(porch);
+    const before = (await lib(porch)).setlists;
+    await openSheet(porch);
+    await site.evaluate(`${SHEET}.querySelector(".band-assign-new").click()`);
+    await app.until(`!!${BUILDER}`, "the builder", 15000);
+    await nameIn("Loud set");
+    await forget();
+    await site.evaluate(`void (window.__gate = "/api/bands")`);
+    await app.click("Save", BUILDER);
+    await app.until(`window.__calls.some((c) => c.path === "/api/bands")`, "the add in flight", 15000);
+    // Create new saves a name alone, so the song someone shared as Private comes from another tab of this phone.
+    await site.evaluate(`(() => {
+      const tab = document.body.appendChild(document.createElement("iframe"));
+      const kept = tab.contentWindow.localStorage;
+      const lib = JSON.parse(kept.getItem(${js(LIB)}));
+      lib.setlists.find((item) => item.name === "Loud set").songIds.push(950);
+      kept.setItem(${js(LIB)}, JSON.stringify(lib));
+      tab.remove();
+    })()`);
+    await site.evaluate(`window.__gate = null; window.__release(); void 0`);
+    await problem("Can't be added: it has a song someone shared with you as Private.");
+    assert.equal((await sent(SHARE)).length, 0, "nothing was sent");
+    assert.deepEqual((await lib(porch)).setlists, before, "the band is as it was");
+    await closeSheet();
+  });
+
+  await check("A25 Edit from the band page shows a band song by its title", async () => {
+    const bandSong = ((await lib(porch, sam)).songs as { songId: string; localId?: number | null }[]).find((song) => song.localId === 1);
+    assert.ok(bandSong, "Porch Band holds Sam's song 1");
+    await stock(`lib.setlists.push({ id: 990, name: "Band mix", songIds: [], refs: [${js(`${porch}/${bandSong.songId}`)}] })`);
+    await sam.openBand(porch);
+    await assign(porch, "Band mix");
+    await ownRow(porch, "Band mix");
+    await menuOf(porch, "Band mix");
+    await app.click("Edit", `document.querySelector(".hold-menu")`);
+    await app.until(`${BUILDER}?.querySelectorAll("[data-builder-row]").length === 1`, "one song in the builder", 15000);
+    const title = seed.songs.find((song) => song.id === 1)!.title;
+    await app.until(`${BUILDER}?.querySelector("[data-builder-row] .song-title")?.textContent.trim() === ${js(title)}`, `the band song's title, ${title}`);
+    await site.evaluate(`${BUILDER}.querySelector(".setlist-builder-close").click()`);
+    await app.until(`!${BUILDER}`, "the builder to close");
   });
 
   await check("A13 an account switch with the sheet open shows and adds nothing of the first player's", async () => {

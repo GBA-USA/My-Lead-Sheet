@@ -115,6 +115,77 @@ time). Only the case aimed at failed. Logs are in
 - Not run: the full suite and `npm run verify`, as briefed. Nothing was pushed.
 - The reviewer's P3 nit, the `running` guard on remove, has no case. The brief says to touch nothing else.
 
+## Fix round 3 (2026-12-26)
+
+The check of `5c351cbc` found seven more test gaps and no product bug. This round changes `scripts/check-band-assign.ts` and
+the paperwork in this folder. `git diff 5c351cbc -- src worker package.json` is empty.
+
+| Finding | Answer | Proof |
+|---|---|---|
+| P2-1 A retry clears the old refusal words | FIXED, one assert added | A16 |
+| P2-2 Create new is off while an add runs | FIXED, one assert added | A3 |
+| P2-3 A block found while the add is on its way | FIXED, new case | A24 |
+| P2-4 Edit shows a band song by its title | FIXED, new case | A25 |
+| P2-5 A remove whose reply never comes | FIXED, new case | A23 |
+| P2-6 The Added or Removed line clears on the next step | FIXED, new case | A22 |
+| P2-7 Focus, Tab, backdrop, and Edit closing the menu | FIXED, new case | A21 |
+
+- **A21** opens the sheet, walks Tab through every control and round to the first, then goes back with Shift+Tab. It clicks the
+  backdrop and asserts the focus is on "+ Add setlist". Then it picks Edit from a row menu and asserts the menu is gone.
+- **A22** opens a setlist while "Added Friday set." shows, goes back, and asserts the line is gone. It does the same for "Removed
+  Friday set." by opening the add sheet.
+- **A23** lets the remove land and holds its reply for the real 15 s limit. It asserts the offline words, "Try again" and the row
+  still there. Then "Try again" removes it.
+- **A24 differs from the brief.** Create new saves a name with no songs, and the builder has no song picker before Save. So a
+  player cannot pick a Private song first. The case holds the add, puts the Private song in the new setlist from a second tab
+  of the same phone (an iframe that writes localStorage), then releases the add. It asserts "Can't be added: it has a song
+  someone shared with you as Private."
+- **A25** edits a setlist that holds one of the band's songs and asserts the song's title in the builder.
+- **Fetch spy.** It can now also hold a reply after the call has landed. No existing assertion was removed or loosened. A19's
+  helper for the words under the button moved up so A16 can use it.
+- **EDGE-CASES row.** `EC-next+5` is in `EDGE-CASES-row.md`. It still needs pasting into `cooks\EDGE-CASES.md`, which is outside
+  this cook's path jail.
+
+### Fails before, passes after
+
+The new cases pass on the old product code, because that code was already right. The fail-before is the reviewer's 12 edits, one
+at a time, each in a scratch worktree at `aabb754f`. Logs are in
+`C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-band-assign-setlist-fix-third_20261226-033341\tool-logs\`.
+
+| Finding | Edit | Where | Exit | Failed | Log |
+|---|---|---|---|---|---|
+| P2-1 | delete `setError("");` in `add` | `src/band-assign.tsx:124` | 1 | A16 | `20261226-034048-351-m3-retryClears.log` |
+| P2-2 | drop `disabled={adding !== null}` from Create new | `src/band-assign.tsx:236` | 1 | A3 | `20261226-034052-371-m3-createDisabled.log` |
+| P2-3 | `if (!me && block) return` | `src/band-assign.tsx:79` | 1 | A24 | `20261226-034513-1019-m3-blockedReason.log` |
+| P2-4 | `held={[]}` on the edit builder | `src/band-setlists.tsx:316` | 1 | A25 | `20261226-034101-436-m3-editHeld.log` |
+| P2-5 | `api(` for `read(` in the remove | `src/band-setlists.tsx:180` | 1 | A23 | `20261226-034521-1066-m3-removeNoTimeout.log` |
+| P2-6 | `onOpen={() => {}}` | `src/band-setlists.tsx:276` | 1 | A22 | `20261226-034730-1126-m3-noticeOnSheet.log` |
+| P2-6 | delete `setNotice("");` in the row's `open` | `src/band-setlists.tsx:292` | 1 | A22 | `20261226-034742-1157-m3-noticeOnRow.log` |
+| P2-7 | delete the sheet's focus call | `src/band-assign.tsx:218` | 1 | A21 | `20261226-034941-1248-m3-sheetFocus.log` |
+| P2-7 | `onKeyDown={false ? trapTab : undefined}` | `src/band-assign.tsx:222` | 1 | A21 | `20261226-035132-1321-m3-tabTrap.log` |
+| P2-7 | delete the backdrop's `onClick` | `src/band-assign.tsx:221` | 1 | A21 | `20261226-035105-1290-m3-backdrop.log` |
+| P2-7 | delete the focus line in `close` | `src/band-assign.tsx:117` | 1 | A21 | `20261226-034915-1217-m3-closeFocus.log` |
+| P2-7 | delete `close();` before `onEdit()` | `src/band-setlists.tsx:165` | 1 | A21 | `20261226-035257-1352-m3-editClosesMenu.log` |
+| **none** | **final check, run 1** (30 `ok`, 0 `FAIL`) | | **0** | none | `20261226-034514-1048-clean-1.log` |
+| **none** | **final check, run 2** (30 `ok`, 0 `FAIL`) | | **0** | none | `20261226-034656-1095-clean-2.log` |
+| **none** | **final check, run 3** (30 `ok`, 0 `FAIL`) | | **0** | none | `20261226-034835-1186-clean-3.log` |
+| none | `npm run build` | | 0 | none | `20261226-034505-992-build.log` |
+
+- On the old check, the reviewer's runs of the same edits each gave exit 0, 25 `ok`, 0 `FAIL`.
+- `aabb754f` was a local wip commit, now folded into the commit that adds this section. Every run above used the same check
+  file as this commit, git blob `3c2a3092`.
+- FIX-PROOF.txt has the failing line of each run.
+- **Paperwork path.** The runner rule names `reports/mlsb-ux-band-assign-setlist-fix-third/`. The brief's diff rule allows only
+  this folder, so the committed files are here and uncommitted copies are at the runner path.
+- The first draft of A25 was red once (`20261226-033615-1008-assign-1.log`). It gave its setlist an id another case had
+  probably used already. With id 990 it passes.
+- The three clean runs ran one after another, with two mutation runs going at the same time in scratch worktrees.
+- A first batch ran five checks at once and overloaded the laptop, so it was stopped. Three proofs come from it (the edits of
+  P2-1, P2-2 and P2-4). Each failed only the assertion aimed at it. Its one finished clean run also passed
+  (`20261226-034055-400-clean-1.log`) and is not counted above. Its empty logs are the stopped runs.
+- Not run: the full suite and `npm run verify`, as briefed. Nothing was pushed.
+- The reviewer's P3 nits and the `running` guard were left alone, as briefed.
+
 ## Decisions the brief left open
 
 - **Create new saves an empty setlist into the band.** Save closes the builder and adds the setlist at once, as plan 5.10
@@ -222,3 +293,4 @@ Screenshots are in `C:\Users\guard\cooks\reports\band-assign-setlist-shots\`. I 
 | Nothing else broke, full set | CI Deep verify | UNPROVEN (needs a push, which this cook may not do) | none |
 | Fix round 1: P2-1 and P2-2 have cases that fail when the code breaks | check:band-assign A15 to A18 and WORDS, six breaks, build | PASS | "Fix round 1" tables above |
 | Fix round 2: P2-1 and P2-2 have cases that fail when the code breaks | check:band-assign A19 and A20, three breaks, build | PASS | "Fix round 2" tables above |
+| Fix round 3: P2-1 to P2-7 have cases that fail when the code breaks | check:band-assign A3, A16 and A21 to A25, 12 breaks, 3 clean runs, build | PASS | "Fix round 3" tables above |

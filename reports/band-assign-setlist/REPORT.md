@@ -24,6 +24,57 @@ on this laptop. CI Deep verify has not run, because this cook may not push.
 
 Every log named here is in `C:\Users\guard\cooks\runs\My-Lead-Sheet_band-assign-setlist_20261225-222717\tool-logs\`.
 
+## Fix round 1 (2026-12-26)
+
+The check of `6b00271f` failed on two test gaps. It found no product bug, and the new cases found none either, so this
+round changes `scripts/check-band-assign.ts` and this report only. No existing case was changed or removed.
+
+| Finding | Answer | Proof |
+|---|---|---|
+| P2-1 New remove refusals and the retry have no test | FIXED in `13b4fef3` and the commit that adds this section | `check:band-assign` A15 |
+| P2-2 Three other new branches have no test | FIXED in the same two commits | `check:band-assign` A16 (band re-read), A17 (builder note), A18 (sharer who left) |
+
+- **A15** refuses the remove with 401, 403 `not-yours`, 400 and 503. Each time it asserts the words, the "Try again" button,
+  the row and the band. Then "Try again" sends one request and one band row goes.
+- **A16** refuses the add with 400 and asserts "The band didn't take the setlist. Try again later." It also covers the
+  re-read answering 401, 503 or 403, an account switch mid-add, and a share that landed but answered 400, which reads as Added.
+- **A17** holds the builder's code, then blocks it. Both notes show, and Escape or Close goes back to the sheet.
+- **A18** has the sharer leave the band. The row says "Shared by someone who left the band" and has no menu.
+
+**So it cannot come back:** the new WORDS case notes every line the band page and its sheets show during the run. It fails
+and names any `WORDS` entry of `src/band-assign.tsx` or `src/band-setlists.tsx` that no case put on screen. A new refusal
+line without a case now fails the check. It proves a line was shown, not that it was right; A1 to A18 do that.
+
+### Fails before, passes after
+
+The product already behaved, so the new cases pass on the old product code. The proof that they bite is the WORDS case added
+alone to the old check, and one break of the product at a time under the final check. Logs are in
+`C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-band-assign-setlist-fix_20261226-014232\tool-logs\`.
+
+| Run | Exit | Failed | Log |
+|---|---|---|---|
+| Old check at `6b00271f` | 0 | none | `20261226-014341-447-base-band-assign.log` |
+| Old check at `6b00271f` plus the WORDS case only | 1 | WORDS, naming 9 lines (below) | `20261226-015011-591-guard-only2.log` |
+| **Final check, product unchanged** | **0** | none | `20261226-015211-55-full3.log` |
+| `removeWords` returns `""` where it said signed out, not yours or couldn't remove | 1 | A15, A16, WORDS | `20261226-015011-614-mut-words.log` |
+| Confirm button always "Yes, remove" | 1 | A15, A16, WORDS | `20261226-015211-56-mut-yes.log` |
+| Re-read block becomes `return null` | 1 | A16, WORDS | `20261226-015211-57-mut-reread.log` |
+| Re-read block becomes `return WORDS.refused` | 1 | A16 (re-read says signed out), WORDS | `20261226-015413-313-mut-noreread.log` |
+| Both builder notes render `null` | 1 | A17, WORDS | `20261226-015413-314-mut-note.log` |
+| `WORDS.gone` is `""` | 1 | A18, WORDS | `20261226-015413-316-mut-gone.log` |
+| `npm run build` | 0 | none | `20261226-015412-312-build.log` |
+
+- The 9 lines: `switched`, `refused`, `builderTitle`, `opening`, `notLoaded` in band-assign.tsx; `signedOut`, `notYours`,
+  `removeFailed`, `gone` in band-setlists.tsx.
+- The `return WORDS.refused` break stops A16 before its landed-share step, so no break here proves that one step alone.
+- A16 fails in the first two breaks only because A15 stopped before it removed its row.
+- The `removeWords` break ran on the check one line before final. That line keeps A17's words across a reload.
+- Earlier runs of the WORDS case (`014524-1998`, `014731-273`, `014836-385`, `015011-590`) were red from faults in the new
+  case itself, now fixed. They are not proof.
+- The WORDS case skips `offlineEmpty`, `opening` and `notLoaded` in band-setlists.tsx, which are older than this PR.
+  `check:band-page-setlists` covers `notLoaded`. I found no case there for the other two.
+- Not run: the full suite and `npm run verify`, as briefed. Nothing was pushed. The reviewer's P3 notes were left alone.
+
 ## Decisions the brief left open
 
 - **Create new saves an empty setlist into the band.** Save closes the builder and adds the setlist at once, as plan 5.10
@@ -129,3 +180,4 @@ Screenshots are in `C:\Users\guard\cooks\reports\band-assign-setlist-shots\`. I 
 | Remove, refusals, account switch | check:band-assign A5, A9, A10, A12, A13 | PASS | `tool-logs\20261226-001354-113360-final-3.log` |
 | Nothing else broke, on this laptop | A14, the 10 other named commands, UI cases | PASS | "Named commands" table above |
 | Nothing else broke, full set | CI Deep verify | UNPROVEN (needs a push, which this cook may not do) | none |
+| Fix round 1: P2-1 and P2-2 have cases that fail when the code breaks | check:band-assign A15 to A18 and WORDS, six breaks, build | PASS | "Fix round 1" tables above |

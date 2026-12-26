@@ -64,9 +64,8 @@ const LISTEN = `(() => {
     if (node.nodeType !== 1 && node.nodeType !== 3) return;
     const at = node.nodeType === 3 ? node.parentElement : node;
     const place = at?.closest(".band-page") ? "page" : at?.closest(".band-assign, .account-sheet:not([data-step])") ? "sheet" : null;
-    if (!place) return;
-    if (node.nodeType === 3) return void window.__said[place].add(node.data.trim());
-    if (node.getAttribute("aria-label")) window.__said[place].add(node.getAttribute("aria-label"));
+    const line = node.nodeType === 3 ? node.data : node.getAttribute("aria-label");
+    if (place && line) window.__said[place].add(line.trim());
     node.childNodes.forEach(hear);
   };
   new MutationObserver((changes) => changes.forEach((change) => (change.type === "characterData" ? [change.target] : change.addedNodes).forEach(hear)))
@@ -703,6 +702,7 @@ try {
       await app.until(`!${NOTE} && !!${SHEET}`, "Escape goes back to the sheet, not past it");
       await site.send("Network.setBlockedURLs", { urls: [code] });
       await site.send("Fetch.disable");
+      await keepSaid();
       await site.send("Page.reload");
       await app.library();
       await sam.openBand(porch);

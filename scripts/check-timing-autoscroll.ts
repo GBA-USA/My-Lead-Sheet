@@ -40,6 +40,7 @@ function assert(ok: unknown, message: string): asserts ok {
 const same = (got: unknown, want: unknown, what: string) => assert(js(got) === js(want), `${what}: got ${js(got)}, want ${js(want)}`);
 
 type App = typeof import("../src/song-data-editor.tsx") &
+  typeof import("../src/song-timing-form.tsx") &
   typeof import("../src/scroll-timing.ts") & {
     scrollPixelsPerSecond: typeof import("../src/music.ts").scrollPixelsPerSecond;
     createElement: (type: unknown, props?: object) => unknown;
@@ -49,6 +50,7 @@ type App = typeof import("../src/song-data-editor.tsx") &
 async function loadApp(): Promise<App> {
   const entry = `
     export * from "./src/song-data-editor.tsx";
+    export * from "./src/song-timing-form.tsx";
     export * from "./src/scroll-timing.ts";
     export { scrollPixelsPerSecond } from "./src/music.ts";
     export { createElement } from "react";

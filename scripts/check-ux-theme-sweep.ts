@@ -6,7 +6,7 @@ import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import { openMetronomeSheet, setMetronome } from "./metronome-page.ts";
-import { BAND_SECTION_NAMES, bandInviteButton, type BandSectionName, bandSectionSelected, inviteShown } from "./nav-band.ts";
+import { BAND_SECTION_NAMES, type BandSectionName, bandSectionSelected, inviteShown } from "./nav-band.ts";
 
 /**
  * U8, the theme sweep (UX-PLAN U8). One case per pass condition, named by its text. The walk visits every route in the
@@ -592,7 +592,7 @@ try {
     ...([...BAND_SECTION_NAMES, "Songs", "Gigs"] as BandSectionName[]).map(sectionStop),
     { name: "band Setlists in Shared with me", hash: `#/setlists?band=${bandId}`, ready: `!!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row[aria-current=true]")` },
     { name: "band status panel", hash: `#/gig/${bandId}/${gigId}`, ready: `!!document.querySelector(${js(`.gig-view[data-gig="${gigId}"] .gig-now`)}) && !!document.querySelector(".gig-view .band-status-door")`, tap: `document.querySelector(".gig-view .band-status-door")`, opened: `!!document.querySelector(".band-status-sheet")` },
-    { name: "band invite QR", hash: `#/band/${bandId}`, ready: bandReady, tap: bandInviteButton("qr"), opened: inviteShown() },
+    { name: "band invite sheet", hash: `#/band/${bandId}?s=invite`, ready: `${inviteShown()} && !!document.querySelector(".band-invite-sheet .codes-qr svg")` },
     { name: "plan gig", hash: `#/band/${bandId}/plan/${gigId}?setlist=${setlistId}`, ready: `!!document.querySelector(".plan-gig")` },
     { name: "gig view", hash: `#/gig/${bandId}/${gigId}`, ready: `!!document.querySelector(${js(`.gig-view[data-gig="${gigId}"] .gig-now`)}) && !!document.querySelector(".gig-view .band-status-door")`, kind: "gig" },
     { name: "gig sheet", hash: `#/gig/${bandId}/${gigId}/0`, ready: `!!document.querySelector(".sheet .sheet-name")`, kind: "stage" },

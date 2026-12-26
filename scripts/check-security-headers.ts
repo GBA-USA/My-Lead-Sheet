@@ -518,7 +518,7 @@ try {
       await site.send("Page.navigate", { url: `${origin}/?qr=1#/band/${trio}` });
       await waitFor(bandPageReady(trio), "Sam's band page");
       await openBandInvite(site, "qr");
-      await waitFor(`!!document.querySelector(".band-page .codes-qr svg")`, "the QR code");
+      await waitFor(`!!document.querySelector(".band-invite-sheet .codes-qr svg")`, "the QR code");
       const scanned = readQr(await site.evaluate<string>(`document.querySelector(".codes-qr").innerHTML`));
       assert.ok(scanned.startsWith(`${origin}/c/`), `the QR holds a /c/ link on the served site (${scanned})`);
 

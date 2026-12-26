@@ -29,7 +29,7 @@ const SHOTS = process.env.MC_SHOTS ?? "";
 const WORDS = {
   makeAdminAsk: (name: string) => `Make ${name} an admin? Admins can remove members and change band settings.`,
   removeAsk: (name: string) =>
-    `Remove ${name} from the band? Their old invite link won't let them back in. To bring them back, reset the link under Show as QR and send the new one.`,
+    `Remove ${name} from the band? Their old invite link won't let them back in. To bring them back, reset the link under Invite and send the new one.`,
   yesMakeAdmin: "Yes, make admin",
   keep: "Keep",
   nowAdmin: (name: string) => `${name} is now an admin.`,
@@ -310,11 +310,11 @@ try {
       const invite = ok(await appCalls("/api/codes", { kind: "band", bandId: porch }), "the code Invite shares now").code as string;
       assert.equal(invite, oldCode, "Invite still shares the same link");
       await openBandInvite(site, "qr");
-      await until(inviteShown(), "Show as QR");
+      await until(inviteShown(), "Invite sheet");
       // Reset link is briefly disabled while the page is busy; find it enabled and tap it in one step.
       await resetBandLink(site, 10000);
       await until(
-        `(() => { const b = [...document.querySelectorAll(".band-page button")].find((b) => b.textContent.trim() === "Yes, reset" && !b.disabled); b?.click(); return !!b; })()`,
+        `(() => { const b = [...document.querySelectorAll(".band-invite-sheet button")].find((b) => b.textContent.trim() === "Yes, reset" && !b.disabled); b?.click(); return !!b; })()`,
         "Sam taps Yes, reset",
         10000,
       );

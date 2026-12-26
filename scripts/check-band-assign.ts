@@ -183,10 +183,26 @@ try {
     await said(`Added ${name}.`);
   };
   const ITEM = (bandId: string, name: string) => `[...(${sam.page(bandId)}?.querySelectorAll(".band-setlist-row") ?? [])].find((b) => b.dataset.name === ${js(name)})`;
-  const menuOf = async (bandId: string, name: string, how = `new MouseEvent("contextmenu", { bubbles: true, cancelable: true })`) => {
-    await site.evaluate(`${ITEM(bandId, name)}.dispatchEvent(${how})`);
-    await settle();
+  /** The row's menu items after a right-click, a real press of the menu key, or a real finger held on the row. */
+  const menuOf = async (bandId: string, name: string, how: "right-click" | "menu key" | "hold" = "right-click") => {
+    const item = ITEM(bandId, name);
+    if (how === "right-click") await site.evaluate(`${item}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+    if (how === "menu key") {
+      await site.evaluate(`${item}.focus()`);
+      for (const type of ["rawKeyDown", "keyUp"]) await site.send("Input.dispatchKeyEvent", { type, key: "ContextMenu", code: "ContextMenu", windowsVirtualKeyCode: 93 });
+    }
+    if (how === "hold") {
+      const spot = await site.evaluate<{ x: number; y: number }>(`(() => { const r = ${item}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await site.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...spot, id: 1 }] });
+      await settle(800);
+      await site.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    }
+    await settle(250);
     return app.texts(".band-page .hold-menu .hold-menu-item");
+  };
+  const closeMenu = async () => {
+    await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
+    await app.until(`!document.querySelector(".hold-menu")`, "Escape to close the row menu", 5000);
   };
   const ask = () => app.text(".band-page .hold-menu-ask");
   /** A row has its menu once the band view has said who created the band. */
@@ -352,7 +368,11 @@ try {
     const before = (await lib(porch, sam)).setlists.find((row) => row.name === "Bar set")!;
     assert.equal(before.localId, 902, "the band row is linked by Sam's own id");
     await ownRow(porch, "Bar set");
-    assert.deepEqual(await menuOf(porch, "Bar set", `new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true })`).then((items) => (items.length ? items : menuOf(porch, "Bar set"))), ["Edit", "Remove from this band"]);
+    // The hold goes last: useHold drops a contextmenu within a second of a hold as that hold's echo.
+    for (const how of ["menu key", "right-click", "hold"] as const) {
+      if (how !== "menu key") await closeMenu();
+      assert.deepEqual(await menuOf(porch, "Bar set", how), ["Edit", "Remove from this band"], `${how} opens the menu`);
+    }
     await app.click("Edit", `document.querySelector(".hold-menu")`);
     await app.until(`${BUILDER}?.querySelector("h2")?.textContent.trim() === "Bar set"`, "the builder on Bar set", 15000);
     await nameIn("Late set");

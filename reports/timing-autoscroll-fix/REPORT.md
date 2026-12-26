@@ -1,6 +1,82 @@
 # timing-autoscroll-fix
 
-Both of Brian's Groovist Preview fixes are built on `cook/timing-autoscroll-fix`, from `cd0c2e27`. Nothing is pushed.
+Both of Brian's Groovist Preview fixes are built on `cook/timing-autoscroll-fix`, from `cd0c2e27`.
+
+**Not ready to merge: CI Deep verify is red at `16e5a00f`, and the fix needs a decision.** See "CI retry" next.
+
+## CI retry (attempt 2): one real failure, one flake
+
+**No product code changed in this retry.** The real failure cannot be fixed inside the files this cook owns.
+
+### check:song-import is real, and this cook caused it
+
+Its case "perf 1" caps the main script at 272.2 KB gzipped. This branch makes it 272.92 KB, in both CI runs and on the
+laptop. The base was already at 272.06 KB, which left 0.14 KB for any new work.
+
+| Build | Main script, gzipped | Under 272.2 KB? |
+|---|---|---|
+| Base `cd0c2e27` | 272.063 KB | yes |
+| This branch, `16e5a00f` | 272.917 KB | no, 0.72 KB over |
+| Fix 2 alone, with the old Length field | 272.264 KB | no |
+| Both fixes, Length field cut to bare inputs (no `3:53` paste, no hints, no padding) | 272.544 KB | no |
+| Tempo finder no longer imported by the timing form (measured on the base) | 272.070 KB, no saving | does not help |
+| Song timing form moved to its own file in the lazy editor script | 271.82 KB | **yes** |
+
+**Decision needed. Pick one:**
+
+1. **Apply `size-split.patch` (recommended).** It moves the Song timing form and the BPM field, unchanged, into a new
+   `src/song-timing-form.tsx`. That form is only ever opened from the song editor, which already loads as its own
+   script. The patch needs three files this cook does not own: the new file, one import in `src/song-editor.tsx` and one
+   import in `scripts/check-bpm.ts`. It is not applied. In a scratch copy at `16e5a00f` it passes the checks listed under
+   "Evidence for the retry". To apply: `git apply reports/timing-autoscroll-fix/size-split.patch`.
+2. **Raise the cap** (`MAIN_BASELINE_KB` in `scripts/check-song-import.ts:922`). CoS has done this twice. The patch
+   leaves about 0.4 KB, so the next feature will probably hit the cap either way.
+
+### check:guest is a flake outside this cook
+
+- It passed in the other CI run of the same commit (51998012008), and it passed on the laptop.
+- The same case failed with the same words on two branches that do not have this code: `cook/band-creator-gates` (run
+  51539021714) and `cook/band-invite-sheet` (run 51913677282).
+- This cook changes nothing in `worker/`, the chat or the guest pass.
+- Likely cause, read from the code and not reproduced: the case revokes the pass once the chat's posts show, which can be
+  before the chat's socket is open. The phone then hears the refusal `guest` ("This pass has ended.") and not
+  `pass-revoked` ("This pass was ended by the band."). It needs its own cook, in `src/chat.tsx` or
+  `scripts/check-guest.ts`.
+
+### Evidence for the retry
+
+Logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_timing-autoscroll-fix_20261226-153416\tool-logs\`.
+
+| This branch, source at `16e5a00f` | Exit | Log |
+|---|---|---|
+| npm run build | 0 | 20261226-154910-1428-r2-build.log |
+| check:timing-autoscroll | 0 | 20261226-154919-1458-r2-timing-autoscroll.log |
+| check:scroll-sync | 0 | 20261226-155625-1657-r2-scroll-sync.log |
+| check:ux-chords-only | 0 | 20261226-155632-1688-r2-ux-chords-only.log |
+| check:new-song | 0 | 20261226-155727-1740-r2-new-song.log |
+| check:song-info | 0 | 20261226-155836-1795-r2-song-info.log |
+| check:setlist-song-length | 0 | 20261226-155944-1856-r2-setlist-song-length.log |
+| check:fit | 0 | 20261226-160814-1444-r2-fit.log |
+| check:learn | 0 | 20261226-160816-1474-r2-learn.log |
+| check:bpm | 0 | 20261226-161244-1506-r2-bpm.log |
+| check:song-chart-polish | 0 | 20261226-161247-1536-r2-song-chart-polish.log |
+| check:music | 0 | 20261226-161249-1566-r2-music.log |
+| check:chords | 0 | 20261226-161251-1596-r2-chords.log |
+| check:one-copy | 0 | 20261226-161307-1626-r2-one-copy.log |
+| check:song-import | **1** | 20261226-154117-803-r2-song-import-head.log |
+| check:guest | 0 | 20261226-154210-1073-r2-guest-head.log |
+
+| Scratch copy with `size-split.patch` | Exit | Log |
+|---|---|---|
+| npm run build | 0 | 20261226-154653-626-split-build.log |
+| check:song-import | 0 | 20261226-154701-655-split-song-import.log |
+| check:bpm | 0 | 20261226-154748-686-split-bpm.log |
+| check:one-copy | 0 | 20261226-154751-715-split-one-copy.log |
+| check:new-song | 0 | 20261226-154752-744-split-new-song.log |
+| check:timing-autoscroll | 0 | 20261226-155947-1885-split-timing-autoscroll.log |
+| check:scroll-sync | 0 | 20261226-160653-2082-split-scroll-sync.log |
+| check:song-chart-polish | 0 | 20261226-160659-2113-split-song-chart-polish.log |
+| check:song-info | 0 | 20261226-160701-2144-split-song-info.log |
 
 1. **Song timing.** Length is now two number fields, Min : Sec. No colon is needed, so an Android number pad can enter 3:53.
 2. **Auto-scroll.** The sheet goes from top to bottom in the length entered, at any text size, with or without a BPM.
@@ -74,8 +150,9 @@ free id.
 ## Not done or not proven
 
 - The Android phone test above.
-- The full `npm run verify` was not run, because CLAUDE.md says not to on the laptop. CI Deep verify has not run,
-  because nothing is pushed.
+- The full `npm run verify` was not run, because CLAUDE.md says not to on the laptop. CI Deep verify ran twice at
+  `16e5a00f` and failed. See "CI retry".
+- The main script is over its size cap until one of the two choices in "CI retry" is made.
 - package.json has no `lint` script, so there was no lint to pass. ESLint on the owned files gives the same 3 errors as
   the base, and 6 warnings against the base's 4. The 2 new warnings are fast-refresh notes on the exports
   `splitRuntime` and `joinRuntime`, which PLAN asks for.
@@ -129,4 +206,6 @@ that touch auto-scroll also passed (logs `*-x-*`).
 | All screens | B1 green, ten screenshots: 360, 390, 768, 1024 and 1280 px, day and stage | PASS | reports/timing-autoscroll-fix/shots/ |
 | Rule flips | The 11 rows above are done. 3 more are listed. | PASS | 20261226-140919-2647-final-scroll-sync.log, 20261226-140926-2680-final-ux-chords-only.log, 20261226-141027-2777-final-new-song.log |
 | Scope | `git diff --stat origin/mls-int-20261113...HEAD` lists owned files only | PASS | run the command on this branch |
+| CI Deep verify: check:song-import | Main script 272.92 KB against a 272.2 KB cap. Needs a decision. | FAIL | 20261226-154117-803-r2-song-import-head.log |
+| CI Deep verify: check:guest | Flake outside this cook. Green on the laptop and in run 51998012008. | PASS | 20261226-154210-1073-r2-guest-head.log |
 | Android Next key, for Brian to confirm on a phone | Enter moves Min to Sec in headless Chrome (B2). No real phone was tried. | UNPROVEN | 20261226-140208-2133-final-timing.log |

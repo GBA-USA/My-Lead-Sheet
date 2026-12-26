@@ -32,3 +32,8 @@ Enter on Min submits                     | exit=1 | P7
 no pad on blur                           | exit=1 | P7
 full field drops the colon               | exit=1 | P7
 paste not taken                          | exit=1 | P7
+
+CI RETRY (no product code changed; see "CI retry" in REPORT.md)
+npm run check:song-import at 16e5a00f | exit=1 | perf 1: 272.92 KB is within 272.2 KB | 20261226-154117-803-r2-song-import-head.log
+npm run check:song-import with size-split.patch, scratch copy only | exit=0 | 20261226-154701-655-split-song-import.log
+npm run check:guest at 16e5a00f | exit=0 | flake, outside this cook | 20261226-154210-1073-r2-guest-head.log

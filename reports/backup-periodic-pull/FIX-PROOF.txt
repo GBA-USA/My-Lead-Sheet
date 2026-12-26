@@ -1,5 +1,5 @@
 CHECK=check:backup-periodic-pull
 CLASS=lifecycle
 WHY=The 60 s backup timer (src/App.tsx:118 at cd0c2e27) always ran runBackup(true). onlyIfChanged returns before any request when this phone has nothing to send, so an open, idle phone never pulled another device's songs until a reload or tab switch. Now a visible tick runs a full sync; a hidden tick still sends only changes.
-BEFORE=cd0c2e27 timer line with the new check: exit 1, 2 of 6 FAIL (both "open and idle" cases), the 4 guard cases ok (C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-134032/tool-logs/20261226-135149-146536-red-base.log)
+BEFORE=cd0c2e27 timer line with the new check: exit 1, 2 of 6 FAIL (both "open and idle" cases), the 4 guard cases ok (C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-134032/tool-logs/20261226-143214-148133-red-base-committed-check.log)
 AFTER=157d0936: exit 0, 6 ok (C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-134032/tool-logs/20261226-142300-147340-final-check-backup-periodic-pull.log); mutants 7/7 KILLED (C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-134032/tool-logs/20261226-140153-146842-mutants.log)

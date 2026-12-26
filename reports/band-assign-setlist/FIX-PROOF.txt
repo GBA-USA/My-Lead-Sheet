@@ -1,0 +1,3 @@
+CHECK=check:band-assign
+CLASS=state-machine, stale-ui
+WHY=Both findings are missing tests, not product bugs, so check:band-assign exits 0 at 61fe6b17 and at the fix and a before/after run reads holds=False. The fail-before is the reviewer's own two breaks: each exited 0 on the old check and now exits 1. Breaking src/band-assign.tsx:147 fails A19 (tool-logs/20261226-024821-2048-mut-m1.log), breaking src/band-setlists.tsx:90 fails A20 (20261226-024821-2047-mut-m2.log), and dropping the clear when the sheet opens fails A19 (20261226-024822-2084-mut-m3.log). Unbroken, 25 ok and 0 FAIL (20261226-025020-802-final.log). Neither branch can now be lost without a red check.

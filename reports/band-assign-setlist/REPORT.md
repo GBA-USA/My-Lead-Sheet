@@ -75,6 +75,46 @@ alone to the old check, and one break of the product at a time under the final c
   `check:band-page-setlists` covers `notLoaded`. I found no case there for the other two.
 - Not run: the full suite and `npm run verify`, as briefed. Nothing was pushed. The reviewer's P3 notes were left alone.
 
+## Fix round 2 (2026-12-26)
+
+The check of `61fe6b17` failed on two more test gaps. It found no product bug, and the new cases found none either. This
+round changes `scripts/check-band-assign.ts` and the paperwork in this folder. `git diff 61fe6b17 -- src` is empty.
+
+| Finding | Answer | Proof |
+|---|---|---|
+| P2-1 A failed add after the sheet is closed has no test | FIXED in `6ca2fde2` | `check:band-assign` A19 |
+| P2-2 The band view retry has no test | FIXED in `6ca2fde2` | `check:band-assign` A20 |
+| P2-1 no EDGE-CASES.md row (the earlier finding) | FIXED in `61fe6b17`, before this round | The row is EC-256, at `cooks\EDGE-CASES.md:192` |
+
+- **A19** holds the `share-setlist` reply, taps "Late set", closes the sheet, then refuses the add with 403 `not-creator`. It
+  asserts the words under "+ Add setlist", the closed sheet and the unchanged band. Opening the sheet again shows no old
+  words, and closing it leaves none under the button.
+- **A20** opens the band, goes to Members, refuses `/api/bands/open` and returns to Setlists. It asserts one such read. The
+  page keeps its own band view through that switch, so the read is the section's. There is no button and no row menu. Then
+  it lifts the refusal, and the next library read brings both.
+- **EDGE-CASES row.** The verdict's new `EC-next` row is in `EDGE-CASES-row.md`, in the same commit as the cases. It still
+  needs pasting into `cooks\EDGE-CASES.md`, which is outside this cook's path jail.
+- **Fetch spy.** A held call now looks for its refusal after it is released. Before, a held add could not be refused. No
+  existing case was changed or removed.
+
+### Fails before, passes after
+
+Both cases pass on the product code at `61fe6b17`, because that code was already right. The fail-before is one break of the
+product at a time. Each break ran in its own scratch worktree at `6ca2fde2`, with `npm run build` first (exit 0 each
+time). Only the case aimed at failed. Logs are in
+`C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-band-assign-setlist-fix-deep_20261226-024226\tool-logs\`.
+
+| Run | Exit | Failed | Log |
+|---|---|---|---|
+| M1, the reviewer's P2-1 break: `{false && error && view === "closed" ? (` | 1 | A19, no alert under the button | `20261226-024821-2048-mut-m1.log` |
+| M2, the reviewer's P2-2 break: `const retry = (band \|\| offline ? null : setlists) && null;` | 1 | A20, no button after the library read | `20261226-024821-2047-mut-m2.log` |
+| M3, no `setError("")` when the sheet opens | 1 | A19, old words in the sheet | `20261226-024822-2084-mut-m3.log` |
+| **Final check, product unchanged** (25 `ok`, 0 `FAIL`) | **0** | none | `20261226-025020-802-final.log` |
+| `npm run build` | 0 | none | `20261226-025020-801-build.log` |
+
+- Not run: the full suite and `npm run verify`, as briefed. Nothing was pushed.
+- The reviewer's P3 nit, the `running` guard on remove, has no case. The brief says to touch nothing else.
+
 ## Decisions the brief left open
 
 - **Create new saves an empty setlist into the band.** Save closes the builder and adds the setlist at once, as plan 5.10
@@ -181,3 +221,4 @@ Screenshots are in `C:\Users\guard\cooks\reports\band-assign-setlist-shots\`. I 
 | Nothing else broke, on this laptop | A14, the 10 other named commands, UI cases | PASS | "Named commands" table above |
 | Nothing else broke, full set | CI Deep verify | UNPROVEN (needs a push, which this cook may not do) | none |
 | Fix round 1: P2-1 and P2-2 have cases that fail when the code breaks | check:band-assign A15 to A18 and WORDS, six breaks, build | PASS | "Fix round 1" tables above |
+| Fix round 2: P2-1 and P2-2 have cases that fail when the code breaks | check:band-assign A19 and A20, three breaks, build | PASS | "Fix round 2" tables above |

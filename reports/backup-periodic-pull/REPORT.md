@@ -33,7 +33,7 @@ All named checks passed at 157d0936. In a second full round at a19b7057 (reports
 
 ## CI Deep verify at d00398d6: not caused by this change
 
-Deep verify ran twice on this commit and failed on different checks. Nothing was edited in answer: neither failure comes from this change, and the checks are outside this brief. No reproducing case was added, because there is no fault in the owned files to reproduce.
+Deep verify ran twice on this commit and failed on different checks, then passed on one rerun of the failed shard. Nothing was edited in answer: neither failure comes from this change, and the checks are outside this brief. No reproducing case was added, because there is no fault in the owned files to reproduce.
 
 | Run | Red | Verdict |
 |---|---|---|
@@ -46,7 +46,7 @@ Deep verify ran twice on this commit and failed on different checks. Nothing was
 - **Root cause of U5: not found.** No other run is confirmed to have failed on U5. Five December runs on other branches have `update-now` red, but their logs have expired. It passed at this head in run 52001238030 and on this laptop.
 - **On this laptop, under heavy load from other jobs:** `update-now` exit 0 at the head. `mirror` is red at the head (cases 1, 2, 10) and on the untouched base (1, 2, 3, 10 and t739u); case 4 passed in both.
 - **Did not work:** `update-now` in a scratch copy with a faster timer, meant to stress U5, failed twice in setup before any case ran. It proves nothing either way.
-- **Next step:** rerun Deep verify on this branch.
+- **Rerun:** the failed shard of run 52004793187 was rerun once (attempt 2) with no code change. `update-now` and `mirror` exit 0, and the merged report says "build and all 201 checks passed in 7 shards". The other six shards kept their attempt 1 results.
 
 Logs for this section are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-160216/`: `ci/` for the CI logs; `tool-logs/20261226-161141-153842-update-now-1.log`, `-161748-154204-mirror-1.log`, `-163456-155316-mirror-base.log`, `-162622-154793-update-now-fast-tick.log`, `-165721-156499-update-now-tick3s.log`.
 
@@ -86,5 +86,5 @@ Only this report changed since d00398d6. The first round ran with the CPU at or 
 | build | exit 0 | PASS | tool-logs/20261226-142241-147297-final-build.log |
 | CI failures explained | same signatures without this change (settings-panel, mirror); timer not yet fired (update-now) | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-160216/ci/ |
 | cause of the update-now U5 failure | not found | UNPROVEN | C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-160216/ci/b/update-now.log |
-| Deep verify green on this branch | needs a rerun; not mine to start | UNPROVEN | - |
+| Deep verify green on this branch | run 52004793187 attempt 2 on d00398d6: all 201 checks passed; later commits change only this report | PASS | https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/52004793187 |
 | named checks, this round | all seven exit 0; backup-on-hide and move-songs on their one rerun | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-160216/tool-logs/ (`retry-*` and `rerun-*`) |

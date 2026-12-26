@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
@@ -21,6 +22,9 @@ import { bandPageReady } from "./nav-band.ts";
  * A9 offline, lost reply and refusals in words. A10 a member's direct share is refused.
  * A11 the empty band's words.                   A12 a row shared before the creator rule, and band-only rows.
  * A13 an account switch with the sheet open.    A14 Shared with me and the builder's own share view are as before.
+ * A15 each refused remove and its retry.       A16 a refused or unclear add asks the band itself.
+ * A17 the builder's code held, then blocked.    A18 a row whose sharer left the band.
+ * WORDS every line the two files can say was on a screen in this run.
  * UI  360/390/768/1024/1280 px, light and dark. `SHOTS=<dir>` also saves each state as a PNG.
  */
 
@@ -35,6 +39,8 @@ const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")
 const content = ({ id: _id, ...song }: { id: number } & Record<string, unknown>) => song;
 
 let failed = 0;
+/** Keeps the lines each phone has shown so far. A reload drops the page's own list, so it runs after every case. */
+let keepSaid = async () => {};
 async function check(name: string, run: () => Promise<void>) {
   try {
     await run();
@@ -43,13 +49,46 @@ async function check(name: string, run: () => Promise<void>) {
     failed += 1;
     console.log(`FAIL ${name}: ${error instanceof Error ? error.message.split("\n").slice(0, 6).join(" ") : String(error)}`);
   }
+  await keepSaid();
 }
 
 const SHARE = "/api/bands/library/share-setlist";
 const UNSHARE = "/api/bands/library/unshare-setlist";
 const LIB = "leadSheetsLibraryV2";
 
-/** Each new page logs its API calls and can drop a reply after it landed, refuse a path, or hold one until released. */
+type Place = "page" | "sheet";
+/** Notes every line of text shown on the band page or in one of its sheets, however short its stay. */
+const LISTEN = `(() => {
+  window.__said = { page: new Set(), sheet: new Set() };
+  const hear = (node) => {
+    if (node.nodeType !== 1 && node.nodeType !== 3) return;
+    const at = node.nodeType === 3 ? node.parentElement : node;
+    const place = at?.closest(".band-page") ? "page" : at?.closest(".band-assign, .account-sheet:not([data-step])") ? "sheet" : null;
+    if (!place) return;
+    if (node.nodeType === 3) return void window.__said[place].add(node.data.trim());
+    if (node.getAttribute("aria-label")) window.__said[place].add(node.getAttribute("aria-label"));
+    node.childNodes.forEach(hear);
+  };
+  new MutationObserver((changes) => changes.forEach((change) => (change.type === "characterData" ? [change.target] : change.addedNodes).forEach(hear)))
+    .observe(document, { childList: true, characterData: true, subtree: true });
+})();`;
+
+/** The lines a file's `WORDS` can show, each as a pattern whose groups are the parts filled in. A blank line is no words at all. */
+function linesOf(file: string) {
+  const source = readFileSync(join(root, "src", file), "utf8").match(/^const WORDS = (\{[\s\S]*?^\});/m)?.[1];
+  assert.ok(source, `${file} has its WORDS`);
+  const words = new Function(ts.transpile(`return ${source}`))() as Record<string, string | ((...parts: string[]) => string)>;
+  return Object.entries(words).map(([key, value]) => {
+    const line = typeof value === "string" ? value : value(...Array<string>(value.length).fill("\u0001"));
+    assert.ok(line.trim(), `${file} WORDS.${key} is blank`);
+    return { key, pattern: new RegExp(`^${line.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll("\u0001", "(.+)")}$`) };
+  });
+}
+
+/**
+ * Each new page logs its API calls and can drop a reply after it landed, refuse a path, or hold one until released. A
+ * refusal can let the write land first (`lands`), keep to one band (`only`), and set the refusals that follow it (`then`).
+ */
 const SPY = `(() => {
   const real = window.fetch.bind(window);
   window.__calls = [];
@@ -58,7 +97,11 @@ const SPY = `(() => {
     const path = new URL(typeof input === "string" ? input : (input.url ?? String(input)), location.href).pathname;
     window.__calls.push({ path, body: typeof init?.body === "string" ? init.body : "" });
     const refusal = window.__refuse[path];
-    if (refusal) return new Response(JSON.stringify({ error: refusal.reason }), { status: refusal.status, headers: { "content-type": "application/json" } });
+    if (refusal && (!refusal.only || String(init?.body).includes(refusal.only))) {
+      if (refusal.lands) await real(input, init);
+      if (refusal.then) window.__refuse = refusal.then;
+      return new Response(JSON.stringify({ error: refusal.reason }), { status: refusal.status, headers: { "content-type": "application/json" } });
+    }
     if (window.__gate === path) await new Promise((done) => (window.__release = done));
     const reply = await real(input, init);
     if (window.__lose === path) { window.__lose = null; throw new TypeError("Failed to fetch"); }
@@ -79,6 +122,7 @@ apiBase = api.base;
 async function phoneOf(on: Site) {
   const app = await appPage(on);
   await on.send("Page.addScriptToEvaluateOnNewDocument", { source: SPY });
+  await on.send("Page.addScriptToEvaluateOnNewDocument", { source: LISTEN });
   await on.send("Network.enable");
   const page = (bandId: string) => `document.querySelector(${js(`.band-page[data-band="${bandId}"]`)})`;
   const call = (path: string, body: object) =>
@@ -106,6 +150,13 @@ try {
   const sam = await phoneOf(site);
   const mike = await phoneOf(memberSite);
   const { app } = sam;
+  const heard: Record<Place, Set<string>> = { page: new Set(), sheet: new Set() };
+  keepSaid = async () => {
+    for (const phone of [sam, mike]) {
+      const said = await phone.on.evaluate<Record<Place, string[]>>(`({ page: [...window.__said.page], sheet: [...window.__said.sheet] })`);
+      for (const place of ["page", "sheet"] as const) for (const line of said[place]) heard[place].add(line);
+    }
+  };
   for (const [phone, name] of [[sam, "Sam Rivera"], [mike, "Mike Keys"]] as const) {
     await phone.on.send("Page.navigate", { url: `${origin}/#/songs` });
     await phone.app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall", 30000);
@@ -558,6 +609,125 @@ try {
     await site.evaluate(`${BUILDER}.querySelector(".setlist-builder-close").click()`);
   });
 
+  type Refusal = { status: number; reason: string; only?: string; lands?: boolean; then?: Record<string, Refusal> };
+  const refuse = (paths: Record<string, Refusal>) => site.evaluate(`void (window.__refuse = ${js(paths)})`);
+  const SIGNED_OUT = "You're signed out. Sign in and try again.";
+  const REFUSED = "The band didn't take the setlist. Try again later.";
+
+  await check("A15 a refused remove says why and keeps the row; Try again then removes that one row", async () => {
+    await fresh(porch);
+    const before = (await lib(porch)).setlists;
+    const MENU = `document.querySelector(".hold-menu")`;
+    await openRemove(porch, "Late set");
+    let button = YES;
+    for (const [status, reason, words] of [
+      [401, "signed-out", SIGNED_OUT],
+      [403, "not-yours", "Only the person who shared this can remove it."],
+      [400, "bad-request", "Couldn't remove it right now. Try again."],
+      [503, "busy", OFFLINE],
+    ] as const) {
+      await refuse({ [UNSHARE]: { status, reason } });
+      await app.click(button, MENU);
+      await app.until(`(${MENU}?.querySelector("[role=alert]")?.textContent ?? "").trim() === ${js(words)}`, `${status} ${reason}: "${words}"`);
+      button = "Try again";
+      assert.deepEqual(await app.texts(".hold-menu button"), [button, "Cancel"], `${reason}: the button offers another try`);
+      assert.deepEqual(await sam.rows(porch), before.map((row) => row.name), `${reason}: the row is still there`);
+      assert.deepEqual((await lib(porch)).setlists, before, `${reason}: the band is as it was`);
+    }
+    await refuse({});
+    await forget();
+    await app.click(button, MENU);
+    await said("Removed Late set.");
+    await sam.untilRows(porch, before.map((row) => row.name).filter((name) => name !== "Late set"), "Sam's band page after the retry");
+    assert.equal((await sent(UNSHARE)).length, 1, "one unshare-setlist request");
+    assert.deepEqual((await lib(porch)).setlists.map((row) => row.setlistId), before.filter((row) => row.name !== "Late set").map((row) => row.setlistId), "one band row went");
+  });
+
+  await check("A16 a refused add says so, an unclear one asks the band, and one that landed reads as Added", async () => {
+    await fresh(porch);
+    const before = (await lib(porch)).setlists.map((row) => row.name);
+    const no = { status: 400, reason: "bad-request" };
+    const LIBRARY = "/api/bands/library";
+    await openSheet(porch);
+    // The first refusal leaves Late set's songs in the band, so each later run asks for the band's library once more only after its refused share.
+    for (const [what, share, words] of [
+      ["refused", no, REFUSED],
+      ["refused, then signed out", { ...no, then: { [LIBRARY]: { status: 401, reason: "signed-out", only: porch } } }, SIGNED_OUT],
+      ["refused, then the server is down", { ...no, then: { [LIBRARY]: { status: 503, reason: "busy", only: porch } } }, OFFLINE],
+      ["refused, then the band is refused too", { ...no, then: { [LIBRARY]: { status: 403, reason: "not-member", only: porch } } }, REFUSED],
+    ] as [string, Refusal, string][]) {
+      await refuse({ [SHARE]: share });
+      await tapOwn("Late set");
+      await problem(words);
+      await refuse({});
+      assert.equal((await sheetRows()).find((row) => row.name === "Late set")?.state, "", `${what}: not marked Added`);
+      assert.deepEqual((await lib(porch)).setlists.map((row) => row.name), before, `${what}: the band is as it was`);
+    }
+    const account = (id: string) =>
+      site.evaluate(`(() => { const kept = JSON.parse(localStorage.getItem("leadSheetsBackupV2")); kept.account = ${js(id)}; localStorage.setItem("leadSheetsBackupV2", JSON.stringify(kept)); })()`);
+    await forget();
+    await site.evaluate(`void (window.__gate = "/api/bands")`);
+    await tapOwn("Late set");
+    await app.until(`window.__calls.some((c) => c.path === "/api/bands")`, "the add in flight");
+    await account(mikeId);
+    await site.evaluate(`window.__gate = null; window.__release(); void 0`);
+    try {
+      await problem("You switched accounts. Nothing was added.");
+    } finally {
+      await account(samId);
+    }
+    assert.equal((await sent(SHARE)).length, 0, "switched: nothing was sent");
+    await refuse({ [SHARE]: { ...no, lands: true } });
+    await tapOwn("Late set");
+    await said("Added Late set.");
+    await refuse({});
+    await sam.untilRows(porch, [...before, "Late set"], "Sam's band page after the add");
+    assert.equal((await lib(porch, sam)).setlists.filter((row) => row.localId === 902).length, 1, "one band row");
+  });
+
+  await check("A17 the builder's code on its way or not loading says so, and leaving goes back to the sheet", async () => {
+    const NOTE = `[...document.querySelectorAll(".account-sheet[role=dialog]:not(.band-assign)")].at(-1)`;
+    const create = () => site.evaluate(`${SHEET}.querySelector("ul button").click()`);
+    const says = (role: string, words: string) => app.until(`(${NOTE}?.querySelector("[role=${role}]")?.textContent ?? "").trim() === ${js(words)}`, `"${words}"`, 15000);
+    const code = "*/assets/setlist-builder-*";
+    await site.send("Network.setBypassServiceWorker", { bypass: true });
+    await site.send("Fetch.enable", { patterns: [{ urlPattern: code, requestStage: "Request" }] });
+    try {
+      await site.send("Page.reload");
+      await app.library();
+      await sam.openBand(porch);
+      await openSheet(porch);
+      await create();
+      await says("status", "Opening the setlist builder…");
+      await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
+      await app.until(`!${NOTE} && !!${SHEET}`, "Escape goes back to the sheet, not past it");
+      await site.send("Network.setBlockedURLs", { urls: [code] });
+      await site.send("Fetch.disable");
+      await site.send("Page.reload");
+      await app.library();
+      await sam.openBand(porch);
+      await openSheet(porch);
+      await create();
+      await says("alert", "The setlist builder couldn't load. Check your connection and try again.");
+      await site.evaluate(`${NOTE}.querySelector('[aria-label="Close"]').click()`);
+      await app.until(`!${NOTE} && !!${SHEET}`, "Close goes back to the sheet");
+    } finally {
+      await site.send("Fetch.disable");
+      await site.send("Network.setBlockedURLs", { urls: [] });
+      await site.send("Network.setBypassServiceWorker", { bypass: false });
+    }
+    await create();
+    await app.until(`!!${BUILDER}`, "the builder on the next tap", 15000);
+  });
+
+  await check("A18 a row whose sharer left the band says so, still with no menu", async () => {
+    await mike.ok("/api/bands/leave", { bandId: old });
+    await fresh(old);
+    await ownRow(old, "Band only set");
+    assert.equal(await site.evaluate<string>(`${ITEM(old, "Mike's old set")}.querySelector(".band-setlist-by")?.textContent.trim() ?? ""`), "Shared by someone who left the band");
+    assert.deepEqual(await menuOf(old, "Mike's old set"), [], "no menu on that row");
+  });
+
   await check("UI the sheet with 30 setlists scrolls inside itself", async () => {
     await stock(`for (let i = 1; i <= 26; i += 1) lib.setlists.push({ id: 1000 + i, name: i === 26 ? "Zydeco and swamp pop for the long Sunday afternoon porch party" : "Set " + i, songIds: [1] })`);
     await sam.openBand(porch);
@@ -600,6 +770,20 @@ try {
   await check("UI 360/390/768/1024/1280 px, light and dark: no sideways scroll, 44 px tap boxes", async () => {
     assert.equal(measured, 8, `all 8 states measured (${measured})`);
     assert.deepEqual(layout, [], layout.slice(0, 8).join("; "));
+  });
+
+  await check("WORDS every line these two files can say was on a screen in this run", async () => {
+    // These three came with the read-only section, before this check.
+    const before = ["offlineEmpty", "opening", "notLoaded"];
+    const unsaid: string[] = [];
+    for (const [file, places, skip] of [["band-assign.tsx", ["page", "sheet"], []], ["band-setlists.tsx", ["page"], before]] as [string, Place[], string[]][]) {
+      const lines = linesOf(file);
+      const shown = new Set(places.flatMap((place) => [...heard[place]]));
+      // A line can fill in another, as "someone who left the band" does "Shared by …".
+      for (const line of [...shown]) for (const { pattern } of lines) for (const part of pattern.exec(line)?.slice(1) ?? []) shown.add(part);
+      unsaid.push(...lines.filter(({ key, pattern }) => !skip.includes(key) && ![...shown].some((line) => pattern.test(line))).map(({ key }) => `${file} WORDS.${key}`));
+    }
+    assert.deepEqual(unsaid, [], `no case shows ${unsaid.join(", ")}`);
   });
 
   await check("no page errors", async () => assert.deepEqual([...(await app.errors()), ...(await mike.app.errors())], []));

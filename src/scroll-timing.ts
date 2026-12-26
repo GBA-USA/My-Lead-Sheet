@@ -77,7 +77,7 @@ export const READING_LINE = 40;
 /** Where the song's own pace holds the line being sung, as a share of the sheet's height: the middle. */
 export const SUNG_READING = 0.5;
 
-/** A chart line's place in the song, in seconds at the song's BPM, and the chords its rows show, to find them on the sheet. */
+/** A chart line's place in the song, in seconds on the song's clock, and the chords its rows show, to find them on the sheet. */
 interface SungLine {
   at: number;
   length: number;
@@ -93,18 +93,20 @@ interface SungSection {
   lines: SungLine[];
 }
 
-/** The pace the song itself sets, from its BPM, time signature and bars. `rate` runs its clock like a plan's. */
+/** The pace the song itself sets, from its bars and its length. `rate` runs its clock like a plan's. */
 export interface Sung {
   sections: SungSection[];
+  /** When the song ends, in seconds on its clock. */
+  length: number;
   rate: number;
 }
 
 /**
- * What the scroll loop follows. `sung`, when the sheet's rows can be measured, wins over the even plan or page speed
- * it rides on: those remain for a song without a BPM, and for a sheet with no chart rows to measure.
+ * What the scroll loop follows. `sung`, when the sheet's rows can be measured, wins over the even plan it rides on,
+ * which remains for a sheet with no chart rows to measure. The page speed is for a chart with nothing to time.
  */
 export type Motion =
-  | { kind: "pace"; pxPerSec: number; sung?: Sung }
+  | { kind: "pace"; pxPerSec: number }
   | {
       kind: "timed";
       progressAt: (clock: number) => number;
@@ -148,7 +150,7 @@ function barCount(text: string): number {
   let run = 0;
   for (const cell of text.split("|").map((each) => each.trim()).filter(Boolean)) {
     if (cell.startsWith("(")) {
-      counted += run * plays(cell);
+      counted += run * (plays(cell) ?? 1);
       run = 0;
     } else run += 1;
   }
@@ -164,53 +166,93 @@ function beatsPerBar(timeSignature: string): number {
   return Number(meter?.[1]) || 4;
 }
 
+/** The speed that turns bars into seconds for a song with no BPM: the default `scrollPixelsPerSecond` uses too. */
+const NOMINAL_BPM = 90;
+
 /** A sung line lasts the 1, 2 or 4 bars nearest this long: 4 bars of 3/4 at 116, 2 bars of 4/4 at 102. */
 const PHRASE_SECONDS = 6;
 
-/**
- * A bar line is its bars and a note the bars it writes out, both counted. A sung line is guessed: its phrase, or two
- * chords a bar if longer.
- */
-function lineBars(line: ChartLine, phrase: number): { bars: number; guessed: boolean } {
-  if (line.bars !== undefined) return { bars: barCount(line.bars), guessed: false };
-  if (line.chords !== undefined || line.lyrics !== undefined) return { bars: Math.max(phrase, Math.ceil(chordCount(line.chords ?? "") / 2)), guessed: true };
-  const written = line.note?.match(/\|.*\|/)?.[0];
-  return { bars: written ? barCount(written) : 0, guessed: false };
-}
+/** A solo, intro or outro that writes no bars and names no earlier section: the middle of the usual 4 to 16. */
+const REST_BARS = 8;
 
-const PLAYS: [RegExp, number][] = [
-  [/\btwice\b/i, 2],
-  [/\bthree times\b/i, 3],
+const COUNT = /\bx\s?([2-9])\b|\b([2-9])\s?x\b|\b([2-9])\s?times\b/i;
+const COUNT_WORDS: [RegExp, number][] = [
+  [/\b(?:twice|two times)\b/i, 2],
+  [/\b(?:thrice|three times)\b/i, 3],
   [/\bfour times\b/i, 4],
 ];
+/** "(x2)" closing a lyric line. */
+const LINE_COUNT = /\((?:x\s?([2-9])|([2-9])\s?x)\)\s*$/i;
+/** "12-bar blues", "8 bars". */
+const NOTE_BARS = /\b(\d{1,2})[\s-]?bars?\b/i;
+const WRITTEN_BARS = /\|.*\|/;
 
-/** How many times a section is played: "repeat twice", "three times", "(x2)". */
-function plays(heading: string): number {
-  const times = heading.match(/\bx\s?(\d)\b|\b(\d)x\b/i);
-  if (times) return Number(times[1] ?? times[2]);
-  return PLAYS.find(([words]) => words.test(heading))?.[1] ?? 1;
+/** How many times the music is played: "repeat twice", "three times", "(x2)". A bare "repeat" is no count. */
+function plays(text: string): number | undefined {
+  const times = text.match(COUNT);
+  if (times) return Number(times[1] ?? times[2] ?? times[3]);
+  return COUNT_WORDS.find(([words]) => words.test(text))?.[1];
+}
+
+function linePlays(lyrics: string | undefined): number | undefined {
+  const times = lyrics?.match(LINE_COUNT);
+  return times ? Number(times[1] ?? times[2]) : undefined;
+}
+
+const isSung = (line: ChartLine) => line.chords !== undefined || line.lyrics !== undefined;
+
+/**
+ * A bar line is its bars. A sung line is guessed: its phrase, or two chords a bar if longer, times its own "(x2)". A
+ * note is the bars it writes out, else the number it gives, as "12-bar blues".
+ */
+function lineBars(line: ChartLine, phrase: number): number {
+  if (line.bars !== undefined) return barCount(line.bars);
+  if (isSung(line)) return Math.max(phrase, Math.ceil(chordCount(line.chords ?? "") / 2)) * (linePlays(line.lyrics) ?? 1);
+  const written = line.note?.match(WRITTEN_BARS)?.[0];
+  return written ? barCount(written) : Number(line.note?.match(NOTE_BARS)?.[1] ?? 0);
 }
 
 /**
- * When each chart line plays, from bars × beats per bar × 60 / BPM summed in play order, so a late section does not
- * drift. A section played twice gives each of its lines twice the time. A section that writes no sung line and says
- * it repeats, as "CHORUS — repeat" over "| Fmaj7 | C | G | (chorus chords, full chorus)", or counts no bars at all,
- * lasts as long as the section it plays again times its plays. Null without a BPM.
- * When that runs past the song's recording, the sung lines it guessed shrink, all by one share, so the song ends with
- * its recording; the bars it counted keep their length. A song that ends within its recording keeps its guess.
+ * How many times a section is played: the count in its heading, else the largest in its notes. A note's count is left
+ * out when a line of the section already carries one, as "the hook four times:" over "… here with you (x4)".
  */
-export function songPace(song: Song): { bpm: number; sections: SungSection[] } | null {
-  const { tempo, officialRuntimeSec: recorded } = song;
-  if (tempo == null || tempo <= 0) return null;
-  const bar = (beatsPerBar(song.timeSignature) * 60) / tempo;
+function sectionPlays(section: ChartSection): number {
+  const heading = plays(section.heading);
+  if (heading !== undefined) return heading;
+  const counted = section.lines.some((line) => linePlays(line.lyrics) !== undefined || (line.bars !== undefined && plays(line.bars) !== undefined));
+  const notes = counted ? [] : section.lines.map((line) => plays(line.note?.replace(WRITTEN_BARS, " ") ?? "") ?? 1);
+  return Math.max(1, ...notes);
+}
+
+/**
+ * When each chart line plays, summed in play order so a late section does not drift: its bars × beats per bar × 60 /
+ * BPM, then every line by one share so the song lasts exactly its length. Without a BPM, 90 sets how a sung line
+ * compares with a counted bar; with no length either, it sets the guess. Null for a chart with nothing to time.
+ */
+export function songPace(song: Song): { bpm: number; sections: SungSection[]; length: number } | null {
+  const bpm = playable(song.tempo) ?? NOMINAL_BPM;
+  const bar = (beatsPerBar(song.timeSignature) * 60) / bpm;
   const phrase = [1, 2, 4].reduce((best, n) => (Math.abs(n * bar - PHRASE_SECONDS) < Math.abs(best * bar - PHRASE_SECONDS) ? n : best));
-  const ends = (sections: SungSection[]) => sections.reduce((end, section) => end + section.length, 0);
-  const guessed = placeLines(song, bar, phrase, 1);
-  const total = ends(guessed);
-  if (recorded == null || total <= recorded) return { bpm: tempo, sections: guessed };
-  // Every length is the counted bars plus the guess times its share, so the share that ends on the recording is exact.
-  const counted = ends(placeLines(song, bar, phrase, 0));
-  return { bpm: tempo, sections: counted < recorded ? placeLines(song, bar, phrase, (recorded - counted) / (total - counted)) : guessed };
+  const guessed = placeLines(song, bar, phrase);
+  const total = guessed.reduce((end, section) => end + section.length, 0);
+  if (total <= 0) return null;
+  const length = playable(song.officialRuntimeSec) ?? total;
+  const share = length / total;
+  const scaled = <T extends { at: number; length: number }>(each: T): T => ({ ...each, at: each.at * share, length: each.length * share });
+  return { bpm, length, sections: guessed.map((section) => ({ ...scaled(section), lines: section.lines.map(scaled) })) };
+}
+
+/** A BPM or a length that can be used: a blank one, or 0 from an old import, is none. */
+const playable = (value: number | null | undefined): number | null => (value != null && value > 0 ? value : null);
+
+/**
+ * Top to bottom of the chart over the song's own length, or the guess from its bars without one. Null when there is
+ * neither. Unlike `evenPlan`, which also says whether the song can be taught, it needs no BPM.
+ */
+export function ownPlan(song: Song, pace = songPace(song)): ScrollPlan | null {
+  const length = playable(song.officialRuntimeSec) ?? pace?.length;
+  if (length === undefined) return null;
+  return { bpm: playable(song.tempo) ?? NOMINAL_BPM, marks: [{ at: 0, progress: 0 }, { at: length, progress: 1 }] };
 }
 
 /** A section already placed: what later headings and notes call it, and how long it plays once. */
@@ -234,28 +276,27 @@ function repeated(section: ChartSection, name: string[], heard: Heard[]): Heard 
 }
 
 /**
- * Each chart line's place in play order, with the guessed sung lines at `share` of their guess. A stand-in's own
- * lines share its time by their bars, so its bar line holds on the sheet while the band plays the repeat.
+ * Each chart line's place in play order. A section that writes no sung line and says it repeats, as "CHORUS — repeat"
+ * over "| Fmaj7 | C | G | (chorus chords, full chorus)", or counts no bars at all, lasts as long as the section it
+ * plays again times its plays. Its own lines share that time by their bars, so its bar line holds on the sheet while
+ * the band plays the repeat. One that counts no bars and names no earlier section is a rest its lines share equally.
  */
-function placeLines(song: Song, bar: number, phrase: number, share: number): SungSection[] {
+function placeLines(song: Song, bar: number, phrase: number): SungSection[] {
   const heard: Heard[] = [];
   let at = 0;
   return song.body.map((section) => {
-    const times = plays(section.heading);
+    const times = sectionPlays(section);
     const name = words(section.heading.split(/\s[(—–]/)[0]);
-    const own = section.lines.map((line) => {
-      const { bars, guessed } = lineBars(line, phrase);
-      return bars * (guessed ? share : 1) * bar * times;
-    });
-    const counted = own.reduce((sum, each) => sum + each, 0);
-    const sung = section.lines.some((line) => line.chords !== undefined || line.lyrics !== undefined);
-    const again = !sung && (counted === 0 || REPEAT.test(section.heading)) ? repeated(section, name, heard) : undefined;
-    const stretch = again && counted > 0 ? (again.once * times) / counted : 1;
+    const bars = section.lines.map((line) => lineBars(line, phrase));
+    const written = bars.reduce((sum, each) => sum + each, 0);
+    const again = !section.lines.some(isSung) && (written === 0 || REPEAT.test(section.heading)) ? repeated(section, name, heard) : undefined;
+    const once = again ? again.once : (written || REST_BARS) * bar;
+    const share = (i: number) => (written > 0 ? bars[i] / written : again ? 0 : 1 / bars.length);
     const start = at;
     const lines = section.lines.map((line, i) => {
       const placed = {
         at,
-        length: own[i] * stretch,
+        length: once * times * share(i),
         ...(line.chords !== undefined ? { pairChords: chordCount(line.chords) } : {}),
         lyricOnly: line.chords === undefined && line.lyrics !== undefined,
         ...(line.bars !== undefined ? { barChords: chordCount(line.bars) } : {}),
@@ -264,9 +305,9 @@ function placeLines(song: Song, bar: number, phrase: number, share: number): Sun
       at += placed.length;
       return placed;
     });
-    if (again) at = start + again.once * times;
-    if (again || sung || counted > 0) heard.push({ name, once: (at - start) / times });
-    return { at: start, length: at - start, lines };
+    at = start + once * times;
+    heard.push({ name, once });
+    return { at: start, length: once * times, lines };
   });
 }
 
@@ -358,7 +399,8 @@ export function clockAt(tempo: Tempo[], planBpm: number, heard: number): number 
 
 /**
  * A take while teaching, else the chosen version (taught, learned or the band's), else the song's own pace, riding on
- * the even pace or the old fixed page speed. `bpm` is the metronome's current speed; null leaves the plan at its own BPM.
+ * the even pace over the same length. `bpm` is the metronome's current speed; null leaves the plan at its own BPM. It
+ * does not scale the own pace of a song with no BPM, which gives it nothing to compare with.
  */
 export function scrollMotion(song: Song, version: ScrollVersion | null, take: Take | null, bpm: number | null, percent: number): Motion {
   if (take) {
@@ -366,10 +408,10 @@ export function scrollMotion(song: Song, version: ScrollVersion | null, take: Ta
     return { kind: "timed", rate, progressAt: (at) => takeProgress(take, at), startAt: () => 0, holdOpening: false, take: true };
   }
   const pace = version ? null : songPace(song);
-  const sung = pace ? { sung: { sections: pace.sections, rate: clockRate(pace.bpm, bpm ?? pace.bpm, percent) } } : {};
-  const plan = version ?? evenPlan(song);
-  if (!plan) return { kind: "pace", pxPerSec: scrollPixelsPerSecond(song.tempo, percent), ...sung };
-  const rate = clockRate(plan.bpm, bpm ?? plan.bpm, percent);
+  const plan = version ?? ownPlan(song, pace);
+  if (!plan) return { kind: "pace", pxPerSec: scrollPixelsPerSecond(song.tempo, percent) };
+  const played = version || playable(song.tempo) ? bpm : null;
+  const rate = clockRate(plan.bpm, played ?? plan.bpm, percent);
   if (version?.learned) {
     const end = plan.marks[plan.marks.length - 1].at;
     return { kind: "learned", rate, arrivals: [...version.learned.sections.map((section) => section.at), end] };
@@ -380,7 +422,7 @@ export function scrollMotion(song: Song, version: ScrollVersion | null, take: Ta
     progressAt: (at) => progressAt(plan.marks, at),
     startAt: (progress, slack) => timeAt(plan.marks, progress, slack),
     holdOpening: !plan.tempo,
-    ...sung,
+    ...(pace ? { sung: { sections: pace.sections, length: pace.length, rate } } : {}),
   };
 }
 
@@ -400,8 +442,8 @@ export function stepSpeed(speed: number, step: 1 | -1): number {
 export function atSpeed(motion: Motion, speed: number): Motion {
   if (speed === 1 || (motion.kind === "timed" && motion.take)) return motion;
   if (motion.kind === "learned") return { ...motion, rate: motion.rate * speed };
+  if (motion.kind === "pace") return { ...motion, pxPerSec: motion.pxPerSec * speed };
   const sung = motion.sung ? { sung: { ...motion.sung, rate: motion.sung.rate * speed } } : {};
-  if (motion.kind === "pace") return { ...motion, pxPerSec: motion.pxPerSec * speed, ...sung };
   return { ...motion, rate: motion.rate * speed, ...sung };
 }
 
@@ -479,7 +521,7 @@ function lineBoxes(lines: SungLine[], rows: LaidRow[]): ({ top: number; bottom: 
  * middle halfway through it, the last line's bottom as the song ends. A section with no line on the sheet, as a
  * "CHORUS — repeat" heading, holds on its heading for its time.
  */
-function sungPoints(sections: SungSection[], laid: LaidSection[]): { at: number; y: number }[] {
+function sungPoints({ sections, length }: Sung, laid: LaidSection[]): { at: number; y: number }[] {
   type Placed = { line: { at: number; length: number }; box: { top: number; bottom: number } };
   const placed = sections.flatMap((section, i): Placed[] => {
     const shown = laid[i];
@@ -498,19 +540,25 @@ function sungPoints(sections: SungSection[], laid: LaidSection[]): { at: number;
   return [
     { at: 0, y: first.box.top },
     ...placed.map(({ line, box }) => ({ at: line.at + line.length / 2, y: (box.top + box.bottom) / 2 })),
-    { at: last.line.at + last.line.length, y: last.box.bottom },
+    { at: length, y: last.box.bottom },
   ];
 }
 
 /**
  * The sheet puts each point's y on the reading line at its time, in straight lines between. A chart whose first line
  * starts above the reading line moves at once: its sung line starts where the chart puts it and eases down to the
- * reading line while the sheet moves at half the song's pace.
+ * reading line while the sheet moves at half the song's pace. The end mirrors it: when the sheet stops at `max` before
+ * the chart's end can come up to the reading line, the sung line eases down to the end instead, again at half pace, so
+ * the sheet reaches its bottom as the song ends and not half a screen early.
  */
-function sungTrack(points: { at: number; y: number }[], reading: number, clamp: (at: number) => number): Track {
+function sungTrack(points: { at: number; y: number }[], reading: number, max: number, clamp: (at: number) => number): Track {
   const top = points[0].y;
-  const line = (y: number) => (top < reading ? Math.min(reading, (top + y) / 2) : reading);
-  const lines = points.map((point) => clamp(point.y - line(point.y)));
+  const bottom = points[points.length - 1].y;
+  const sheetAt = (y: number) => {
+    const eased = top < reading ? Math.max(y - reading, (y - top) / 2) : y - reading;
+    return bottom - reading > max ? Math.min(eased, max - (bottom - y) / 2) : eased;
+  };
+  const lines = points.map((point) => clamp(sheetAt(point.y)));
   const start = lines[0];
   const end = lines[lines.length - 1];
   const songEnd = points[points.length - 1].at;
@@ -583,7 +631,8 @@ const SETTLE_MS = 150;
  * The timed clock is written to `clock` for teach taps. It moves with `time`, so in a gig every frame lands where
  * band time puts it however late the frame is.
  * The song's own pace holds the line being sung on the sheet's middle, so lines ahead are below it and lines just
- * played above; a chart that starts higher eases its sung line down to the middle. The even pace started from the
+ * played above; a chart that starts higher eases its sung line down to the middle, and one that ends with no room
+ * below it eases on down to the chart's end. The even pace started from the
  * top of the chord section holds there for its first 2 seconds, so the first chords can be read, and plays the rest a
  * touch faster to still end on time. A taught version keeps its own timing, and a resume or a live take does not hold.
  * When what sits above the chart grows or shrinks mid-run, the path moves with the chart and keeps its shape.
@@ -609,9 +658,9 @@ export function runScroll(
     origin ??= found?.start;
     const shift = found && origin !== undefined ? found.start - origin : 0;
     const clamp = (at: number) => Math.min(max, Math.max(0, shift, at));
-    const sung = current.kind === "learned" ? undefined : current.sung;
-    const points = sung ? sungPoints(sung.sections, found?.laid?.() ?? []).map(({ at, y }) => ({ at, y: y - shift })) : [];
-    if (sung && points.length) return { ...sungTrack(points, el.clientHeight * SUNG_READING, (at) => clamp(at + shift)), rate: sung.rate, sung: true };
+    const sung = current.kind === "timed" ? current.sung : undefined;
+    const points = sung ? sungPoints(sung, found?.laid?.() ?? []).map(({ at, y }) => ({ at, y: y - shift })) : [];
+    if (sung && points.length) return { ...sungTrack(points, el.clientHeight * SUNG_READING, max - shift, (at) => clamp(at + shift)), rate: sung.rate, sung: true };
     if (current.kind === "pace") return null;
     const box = found ?? { start: 0, end: max };
     if (current.kind === "learned") return { ...learnedTrack(current.arrivals, (box.lines?.() ?? [box.start, box.end]).map(clamp)), rate: current.rate };

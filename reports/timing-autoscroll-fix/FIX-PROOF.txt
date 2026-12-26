@@ -1,0 +1,34 @@
+CHECK=check:timing-autoscroll
+CLASS=state-machine
+WHY=Auto-scroll used a song's length only when it also had a BPM, and stopped at the scroll limit half a screen before the song ended. The one length field needed a colon that an Android number pad does not have.
+
+Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_timing-autoscroll-fix_20261226-132530\tool-logs\
+
+BEFORE (src/ at cd0c2e27, unchanged, with this branch's check files)
+npm run check:timing-autoscroll | exit=1 | 27 FAIL, 1 ok (T14, the paths that must not change) | 20261226-135633-1900-red-base.log
+  P7 Minutes and Seconds share one group
+  T1 No Half Steppin' has a pace
+  T2 its lines add up: got 142.759, want 244.000
+  T9 the sheet reaches its bottom: got 100.967, want 120.000 within 0.5
+  T11 a length and no BPM: off the even path
+  B2 no Minutes field to tap
+  B3 bottom at 37.58 s, want 233 within 5
+  B7 "This song has no tempo and length yet, so the chords don't fill as it plays."
+
+AFTER (head)
+npm run check:timing-autoscroll | exit=0 | 28 ok, 0 FAIL | 20261226-140208-2133-final-timing.log
+  B3 No Half Steppin': bottom at 231.32 s, Scroll off at 233.03 s
+
+MUTATIONS (one edit each to the head source, cases P7 and T1 to T14) | 20261226-140047-1968-mutations.log
+no end ease                              | exit=1 | T9 T12
+limit not moved with the chart           | exit=1 | T9
+note count multiplies a line's own       | exit=1 | T7
+count read inside a note's bars          | exit=1 | T7
+metronome scales a song with no BPM      | exit=1 | T5
+rest of 4 bars                           | exit=1 | T6 T8
+no length stretch                        | exit=1 | T1 T2 T3 T9 T10 T12
+live rate split from sung rate           | exit=1 | T5
+Enter on Min submits                     | exit=1 | P7
+no pad on blur                           | exit=1 | P7
+full field drops the colon               | exit=1 | P7
+paste not taken                          | exit=1 | P7

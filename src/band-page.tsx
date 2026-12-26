@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { BandInviteSheet } from "./band-invite";
 import { BandLibraryTab } from "./band-library";
 import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
 import { BandSetlists } from "./band-setlists";
@@ -7,7 +8,6 @@ import { BandSettings } from "./band-settings";
 import { OFFLINE, type BandView, type Member } from "./bands-model";
 import { message, MESSAGES, SignInToBands, Status, unreachable, type BandLanding } from "./bands-sheet";
 import type { Inbox } from "./chat";
-import { ShowCode, shareLink, useCode } from "./codes";
 import { downloadPack, packsOnPhone, settleEndedPacks, type GigPack } from "./gig-pack";
 import { GigCard, newGigId, PastGigCard, planAgainHref } from "./gig-plan";
 import type { GigList, GigView } from "./gig-plan-model";
@@ -23,18 +23,10 @@ import { ApiError, api } from "./sign-in-methods";
 import { read, READ_TIMEOUT_MS, within } from "./within";
 import "./friends.css";
 
-type PageView = { name: "band" } | { name: "invite" } | { name: "settings" };
+type PageView = { name: "band" } | { name: "settings" };
 
 const SECTION_LABELS: Record<BandSection, string> = { setlists: "Setlists", chat: "Chat", members: "Members", songs: "Songs", gigs: "Gigs" };
 const MENU_SECTIONS_ATTR = BAND_MENU_SECTIONS.map((key) => SECTION_LABELS[key]).join(",");
-
-/** What anyone other than the band's creator sees on Invite and Show as QR, with no request to the server. */
-function askCreator(band: BandView): string {
-  const creator = band.members.find((member) => member.creator || member.userId === band.createdBy);
-  return creator
-    ? `Only ${creator.name} can invite to this band. Ask them for the link.`
-    : "The person who created this band is no longer in it, so it can't take new invites.";
-}
 
 const PACK_OFFLINE = "Can't download now · try on Wi-Fi";
 
@@ -68,7 +60,8 @@ export function BandPage(props: PageProps) {
 
 function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, onMessage, onSignedOut, onGone }: PageProps & { me: string }) {
   const titleId = useId();
-  const [view, setView] = useState<PageView>(() => (openInvite ? { name: "invite" } : { name: "band" }));
+  const [view, setView] = useState<PageView>({ name: "band" });
+  const [shownSection, setShownSection] = useState<BandSection>(section);
   const [band, setBand] = useState<BandView | null>(null);
   const [library, setLibrary] = useState<BandLibrary | null>(null);
   const [rawSongs, setRawSongs] = useState<WireBandSong[] | null>(null);
@@ -79,25 +72,12 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   const [cachedSetlists, setCachedSetlists] = useState<SharedSetlist[] | null>(null);
   const [cachedAliases, setCachedAliases] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<string | null>(null);
-  const resetAskId = useId();
-  const resetRef = useRef<HTMLButtonElement>(null);
-  const cancelResetRef = useRef<HTMLButtonElement>(null);
-  const backToReset = useRef(false);
-  useEffect(() => {
-    if (confirming === "reset-link") cancelResetRef.current?.focus({ preventScroll: true });
-    else if (backToReset.current) resetRef.current?.focus({ preventScroll: true });
-    backToReset.current = false;
-  }, [confirming]);
-  const [inviteRound, setInviteRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(landing?.notice ?? "");
   const [error, setError] = useState("");
   /** The link names no band id the server takes (`400 bad-request`): the page says the band isn't there and offers Bands. */
   const [dead, setDead] = useState(false);
   const isAdmin = band?.role === "admin";
-  const isCreator = band?.created === true;
-  /** Only the band's creator asks for the invite code, since the server refuses anyone else. */
-  const invite = useCode(isCreator ? { kind: "band", bandId } : null);
 
   const go = (next: PageView) => {
     setError("");
@@ -106,17 +86,30 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     setView(next);
   };
 
-  const closeInvite = () => {
-    go({ name: "band" });
-    if (openInvite) window.location.replace(section === "setlists" ? `#/band/${bandId}` : `#/band/${bandId}?s=${section}`);
-  };
-
-  const prevInvite = useRef(openInvite);
+  /** True when the invite sheet opened on top of this mounted band page (e.g. menu Invite), so closing pops back cleanly. */
+  const pushedInvite = useRef(false);
+  const prevInvite = useRef(Boolean(openInvite));
   useEffect(() => {
-    if (openInvite) setView({ name: "invite" });
-    else if (prevInvite.current) setView((cur) => (cur.name === "invite" ? { name: "band" } : cur));
-    prevInvite.current = openInvite;
+    const now = Boolean(openInvite);
+    if (now && !prevInvite.current) pushedInvite.current = true;
+    else if (!now) pushedInvite.current = false;
+    prevInvite.current = now;
   }, [openInvite]);
+
+  useEffect(() => {
+    const raw = window.location.hash;
+    const sParam = raw.includes("?") ? new URLSearchParams(raw.slice(raw.indexOf("?") + 1)).get("s") : null;
+    if (!openInvite || sParam !== "invite") setShownSection(section);
+  }, [section, openInvite]);
+
+  const closeInvite = () => {
+    if (pushedInvite.current) {
+      pushedInvite.current = false;
+      history.back();
+    } else {
+      window.location.replace(shownSection === "setlists" ? `#/band/${bandId}` : `#/band/${bandId}?s=${shownSection}`);
+    }
+  };
 
   /** False once the page is gone (Sign out, another account, another screen), so an answer that lands later changes nothing. */
   const alive = useRef(true);
@@ -251,10 +244,10 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   /** The gigs on open and again while the page stays up, so a gig going live or ending reaches the card and Band status with no reload. */
   useGigRefresh((alive) => void loadGigs().catch((caught) => alive() && loaded(caught)), []);
 
-  /** The band as it is now, on open (including &invite=1) and each time the page comes back from Invite, settings or a form, so Members shows who joined meanwhile. */
+  /** The band as it is now, on open (including invite) and each time the page comes back from Invite or settings, so Members shows who joined meanwhile. */
   useEffect(() => {
-    if (view.name === "band" || !band) reread().catch(loaded);
-  }, [view.name]);
+    if ((view.name === "band" && !openInvite) || !band) reread().catch(loaded);
+  }, [view.name, openInvite]);
 
   /** Back in view after the phone was put down, so a role or setlist changed meanwhile shows before a tap. */
   useEffect(() => {
@@ -321,47 +314,12 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
       if (done) setNotice(done);
     });
 
-  /**
-   * The link stops working once its maker is no longer the band's active creator, so Invite and Show as QR's Copy link
-   * and Share link each ask the server whether this player still is. A share sheet has to open inside the tap (iOS), so
-   * there the answer arrives just after it; a copy waits for it. With no signal the link this phone holds is sent.
-   */
-  const asCreator = (send: () => void, sheet: boolean) => {
-    if (sheet) send();
-    reread().then(
-      (now) => {
-        if (now.created) {
-          if (!sheet) send();
-          return;
-        }
-        closeInvite();
-        setError(askCreator(now));
-      },
-      (caught) => {
-        if (!unreachable(caught)) failed(caught);
-        else if (!sheet) send();
-      },
-    );
-  };
-
-  const shareInvite = () => {
-    setError("");
-    setNotice("");
-    if (!isCreator) return setError(band ? askCreator(band) : OFFLINE);
-    if (!invite.shown) {
-      setError(invite.problem ? message(invite.problem) : "Making the link. Try again in a moment.");
-      return invite.retry();
-    }
-    const { link } = invite.shown;
-    asCreator(() => void shareLink(link, `Join ${band?.name ?? "the band"}`).then((copied) => copied && setNotice("Link copied")), !!navigator.share);
-  };
-
   const name = publishedName ?? "Band";
   const chatEntry = inbox.chats?.find((c) => c.roomId === bandId);
   const loading = <p className="account-note">Loading…</p>;
   const cannotReach = <p className="account-note">{OFFLINE}</p>;
   const backToBand = (
-    <button type="button" className="account-link" onClick={closeInvite}>
+    <button type="button" className="account-link" onClick={() => go({ name: "band" })}>
       Back
     </button>
   );
@@ -595,88 +553,11 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     band: () => (
       <>
         <div className="band-status-slot" />
-        <h3 className="band-section-head">{SECTION_LABELS[section]}</h3>
-        {sections[section]()}
+        <h3 className="band-section-head">{SECTION_LABELS[shownSection]}</h3>
+        {sections[shownSection]()}
         {band ? null : tryAgain}
       </>
     ),
-    invite: () =>
-      band && !isCreator ? (
-        <>
-          <p className="account-note">{askCreator(band)}</p>
-          {backToBand}
-        </>
-      ) : band ? (
-        <>
-          <ShowCode
-            key={inviteRound}
-            request={{ kind: "band", bandId }}
-            words={`Join ${band.name}`}
-            share
-            gate={asCreator}
-            onStopped={() => {
-              invite.retry();
-              closeInvite();
-              setNotice("Code stopped. Nobody can use it now.");
-            }}
-            onError={failed}
-          />
-          <p className="account-note">Whoever scans this or opens the link can join after they sign in.</p>
-          {/* Reset link breaks the link and QR the band already shared, so it asks first; Cancel and Yes put focus back on it. */}
-          {isCreator && confirming === "reset-link" ? (
-            <>
-              <p className="account-note friends-notice" id={resetAskId}>
-                Reset the link? The old link and QR stop working.
-              </p>
-              <button
-                type="button"
-                className="account-secondary"
-                disabled={busy}
-                aria-describedby={resetAskId}
-                onClick={() => {
-                  backToReset.current = true;
-                  void run(async () => {
-                    await api("/api/bands/reset-link", { bandId });
-                    invite.retry();
-                    setInviteRound((round) => round + 1);
-                    setNotice("Link reset. Old codes and links don't work any more.");
-                  });
-                }}
-              >
-                Yes, reset
-              </button>
-              <button
-                ref={cancelResetRef}
-                type="button"
-                className="account-link"
-                aria-describedby={resetAskId}
-                onClick={() => {
-                  backToReset.current = true;
-                  setConfirming(null);
-                }}
-              >
-                Cancel
-              </button>
-            </>
-          ) : isCreator ? (
-            <button
-              ref={resetRef}
-              type="button"
-              className="account-secondary"
-              disabled={busy}
-              onClick={() => setConfirming("reset-link")}
-            >
-              Reset link
-            </button>
-          ) : null}
-          {backToBand}
-        </>
-      ) : (
-        <>
-          {cannotReach}
-          {backToBand}
-        </>
-      ),
     settings: () =>
       band ? (
         <>
@@ -687,6 +568,25 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
         loading
       ),
   };
+
+  const retryBand = () => {
+    setError("");
+    reread().catch(loaded);
+    if (!library) void refreshLibrary();
+    if (!gigs) loadGigs().catch(loaded);
+  };
+  const inviteSheet = openInvite ? (
+    <BandInviteSheet
+      bandId={bandId}
+      band={band}
+      bandName={name}
+      bandError={!band ? (error || (cached ? OFFLINE : "")) : ""}
+      onRetryBand={retryBand}
+      onReread={reread}
+      onSignedOut={onSignedOut}
+      onClose={closeInvite}
+    />
+  ) : null;
 
   if (dead) {
     return (
@@ -708,24 +608,18 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
         ) : (
           loading
         )}
+        {inviteSheet}
       </section>
     );
   }
   return (
-    <section className="band-page" data-band={bandId} data-view={view.name} data-section={section} data-sections={MENU_SECTIONS_ATTR} aria-labelledby={titleId}>
+    <section className="band-page" data-band={bandId} data-view={view.name} data-section={shownSection} data-sections={MENU_SECTIONS_ATTR} aria-labelledby={titleId}>
       <header className="band-page-top">
         <h2 id={titleId}>{name}</h2>
-        <span className="band-invite">
-          <button type="button" className="account-primary" onClick={shareInvite}>
-            Invite
-          </button>
-          <button type="button" className="account-link" onClick={() => go({ name: "invite" })}>
-            Show as QR
-          </button>
-        </span>
       </header>
       <Status notice={notice} error={error} />
       {bodies[view.name]()}
+      {inviteSheet}
     </section>
   );
 }
@@ -745,7 +639,7 @@ const MEMBER_MENU = {
    * hands out the same live code until it is reset (worker/codes.ts reuse), so the words point at Reset link.
    */
   removeAsk: (name: string) =>
-    `Remove ${name} from the band? Their old invite link won't let them back in. To bring them back, reset the link under Show as QR and send the new one.`,
+    `Remove ${name} from the band? Their old invite link won't let them back in. To bring them back, reset the link under Invite and send the new one.`,
   removing: "Removing…",
   makingAdmin: "Making admin…",
   tryAgain: "Try again",

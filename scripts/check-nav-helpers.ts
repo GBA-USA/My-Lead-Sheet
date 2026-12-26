@@ -6,7 +6,7 @@ import { appPage, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import {
   BAND_SECTION_NAMES,
-  bandInviteButton,
+  RESET_LINK_BUTTON,
   bandPageReady,
   bandSectionNames,
   bandSectionSelected,
@@ -133,7 +133,7 @@ try {
     await openBandInvite(site, "qr");
     await app.until(inviteShown(), "the invite view", 10000);
     await resetBandLink(site, 10000);
-    await app.until(`document.querySelector(".band-page")?.textContent.includes("Reset the link?")`, "the Reset the link? ask", 10000);
+    await app.until(`document.querySelector(".band-invite-sheet")?.textContent.includes("Reset the link?")`, "the Reset the link? ask", 10000);
   });
 
   const HIDE_MARK = "data-nav-helpers-hide";
@@ -175,8 +175,9 @@ try {
     refuses(BAND_SCREEN, hideWith(`.band-page { display: none !important; }`), () => openBandSection(site, bandId, "Chat"), /no Chat section/),
   );
 
+  const INVITE_SCREEN: [string, string, string] = [`#/band/${bandId}?s=invite`, `${inviteShown()} && !!(${RESET_LINK_BUTTON})`, "the invite sheet"];
   await check("a band button marked aria-disabled throws instead of being clicked", () =>
-    refuses(BAND_SCREEN, ariaDisable(bandInviteButton("qr")), () => openBandInvite(site, "qr"), /no Show as QR button on the band page/),
+    refuses(INVITE_SCREEN, ariaDisable(RESET_LINK_BUTTON), () => resetBandLink(site), /no enabled Reset link on the invite sheet/),
   );
 
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));

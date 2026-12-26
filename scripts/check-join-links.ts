@@ -8,7 +8,7 @@ import { APP_NAME } from "../src/data-kinds.ts";
 import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { bandPageReady, inviteShown, openBandInvite } from "./nav-band.ts";
+import { bandPageReady, closeBandInvite, inviteShown, openBandInvite } from "./nav-band.ts";
 import { openSection } from "./nav-shell.ts";
 
 /**
@@ -240,16 +240,16 @@ try {
     assert.ok((await membersOf(terry, lowTides)).includes("Sam Rivera"), "Sam is a member on the server");
   });
 
+  const inviteSheet = `document.querySelector(".band-invite-sheet")`;
   await check("a band member who is not admin makes no /api/codes request on the band page", async () => {
     await openBand(lowTides);
     await settle(2000);
-    await openBandInvite(site, "share");
-    await waitFor(`[...${bandPage}.querySelectorAll("[role=alert], [role=status]")].some((el) => el.textContent.includes("Only Terry Bass can invite to this band. Ask them for the link."))`, "Only Terry Bass can invite to this band. Ask them for the link.");
     await openBandInvite(site, "qr");
-    await waitFor(inviteShown(), "the invite view");
+    await waitFor(inviteShown(), "the invite sheet");
+    await waitFor(`(${inviteSheet}?.textContent ?? "").includes("Only Terry Bass can invite to this band. Ask them for the link.")`, "Only Terry Bass can invite to this band. Ask them for the link.");
     await settle(1500);
     assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".codes-qr")`)), "a member is shown no QR the server would refuse");
-    await app.click("Back", bandPage);
+    await closeBandInvite(site);
     await settle(500);
     const calls = await site.evaluate<string[]>("window.__calls");
     assert.ok(calls.includes("/api/bands/open"), `the band page did talk to the server (${js(calls)})`);
@@ -257,25 +257,25 @@ try {
   });
 
   let trio = "";
-  await check("invite page shows the full link text and a Copy link button", async () => {
+  await check("invite sheet has a Copy invite link button that copies the server's link", async () => {
     trio = ok(await inPage("/api/bands/create", { name: "Sam's Trio" }), "Sam makes a band").bandId as string;
     await openBand(trio);
     await openBandInvite(site, "qr");
-    await waitFor(`!!document.querySelector(".band-page .codes-link") && !!document.querySelector(".band-page .codes-qr svg")`, "the invite link");
+    await waitFor(`!!document.querySelector(".band-invite-sheet .codes-qr svg")`, "the invite QR");
     const link = ok(await inPage("/api/codes", { kind: "band", bandId: trio }), "the server's invite").link as string;
-    assert.equal((await app.text(".band-page .codes-link")).trim(), link, "the link text on screen is the server's whole link");
     await site.evaluate(`(() => {
       window.__copied = null; window.__shared = [];
       Object.defineProperty(navigator, "share", { configurable: true, value: (data) => { window.__shared.push(data); return Promise.resolve(); } });
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => { window.__copied = text; return Promise.resolve(); } } });
     })()`);
-    await app.click("Copy link", bandPage);
-    await waitFor(`[...document.querySelectorAll(".band-page button")].some((b) => b.textContent.trim() === "Copied")`, "the Copied state");
-    assert.equal(await site.evaluate<string>("window.__copied"), link, "Copy link put the whole link on the clipboard");
-    assert.deepEqual(await site.evaluate<unknown[]>("window.__shared"), [], "Copy link copies even where a share sheet exists");
+    await app.click("Copy invite link", inviteSheet);
+    await waitFor(`[...document.querySelectorAll(".band-invite-sheet button")].some((b) => b.textContent.trim() === "Copied")`, "the Copied state");
+    assert.equal(await site.evaluate<string>("window.__copied"), link, "Copy invite link put the whole link on the clipboard");
+    assert.deepEqual(await site.evaluate<unknown[]>("window.__shared"), [], "Copy invite link copies even where a share sheet exists");
+    await closeBandInvite(site);
   });
 
-  await check("Copy link puts the server's link on the clipboard on the Invite page and every Share link page", async () => {
+  await check("Copy link puts the server's link on the clipboard on the Invite sheet and every Share link page", async () => {
     await site.send("Browser.grantPermissions", { origin, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
     await site.send("Page.bringToFront");
     /** Copy link on the page in `scope`, after the server's code reply, and what the real clipboard then holds. */
@@ -294,7 +294,14 @@ try {
     await openBand(trio);
     await fromNoLinks();
     await openBandInvite(site, "qr");
-    await copyOn(bandPage, "band Invite");
+    await waitFor(`!!document.querySelector(".band-invite-sheet .codes-qr svg") && window.__links.length > 0`, "band Invite: QR and server reply");
+    const bandLink = await site.evaluate<string>("window.__links.at(-1)");
+    await site.send("Page.bringToFront");
+    await site.evaluate(`navigator.clipboard.writeText("")`);
+    await app.click("Copy invite link", inviteSheet);
+    await waitFor(`[...${inviteSheet}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Copied")`, "band Invite: Copied");
+    assert.equal(await site.evaluate<string>("navigator.clipboard.readText()"), bandLink, "band Invite: the clipboard holds the server's link");
+    await closeBandInvite(site);
 
     await site.evaluate(`location.hash = "#/songs"`);
     await app.openMenu();
@@ -331,17 +338,19 @@ try {
     await app.click("✕", `document.querySelector(".setlist-code-sheet")`);
   });
 
-  await check("when the clipboard is refused, Copy link selects the link and says to copy it", async () => {
+  await check("when the clipboard is refused, Copy invite link shows and selects the link and says to copy it", async () => {
     await openBand(trio);
     await openBandInvite(site, "qr");
-    await waitFor(`!!document.querySelector(".band-page .codes-link")`, "the invite link");
-    const link = (await app.text(".band-page .codes-link")).trim();
+    await waitFor(`!!document.querySelector(".band-invite-sheet .codes-qr svg")`, "the invite QR");
+    const link = ok(await inPage("/api/codes", { kind: "band", bandId: trio }), "the server's invite").link as string;
     await site.evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError")) } })`);
     await site.evaluate("getSelection().removeAllRanges()");
-    await app.click("Copy link", bandPage);
-    await waitFor(`[...${bandPage}.querySelectorAll("[role=alert], [role=status], .account-note")].some((el) => el.textContent.trim() === "Select the link above and copy it.")`, "Select the link above and copy it.");
+    await app.click("Copy invite link", inviteSheet);
+    await waitFor(`[...${inviteSheet}.querySelectorAll("[role=alert], [role=status], .account-note")].some((el) => el.textContent.trim() === "Select the link above and copy it.")`, "Select the link above and copy it.");
+    assert.equal((await app.text(".band-invite-sheet .codes-link")).trim(), link, "the fallback shows the full link");
     assert.equal((await site.evaluate<string>("getSelection().toString()")).trim(), link, "the whole link is selected for a hand copy");
-    assert.ok(!(await app.texts(".band-page button")).includes("Copied"), "and nothing claims it was copied");
+    assert.ok(!(await app.texts(".band-invite-sheet button")).includes("Copied"), "and nothing claims it was copied");
+    await closeBandInvite(site);
   });
 
   await check("pasting a band, setlist, gig or friend link, or a bare code, opens the same screen the camera scan opens", async () => {
@@ -497,8 +506,9 @@ try {
       await atWidth(width);
       await openBand(trio);
       await openBandInvite(site, "qr");
-      await waitFor(`!!document.querySelector(".band-page .codes-link")`, "the invite link");
-      await fitsAt(width, "the invite page");
+      await waitFor(`!!document.querySelector(".band-invite-sheet .codes-qr svg")`, "the invite sheet");
+      await fitsAt(width, "the invite sheet");
+      await closeBandInvite(site);
       await site.evaluate(`location.hash = "#/songs"`);
       await site.evaluate(`location.hash = ${js(`#/setlists?band=${lowTides}`)}`);
       const harborRow = `document.querySelector(${js(`.shared-setlists[data-ready=true] .shared-setlist-row[data-key="${lowTides}/${setlistId}"]`)})`;

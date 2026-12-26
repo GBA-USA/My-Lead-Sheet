@@ -4,7 +4,7 @@ import { readPayload } from "../src/code-link.ts";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { BAND_SECTION_NAMES, bandSectionNames, openBandInvite, openBandSection, resetBandLink } from "./nav-band.ts";
+import { BAND_SECTION_NAMES, bandSectionNames, closeBandInvite, inviteShown, openBandInvite, openBandSection, resetBandLink } from "./nav-band.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save the Bands screens at phone size. */
@@ -223,7 +223,7 @@ async function appChecks() {
     assert.deepEqual(await members(), ["Terry BassAdmin", "Sam Rivera"], "Sam is in the band, with Terry as its admin");
     assert.deepEqual(await namesIn(terry, blueNotes), ["Terry Bass (admin)", "Sam Rivera"], "and Terry's phone sees Sam joined");
     const memberButtons = await app.texts(".band-page button");
-    assert.ok(memberButtons.includes("Invite") && !memberButtons.includes("Band settings") && !memberButtons.includes("Reset link"), `a member sees Invite but no Band settings or Reset link (${JSON.stringify(memberButtons)})`);
+    assert.ok(!memberButtons.includes("Invite") && !memberButtons.includes("Show as QR") && !memberButtons.includes("Band settings") && !memberButtons.includes("Reset link"), `a member sees no Invite, Show as QR, Band settings or Reset link on the band page (${JSON.stringify(memberButtons)})`);
     pass("a band link opened signed out joins right after sign-up, with no Join step");
 
     await site.evaluate(`location.hash = "#/songs"`);
@@ -237,11 +237,12 @@ async function appChecks() {
     assert.deepEqual(await members(), ["Sam RiveraAdmin"], "a new band has its maker as admin");
     await fitsPhone("a band");
     await openBandInvite(site, "qr");
-    await view("invite");
-    assert.equal(await app.text(".band-page .codes-words"), "Join Sam's Trio", "Invite says what the code does");
+    await app.until(inviteShown(), "the invite sheet", 15000);
+    assert.equal(await app.text(".band-invite-sheet h2"), "Invite to Sam's Trio", "Invite sheet names the band");
     const firstLink = await shownLink();
     assert.ok(firstLink.startsWith(`${origin}/c/band.`), `the QR code is a band code link (${firstLink})`);
-    assert.equal(await app.text(".codes-link"), firstLink, "the link under it matches");
+    const smsHref = await site.evaluate<string>(`document.querySelector('.band-invite-sheet a[href^="sms:"]')?.getAttribute("href") ?? ""`);
+    assert.ok(decodeURIComponent(smsHref.slice("sms:?&body=".length)).endsWith(firstLink), "the SMS link carries the same link");
     await fitsPhone("Invite");
     await app.shot(shots && `${shots}/bands-invite.png`);
     const trio = (await mike.call("/api/bands/join", { code: codeIn(firstLink) })).body.bandId as string;
@@ -251,7 +252,7 @@ async function appChecks() {
     pass("New band and Invite show a working band code");
 
     await resetBandLink(site);
-    await app.click("Yes, reset");
+    await app.click("Yes, reset", `document.querySelector(".band-invite-sheet")`);
     await noticed("Link reset");
     const secondLink = await shownLink();
     assert.notEqual(secondLink, firstLink, "Reset link shows a fresh code");
@@ -259,7 +260,7 @@ async function appChecks() {
     assert.equal((await ann.call("/api/bands/code", { code: codeIn(secondLink) })).status, 200, "the fresh one works");
     pass("Reset link in the app stops the old code");
 
-    await app.click("Back");
+    await closeBandInvite(site);
     await view("band");
     await openBandSection(site, null, "Members");
     const trioNames = ["Sam RiveraAdmin", "Dana Drums", "Mike Keys"];

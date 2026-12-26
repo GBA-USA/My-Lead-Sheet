@@ -10,7 +10,7 @@ import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle } from "./app-page.ts";
 import { downloadBandFile, importBandFile, moveBand, type Admin } from "./band-move.ts";
 import { openSite } from "./chrome.ts";
-import { openBandInvite, openBandSection } from "./nav-band.ts";
+import { closeBandInvite, inviteShown, openBandInvite, openBandSection } from "./nav-band.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const codecBundle = await build({
@@ -232,7 +232,7 @@ async function appChecks() {
     await app.click("Create band");
     await view("band");
     await openBandInvite(site, "qr");
-    await view("invite");
+    await app.until(inviteShown(), "the invite sheet", 15000);
     await app.until(`!!document.querySelector(".codes-qr svg")`, "the QR code");
     const link = readQr(await site.evaluate<string>(`document.querySelector(".codes-qr").innerHTML`));
     const trio = (await mike.call("/api/bands/join", { code: link.slice(`${origin}/c/`.length) })).body.bandId as string;
@@ -249,7 +249,7 @@ async function appChecks() {
     writeFileSync(notAFile, "set list for friday: open with harbor lights");
     assert.deepEqual(refusal(await downloadBandFile(admin(mike, { base, origin }), trio)), [403, "not-admin"], "Mike, a member of Sam's Trio, can't download its file");
 
-    await app.click("Back");
+    await closeBandInvite(site);
     await view("band");
     await openBandSection(site, trio, "Members");
     await app.click("Band settings");

@@ -69,7 +69,7 @@ export function parseHash(hash: string): Route {
   if (bandSong) return { name: "band-song", bandId: bandSong[1], songId: bandSong[2] };
   const bandPlan = path.match(new RegExp(`^/band/${ID}/plan/${ID}$`));
   if (bandPlan) return { name: "band-plan", bandId: bandPlan[1], gigId: bandPlan[2], setlistId: query.get("setlist") || null };
-  const invite = query.get("invite") === "1" ? { invite: true as const } : {};
+  const invite = query.get("invite") === "1" || query.get("s") === "invite" ? { invite: true as const } : {};
   const bandSetlists = path.match(new RegExp(`^/band/${ID}/setlists$`));
   if (bandSetlists) return { name: "band", bandId: bandSetlists[1], section: "setlists", ...invite };
   const band = path.match(new RegExp(`^/band/${ID}$`));

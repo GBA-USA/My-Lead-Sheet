@@ -57,21 +57,51 @@ export const bandSectionNames = (page: Driver) =>
 export const bandPageReady = (bandId: string) => `!!document.querySelector(${js(`${bandPage(bandId)}[data-section]`)})`;
 
 const INVITE_WORDS = { share: "Invite", qr: "Show as QR" } as const;
-/** A JS expression for the band page header's Invite (`share`) or Show as QR (`qr`) button, or undefined. */
+/** Legacy header button selector (kept for callers not yet retired; header Invite and Show as QR buttons are removed). */
 export const bandInviteButton = (how: keyof typeof INVITE_WORDS) =>
   `[...document.querySelectorAll(".band-page .band-page-top button")].find((b) => b.textContent.trim() === ${js(INVITE_WORDS[how])})`;
 
-/** Taps Invite (`share`: shares or copies the band's link) or Show as QR (`qr`: opens the invite view) on the band page. */
-export const openBandInvite = (page: Driver, how: keyof typeof INVITE_WORDS) => tapFound(page, bandInviteButton(how), `${INVITE_WORDS[how]} button on the band page`);
+/** A JS expression, true while the band invite sheet is open. */
+export const inviteShown = () => `!!document.querySelector(".band-invite-sheet")`;
 
-/** A JS expression, true while the band page shows Show as QR's invite view. */
-export const inviteShown = () => `document.querySelector(".band-page")?.dataset.view === "invite"`;
+/** Opens the band's Invite sheet by address (`#/band/<id>?s=invite`) and waits until it is shown. */
+export async function openBandInvite(page: Driver, _how: keyof typeof INVITE_WORDS = "qr"): Promise<void> {
+  void _how;
+  const bandId = await page.evaluate<string | null>(`(() => {
+    const el = document.querySelector(".band-page");
+    if (!el || !el.getClientRects().length || getComputedStyle(el).visibility === "hidden") return null;
+    const id = el.dataset.band ?? null;
+    if (!id) return null;
+    location.hash = \`#/band/\${id}?s=invite\`;
+    return id;
+  })()`);
+  if (!bandId) throw new Error("no band page open for Invite");
+  for (const end = Date.now() + 5000; Date.now() < end; await wait(50)) {
+    if (await page.evaluate<boolean>(inviteShown())) {
+      await page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+      return;
+    }
+  }
+  throw new Error(`timed out waiting for invite sheet on ${bandPage(bandId)}`);
+}
 
-/** A JS expression for Show as QR's Reset link button, enabled or not, or undefined. */
-export const RESET_LINK_BUTTON = `[...document.querySelectorAll(".band-page button")].find((b) => b.textContent.trim() === "Reset link")`;
+/** Closes the band invite sheet via its Close button and waits until it is gone. */
+export async function closeBandInvite(page: Driver): Promise<void> {
+  await tapFound(page, `document.querySelector(".band-invite-sheet [aria-label=Close]")`, "Close button on the invite sheet");
+  for (const end = Date.now() + 5000; Date.now() < end; await wait(50)) {
+    if (!(await page.evaluate<boolean>(inviteShown()))) {
+      await page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+      return;
+    }
+  }
+  throw new Error("timed out waiting for invite sheet to close");
+}
+
+/** A JS expression for the invite sheet's Reset link button, enabled or not, or undefined. */
+export const RESET_LINK_BUTTON = `[...document.querySelectorAll(".band-invite-sheet button")].find((b) => b.textContent.trim() === "Reset link")`;
 
 /**
- * Taps Reset link on Show as QR, which then asks "Reset the link?". It is briefly disabled while the page is busy: with `waitMs`
+ * Taps Reset link on the invite sheet, which then asks "Reset the link?". It is briefly disabled while busy: with `waitMs`
  * it is found enabled and tapped in one step, tried every 100 ms until then; past `waitMs` (0: one try) it throws.
  */
-export const resetBandLink = (page: Driver, waitMs = 0) => tapFound(page, RESET_LINK_BUTTON, "enabled Reset link on the band page", waitMs);
+export const resetBandLink = (page: Driver, waitMs = 0) => tapFound(page, RESET_LINK_BUTTON, "enabled Reset link on the invite sheet", waitMs);

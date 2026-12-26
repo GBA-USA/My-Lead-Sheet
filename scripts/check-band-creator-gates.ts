@@ -8,7 +8,7 @@ import { signedText, type CodeFields } from "../src/code-link.ts";
 import { Phone, startApi, TEST_SECRET } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { bandInviteButton, bandPageReady, inviteShown, openBandInvite, RESET_LINK_BUTTON } from "./nav-band.ts";
+import { bandPageReady, closeBandInvite, inviteShown, openBandInvite, RESET_LINK_BUTTON } from "./nav-band.ts";
 
 /**
  * check:band-creator-gates — API and phone-UI check for creator-only invite, reset-link, and setlist assignment gates.
@@ -614,19 +614,11 @@ await check("9. Phone UI: admin/member band page words, no /api/codes call, crea
       await app.until(`${bandPageReady(id)} && document.querySelectorAll(".band-page .bands-members li").length > 0`, `band ${id} members`, 15000);
     };
 
-    // ---- Admin's band page (Terry's Band): Invite, Show as QR, no /api/codes, Make admin words, UI proof ----
+    // ---- Admin's band page (Terry's Band): Make admin words, invite sheet words, no /api/codes, UI proof ----
     await site.evaluate(`window.__codeCalls = []`);
     await openBandMembers(terrysBand);
     await settle(600);
     assert.deepEqual(await site.evaluate<string[]>("window.__codeCalls"), [], "opening admin's band page sent no /api/codes request");
-
-    await openBandInvite(site, "share");
-    await app.until(
-      `(document.querySelector(".band-page [role=alert]")?.textContent ?? "").trim() === ${js(WORDS.askCreator("Terry Bass"))}`,
-      "admin Invite alert shows creator's name words",
-      8000,
-    );
-    assert.deepEqual(await site.evaluate<string[]>("window.__codeCalls"), [], "admin tapping Invite sent no /api/codes request");
 
     // Check Make admin question on Mike Keys' row (Sam is admin of Terry's Band).
     const mikeMakeAdminBtn = `[...document.querySelectorAll(".band-page .bands-members li")].find((li) => li.textContent.includes("Mike Keys"))?.querySelectorAll("button")`;
@@ -638,91 +630,91 @@ await check("9. Phone UI: admin/member band page words, no /api/codes call, crea
     );
     await site.evaluate(`([...(${mikeMakeAdminBtn} ?? [])].find((b) => b.textContent.trim() === "Keep")).click()`);
 
-    // Tap Show as QR on admin's band page.
-    await openBandInvite(site, "qr");
-    await app.until(inviteShown(), "admin Show as QR view", 5000);
+    // Open invite sheet on admin's band page.
+    await openBandInvite(site);
+    await app.until(inviteShown(), "admin invite sheet", 5000);
     await settle(600);
-    const adminQrNote = await site.evaluate<string>(`(document.querySelector(".band-page .account-note")?.textContent ?? "").trim()`);
-    assert.equal(adminQrNote, WORDS.askCreator("Terry Bass"), "admin Show as QR shows creator's name words");
-    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-page .codes-qr")`), false, "admin sees no QR code");
+    const adminInviteNote = await site.evaluate<string>(`(document.querySelector(".band-invite-sheet .account-note")?.textContent ?? "").trim()`);
+    assert.equal(adminInviteNote, WORDS.askCreator("Terry Bass"), "admin invite sheet shows creator's name words");
+    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-invite-sheet .codes-qr")`), false, "admin sees no QR code");
     assert.equal(await site.evaluate<boolean>(`!!(${RESET_LINK_BUTTON})`), false, "admin sees no Reset link button");
-    assert.deepEqual(await site.evaluate<string[]>("window.__codeCalls"), [], "admin opening Show as QR sent no /api/codes request");
+    assert.deepEqual(await site.evaluate<string[]>("window.__codeCalls"), [], "admin opening invite sheet sent no /api/codes request");
 
-    // UI proof for admin's band page (344, 360, 412, 884 px; stage & day; contrast; >= 44 px tap boxes; no horizontal scroll).
+    // UI proof for admin's invite sheet (344, 360, 412, 884 px; stage & day; contrast; >= 44 px tap boxes; no horizontal scroll).
     const widths = [344, 360, 412, 884];
     for (const look of ["stage", "day"] as const) {
       await theme(look);
       for (const width of widths) {
         await size(width);
         const scrollOk = await site.evaluate<boolean>(`document.documentElement.scrollWidth <= innerWidth`);
-        assert.equal(scrollOk, true, `admin QR view has no horizontal scroll at ${width}px ${look}`);
+        assert.equal(scrollOk, true, `admin invite sheet has no horizontal scroll at ${width}px ${look}`);
         for (const [label, expr] of [
-          ["Invite", bandInviteButton("share")],
-          ["Show as QR", bandInviteButton("qr")],
-          ["Back", `[...document.querySelectorAll(".band-page button")].find((b) => b.textContent.trim() === "Back")`],
+          ["Close (×)", `document.querySelector(".band-invite-sheet [aria-label=Close]")`],
+          ["Close", `[...document.querySelectorAll(".band-invite-sheet button")].find((b) => b.textContent.trim() === "Close")`],
         ] as const) {
           const box = await buttonHeight(expr);
           assert.ok(box && box.h >= 44 && box.left >= 0 && box.right <= width + 0.5, `admin ${label} tap box >= 44px at ${width}px ${look} (${js(box)})`);
         }
         if (width === 360) {
-          const c = await contrastRatio(`document.querySelector(".band-page .account-note")`);
-          assert.ok(c.ratio >= 4.5, `admin QR words contrast >= 4.5 in ${look} (got ${c.ratio}, fg=${c.fg}, bg=${c.bg})`);
+          const c = await contrastRatio(`document.querySelector(".band-invite-sheet .account-note")`);
+          assert.ok(c.ratio >= 4.5, `admin invite sheet words contrast >= 4.5 in ${look} (got ${c.ratio}, fg=${c.fg}, bg=${c.bg})`);
           await shot(`admin-qr-${width}-${look}`);
         }
       }
     }
+    await closeBandInvite(site);
 
-    // ---- Member's band page (Dana's Band): Invite, Show as QR, no /api/codes, UI proof ----
+    // ---- Member's band page (Dana's Band): invite sheet words, no /api/codes, UI proof ----
     await size(360);
     await theme("stage");
     await openBandMembers(danasBand);
-    await openBandInvite(site, "share");
-    await app.until(
-      `(document.querySelector(".band-page [role=alert]")?.textContent ?? "").trim() === ${js(WORDS.askCreator("Dana Drums"))}`,
-      "member Invite alert shows creator's name words",
-      8000,
-    );
-    await openBandInvite(site, "qr");
-    await app.until(inviteShown(), "member Show as QR view", 5000);
+    await openBandInvite(site);
+    await app.until(inviteShown(), "member invite sheet", 5000);
     await settle(400);
     assert.equal(
-      await site.evaluate<string>(`(document.querySelector(".band-page .account-note")?.textContent ?? "").trim()`),
+      await site.evaluate<string>(`(document.querySelector(".band-invite-sheet .account-note")?.textContent ?? "").trim()`),
       WORDS.askCreator("Dana Drums"),
-      "member Show as QR shows creator's name words",
+      "member invite sheet shows creator's name words",
     );
-    assert.deepEqual(await site.evaluate<string[]>("window.__codeCalls"), [], "member Invite and Show as QR sent no /api/codes request");
+    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-invite-sheet .codes-qr")`), false, "member sees no QR code");
+    assert.equal(await site.evaluate<boolean>(`!!(${RESET_LINK_BUTTON})`), false, "member sees no Reset link button");
+    assert.deepEqual(await site.evaluate<string[]>("window.__codeCalls"), [], "member opening invite sheet sent no /api/codes request");
     for (const look of ["stage", "day"] as const) {
       await theme(look);
       for (const width of widths) {
         await size(width);
-        assert.equal(await site.evaluate<boolean>(`document.documentElement.scrollWidth <= innerWidth`), true, `member QR view has no horizontal scroll at ${width}px ${look}`);
-        const backBox = await buttonHeight(`[...document.querySelectorAll(".band-page button")].find((b) => b.textContent.trim() === "Back")`);
-        assert.ok(backBox && backBox.h >= 44, `member Back tap box >= 44px at ${width}px ${look} (${js(backBox)})`);
+        assert.equal(await site.evaluate<boolean>(`document.documentElement.scrollWidth <= innerWidth`), true, `member invite sheet has no horizontal scroll at ${width}px ${look}`);
+        for (const [label, expr] of [
+          ["Close (×)", `document.querySelector(".band-invite-sheet [aria-label=Close]")`],
+          ["Close", `[...document.querySelectorAll(".band-invite-sheet button")].find((b) => b.textContent.trim() === "Close")`],
+        ] as const) {
+          const box = await buttonHeight(expr);
+          assert.ok(box && box.h >= 44 && box.left >= 0 && box.right <= width + 0.5, `member ${label} tap box >= 44px at ${width}px ${look} (${js(box)})`);
+        }
         if (width === 360) {
-          const c = await contrastRatio(`document.querySelector(".band-page .account-note")`);
-          assert.ok(c.ratio >= 4.5, `member QR words contrast >= 4.5 in ${look} (got ${c.ratio}, fg=${c.fg}, bg=${c.bg})`);
+          const c = await contrastRatio(`document.querySelector(".band-invite-sheet .account-note")`);
+          assert.ok(c.ratio >= 4.5, `member invite sheet words contrast >= 4.5 in ${look} (got ${c.ratio}, fg=${c.fg}, bg=${c.bg})`);
           await shot(`member-qr-${width}-${look}`);
         }
       }
     }
+    await closeBandInvite(site);
 
     // ---- Creator-left band page (Founder Left Band): creator gone words, no /api/codes ----
     await size(360);
     await openBandMembers(leftBand);
-    await openBandInvite(site, "share");
-    await app.until(
-      `(document.querySelector(".band-page [role=alert]")?.textContent ?? "").trim() === ${js(WORDS.creatorGone)}`,
-      "creator-left Invite alert shows creator-gone words",
-      8000,
-    );
-    await openBandInvite(site, "qr");
-    await app.until(inviteShown(), "creator-left Show as QR view", 5000);
+    await openBandInvite(site);
+    await app.until(inviteShown(), "creator-left invite sheet", 5000);
+    await settle(400);
     assert.equal(
-      await site.evaluate<string>(`(document.querySelector(".band-page .account-note")?.textContent ?? "").trim()`),
+      await site.evaluate<string>(`(document.querySelector(".band-invite-sheet .account-note")?.textContent ?? "").trim()`),
       WORDS.creatorGone,
-      "creator-left Show as QR shows creator-gone words",
+      "creator-left invite sheet shows creator-gone words",
     );
+    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-invite-sheet .codes-qr")`), false, "creator-left sees no QR code");
+    assert.equal(await site.evaluate<boolean>(`!!(${RESET_LINK_BUTTON})`), false, "creator-left sees no Reset link button");
     assert.deepEqual(await site.evaluate<string[]>("window.__codeCalls"), [], "creator-left page sent no /api/codes request");
+    await closeBandInvite(site);
 
     // ---- Builder's Share with a band list: shows ONLY Sam's Own Band (not Terry's, Dana's, or Founder Left) ----
     await site.evaluate(`location.hash = "#/setlists"`);

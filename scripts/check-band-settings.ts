@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { openBandInvite, openBandSection } from "./nav-band.ts";
+import { closeBandInvite, inviteShown, openBandInvite, openBandSection } from "./nav-band.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save Band settings at phone size. */
@@ -118,12 +118,12 @@ async function appChecks() {
     await app.click("Create band");
     await view("band");
     await openBandInvite(site, "qr");
-    await view("invite");
+    await app.until(inviteShown(), "the invite sheet", 15000);
     await app.until(`!!document.querySelector(".codes-qr svg")`, "the QR code");
     const link = readQr(await site.evaluate<string>(`document.querySelector(".codes-qr").innerHTML`));
     const bandId = (await mike.call("/api/bands/join", { code: link.slice(`${origin}/c/`.length) })).body.bandId as string;
     const packOf = async () => (await mike.call("/api/bands/pack", { bandId })).body;
-    await app.click("Back");
+    await closeBandInvite(site);
     await view("band");
     await openBandSection(site, null, "Members");
     await app.click("Band settings");

@@ -27,7 +27,8 @@ import { bandPageReady, openBandSection } from "./nav-band.ts";
  * A19 an add refused after its sheet closed.   A20 a first band view read that failed is tried again.
  * A21 the sheet's keyboard and backdrop, Edit.  A22 the "Added" and "Removed" line goes on the next step.
  * A23 a remove whose reply never comes.        A24 a setlist blocked while its add is on the way.
- * A25 Edit names a band's song by its title.
+ * A25 Edit names a band's song by its title.    A26 a row both Added and blocked says Added alone.
+ * A27 a setlist another band holds is not Added to a band Sam is no longer in.
  * WORDS every line the two files can say was on a screen in this run.
  * UI  360/390/768/1024/1280 px, light and dark. `SHOTS=<dir>` also saves each state as a PNG.
  */
@@ -91,7 +92,8 @@ function linesOf(file: string) {
 /**
  * Each new page logs its API calls and can drop a reply after it landed, refuse a path, or hold one until released: the
  * call before it is sent (`__gate`), or its reply after it landed (`__late`). A
- * refusal can let the write land first (`lands`), keep to one band (`only`), and set the refusals that follow it (`then`). A
+ * refusal can let the write land first (`lands`), keep to one band (`only`), set the refusals that follow it (`then`), or
+ * never answer at all (`hangs`). A
  * held call looks for its refusal once released, so a test can refuse it after the page has moved on.
  */
 const SPY = `(() => {
@@ -106,6 +108,7 @@ const SPY = `(() => {
     if (refusal && (!refusal.only || String(init?.body).includes(refusal.only))) {
       if (refusal.lands) await real(input, init);
       if (refusal.then) window.__refuse = refusal.then;
+      if (refusal.hangs) await new Promise(() => {});
       return new Response(JSON.stringify({ error: refusal.reason }), { status: refusal.status, headers: { "content-type": "application/json" } });
     }
     const reply = await real(input, init);
@@ -392,6 +395,7 @@ try {
     await app.until(`window.__calls.some((c) => c.path === ${js(SHARE)})`, "the share request", 15000);
     assert.equal((await sheetRows()).find((row) => row.name === "Bar set")?.state, "Adding…", "the row says Adding… while it runs");
     assert.equal(await site.evaluate<boolean>(`${SHEET}.querySelector(".band-assign-new").disabled`), true, "Create new is off while the add runs");
+    assert.deepEqual((await sheetRows()).filter((row) => !row.off).map((row) => row.name), [], "every setlist row is off while the add runs");
     await site.evaluate(`window.__gate = null; window.__release(); void 0`);
     await said("Added Bar set.");
     assert.equal(await site.evaluate<boolean>(`!!${SHEET}`), false, "the sheet closed");
@@ -492,15 +496,18 @@ try {
     await openSheet(porch);
     await forget();
     const create = `${SHEET}.querySelector("ul button")`;
+    const focused = (after: string) => app.until(`document.activeElement === ${SHEET}`, `the focus on the sheet after ${after}`);
     await site.evaluate(`${create}.click()`);
     await app.until(`${BUILDER}?.querySelector("h2")?.textContent.trim() === "New setlist"`, "the builder", 15000);
     await nameIn("Never saved");
     await site.evaluate(`${BUILDER}.querySelector(".setlist-builder-close").click()`);
     await app.until(`!${BUILDER} && !!${SHEET}`, "back on the sheet");
+    await focused("the builder's Close");
     await site.evaluate(`${create}.click()`);
     await app.until(`!!${BUILDER}`, "the builder again");
     await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
     await app.until(`!${BUILDER} && !!${SHEET}`, "Escape goes back to the sheet, not past it");
+    await focused("Escape in the builder");
     await settle(1500);
     assert.deepEqual(await mineNames(), before, "no empty setlist left in Mine");
     assert.equal((await sent(SHARE)).length, 0, "nothing was added");
@@ -618,7 +625,7 @@ try {
     await site.evaluate(`${BUILDER}.querySelector(".setlist-builder-close").click()`);
   });
 
-  type Refusal = { status: number; reason: string; only?: string; lands?: boolean; then?: Record<string, Refusal> };
+  type Refusal = { status: number; reason: string; only?: string; lands?: boolean; hangs?: boolean; then?: Record<string, Refusal> };
   const refuse = (paths: Record<string, Refusal>) => site.evaluate(`void (window.__refuse = ${js(paths)})`);
   const SIGNED_OUT = "You're signed out. Sign in and try again.";
   const REFUSED = "The band didn't take the setlist. Try again later.";
@@ -663,6 +670,7 @@ try {
       ["refused", no, REFUSED],
       ["refused, then signed out", { ...no, then: { [LIBRARY]: { status: 401, reason: "signed-out", only: porch } } }, SIGNED_OUT],
       ["refused, then the server is down", { ...no, then: { [LIBRARY]: { status: 503, reason: "busy", only: porch } } }, OFFLINE],
+      ["refused, then the band never answers", { ...no, then: { [LIBRARY]: { status: 0, reason: "", only: porch, hangs: true } } }, OFFLINE],
       ["refused, then the band is refused too", { ...no, then: { [LIBRARY]: { status: 403, reason: "not-member", only: porch } } }, REFUSED],
     ] as [string, Refusal, string][]) {
       await refuse({ [SHARE]: share });
@@ -672,6 +680,11 @@ try {
       assert.equal((await sheetRows()).find((row) => row.name === "Late set")?.state, "", `${what}: not marked Added`);
       assert.deepEqual((await lib(porch)).setlists.map((row) => row.name), before, `${what}: the band is as it was`);
     }
+    await site.evaluate(`${SHEET}.querySelector(".band-assign-new").click()`);
+    await app.until(`!!${BUILDER}`, "the builder", 15000);
+    await site.evaluate(`${BUILDER}.querySelector(".setlist-builder-close").click()`);
+    await app.until(`!${BUILDER} && !!${SHEET}`, "back on the sheet");
+    assert.equal(await site.evaluate<boolean>(`!!${SHEET}.querySelector("[role=alert]")`), false, "Create new clears the last refusal's words");
     const account = (id: string) =>
       site.evaluate(`(() => { const kept = JSON.parse(localStorage.getItem("leadSheetsBackupV2")); kept.account = ${js(id)}; localStorage.setItem("leadSheetsBackupV2", JSON.stringify(kept)); })()`);
     await forget();
@@ -843,15 +856,21 @@ try {
     await fresh(side);
     const MENU = `document.querySelector(".hold-menu")`;
     const before = await sam.rows(side);
+    const off = () => site.evaluate<boolean[]>(`[...${MENU}.querySelectorAll("button")].map((b) => b.disabled)`);
     await openRemove(side, "Porch set");
     await site.evaluate(`void (window.__late = ${js(UNSHARE)})`);
     await app.click(YES, MENU);
     assert.deepEqual(await app.texts(".hold-menu button"), ["Removing…", "Cancel"], "the remove is on its way");
+    assert.deepEqual(await off(), [true, true], "both buttons are off while it runs");
     await app.until(`(${MENU}?.querySelector("[role=alert]")?.textContent ?? "").trim() === ${js(OFFLINE)}`, "the offline words once the 15 s limit is past", 20000);
     assert.deepEqual(await app.texts(".hold-menu button"), ["Try again", "Cancel"], "the button offers another try");
+    assert.deepEqual(await off(), [false, false], "both buttons are on again");
     assert.deepEqual(await sam.rows(side), before, "the row is still there");
-    await site.evaluate(`window.__late = null; window.__release(); void 0`);
+    await site.evaluate(`window.__late = null; window.__release(); window.__gate = ${js(UNSHARE)}; void 0`);
     await app.click("Try again", MENU);
+    await app.until(`${MENU}?.querySelector("button")?.textContent.trim() === "Removing…"`, "the retry on its way");
+    assert.equal(await site.evaluate<boolean>(`!!${MENU}.querySelector("[role=alert]")`), false, "the retry clears the old words");
+    await site.evaluate(`window.__gate = null; window.__release(); void 0`);
     await said("Removed Porch set.");
     await sam.untilRows(side, before.filter((name) => name !== "Porch set"), "Sam's band page after the retry");
     assert.ok(!(await lib(side, sam)).setlists.some((row) => row.localId === 901), "gone from Side Band");
@@ -910,6 +929,36 @@ try {
     await app.until(`${BUILDER}?.querySelector("[data-builder-row] .song-title")?.textContent.trim() === ${js(title)}`, `the band song's title, ${title}`);
     await site.evaluate(`${BUILDER}.querySelector(".setlist-builder-close").click()`);
     await app.until(`!${BUILDER}`, "the builder to close");
+  });
+
+  await check("A26 a setlist in the band that then gets a Private song says Added alone, not why it can't be added", async () => {
+    await stock(`lib.setlists.push({ id: 991, name: "Mixed set", songIds: [1] })`);
+    await sam.openBand(porch);
+    await assign(porch, "Mixed set");
+    await stock(`lib.setlists.find((item) => item.id === 991).songIds.push(950)`);
+    await sam.openBand(porch);
+    await openSheet(porch);
+    const listed = (await sheetRows()).filter((row) => ["Mixed set", "Quiet set"].includes(row.name));
+    assert.deepEqual(listed, [
+      { name: "Quiet set", count: "1 song", state: "", why: "Can't be added: it has a song someone shared with you as Private.", off: true },
+      { name: "Mixed set", count: "2 songs", state: "Added", why: "", off: true },
+    ]);
+    await closeSheet();
+  });
+
+  await check("A27 an add to a band Sam left on another phone is refused in words, though another band holds the setlist", async () => {
+    const solo = (await sam.ok("/api/bands/create", { name: "Solo Band" })).bandId as string;
+    const held = async () => (await lib(porch, sam)).setlists.filter((row) => row.localId === 901);
+    const before = await held();
+    assert.equal(before.length, 1, "Porch Band holds Porch set");
+    await fresh(solo);
+    await openSheet(solo);
+    await sam.ok("/api/bands/leave", { bandId: solo });
+    await forget();
+    await tapOwn("Porch set");
+    await problem(REFUSED);
+    assert.equal((await sent(SHARE)).length, 0, "nothing was sent");
+    assert.deepEqual(await held(), before, "Porch Band's row is as it was");
   });
 
   await check("A13 an account switch with the sheet open shows and adds nothing of the first player's", async () => {

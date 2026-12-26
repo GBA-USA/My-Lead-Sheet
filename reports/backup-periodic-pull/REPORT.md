@@ -31,6 +31,25 @@ All named checks passed at 157d0936. In a second full round at a19b7057 (reports
 - **Not fixed:** `scripts/check-backup-on-hide.ts` is outside this brief. Reading `back` before the network returns would fix it.
 - **New exposure:** if that check runs past 60 s, a visible tick can now add an empty request to its counts. Not seen.
 
+## CI Deep verify at d00398d6: not caused by this change
+
+Deep verify ran twice on this commit and failed on different checks. Nothing was edited in answer: neither failure comes from this change, and the checks are outside this brief. No reproducing case was added, because there is no fault in the owned files to reproduce.
+
+| Run | Red | Verdict |
+|---|---|---|
+| 52001238030 | check:settings-panel P8 | Known flake: same case and message on cook/band-invite-sheet (51938175801) and cook/band-page-setlists (51779353629, 51776024461). `update-now` and `mirror` passed in this run. |
+| 52004793187 | check:mirror case 4, "timed out waiting for Ben's hello" | Known flake: same case and message on the base branch mls-int-20261113 (51874436476) and two cooks (51913677282, 51800399321). The check never loads `src/App.tsx`. |
+| 52004793187 | check:update-now U5, U8 | The new timer had not fired yet (below). `settings-panel` passed in this run. |
+
+- **update-now U5** ("Bo's page to reload, not within 15 s"): the check took 182 s. Its passing cases took 147.9 s and U5's wait 15 s, so at most 19.1 s is left for all setup. The cases before U5 took 29.7 s. Bo's page was therefore at most 48.8 s old at the tap, and the timer first fires at 60 s. The reload path (`src/app-build.ts`) also never touches backup, and `public/sw.js` ignores `/api/`.
+- **update-now U8** needs Bo already updated, so it most likely fails because U5 did.
+- **Root cause of U5: not found.** No other run is confirmed to have failed on U5. Five December runs on other branches have `update-now` red, but their logs have expired. It passed at this head in run 52001238030 and on this laptop.
+- **On this laptop, under heavy load from other jobs:** `update-now` exit 0 at the head. `mirror` is red at the head (cases 1, 2, 10) and on the untouched base (1, 2, 3, 10 and t739u); case 4 passed in both.
+- **Did not work:** `update-now` in a scratch copy with a faster timer, meant to stress U5, failed twice in setup before any case ran. It proves nothing either way.
+- **Next step:** rerun Deep verify on this branch.
+
+Logs for this section are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-160216/`: `ci/` for the CI logs; `tool-logs/20261226-161141-153842-update-now-1.log`, `-161748-154204-mirror-1.log`, `-163456-155316-mirror-base.log`, `-162622-154793-update-now-fast-tick.log`, `-165721-156499-update-now-tick3s.log`.
+
 ## Worth knowing
 
 - **Second request after a pull:** when a pull changes the library, the app syncs once more 0.8 s later (`useShareFollow`, `src/share-sync.ts:485`). Coming back to the tab already does this. So a tick is one request, or two when it brought a library change, against a limit of 60 a minute.

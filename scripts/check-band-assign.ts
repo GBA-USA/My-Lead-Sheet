@@ -8,7 +8,7 @@ import ts from "typescript";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
-import { bandPageReady } from "./nav-band.ts";
+import { bandPageReady, openBandSection } from "./nav-band.ts";
 
 /**
  * check:band-assign. Inside a band, its creator adds one of their own setlists from one sheet, or builds a new one, and
@@ -24,6 +24,7 @@ import { bandPageReady } from "./nav-band.ts";
  * A13 an account switch with the sheet open.    A14 Shared with me and the builder's own share view are as before.
  * A15 each refused remove and its retry.       A16 a refused or unclear add asks the band itself.
  * A17 the builder's code held, then blocked.    A18 a row whose sharer left the band.
+ * A19 an add refused after its sheet closed.   A20 a first band view read that failed is tried again.
  * WORDS every line the two files can say was on a screen in this run.
  * UI  360/390/768/1024/1280 px, light and dark. `SHOTS=<dir>` also saves each state as a PNG.
  */
@@ -86,7 +87,8 @@ function linesOf(file: string) {
 
 /**
  * Each new page logs its API calls and can drop a reply after it landed, refuse a path, or hold one until released. A
- * refusal can let the write land first (`lands`), keep to one band (`only`), and set the refusals that follow it (`then`).
+ * refusal can let the write land first (`lands`), keep to one band (`only`), and set the refusals that follow it (`then`). A
+ * held call looks for its refusal once released, so a test can refuse it after the page has moved on.
  */
 const SPY = `(() => {
   const real = window.fetch.bind(window);
@@ -95,13 +97,13 @@ const SPY = `(() => {
   window.fetch = async (input, init) => {
     const path = new URL(typeof input === "string" ? input : (input.url ?? String(input)), location.href).pathname;
     window.__calls.push({ path, body: typeof init?.body === "string" ? init.body : "" });
+    if (window.__gate === path) await new Promise((done) => (window.__release = done));
     const refusal = window.__refuse[path];
     if (refusal && (!refusal.only || String(init?.body).includes(refusal.only))) {
       if (refusal.lands) await real(input, init);
       if (refusal.then) window.__refuse = refusal.then;
       return new Response(JSON.stringify({ error: refusal.reason }), { status: refusal.status, headers: { "content-type": "application/json" } });
     }
-    if (window.__gate === path) await new Promise((done) => (window.__release = done));
     const reply = await real(input, init);
     if (window.__lose === path) { window.__lose = null; throw new TypeError("Failed to fetch"); }
     return reply;
@@ -726,6 +728,54 @@ try {
     await ownRow(old, "Band only set");
     assert.equal(await site.evaluate<string>(`${ITEM(old, "Mike's old set")}.querySelector(".band-setlist-by")?.textContent.trim() ?? ""`), "Shared by someone who left the band");
     assert.deepEqual(await menuOf(old, "Mike's old set"), [], "no menu on that row");
+  });
+
+  await check("A19 an add refused after its sheet closed says so under the button; opening the sheet again clears it", async () => {
+    await fresh(side);
+    const before = (await lib(side)).setlists;
+    const under = () => site.evaluate<string>(`(() => { const next = ${ADD(side)}?.nextElementSibling; return next?.getAttribute("role") === "alert" ? next.textContent.trim() : ""; })()`);
+    await openSheet(side);
+    await forget();
+    await site.evaluate(`void (window.__gate = ${js(SHARE)})`);
+    await tapOwn("Late set");
+    await app.until(`window.__calls.some((c) => c.path === ${js(SHARE)})`, "the share request", 15000);
+    await closeSheet();
+    assert.equal(await under(), "", "nothing to say while the add still runs");
+    await refuse({ [SHARE]: { status: 403, reason: "not-creator" } });
+    await site.evaluate(`window.__gate = null; window.__release(); void 0`);
+    await app.until(`${ADD(side)}?.nextElementSibling?.getAttribute("role") === "alert"`, "an alert under + Add setlist", 15000);
+    assert.equal(await under(), "Only a band's creator can add setlists to it.");
+    assert.equal(await site.evaluate<boolean>(`!!${SHEET}`), false, "the sheet stays closed");
+    await refuse({});
+    assert.deepEqual(await sam.rows(side), before.map((row) => row.name), "the list is as it was");
+    assert.deepEqual((await lib(side)).setlists, before, "the band is as it was");
+    await openSheet(side);
+    assert.equal(await site.evaluate<boolean>(`!!${SHEET}.querySelector("[role=alert]")`), false, "the sheet opens with no old words");
+    const row = (await sheetRows()).find((item) => item.name === "Late set");
+    assert.deepEqual([row?.state, row?.off], ["", false], "the row can be tapped again");
+    await closeSheet();
+    assert.equal(await under(), "", "the words are gone from under the button");
+  });
+
+  await check("A20 the section's first band view read fails: no button, until the next library read brings it and the row menus", async () => {
+    const OPEN = "/api/bands/open";
+    await fresh(side);
+    await ownRow(side, "Porch set");
+    // The page keeps its own band view through a section switch, so the one read on the way back is the section's.
+    await openBandSection(site, side, "Members");
+    await refuse({ [OPEN]: { status: 503, reason: "busy", only: side } });
+    await forget();
+    await openBandSection(site, side, "Setlists");
+    await app.until(`window.__calls.some((c) => c.path === ${js(OPEN)})`, "the section's band view read");
+    await settle(700);
+    assert.equal((await sent(OPEN)).length, 1, "one band view read, the section's");
+    assert.deepEqual(await sam.rows(side), ["Porch set"], "the page still shows the band's setlists");
+    assert.equal(await site.evaluate<boolean>(`!!${ADD(side)}`), false, "no button without the band view");
+    assert.equal(await site.evaluate<boolean>(`${ITEM(side, "Porch set")}.classList.contains("hold-menu-row")`), false, "no row menu without it");
+    await refuse({});
+    await sam.back();
+    await app.until(`!!${ADD(side)}`, "+ Add setlist after the library is read again", 15000);
+    await ownRow(side, "Porch set");
   });
 
   await check("UI the sheet with 30 setlists scrolls inside itself", async () => {

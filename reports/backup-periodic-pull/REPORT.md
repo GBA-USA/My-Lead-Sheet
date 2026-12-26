@@ -50,6 +50,14 @@ Deep verify ran twice on this commit and failed on different checks. Nothing was
 
 Logs for this section are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-160216/`: `ci/` for the CI logs; `tool-logs/20261226-161141-153842-update-now-1.log`, `-161748-154204-mirror-1.log`, `-163456-155316-mirror-base.log`, `-162622-154793-update-now-fast-tick.log`, `-165721-156499-update-now-tick3s.log`.
 
+### Named checks rerun at 5d6555cc
+
+Only this report changed since d00398d6. The first round ran with the CPU at or near 100% from other jobs.
+
+- **Exit 0 first time:** build, check:backup-periodic-pull, check:backup, check:my-songs-per-account, check:one-copy.
+- **check:backup-on-hide:** exit 1 in "offline", then exit 0 on the one rerun at 49% CPU. The saved change had already gone out before the page was shown again. While hidden, the timer does what it did on the base, so this is the race described above.
+- **check:move-songs:** exit 1 in "ask on screen" (no sign-in wall within 15 s of a fresh, signed-out page), then exit 0 with 16 of 16 on the one rerun. The timer first fires at 60 s.
+
 ## Worth knowing
 
 - **Second request after a pull:** when a pull changes the library, the app syncs once more 0.8 s later (`useShareFollow`, `src/share-sync.ts:485`). Coming back to the tab already does this. So a tick is one request, or two when it brought a library change, against a limit of 60 a minute.
@@ -76,3 +84,7 @@ Logs for this section are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-per
 | check:my-songs-per-account | exit 0 | PASS | tool-logs/20261226-143019-147976-final-check-my-songs-per-account.log |
 | check:one-copy | exit 0 | PASS | tool-logs/20261226-143110-148034-final-check-one-copy.log |
 | build | exit 0 | PASS | tool-logs/20261226-142241-147297-final-build.log |
+| CI failures explained | same signatures without this change (settings-panel, mirror); timer not yet fired (update-now) | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-160216/ci/ |
+| cause of the update-now U5 failure | not found | UNPROVEN | C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-160216/ci/b/update-now.log |
+| Deep verify green on this branch | needs a rerun; not mine to start | UNPROVEN | - |
+| named checks, this round | all seven exit 0; backup-on-hide and move-songs on their one rerun | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-160216/tool-logs/ (`retry-*` and `rerun-*`) |

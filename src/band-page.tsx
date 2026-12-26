@@ -96,11 +96,20 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     prevInvite.current = now;
   }, [openInvite]);
 
-  useEffect(() => {
-    const raw = window.location.hash;
-    const sParam = raw.includes("?") ? new URLSearchParams(raw.slice(raw.indexOf("?") + 1)).get("s") : null;
-    if (!openInvite || sParam !== "invite") setShownSection(section);
-  }, [section, openInvite]);
+  const rawHash = window.location.hash;
+  const isMenuInvite = Boolean(openInvite) && (rawHash.includes("?") ? new URLSearchParams(rawHash.slice(rawHash.indexOf("?") + 1)).get("s") === "invite" : false);
+  const [prevOpenInvite, setPrevOpenInvite] = useState(Boolean(openInvite));
+  if (!isMenuInvite && shownSection !== section) {
+    setShownSection(section);
+  }
+  if (Boolean(openInvite) !== prevOpenInvite) {
+    setPrevOpenInvite(Boolean(openInvite));
+    if (openInvite) {
+      setError("");
+      setNotice("");
+      setConfirming(null);
+    }
+  }
 
   const closeInvite = () => {
     if (pushedInvite.current) {

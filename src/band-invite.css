@@ -67,3 +67,17 @@
 .band-invite-expiry {
   line-height: 1.4;
 }
+
+.band-invite-reset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.band-invite-reset-actions button {
+  flex: 1 1 auto;
+}
+
+html[data-theme="contrast"] a.band-invite-row {
+  border: var(--control-border);
+}

@@ -10,7 +10,7 @@ import { ApiError, api } from "./sign-in-methods";
 import "./band-invite.css";
 
 /** What anyone other than the band's creator sees in Invite, with no request to the server. */
-export function askCreator(band: BandView): string {
+function askCreator(band: BandView): string {
   const creator = band.members.find((member) => member.creator || member.userId === band.createdBy);
   return creator
     ? `Only ${creator.name} can invite to this band. Ask them for the link.`
@@ -51,7 +51,8 @@ export function BandInviteSheet({ bandId, band, bandName, bandError, onRetryBand
     else if (caught instanceof ApiError && caught.reason === "not-creator") onReread().catch(() => {});
   });
 
-  const [retrying, setRetrying] = useState(false);
+  const [retryingProblem, setRetryingProblem] = useState<unknown>(null);
+  const retrying = retryingProblem !== null && retryingProblem === problem && shown === null;
   const [qrLarge, setQrLarge] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [copyRefused, setCopyRefused] = useState(false);
@@ -73,10 +74,6 @@ export function BandInviteSheet({ bandId, band, bandName, bandError, onRetryBand
       target?.focus({ preventScroll: true });
     };
   }, []);
-
-  useEffect(() => {
-    setRetrying(false);
-  }, [shown, problem]);
 
   useEffect(() => {
     if (copyRefused && linkText.current) getSelection()?.selectAllChildren(linkText.current);
@@ -105,7 +102,7 @@ export function BandInviteSheet({ bandId, band, bandName, bandError, onRetryBand
   };
 
   const retryCode = () => {
-    setRetrying(true);
+    setRetryingProblem(problem);
     retry();
   };
 
@@ -253,27 +250,29 @@ export function BandInviteSheet({ bandId, band, bandName, bandError, onRetryBand
                 <p className="account-note friends-notice" id={resetAskId}>
                   Reset the link? The old link and QR stop working.
                 </p>
-                <button
-                  type="button"
-                  className="account-secondary"
-                  disabled={busy}
-                  aria-describedby={resetAskId}
-                  onClick={doReset}
-                >
-                  Yes, reset
-                </button>
-                <button
-                  ref={cancelResetRef}
-                  type="button"
-                  className="account-link"
-                  aria-describedby={resetAskId}
-                  onClick={() => {
-                    backToReset.current = true;
-                    setConfirming(false);
-                  }}
-                >
-                  Cancel
-                </button>
+                <div className="band-invite-reset-actions">
+                  <button
+                    type="button"
+                    className="account-secondary"
+                    disabled={busy}
+                    aria-describedby={resetAskId}
+                    onClick={doReset}
+                  >
+                    Yes, reset
+                  </button>
+                  <button
+                    ref={cancelResetRef}
+                    type="button"
+                    className="account-link"
+                    aria-describedby={resetAskId}
+                    onClick={() => {
+                      backToReset.current = true;
+                      setConfirming(false);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
               </>
             ) : (
               <button

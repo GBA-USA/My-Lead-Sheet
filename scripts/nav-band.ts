@@ -66,6 +66,7 @@ export const inviteShown = () => `!!document.querySelector(".band-invite-sheet")
 
 /** Opens the band's Invite sheet by address (`#/band/<id>?s=invite`) and waits until it is shown. */
 export async function openBandInvite(page: Driver, _how: keyof typeof INVITE_WORDS = "qr"): Promise<void> {
+  void _how;
   const bandId = await page.evaluate<string | null>(`(() => {
     const el = document.querySelector(".band-page");
     if (!el || !el.getClientRects().length || getComputedStyle(el).visibility === "hidden") return null;

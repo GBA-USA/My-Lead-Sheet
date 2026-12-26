@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { APP_NAME } from "../src/data-kinds.ts";
+import { APP_NAME, SESSION_ENDED_KEY } from "../src/data-kinds.ts";
 import { bandMenuHref } from "../src/route.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle } from "./app-page.ts";
@@ -29,6 +29,12 @@ import { bandPageReady, bandSectionSelected, inviteShown, RESET_LINK_BUTTON } fr
  * I12 no network request leaves the phone on SMS or mail tap.
  * I13 rows >= 44 px at 344, 360, 412, 884 px; enlarged QR fits at 344 px.
  * I14 the ☰ menu Invite row (#/band/<id>?s=invite) opens the sheet for the creator (plus ?invite=1 & ?s=members&invite=1).
+ * I15 a reset the server never answers: offline words and an enabled Reset link in about 15 s; if it lands late, the
+ *     sheet shows the new link.
+ * I16 a reset that lands but whose reply is lost: offline words, and the sheet offers the new link, never the dead one.
+ * I17 the same with the new link's request stalled: the words once, with Try again, which recovers.
+ * I18 cold open with the band read stalled, then failed: Loading, the words, Try again and Close; Try again recovers.
+ * I19 a reset's 401 that arrives after the sheet closed and another player signed up leaves that player signed in.
  * UI  360, 390, 768, 1024, 1280 px, light (day) and dark (stage), for the sheet, enlarged QR, reset question,
  *     and non-creator's words.
  */
@@ -73,8 +79,33 @@ try {
     source: `
       window.__codeCalls = [];
       window.__netCalls = [];
+      window.__held = [];
       {
-        const real = window.fetch.bind(window);
+        // Rules by path (see \`rule\`) live in sessionStorage so they also hold for a page's first requests.
+        const ruleFor = (url) => {
+          try {
+            return JSON.parse(sessionStorage.getItem("__rules") ?? "{}")[new URL(url, location.href).pathname];
+          } catch {
+            return undefined;
+          }
+        };
+        const lost = () => new TypeError("Failed to fetch");
+        const net = window.fetch.bind(window);
+        const real = (input, init) => {
+          const url = String(input && input.url ? input.url : input);
+          const mode = ruleFor(url);
+          if (mode === "fail") return Promise.reject(lost());
+          if (mode === "lose") return net(input, init).then(() => Promise.reject(lost()));
+          if (mode !== "hold") return net(input, init);
+          return new Promise((resolve, reject) => {
+            window.__held.push({
+              path: new URL(url, location.href).pathname,
+              pass: () => net(input, init).then(resolve, reject),
+              lose: () => reject(lost()),
+              answer: (status, body) => resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })),
+            });
+          });
+        };
         window.__realFetch = real;
         window.fetch = (input, init) => {
           const url = String(input && input.url ? input.url : input);
@@ -871,6 +902,158 @@ try {
     } finally {
       await size(390);
       await theme("stage");
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // I15-I19: replies that stall, get lost, or come too late. I19 signs Sam out, so it stays last.
+  // --------------------------------------------------------------------------
+  const RESET = "/api/bands/reset-link";
+  const OPEN = "/api/bands/open";
+  /** Longer than the 15 s the sheet may wait, shorter than twice that. */
+  const GIVE_UP_MS = 20_000;
+  /** hold: wait for `held`; lose: reach the server, drop the reply; fail: never leave the phone; null: back to normal. */
+  const rule = (path: string, mode: "hold" | "lose" | "fail" | null) =>
+    evaluate(`(() => {
+      const rules = JSON.parse(sessionStorage.getItem("__rules") ?? "{}");
+      if (${js(mode)}) rules[${js(path)}] = ${js(mode)}; else delete rules[${js(path)}];
+      sessionStorage.setItem("__rules", JSON.stringify(rules));
+    })()`);
+  const noRules = () => evaluate(`sessionStorage.removeItem("__rules"); window.__held = []; true`);
+  const heldFor = (path: string) => `window.__held.find((h) => h.path === ${js(path)})`;
+  const shownLink = async () => {
+    const svg = await evaluate<string>(`${QR_BOX}?.innerHTML ?? ""`);
+    return svg.includes("<svg") ? readQr(svg) : null;
+  };
+  const linkOtherThan = async (old: string, what: string, ms = 8000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await settle(100)) {
+      const link = await shownLink();
+      if (link !== null && link !== old) return link;
+    }
+    throw new Error(`timed out waiting for ${what}`);
+  };
+  const landing = async (link: string) => (await fetch(link, { redirect: "manual" })).status;
+  const openTrioInvite = async () => {
+    await goBand(trioId);
+    await evaluate(`location.hash = ${js(`#/band/${trioId}?s=invite`)}`);
+    await until(`${inviteShown()} && !!${QR_SVG} && !!(${RESET_LINK_BUTTON})`, "Trio invite sheet with its QR", 15000);
+    const link = await shownLink();
+    assert.ok(link, "the sheet shows a link");
+    return link;
+  };
+  const tapReset = async () => {
+    await evaluate(`(${RESET_LINK_BUTTON}).click()`);
+    await until(`${SHEET}.textContent.includes("Reset the link?")`, "reset question", 5000);
+    await app.click("Yes, reset", SHEET);
+  };
+  const offlineLines = `[...(${SHEET}?.querySelectorAll("[role=alert]") ?? [])].filter((el) => el.textContent.trim() === ${js(OFFLINE)}).length`;
+  const sheetButton = (words: string) => `[...(${SHEET}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === ${js(words)})`;
+  const resetReady = `(${RESET_LINK_BUTTON})?.disabled === false`;
+
+  await check("I15 a stalled reset gives the offline words and an enabled Reset link; landing late, it swaps the dead link for the new one", async () => {
+    const old = await openTrioInvite();
+    try {
+      await rule(RESET, "hold");
+      await tapReset();
+      await until(`${offlineLines} === 1 && ${resetReady}`, "offline words and an enabled Reset link after a stalled reset", GIVE_UP_MS);
+      assert.equal(await evaluate<boolean>(`${SHEET}.textContent.includes("Link reset.")`), false, "no Link reset. before the server answered");
+      await evaluate(`${heldFor(RESET)}.pass()`);
+      const fresh = await linkOtherThan(old, "the new link once the stalled reset landed");
+      assert.deepEqual([await landing(old), await landing(fresh)], [410, 302], "old link is dead, the shown link works");
+      await until(`${SHEET}.textContent.includes("Link reset.") && ${offlineLines} === 0`, "Link reset. in place of the offline words");
+    } finally {
+      await noRules();
+    }
+  });
+
+  await check("I16 a reset whose reply is lost gives the offline words and the new link, not the dead one", async () => {
+    const old = await openTrioInvite();
+    try {
+      await rule(RESET, "lose");
+      await tapReset();
+      await until(`${offlineLines} === 1 && ${resetReady}`, "offline words after a lost reply", GIVE_UP_MS);
+      const fresh = await linkOtherThan(old, "the new link after a lost reply");
+      assert.deepEqual([await landing(old), await landing(fresh)], [410, 302], "old link is dead, the shown link works");
+      assert.equal(await evaluate<number>(offlineLines), 1, "the offline words stay, once");
+      assert.equal(await evaluate<boolean>(`${SHEET}.textContent.includes("Link reset.")`), false, "no Link reset. on a reply that never came");
+      assert.equal(await evaluate<boolean>(`document.activeElement === ${RESET_LINK_BUTTON}`), true, "focus is back on Reset link");
+    } finally {
+      await noRules();
+    }
+  });
+
+  await check("I17 a lost reset reply, then a stalled link request: the words once with Try again, which recovers", async () => {
+    const old = await openTrioInvite();
+    try {
+      await rule("/api/codes", "hold");
+      await rule(RESET, "lose");
+      await tapReset();
+      await until(`!!${sheetButton("Try again")}`, "Try again after the link request stalled", GIVE_UP_MS);
+      assert.equal(await evaluate<number>(offlineLines), 1, "the offline words show once");
+      assert.equal(await shownLink(), null, "no QR while the link is unknown");
+      await noRules();
+      await app.click("Try again", SHEET);
+      const fresh = await linkOtherThan(old, "the new link after Try again");
+      assert.equal(await landing(fresh), 302, "the shown link works");
+      assert.equal(await evaluate<number>(offlineLines), 0, "Try again clears the offline words");
+    } finally {
+      await noRules();
+    }
+  });
+
+  await check("I18 cold open with the band read stalled, then failed: Loading, words, Try again, Close; Try again recovers", async () => {
+    await goBand(trioId);
+    assert.deepEqual(await app.errors(), [], "no uncaught page errors before the reload clears the list");
+    try {
+      await rule(OPEN, "hold");
+      await evaluate(`window.__beforeLoad = true; history.replaceState(null, "", ${js(`#/band/${trioId}?s=invite`)})`);
+      await site.send("Page.reload");
+      await until(`!window.__beforeLoad && ${inviteShown()} && ${SHEET}.textContent.includes("Loading…")`, "Loading… while the band read is held", 15000);
+      assert.equal(await evaluate<number>(`${ROWS}.length`), 0, "no invite rows before the band is read");
+      await rule(OPEN, "fail");
+      await evaluate(`window.__held.filter((h) => h.path === ${js(OPEN)}).forEach((h) => h.lose())`);
+      const failedBand = `${offlineLines} === 1 && !!${sheetButton("Try again")} && !!${sheetButton("Close")}`;
+      await until(failedBand, "the offline words, Try again and Close");
+      await app.click("Close", SHEET);
+      await until(`!(${inviteShown()})`, "Close shuts the sheet");
+      await evaluate(`location.hash = ${js(`#/band/${trioId}?s=invite`)}`);
+      await until(failedBand, "the same words on reopening");
+      await noRules();
+      await app.click("Try again", SHEET);
+      await until(`!!${QR_SVG} && ${offlineLines} === 0`, "Try again reads the band and shows the QR", 15000);
+    } finally {
+      await noRules();
+    }
+  });
+
+  await check("I19 a reset's 401 arriving after the sheet closed and another player signed up leaves that player signed in", async () => {
+    await openTrioInvite();
+    try {
+      await rule(RESET, "hold");
+      await tapReset();
+      await until(`!!${heldFor(RESET)}`, "the held reset");
+      await evaluate(`window.__sameLoad = true; ${CLOSE_X}.click(); true`);
+      await until(`!(${inviteShown()})`, "sheet closed over the held reset");
+      await app.openMenu();
+      await app.pick("Account");
+      await until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "account"`, "the account screen");
+      await app.click("Sign out");
+      await until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "signed out");
+      await app.signUp("Nora Next");
+      await app.library();
+      const next = await evaluate<string>(`fetch("/api/me").then((r) => r.json()).then((r) => r.account.displayName)`);
+      assert.equal(next, "Nora Next", "the phone is the next player's");
+      await rule("/api/me", "fail");
+      assert.equal(await evaluate<boolean>(`window.__sameLoad === true && !!${heldFor(RESET)}`), true, "same page load, reset still held");
+      await evaluate(`${heldFor(RESET)}.answer(401, { error: "signed-out" })`);
+      await settle(1500);
+      assert.deepEqual(
+        await evaluate(`({ ended: localStorage.getItem(${js(SESSION_ENDED_KEY)}), signIn: !!document.querySelector(".account-sheet[data-step]") })`),
+        { ended: null, signIn: false },
+        "the next player's session is not ended",
+      );
+    } finally {
+      await noRules();
     }
   });
 

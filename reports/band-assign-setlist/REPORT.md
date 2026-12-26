@@ -92,10 +92,10 @@ round changes `scripts/check-band-assign.ts` and the paperwork in this folder. `
 - **A20** opens the band, goes to Members, refuses `/api/bands/open` and returns to Setlists. It asserts one such read. The
   page keeps its own band view through that switch, so the read is the section's. There is no button and no row menu. Then
   it lifts the refusal, and the next library read brings both.
-- **EDGE-CASES row.** The verdict's new `EC-next` row is in `EDGE-CASES-row.md`, in the same commit as the cases. It still
+- **EDGE-CASES row.** The verdict's new row, labelled `EC-next+4` here because `EC-next` was taken, is in `EDGE-CASES-row.md`, in the same commit as the cases. It still
   needs pasting into `cooks\EDGE-CASES.md`, which is outside this cook's path jail.
 - **Fetch spy.** A held call now looks for its refusal after it is released. Before, a held add could not be refused. No
-  existing case was changed or removed.
+  existing case was changed or removed. A3, A13 and A16 also hold a call, and all three pass in the final log.
 
 ### Fails before, passes after
 

@@ -93,8 +93,8 @@ try {
   await site.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 
   // ---- finders, as page expressions
-  const pageButton = (label: string) => `[...document.querySelectorAll(".band-page button")].find((b) => b.textContent.trim() === ${js(label)})`;
-  const askNode = `[...document.querySelectorAll(".band-page p, .band-page span")].find((el) => el.textContent.trim() === ${js(WORDS.resetAsk)})`;
+  const pageButton = (label: string) => `[...document.querySelectorAll(".band-invite-sheet button")].find((b) => b.textContent.trim() === ${js(label)})`;
+  const askNode = `[...document.querySelectorAll(".band-invite-sheet p, .band-invite-sheet span")].find((el) => el.textContent.trim() === ${js(WORDS.resetAsk)})`;
   const box = (find: string, scroll = true) =>
     site.evaluate<Box | null>(`(() => {
       const el = ${find};
@@ -132,7 +132,7 @@ try {
   };
   const resets = () => site.evaluate<number>(`window.__resets`);
   const noticeHas = (words: string, what: string) =>
-    until(`(document.querySelector(".band-page .bands-notice")?.textContent ?? "").includes(${js(words)})`, what, 10000);
+    until(`(document.querySelector(".band-invite-sheet .bands-notice")?.textContent ?? "").includes(${js(words)})`, what, 10000);
   const shot = async (name: string) => {
     if (!SHOTS) return;
     mkdirSync(SHOTS, { recursive: true });
@@ -140,8 +140,8 @@ try {
     writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(reply.data, "base64"));
   };
   const sheetAlert = `[...document.querySelectorAll(".bands-sheet [role=alert]")].map((el) => el.textContent.trim()).join(" | ")`;
-  const pageAlert = `[...document.querySelectorAll(".band-page [role=alert]")].map((el) => el.textContent.trim()).join(" | ")`;
-  const pageNotice = `(document.querySelector(".band-page .bands-notice")?.textContent ?? "")`;
+  const pageAlert = `[...document.querySelectorAll(".band-invite-sheet [role=alert]")].map((el) => el.textContent.trim()).join(" | ")`;
+  const pageNotice = `(document.querySelector(".band-invite-sheet .bands-notice")?.textContent ?? "")`;
   await site.send("Network.enable");
   const offline = (off: boolean) => site.send("Network.emulateNetworkConditions", { offline: off, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   /** After any way out of the ask: it is gone, and Reset link is back, enabled and focused. */

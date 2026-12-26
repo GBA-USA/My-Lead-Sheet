@@ -17,6 +17,7 @@
                     "check:band-creator":  "tsc -p worker && node --experimental-strip-types scripts/check-band-creator.ts",
                     "check:band-creator-gates":  "tsc -p worker && node --experimental-strip-types scripts/check-band-creator-gates.ts",
                     "check:band-invite-forever":  "tsc -p worker && node --experimental-strip-types scripts/check-band-invite-forever.ts",
+                    "check:band-invite-sheet":  "tsc -p worker && node --experimental-strip-types scripts/check-band-invite-sheet.ts",
                     "check:band-library":  "node --experimental-strip-types scripts/check-band-library.ts",
                     "check:band-page-setlists":  "tsc -p worker && node --experimental-strip-types scripts/check-band-page-setlists.ts",
                     "check:band-song-dupes":  "node --experimental-strip-types scripts/check-band-song-dupes.ts",

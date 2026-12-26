@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { bandInviteButton } from "./nav-band.ts";
+import { closeBandInvite, inviteShown, openBandInvite } from "./nav-band.ts";
 
 /**
  * check:hold-members — the hold menu on a band's Members rows (src/band-page.tsx, src/hold-menu.tsx). A half-second
@@ -32,7 +32,7 @@ const WORDS = {
   askCreator: (name: string) => `Only ${name} can invite to this band. Ask them for the link.`,
   removeAdminAsk: (name: string) => `Remove ${name} as admin?`,
   removeAsk: (name: string) =>
-    `Remove ${name} from the band? Their old invite link won't let them back in. To bring them back, reset the link under Show as QR and send the new one.`,
+    `Remove ${name} from the band? Their old invite link won't let them back in. To bring them back, reset the link under Invite and send the new one.`,
 };
 
 let failed = 0;
@@ -669,84 +669,12 @@ try {
     }
   });
 
-  const inviteButton = bandInviteButton("share");
-  const noticeText = () => site.evaluate<string>(`document.querySelector(".bands-notice")?.textContent ?? ""`);
-  /** A phone with no share sheet: Invite copies, and the copied text is kept in `__copied`. */
+  /** A phone with clipboard mock: Copy invite link copies, and the copied text is kept in `__copied`. */
   const copyOnly = () =>
     site.evaluate(
-      `(() => { window.__copied = null; Object.defineProperty(navigator, "share", { configurable: true, value: undefined }); Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => { window.__copied = text; return Promise.resolve(); } } }); })()`,
+      `(() => { window.__copied = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => { window.__copied = text; return Promise.resolve(); } } }); })()`,
     );
-  /** A phone with a share sheet: each share's link lands in `__shared`. */
-  const shareSheet = () =>
-    site.evaluate(
-      `(() => { window.__shared = []; Object.defineProperty(navigator, "share", { configurable: true, value: (data) => { window.__shared.push(data.url); return Promise.resolve(); } }); })()`,
-    );
-  const realNavigator = () => site.evaluate(`(() => { delete navigator.share; delete navigator.clipboard; })()`);
-
-  await check("demoted on another phone: creator's Invite still copies a live link, while non-creator sees creator's-name words", async () => {
-    try {
-      await copyOnly();
-      for (let i = 0; i < 5 && !(await noticeText()).includes("Link copied"); i++) {
-        await tap(inviteButton, "Invite");
-        await settle(500);
-      }
-      assert.ok(String(await site.evaluate("window.__copied")).startsWith(`${origin}/c/`), "while Sam is creator+admin, Invite copies the band's link");
-      await demoteSamElsewhere();
-      await copyOnly();
-      await tap(inviteButton, "Invite");
-      await until(`window.__copied !== null`, "demoted creator Sam still copies Porch Band's link", 10000);
-      assert.ok(String(await site.evaluate("window.__copied")).startsWith(`${origin}/c/`), "demoted creator still copies a live link");
-
-      // On Side Band (created by Terry), Sam is not the creator and sees Terry's name instead of copying.
-      await openMembers(side, 3);
-      await copyOnly();
-      await tap(inviteButton, "Invite");
-      await pageError(WORDS.askCreator("Terry Bass"), "Invite on Side Band");
-      assert.equal(await site.evaluate("window.__copied"), null, "no link was copied on Side Band");
-    } finally {
-      await realNavigator();
-      await tidy();
-      await reinstateSam();
-    }
-  });
-
-  await check("demoted on another phone: non-creator admin on Side Band shares nothing and sees creator's-name words", async () => {
-    ok(await terry.call("/api/bands/make-admin", { bandId: side, userId: samId }), "Terry makes Sam admin of Side Band");
-    try {
-      await openMembers(side, 3);
-      await shareSheet();
-      await tap(inviteButton, "Invite");
-      await pageError(WORDS.askCreator("Terry Bass"), "Invite on Side Band as admin");
-      assert.equal(await site.evaluate<number>("window.__shared.length"), 0, "non-creator admin shares nothing");
-    } finally {
-      ok(await terry.call("/api/bands/remove-admin", { bandId: side, userId: samId }), "Terry demotes Sam on Side Band");
-      await realNavigator();
-      await tidy();
-      await openPorch();
-    }
-  });
-
-  await check("demoted on another phone: the creator's share sheet still opens in the Invite tap with a live link", async () => {
-    try {
-      await demoteSamElsewhere();
-      await shareSheet();
-      assert.equal(
-        await site.evaluate<number>(`(() => { ${inviteButton}.click(); return window.__shared.length; })()`),
-        1,
-        "the share sheet opens inside the tap",
-      );
-      const shared = String(await site.evaluate("window.__shared[0]"));
-      assert.ok(shared.startsWith(`${origin}/c/`), `Invite shares the band's link (${shared})`);
-      assert.equal(ok(await ann.call("/api/bands/code", { code: shared.split("/c/")[1] ?? "" }), "the shared link after demotion").name, "Porch Band");
-      await settle(500);
-      assert.equal(await pageErrorText(), "", "the page shows no refusal for the demoted creator");
-      await notReloaded();
-    } finally {
-      await realNavigator();
-      await tidy();
-      await reinstateSam();
-    }
-  });
+  const realNavigator = () => site.evaluate(`(() => { delete navigator.clipboard; })()`);
 
   await check("demoted on another phone: coming back to the page shows the band as it is now", async () => {
     try {
@@ -766,34 +694,35 @@ try {
     }
   });
 
-  const showButton = (label: string) => `[...document.querySelectorAll(".band-page button")].find((b) => b.textContent.trim() === ${js(label)})`;
-  const viewName = () => site.evaluate<string>(`document.querySelector(".band-page")?.dataset.view ?? ""`);
-  /** Sam opens Show as QR and his code shows; Ann's phone opens the shown link, so its payload is a live Porch Band code. */
+  const sheetButton = (label: string) => `[...document.querySelectorAll(".band-invite-sheet button")].find((b) => b.textContent.trim() === ${js(label)})`;
+  /** Sam opens the Invite sheet and his code shows; Ann's phone opens the link, so its payload is a live Porch Band code. */
   const openQr = async () => {
-    await tap(bandInviteButton("qr"), "Show as QR");
-    await until(`!!(${showButton("Copy link")}) && !!document.querySelector(".band-page .codes-link")`, "Sam's code on Show as QR", 10000);
-    const link = await site.evaluate<string>(`document.querySelector(".band-page .codes-link").textContent.trim()`);
+    await openBandInvite(site, "qr");
+    await until(`!!(${sheetButton("Copy invite link")}) && !(${sheetButton("Copy invite link")}).disabled && !!document.querySelector(".band-invite-sheet .codes-qr svg")`, "Sam's code on the Invite sheet", 10000);
+    const smsHref = await site.evaluate<string>(`document.querySelector('.band-invite-sheet a[href^="sms:"]')?.getAttribute("href") ?? ""`);
+    const link = decodeURIComponent(smsHref.slice("sms:?&body=".length)).split(": ").at(-1) ?? "";
     const code = link.split("/c/")[1] ?? "";
     assert.equal(ok(await ann.call("/api/bands/code", { code }), "the shown link while Sam is creator").name, "Porch Band");
-    return code;
+    return { code, link };
   };
-  /** Terry demotes Sam while Show as QR is open; Sam is still Porch Band's creator so the link stays live. */
+  /** Terry demotes Sam while the Invite sheet is open; Sam is still Porch Band's creator so the link stays live. */
   const demoteOnQr = async (code: string) => {
     await site.evaluate(`window.__noReload = true`);
     ok(await terry.call("/api/bands/remove-admin", { bandId: porch, userId: samId }), "Terry removes Sam as admin on his own phone");
     assert.equal(ok(await ann.call("/api/bands/code", { code }), "creator's shown link stays live after demotion").name, "Porch Band");
-    assert.equal(await viewName(), "invite", "Sam's Show as QR is still open");
+    assert.equal(await site.evaluate<boolean>(inviteShown()), true, "Sam's Invite sheet is still open");
   };
 
-  await check("demoted on another phone: creator's Show as QR Copy link still copies the live link", async () => {
+  await check("demoted on another phone: creator's Invite sheet Copy invite link still copies the live link", async () => {
     try {
       await copyOnly();
-      const code = await openQr();
+      const { code } = await openQr();
       await demoteOnQr(code);
-      await tap(showButton("Copy link"), "Copy link");
-      await until(`window.__copied !== null`, "demoted creator copies link from Show as QR", 10000);
+      await tap(sheetButton("Copy invite link"), "Copy invite link");
+      await until(`window.__copied !== null`, "demoted creator copies link from Invite sheet", 10000);
       assert.ok(String(await site.evaluate("window.__copied")).startsWith(`${origin}/c/`), "the copied link is live");
-      assert.equal(await viewName(), "invite", "Show as QR stays open for the creator");
+      assert.equal(await site.evaluate<boolean>(inviteShown()), true, "Invite sheet stays open for the creator");
+      await closeBandInvite(site);
     } finally {
       await realNavigator();
       await tidy();
@@ -801,39 +730,39 @@ try {
     }
   });
 
-  await check("demoted on another phone: the creator's Show as QR Share link still opens in the tap and the QR stays", async () => {
-    try {
-      await shareSheet();
-      const code = await openQr();
-      await demoteOnQr(code);
-      assert.equal(
-        await site.evaluate<number>(`(() => { ${showButton("Share link")}.click(); return window.__shared.length; })()`),
-        1,
-        "the share sheet opens inside the tap",
-      );
-      assert.equal(String(await site.evaluate("window.__shared[0]")), `${origin}/c/${code}`, "Share link shares the shown link");
-      await settle(500);
-      assert.equal(await viewName(), "invite", "Show as QR stays open for the creator");
-      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-page .codes-qr")`), true, "the QR code stays on screen");
-      await notReloaded();
-    } finally {
-      await realNavigator();
-      await tidy();
-      await reinstateSam();
-    }
-  });
-
-  await check("demoted on another phone: non-creator Show as QR shows creator's-name words with no QR", async () => {
+  await check("demoted on another phone: non-creator admin on Side Band sees creator's-name words with no QR", async () => {
+    ok(await terry.call("/api/bands/make-admin", { bandId: side, userId: samId }), "Terry makes Sam admin of Side Band");
     try {
       await openMembers(side, 3);
-      await tap(bandInviteButton("qr"), "Show as QR on Side Band");
-      await until(`document.querySelector(".band-page")?.dataset.view === "invite"`, "Side Band invite view", 5000);
+      await openBandInvite(site, "qr");
+      await until(inviteShown(), "Side Band invite sheet", 5000);
       assert.equal(
-        await site.evaluate<string>(`(document.querySelector(".band-page .account-note")?.textContent ?? "").trim()`),
+        await site.evaluate<string>(`(document.querySelector(".band-invite-sheet .account-note")?.textContent ?? "").trim()`),
         WORDS.askCreator("Terry Bass"),
-        "non-creator Show as QR shows creator's-name words",
+        "non-creator admin Invite sheet shows creator's-name words",
       );
-      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-page .codes-qr")`), false, "no QR code shown");
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-invite-sheet .codes-qr")`), false, "no QR code shown");
+      await closeBandInvite(site);
+    } finally {
+      ok(await terry.call("/api/bands/remove-admin", { bandId: side, userId: samId }), "Terry demotes Sam on Side Band");
+      await realNavigator();
+      await tidy();
+      await openPorch();
+    }
+  });
+
+  await check("demoted on another phone: non-creator member Invite sheet shows creator's-name words with no QR", async () => {
+    try {
+      await openMembers(side, 3);
+      await openBandInvite(site, "qr");
+      await until(inviteShown(), "Side Band invite sheet", 5000);
+      assert.equal(
+        await site.evaluate<string>(`(document.querySelector(".band-invite-sheet .account-note")?.textContent ?? "").trim()`),
+        WORDS.askCreator("Terry Bass"),
+        "non-creator Invite sheet shows creator's-name words",
+      );
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-invite-sheet .codes-qr")`), false, "no QR code shown");
+      await closeBandInvite(site);
     } finally {
       await realNavigator();
       await tidy();
@@ -841,52 +770,24 @@ try {
     }
   });
 
-  await check("offline: Show as QR's Copy link still copies the shown link and the view stays open", async () => {
+  await check("offline: Invite sheet's Copy invite link still copies the shown link and the sheet stays open", async () => {
     try {
       await openPorch();
       await copyOnly();
-      await openQr();
-      const link = await site.evaluate<string>(`document.querySelector(".band-page .codes-link").textContent.trim()`);
-      await offline(true);
-      await tap(showButton("Copy link"), "Copy link");
-      await until(`window.__copied !== null`, "the shown link copied offline", 5000);
-      assert.ok(String(await site.evaluate("window.__copied")).startsWith(`${origin}/c/`), "a band link was copied");
-      assert.equal(await site.evaluate("window.__copied"), link, "the copied link is the one Show as QR shows");
-      await until(`!!(${showButton("Copied")})`, "the button to say Copied", 5000);
-      assert.equal(await viewName(), "invite", "Show as QR is still open");
-      assert.equal(await pageErrorText(), "", "no error on the page");
-    } finally {
-      await realNavigator();
-      await offline(false);
-      await tidy();
-      await openPorch();
-    }
-  });
-
-  await check("offline: the header Invite still copies the band's link", async () => {
-    try {
-      await openPorch();
-      await copyOnly();
-      await tap(inviteButton, "Invite");
-      await until(
-        `(document.querySelector(".bands-notice")?.textContent ?? "").includes("Link copied") || (document.querySelector(".band-page > .account-error")?.textContent ?? "").includes("Making the link")`,
-        "Invite online to copy or say it is making the link",
-        10000,
-      );
-      if (!(await noticeText()).includes("Link copied")) {
-        await tap(inviteButton, "Invite");
-        await until(`(document.querySelector(".bands-notice")?.textContent ?? "").includes("Link copied")`, "Invite online to copy", 10000);
-      }
-      const link = String(await site.evaluate("window.__copied"));
-      assert.ok(link.startsWith(`${origin}/c/`), "online, Invite copies the band's link");
+      const { link } = await openQr();
+      await tap(sheetButton("Copy invite link"), "Copy invite link online");
+      await until(`window.__copied !== null`, "the shown link copied online", 5000);
+      assert.equal(await site.evaluate("window.__copied"), link, "online, Copy invite link copies the band's link");
       await site.evaluate(`window.__copied = null`);
       await offline(true);
-      await tap(inviteButton, "Invite");
-      await until(`window.__copied !== null`, "the Invite link copied offline", 5000);
-      assert.equal(await site.evaluate("window.__copied"), link, "offline, Invite copies the same link");
-      await until(`(document.querySelector(".bands-notice")?.textContent ?? "").includes("Link copied")`, "the notice to say Link copied", 5000);
-      assert.equal(await viewName(), "band", "the band page stays on the band");
+      await tap(sheetButton("Copied"), "Copy invite link offline");
+      await until(`window.__copied !== null`, "the shown link copied offline", 5000);
+      assert.ok(String(await site.evaluate("window.__copied")).startsWith(`${origin}/c/`), "a band link was copied");
+      assert.equal(await site.evaluate("window.__copied"), link, "the copied link is the one Invite sheet holds");
+      await until(`!!(${sheetButton("Copied")})`, "the button to say Copied", 5000);
+      assert.equal(await site.evaluate<boolean>(inviteShown()), true, "Invite sheet is still open");
       assert.equal(await pageErrorText(), "", "no error on the page");
+      await closeBandInvite(site);
     } finally {
       await realNavigator();
       await offline(false);

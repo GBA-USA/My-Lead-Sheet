@@ -7,7 +7,7 @@ import type { ChatMessage } from "../src/chat-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { BAND_SECTION_NAMES, bandInviteButton, type BandSectionName, bandSectionNames, bandSectionSelected, openBandInvite, openBandSection } from "./nav-band.ts";
+import { BAND_SECTION_NAMES, type BandSectionName, bandSectionNames, bandSectionSelected, closeBandInvite, inviteShown, openBandInvite, openBandSection } from "./nav-band.ts";
 
 /**
  * U4, the band page (UX-PLAN U4, SCREEN-MAP 4). One case per pass condition, named by it. The cases fix this contract.
@@ -260,54 +260,34 @@ try {
     assert.deepEqual(refusal(await terry.call("/api/bands/library/copy-song", { bandId: lowTides.bandId, songId: friday.songIds[0] })), [403, "band-only"], "even for the band's admin");
   });
 
-  await check("a member who is not admin sees Invite but not Reset link", async () => {
+  await check("a member who is not admin sees no Invite, Show as QR or Reset link on the band page", async () => {
     await openBand(lowTides.bandId, "The Low Tides");
-    assert.ok((await buttonsIn(`${page(lowTides.bandId)}.querySelector("header")`)).includes("Invite"), "a member sees Invite in the header");
+    const headerBtns = await buttonsIn(`${page(lowTides.bandId)}.querySelector("header")`);
+    assert.ok(!headerBtns.includes("Invite") && !headerBtns.includes("Show as QR"), `no Invite or Show as QR in header (${js(headerBtns)})`);
     assert.ok(!(await buttonsIn(page(lowTides.bandId))).includes("Reset link"), "and no Reset link on the page");
     await openBandInvite(site, "qr");
-    await settle(1000);
-    assert.ok(!(await buttonsIn("document")).includes("Reset link"), "nor in Show as QR");
-    await app.click("Back", page(lowTides.bandId));
+    await app.until(inviteShown(), "member invite sheet");
+    await settle(600);
+    assert.ok(!(await buttonsIn("document")).includes("Reset link"), "nor in the invite sheet");
+    await closeBandInvite(site);
     await onPage(lowTides.bandId);
   });
 
-  await check("Invite opens the share sheet with the band's join link in the same tap", async () => {
+  await check("Invite sheet Copy invite link copies the band's join link and QR decodes to the same link", async () => {
     await openBand(trio, "Sam's Trio");
-    await settle(1500);
-    const calls = await site.evaluate<{ title: string; url: string }[]>(`(() => {
-      window.__shared = [];
-      Object.defineProperty(navigator, "share", { configurable: true, value: (data) => { window.__shared.push(data); return Promise.resolve(); } });
-      ${bandInviteButton("share")}.click();
-      return window.__shared.map((data) => ({ title: data.title, url: data.url }));
-    })()`);
-    assert.equal(calls.length, 1, `navigator.share ran inside the tap, before any await (${js(calls)})`);
-    assert.equal(calls[0].title, "Join Sam's Trio", "titled with the band");
-    assert.ok(calls[0].url.startsWith(`${origin}/c/`), `a /c/ link (${calls[0].url})`);
-    assert.equal(readPayload(calls[0].url.slice(`${origin}/c/`.length))?.kind, "band", "of kind band");
-  });
-
-  await check("without navigator.share the link is copied and Link copied shows", async () => {
-    await openBand(trio, "Sam's Trio");
-    await settle(1500);
+    await openBandInvite(site, "qr");
+    await app.until(`${inviteShown()} && !!document.querySelector(".band-invite-sheet .codes-qr svg")`, "the invite sheet with QR");
     await site.evaluate(`(() => {
       window.__copied = null;
-      Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => { window.__copied = text; return Promise.resolve(); } } });
-      ${bandInviteButton("share")}.click();
     })()`);
-    await app.until(`${page(trio)}.textContent.includes("Link copied")`, "Link copied");
+    await app.click("Copy invite link", `document.querySelector(".band-invite-sheet")`);
+    await app.until(`[...document.querySelectorAll(".band-invite-sheet button")].some((b) => b.textContent.trim() === "Copied")`, "Copied");
     const copied = await site.evaluate<string>("window.__copied");
     assert.ok(copied?.startsWith(`${origin}/c/`) && readPayload(copied.slice(`${origin}/c/`.length))?.kind === "band", `the band's join link was copied (${copied})`);
-  });
-
-  await check("Show as QR renders the QR for the same link", async () => {
-    const copied = await site.evaluate<string>("window.__copied");
-    await openBandInvite(site, "qr");
-    await onPage(trio, "invite");
-    await app.until(`!!document.querySelector(".codes-qr svg")`, "the QR code");
-    assert.equal(readQr(await site.evaluate<string>(`document.querySelector(".codes-qr").innerHTML`)), copied, "the QR is the link Invite shared");
-    assert.ok((await buttonsIn(page(trio))).includes("Reset link"), "the admin has Reset link here");
-    await app.click("Back", page(trio));
+    assert.equal(readQr(await site.evaluate<string>(`document.querySelector(".band-invite-sheet .codes-qr").innerHTML`)), copied, "the QR is the link Copy invite link copied");
+    assert.ok((await buttonsIn(`document.querySelector(".band-invite-sheet")`)).includes("Reset link"), "the creator has Reset link here");
+    await closeBandInvite(site);
     await onPage(trio);
   });
 

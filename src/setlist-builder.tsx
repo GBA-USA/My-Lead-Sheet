@@ -140,8 +140,9 @@ export function SetlistBuilder({
   /** The band songs this phone holds, so a row naming one shows it. The picker adds own songs only. */
   held?: Song[];
   onShowCode?: (setlist: Setlist) => void;
-  onCreated: (id: number) => void;
-  onClose: () => void;
+  /** Setlists keeps the builder open on the setlist it just made. Without this, Save closes and hands `onClose` its id. */
+  onCreated?: (id: number) => void;
+  onClose: { (): void; (savedId: number): void };
 }) {
   const titleId = useId();
   const keyboard = useKeyboardInset();
@@ -454,7 +455,8 @@ export function SetlistBuilder({
       return;
     }
     setError("");
-    onCreated(id);
+    if (onCreated) onCreated(id);
+    else onClose(id);
   };
 
   const commitRename = () => {
@@ -684,7 +686,7 @@ export function SetlistBuilder({
             className="account-close setlist-builder-close"
             aria-label={MESSAGES.close}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={onClose}
+            onClick={() => onClose()}
           >
             <CloseMark />
           </button>

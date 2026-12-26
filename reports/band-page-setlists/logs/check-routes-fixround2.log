@@ -1,0 +1,43 @@
+﻿
+> lead-sheets@0.1.0 check:routes
+> tsc -p worker && node --experimental-strip-types scripts/check-routes.ts
+
+ok   1a. Auto tries every address at once: the Wi-Fi link and the internet both start at 0 s, the server after 10 s
+ok   1b. Auto prefers the Wi-Fi link: on it, no reason and no retry
+ok   1c. Auto over the internet says why the Wi-Fi link is not in use and retries it
+ok   1d. Auto on the server says why the nearest better route failed and retries
+ok   1e. Auto with nothing open yet is connecting, uses nothing and schedules no retry while the attempt runs
+ok   1f. a link that is not open is never used
+ok   2a. a forced Wi-Fi link gets 5 s, then over the internet gets 8 s, then the server
+ok   2b. a forced internet route gets 8 s, then the Wi-Fi link gets 5 s, then the server
+ok   2c. a forced server starts on the server, then the others in order
+ok   2d. on the forced route there is nothing to get back to; one step down there is
+ok   2e. every route failing says Can't connect · keeping the beat
+ok   3a. a phone on a fallback retries the chosen or a better route every 60 s, and asking twice never doubles a retry
+ok   3b. make-before-break: the old route stays in use through a retry until the better link is open
+ok   4a. in a gig the admin's choice wins over the phone's own setting
+ok   4b. the policy reads the setting and never changes it
+ok   4c. a gig route this phone cannot use falls back and says why
+ok   6. the strip shows the route and the reason in plain words
+ok   8a. no policy words contain an id, offset, epoch, follower or relay
+ok   5a. the Connection screen and the policy take their route words from src/routes.ts and say nothing of a relay
+ok   5b. leadSheetsConnection is listed in what this phone keeps
+ok   9. parseHash: a bad address is the missing page with Back to its tab, every good address opens as before
+ok   5. the setting persists across reload (Settings > Connection, signed in)
+ok   5c. a stored choice this build does not know (an old relay value) opens as Auto
+ok   8b. Settings and the Connection screen outside a gig show no id, offset, epoch, follower or relay, and show the rating of a phone with no history
+ok   5d. a choice this phone refuses to store says so, and holds until the app closes
+ok   9a. #/setlists/nope, typed into the open app at 360 px, says the page is missing and Back to Setlists opens Setlists
+ok   9b. #/setlists/nope/ opened fresh (a reload, signed in) is the same missing page, and the header's Back opens Setlists
+ok   9c. #/not-a-route is the missing page with Back to My Songs, not a silent Songs tab
+ok   9d. #/c/BADCODE123QA says the link isn't working, not a silent library (D2)
+ok   9e. #/song/99999 still shows the missing-song page and Back to My Songs (A10)
+ok   9f. good addresses open as before, and a bad one between them leaves nothing behind (no reload)
+ok   9g. the missing page fits phone, tablet and desktop widths in day and stage themes, with 44 px links that have names
+ok   7. during a gig the Connection screen says 'Tonight the admin chose Wi-Fi link' and the choices are greyed out (390 px)
+ok   6b. during a gig the Connection screen names the route in use and why
+ok   8c. the Connection screen during a gig shows no id, offset, epoch, follower or relay
+ok   7b. during a gig the Settings row names the admin's choice, not the phone's own
+ok   4d. after the gig the phone's own setting returns, and leadSheetsConnection never changed
+ok   4e. after the gig the Settings row names the phone's own choice again
+check:routes: all passed

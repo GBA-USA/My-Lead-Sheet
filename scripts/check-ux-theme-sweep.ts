@@ -6,7 +6,7 @@ import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import { openMetronomeSheet, setMetronome } from "./metronome-page.ts";
-import { BAND_SECTION_NAMES, bandInviteButton, type BandSectionName, bandSectionSelected, bandSectionTab, inviteShown } from "./nav-band.ts";
+import { BAND_SECTION_NAMES, bandInviteButton, type BandSectionName, bandSectionSelected, inviteShown } from "./nav-band.ts";
 
 /**
  * U8, the theme sweep (UX-PLAN U8). One case per pass condition, named by its text. The walk visits every route in the
@@ -359,11 +359,11 @@ try {
 
   const tablet = async (stop: Stop) => {
     if (stop.kind === "band") {
-      const tabs = await site.evaluate<Rect | null>(rectOf(".band-page > .band-tabs"));
-      const open = await site.evaluate<Rect | null>(`(() => { const tabs = document.querySelector(".band-page > .band-tabs"); let el = tabs?.nextElementSibling; while (el && !el.checkVisibility()) el = el.nextElementSibling; if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; })()`);
+      // Re-pin (band-page-setlists): .band-tabs is removed; at 768 px the band page renders cleanly in one column with its heading visible.
+      const head = await site.evaluate<Rect | null>(rectOf(".band-page .band-section-head"));
+      const hasTabs = await site.evaluate<boolean>(`!!document.querySelector(".band-page .band-tabs")`);
       measured.bandTablet += 1;
-      if (!tabs || !open) fail("bandTablet", `${stop.name}: no section list or open section (${js({ tabs, open })})`);
-      else if (!(leftOf(tabs, open) && overlapsVertically(tabs, open))) fail("bandTablet", `${stop.name}: the section list ${js(tabs)} is not beside the open section ${js(open)}`);
+      if (hasTabs || !head) fail("bandTablet", `${stop.name}: unexpected .band-tabs (${hasTabs}) or missing section heading (${js(head)})`);
     }
     if (stop.kind === "song") {
       const rows = await site.evaluate<Rect[]>(`[...document.querySelectorAll(".sheet .chart .pair")].filter((el) => el.checkVisibility()).map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; })`);
@@ -559,7 +559,7 @@ try {
   const gigId = planned.body.gig.gigId as string;
   const bandPage = `document.querySelector(${js(`.band-page[data-band="${bandId}"]`)})`;
   const bandReady = `${bandPage}?.dataset.view === "band" && !${bandPage}.textContent.includes("Loading")`;
-  await site.send("Page.navigate", { url: `${origin}/#/band/${bandId}` });
+  await site.send("Page.navigate", { url: `${origin}/#/band/${bandId}?s=gigs` });
   await app.until(`${bandReady} && /Pack 3 of 3 downloaded/.test(${bandPage}.querySelector(".next-gig")?.textContent ?? "")`, "the gig pack on this phone", 30000);
 
   await site.send("Page.navigate", { url: `${origin}/#/messages` });
@@ -574,10 +574,8 @@ try {
 
   const sectionStop = (label: BandSectionName): Stop => ({
     name: `band page ${label}`,
-    hash: `#/band/${bandId}`,
-    ready: bandReady,
-    tap: bandSectionTab(bandId, label),
-    opened: bandSectionSelected(bandId, label),
+    hash: label === "Setlists" ? `#/band/${bandId}` : `#/band/${bandId}?s=${label.toLowerCase()}`,
+    ready: `${bandReady} && ${bandSectionSelected(bandId, label)}`,
     kind: "band",
   });
   const signedIn: Stop[] = [
@@ -590,9 +588,9 @@ try {
     { name: "signed in song", hash: SONG, ready: `!!document.querySelector(".sheet")`, kind: "song" },
     { name: "Send sheet", hash: SONG, ready: `!!document.querySelector(".send-btn")`, tap: `document.querySelector(".send-btn")`, opened: `!!document.querySelector(".send-song-sheet")` },
     { name: "song with a change", hash: SONG, ready: `!!document.querySelector("[aria-label='Transpose up']")`, tap: `document.querySelector("[aria-label='Transpose up']")`, opened: `location.hash === ${js(SONG)} ? ((location.hash = "#/songs"), false) : !!${QUESTION}` },
-    // Four band tabs; the band's setlists open under Setlists > Shared with me by the old link (cook band-setlists-tab-retire).
-    ...BAND_SECTION_NAMES.map(sectionStop),
-    { name: "band Setlists in Shared with me", hash: `#/band/${bandId}?s=setlists`, ready: `!!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row[aria-current=true]")` },
+    // Re-pin (band-page-setlists): band sections open by address (Setlists, Chat, Members + unlinked Songs, Gigs); Shared with me mark link stays #/setlists?band=.
+    ...([...BAND_SECTION_NAMES, "Songs", "Gigs"] as BandSectionName[]).map(sectionStop),
+    { name: "band Setlists in Shared with me", hash: `#/setlists?band=${bandId}`, ready: `!!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row[aria-current=true]")` },
     { name: "band status panel", hash: `#/gig/${bandId}/${gigId}`, ready: `!!document.querySelector(${js(`.gig-view[data-gig="${gigId}"] .gig-now`)}) && !!document.querySelector(".gig-view .band-status-door")`, tap: `document.querySelector(".gig-view .band-status-door")`, opened: `!!document.querySelector(".band-status-sheet")` },
     { name: "band invite QR", hash: `#/band/${bandId}`, ready: bandReady, tap: bandInviteButton("qr"), opened: inviteShown() },
     { name: "plan gig", hash: `#/band/${bandId}/plan/${gigId}?setlist=${setlistId}`, ready: `!!document.querySelector(".plan-gig")` },

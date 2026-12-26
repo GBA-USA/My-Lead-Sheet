@@ -1,0 +1,21 @@
+﻿
+> lead-sheets@0.1.0 check:ux-theme-sweep
+> tsc -p worker && node --experimental-strip-types scripts/check-ux-theme-sweep.ts
+
+     stage worst five: 4.72:1 (needs 4.5) "Sign in with Face ID or fingerprint" #06142c on #2f7bff at signed out #/songs @390 | 5.41:1 (needs 4.5) "Forgot your login?" #14b8a6 on #1e2f4a at signed out #/songs @390 | 6.14:1 (needs 4.5) "1" #14b8a6 on #142542 at signed in #/setlists @390 | 6.76:1 (needs 4.5) "A · 116" #6fd3e7 on #293953 at signed in #/songs @390 | 6.87:1 (needs 4.5) "Em" #ff9b8a on #4a1f19 at signed in #/settings @390
+     day worst five: 4.53:1 (needs 4.5) "A · 116" #0b7a6e on #e3f2f1 at signed in #/songs @390 | 4.64:1 (needs 4.5) "Privacy: what we keep and why" #55718e on #eef6fc at signed out #/songs @390 | 4.72:1 (needs 4.5) "Sign in with Face ID or fingerprint" #06142c on #2f7bff at signed out #/songs @390 | 4.77:1 (needs 4.5) "G" #18794e on #e6f4ec at signed in #/settings @390 | 4.79:1 (needs 4.5) "Privacy" #55718e on #f4f9fe at signed in #/songs @390
+     cb-rg worst five: 4.64:1 (needs 4.5) "Song info" #876a27 on #f8f4e9 at song More menu @390 | 5.71:1 (needs 4.5) "Forgot your login?" #e1a01e on #2b323a at signed out #/songs @390 | 6.18:1 (needs 4.5) "Em" #ff8c7a on #4d1d14 at signed in #/settings @390 | 6.38:1 (needs 4.5) "1" #e1a01e on #242a31 at signed in #/setlists @390 | 6.47:1 (needs 4.5) "Repeat the chorus chords | F#m | E | A |" #5c584c on #f8f4e9 at song More menu @390
+     cb-by worst five: 4.64:1 (needs 4.5) "Song info" #876a27 on #f8f4e9 at song More menu @390 | 5.46:1 (needs 4.5) "Em" #ff6b6b on #4a1212 at signed in #/settings @390 | 6.28:1 (needs 4.5) "D/F♯" #ff7ad9 on #4a1040 at signed in #/settings @390 | 6.47:1 (needs 4.5) "Repeat the chorus chords | F#m | E | A |" #5c584c on #f8f4e9 at song More menu @390 | 6.84:1 (needs 4.5) "G" #5fd3c7 on #0f3b37 at signed in #/settings @390
+     contrast worst five: 8.26:1 (needs 7) "Friday at the Elks · You're leading toni" #13120d on #e1a01e at gig view @390 | 19.11:1 (needs 7) "Key:" #000000 on #f8f4e9 at song More menu @390 | 19.56:1 (needs 7) "Sign in with Face ID or fingerprint" #000000 on #ffff00 at signed out #/songs @390 | 19.56:1 (needs 7) "Forgot your login?" #ffff00 on #000000 at signed out #/songs @390 | 21:1 (needs 7) "Sign in" #ffffff on #000000 at signed out #/songs @390
+     135 text nodes exempt: :disabled, [aria-disabled='true'], fieldset:disabled *, text in an inactive control is exempt (WCAG 1.4.3)
+ok   every route in each of the five themes meets 4.5:1 for text and 3:1 for large text, and 7:1 in high contrast (13720 measured)
+ok   no element overflows the viewport at 390 and 768 in any theme (430 measured)
+ok   the gig screens take the device theme under all five themes (10 measured)
+ok   under the deuteranopia, protanopia and tritanopia matrices the four chord bands, amber status, low battery and Save still differ by shape or text (30 measured)
+ok   at 768 the band page shows two columns and the sheet one (6 measured)
+ok   at 768 the gig view shows Now, Next and Later left and the status panel right (1 measured)
+ok   at 768 Settings is one column no wider than 560 px (1 measured)
+ok   in high contrast every control has a 2 px border (1479 measured)
+ok   in all five themes nothing the beat pill paints is over the chart's text column, and in high contrast its 2 px border is in the 16 px gutter (50 measured)
+ok   no band, gig or room payload sets the theme (4 measured)
+check:ux-theme-sweep passed

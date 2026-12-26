@@ -219,7 +219,8 @@ try {
   assert.equal(samSong.status, 200, `Sam shares a song (${js(samSong.body)})`);
   const friday = await terry.call("/api/bands/library/share-setlist", { bandId, name: "Friday set", songIds: [...songIds, samSong.body.songId], tags: [], choice: "public", localId: null });
   assert.equal(friday.status, 200, "Terry shares the Friday set");
-  for (const n of Array.from({ length: 6 }, (_, i) => i + 2)) await terry.call("/api/bands/library/share-setlist", { bandId, name: `Terry set ${n}`, songIds: songIds.slice(0, 3), tags: [], choice: "public", localId: null });
+  // Re-pin (band-page-setlists): band page Setlists has no Mine section above it, so share 15 setlists to make it taller than 844 px and scrollable.
+  for (const n of Array.from({ length: 14 }, (_, i) => i + 2)) await terry.call("/api/bands/library/share-setlist", { bandId, name: `Terry set ${n}`, songIds: songIds.slice(0, 3), tags: [], choice: "public", localId: null });
   assert.equal((await terry.call("/api/bands/gig/plan", { bandId, setlistId: friday.body.setlistId, gigId: gigId(), name: "Saturday at the Pier", date: dayFromNow(5), lineup: [terry.userId, sam.userId], leader: terry.userId })).status, 200, "Terry plans a gig");
   for (const n of Array.from({ length: 11 }, (_, i) => i + 1)) assert.equal((await appCalls("/api/bands/create", { name: `Sam Band ${n}` })).status, 200, `Sam makes band ${n}`);
 
@@ -231,12 +232,11 @@ try {
   const SECTION_READY: Record<string, string> = {
     Members: `${page}.textContent.includes("Mike Keys")`,
     Songs: `${page}.querySelectorAll(".band-library-songs li").length >= 25`,
-    Setlists: `document.querySelectorAll(".shared-setlists[data-ready=true] .shared-setlist-row").length >= 7`,
+    Setlists: `${page}.querySelectorAll(".band-setlists .band-setlist-row").length >= 15`,
     Chat: `${page}.textContent.includes("Note 24 about the Friday set")`,
     Gigs: `${page}.textContent.includes("Saturday at the Pier")`,
   };
   const section = async (name: string) => {
-    if (name === "Setlists") return bandSetlists();
     await openBand();
     await openBandSection(site, bandId, name as BandSectionName);
     await app.until(bandSectionSelected(bandId, name as BandSectionName), `the ${name} section`);
@@ -257,17 +257,17 @@ try {
   const samTune = bandSong("Sam Tune", samSong.body.songId);
   const mySong = () => go("#/song/1", `!!document.querySelector(".sheet .sheet-name") && !!document.querySelector(".controls")`, "My Songs lead sheet");
   const mySetlists = () => go("#/setlists", `document.querySelectorAll(".setlists .setlist").length >= ${seed.setlists.length + extra.length}`, "My setlists");
-  // The band's setlists are under Setlists > Shared with me (cook band-setlists-tab-retire); the old link lands there.
+  // Re-pin (band-page-setlists): band page lands on Setlists and opens the read-only setlist view inline.
   const bandSetlists = async () => {
     await go("#/songs", `!!document.querySelector(".song-list")`, "My Songs");
-    await go(`#/band/${bandId}?s=setlists`, SECTION_READY.Setlists, "the band's setlists in Shared with me");
+    await go(`#/band/${bandId}`, `${page}?.dataset.section === "setlists" && ${SECTION_READY.Setlists}`, "the band's setlists");
     await painted(6);
   };
   const bandSetlist = async () => {
     await bandSetlists();
-    const tapped = await site.evaluate<boolean>(`(() => { const row = document.querySelector('.shared-setlist-row[data-name="Friday set"]'); row?.click(); return !!row; })()`);
-    assert.ok(tapped, "a Friday set row in Shared with me");
-    await app.until(`document.querySelectorAll(".shared-setlist-open .band-setlist-songs li").length === 25`, "the band setlist view");
+    const tapped = await site.evaluate<boolean>(`(() => { const row = document.querySelector('.band-page .band-setlists .band-setlist-row[data-name="Friday set"]'); row?.click(); return !!row; })()`);
+    assert.ok(tapped, "a Friday set row on the band page");
+    await app.until(`document.querySelectorAll(".band-page .shared-setlist-open .band-setlist-songs li").length === 25`, "the band setlist view");
     await painted(6);
   };
 
@@ -291,9 +291,8 @@ try {
     const ROUTES: { what: string; open: () => Promise<void>; folds: boolean; likeMySetlists?: boolean }[] = [
       { what: "My Songs list", open: () => go("#/songs", `!!document.querySelector(".song-list")`, "My Songs"), folds: false },
       { what: "Bands list", open: () => go("#/bands", `document.querySelectorAll(".bands-tab .song-row").length >= 12`, "the Bands tab"), folds: false },
-      // The band's Setlists stop is now Setlists > Shared with me, the My setlists page, which folds with a small top as the
-      // setlist screen case above measures (cook band-setlists-tab-retire): it must fold, and its top stays at most TALL.
-      ...Object.keys(SECTION_READY).map((name) => ({ what: `band page ${name}`, open: () => section(name), folds: true, likeMySetlists: name === "Setlists" })),
+      // Re-pin (band-page-setlists): without .band-tabs, band page sections keep a small top (<= TALL) and fold as list screens like My setlists.
+      ...Object.keys(SECTION_READY).map((name) => ({ what: `band page ${name}`, open: () => section(name), folds: true, likeMySetlists: true })),
       { what: "Messages", open: () => go("#/messages", `document.querySelectorAll(".messages .chat-row-preview").length >= 2`, "Messages"), folds: false },
       { what: "band chat room", open: () => go(`#/messages/${bandId}`, `!!document.querySelector(".room") && document.querySelector(".room").textContent.includes("Note 24")`, "the band room"), folds: false },
       { what: "Settings", open: () => go("#/settings", `!!document.querySelector(".settings")`, "Settings"), folds: false },

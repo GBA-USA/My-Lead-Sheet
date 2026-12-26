@@ -1,0 +1,29 @@
+﻿
+> lead-sheets@0.1.0 check:ux-band-status
+> tsc -p worker && node --experimental-strip-types scripts/check-ux-band-status.ts
+
+ok   no circles and no door on the band page, and the gig view door opens the real lineup panel
+ok   a member whose receipt matches the pack rev shows Downloaded ✓ in the panel and the others Not yet
+ok   with no sync data there are no bars, no In time, no amber, and the live-gig line shows
+ok   the route word comes from routes.ts
+ok   no circles or door on the band page with or without a planned gig, and none on an ended gig
+ok   no circles or door on the band page, and the gig view shows the Band status door
+ok   tapping the Band status door opens the panel and ✕ closes it
+ok   the Band status door is at least 44 px and the band tabs fit without overlap
+ok   the old amber inline style is gone
+ok   F1 on the gig view of a live gig with no feed, the admin's tap opens Band status
+ok   F3 a member on the gig view when the gig goes live loses Band status without a reload
+ok   T1 a member on the band page sees no circles and no door before or after the gig goes live
+ok   T2 the backup on the band page sees no circles and no door before or after the gig goes live
+ok   T3 the admin on the band page sees no circles and no door before or after the gig goes live
+ok   T4 a member on the gig view when the leader ends the gig reads That gig is over and a way back
+ok   T5 coming back to the app makes the band page ask for its gigs again, with the 15 s refresh held off
+ok   T6 a pack download that fails on the band page is not tried again by each 15 s refresh
+ok   F1 no band-status-face element exists on band page, gig screen or gig sheet for admin, leader, member and guest
+ok   F2 on a planned gig every lineup member has the door; on a live gig only admin and leader do
+ok   F3 the door opens the same panel rows the circles did on the seeded gig
+ok   F4 the amber mark appears when one player drops, and clears when they return
+ok   F5 the door box is at least 44 px at 344, 360, 412 and 884 px with no inline styles
+ok   F1/F2 guest on a live gig sees no circles and no Band status door on gig screen or gig sheet
+ok   no page errors
+check:ux-band-status passed

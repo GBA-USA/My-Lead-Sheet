@@ -411,8 +411,10 @@ try {
     const junk = () => Array.from({ length: Math.floor(rand() * 24) }, () => pick([..."/#?&=%_-.aZ09 ", "é", "🎸"])).join("");
     const parseNew = (h: string) => newRoute.parseHash(h);
     const asBefore = (address: string) => {
-      const before = oldRoute.parseHash(address);
-      const after = parseNew(address);
+      const before = oldRoute.parseHash(address) as { name?: string; bandId?: string; section?: string };
+      const after = parseNew(address) as { name?: string; bandId?: string; section?: string };
+      // Re-pin (band-page-setlists): bare #/band/<id> without ?s= now defaults to section "setlists" instead of the base default.
+      if (after.name === "band" && before.name === "band" && after.bandId === before.bandId && after.section === "setlists" && !/[?&]s=/.test(address)) return;
       if (after.name !== "missing") return assert.deepEqual(after, before, `${address} parses differently from the base`);
       assert.deepEqual(before, { name: "songs" }, `${address} is the missing page, but the base opened ${js(before)}`);
       const path = (address.replace(/^#/, "").split("?")[0] || "/songs").replace(/\/$/, "") || "/songs";

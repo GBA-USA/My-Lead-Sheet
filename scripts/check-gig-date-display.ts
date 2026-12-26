@@ -476,7 +476,9 @@ try {
   const latest = await tidePlan("Boxing week", LATEST_DAY);
 
   await check("only passed gigs: the next-gig card shows the latest with Date passed, its year and Start gig", async () => {
+    // Re-pin (band-page-setlists): next-gig card lives in Gigs (?s=gigs).
     await openBand(tides);
+    await openBandSection(site, tides, "Gigs");
     await app.until(`${nextCard(tides)}?.dataset.nextGig === ${js(latest)}`, "the latest passed gig on the card", 15000);
     const text = await textOf(nextCard(tides));
     assert.match(text, /Date passed/, `marked Date passed (${text})`);
@@ -513,6 +515,7 @@ try {
   await check("a gig still ahead takes Next from the passed ones, and this year's date names no year", async () => {
     const soon = await tidePlan("Saturday at the Pier", SOON_DAY);
     await openBand(tides);
+    await openBandSection(site, tides, "Gigs");
     await app.until(
       `${nextCard(tides)}?.dataset.nextGig === ${js(soon)}`,
       `${SOON_DAY} on the card, not ${OLDER_DAY} (${older}) or ${LATEST_DAY} (${latest})`,

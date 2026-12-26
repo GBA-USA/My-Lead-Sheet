@@ -18,6 +18,7 @@
                     "check:band-creator-gates":  "tsc -p worker && node --experimental-strip-types scripts/check-band-creator-gates.ts",
                     "check:band-invite-forever":  "tsc -p worker && node --experimental-strip-types scripts/check-band-invite-forever.ts",
                     "check:band-library":  "node --experimental-strip-types scripts/check-band-library.ts",
+                    "check:band-page-setlists":  "tsc -p worker && node --experimental-strip-types scripts/check-band-page-setlists.ts",
                     "check:band-song-dupes":  "node --experimental-strip-types scripts/check-band-song-dupes.ts",
                     "check:band-dead-ends":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-band-dead-ends.ts",
                     "check:band-move":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-band-move.ts",

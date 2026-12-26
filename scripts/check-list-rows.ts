@@ -452,8 +452,8 @@ try {
     });
     assert.equal(planned.status, 200, `Terry plans Harbor Night (${js(planned.body)})`);
 
-    await s.evaluate(`location.hash = ${js(`#/band/${bandId}?s=setlists`)}`);
-    // The old link opens Setlists > Shared with me (cook band-setlists-tab-retire), where Bay Set opens read-only.
+    await s.evaluate(`location.hash = ${js(`#/setlists?band=${bandId}`)}`);
+    // Re-pin (band-page-setlists): Setlists > Shared with me opens at #/setlists?band=<id>, where Bay Set opens read-only.
     await app.until(
       `!!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row[data-name='Bay Set']")`,
       "Bay Set in band Setlists",

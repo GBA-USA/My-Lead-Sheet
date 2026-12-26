@@ -7,7 +7,7 @@ import type { LibraryFile, Song } from "../src/types.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { bandSectionNames } from "./nav-band.ts";
+import { BAND_SECTION_NAMES, bandPageReady, bandSectionNames, bandSectionSelected } from "./nav-band.ts";
 import { sectionSelected } from "./nav-shell.ts";
 
 /**
@@ -189,24 +189,31 @@ try {
   const ALL_ROWS = ["Legacy Set", "Mo Set", "Porch Set"];
 
   await check("four band tabs", async () => {
-    for (const section of ["songs", "chat", "gigs", "members"]) {
+    // Re-pin (band-page-setlists): band tabs removed; data-section tracks the open section and data-sections lists Setlists, Chat, Members.
+    for (const section of ["setlists", "songs", "chat", "gigs", "members"] as const) {
       await go(`#/band/${bandId}?s=${section}`);
-      await app.until(`document.querySelectorAll(".band-tabs [role=tab]").length > 0 && document.querySelector(".band-tabs [aria-selected=true]")?.textContent.trim().toLowerCase() === ${js(section)}`, `the band page on ${section}`, 15000);
-      assert.deepEqual(await bandSectionNames(s), ["Songs", "Chat", "Gigs", "Members"], `the band tabs on ${section}`);
+      await app.until(`${bandPageReady(bandId)} && ${bandSectionSelected(bandId, (section[0].toUpperCase() + section.slice(1)) as any)}`, `the band page on ${section}`, 15000);
+      assert.equal(await s.evaluate<number>(`document.querySelectorAll(".band-page .band-tabs, .band-page [role=tab]").length`), 0, `no tab row on ${section}`);
+      assert.deepEqual(await bandSectionNames(s), [...BAND_SECTION_NAMES], `data-sections on ${section}`);
     }
     const buttons = await s.evaluate<string[]>(`[...document.querySelectorAll(".band-page button")].map((b) => b.textContent.trim())`);
     for (const gone of ["+ Share a setlist", "+ New setlist", "Setlists"]) assert.ok(!buttons.includes(gone), `the band page has no ${gone}`);
   });
 
   await check("old links open Setlists marked", async () => {
+    // Re-pin (band-page-setlists): #/band/<id>?s=setlists and #/band/<id>/setlists now open the band page's Setlists section;
+    // #/setlists?band=<id>, the band setlist code, and Plan gig's Go to Setlists still open Setlists > Shared with me marked.
     for (const hash of [`#/band/${bandId}?s=setlists`, `#/band/${bandId}/setlists`]) {
       await go(hash);
-      await waitRows(ALL_ROWS, `Setlists from ${hash}`);
-      await app.until(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length === 2`, `the band's rows marked from ${hash}`);
-      assert.deepEqual(await markedNames(), BAND_ROWS, `${hash} marks the band's setlists`);
-      assert.ok(!(await s.evaluate<boolean>(`!!document.querySelector(".band-page")`)), `${hash} shows no band page`);
-      assert.ok(!(await s.evaluate<boolean>(`!!document.querySelector(".shared-setlists-gone")`)), `${hash} shows no gone words`);
+      await app.until(`${bandPageReady(bandId)} && ${bandSectionSelected(bandId, "Setlists")} && document.querySelectorAll(".band-page .band-setlists .band-setlist-row").length === 2`, `band setlists from ${hash}`, 15000);
+      assert.ok(!(await s.evaluate<boolean>(`!!document.querySelector(".shared-setlists")`)), `${hash} stays on the band page`);
     }
+    await go(`#/setlists?band=${bandId}`);
+    await waitRows(ALL_ROWS, `Setlists from #/setlists?band=${bandId}`);
+    await app.until(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length === 2`, "the band's rows marked");
+    assert.deepEqual(await markedNames(), BAND_ROWS, "#/setlists?band= marks the band's setlists");
+    assert.ok(!(await s.evaluate<boolean>(`!!document.querySelector(".band-page")`)), "Setlists mark link shows no band page");
+    assert.ok(!(await s.evaluate<boolean>(`!!document.querySelector(".shared-setlists-gone")`)), "Setlists mark link shows no gone words");
     const link = (await mo.call("/api/codes", { kind: "band-setlist", bandId, setlistId: legacy })).body.link as string;
     assert.ok(link, "Mo's code for Legacy Set");
     await s.send("Page.navigate", { url: link });
@@ -222,11 +229,12 @@ try {
   });
 
   await check("gone setlist link has a way back", async () => {
+    // Re-pin (band-page-setlists): #/band/<id>?s=setlists and /setlists now stay on the band page (where non-members land on #/bands);
+    // #/setlists?band=... mark links keep the Shared with me gone words + Back to Bands.
     const gone = [
       { hash: `#/setlists?band=${bandId}&setlist=set_gone`, words: GONE },
       { hash: `#/setlists?band=band_gone&setlist=set_gone`, words: GONE },
-      { hash: `#/band/${moBand}?s=setlists`, words: BAND_NONE },
-      { hash: `#/band/${moBand}/setlists`, words: BAND_NONE },
+      { hash: `#/setlists?band=${moBand}`, words: BAND_NONE },
       { hash: `#/setlists?band=band_gone`, words: BAND_NONE },
     ];
     for (const { hash, words } of gone) {
@@ -383,7 +391,7 @@ try {
     try {
       for (const { hash, name } of [
         { hash: `#/setlists?band=${late}&setlist=${lateSet}`, name: "Late Set" },
-        { hash: `#/band/${later}/setlists`, name: "Later Set" },
+        { hash: `#/setlists?band=${later}`, name: "Later Set" },
       ]) {
         await toSongs();
         await s.evaluate(`window.__hold()`);

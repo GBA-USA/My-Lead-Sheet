@@ -4,7 +4,7 @@ import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openHeadless, type Headless } from "./headless.ts";
 import { todayPlus } from "./gig-dates.ts";
-import { type BandSectionName, openBandSection } from "./nav-band.ts";
+import { BAND_SECTION_NAMES, type BandSectionName, bandSectionNames, bandSectionSelected, openBandSection } from "./nav-band.ts";
 import { leaveScreen, openSection } from "./nav-shell.ts";
 
 /**
@@ -44,7 +44,6 @@ const OFFLINE_NOTE = "Can't reach the server. Check your connection and try agai
 const WRONG_NOTE = "That @name and password don't match. Check both and try again.";
 const SET_NAME = "Walk Set";
 const NO_BANDS = "No bands yet. Make one, or scan a bandmate's code.";
-const BAND_TABS = ["Songs", "Chat", "Gigs", "Members"];
 const GIG = { name: "Walk Night at the Mill", date: todayPlus(7) };
 const CHAT_LINE = "Walk band: soundcheck at six";
 
@@ -146,6 +145,7 @@ try {
       const any = (selector) => [...page.querySelectorAll(selector)].some(shown);
       const worded = (selector, words) => [...page.querySelectorAll(selector)].some((el) => shown(el) && el.textContent.trim() === words);
       const marks = {
+        Setlists: any(".band-setlists, .band-setlists-empty"),
         Songs: any(".band-library-stay"),
         Chat: any(".room[data-inline]"),
         Gigs: any(".gig-card[data-gig]") || worded(".account-note", "No gigs planned yet."),
@@ -343,12 +343,13 @@ try {
     const setOrder = [SONGS[0].title, SONGS[2].title, SONGS[1].title];
     let bandId = "";
     let bandLink = "";
-    const onBandAt = async (section: string) => assert.equal(await hash(), `#/band/${bandId}?s=${section}`, `the band page is on ${section}`);
-    /** Taps a section tab and checks the address, the selected tab and that only that section is on screen. */
+    const onBandAt = async (section: string) =>
+      assert.equal(await hash(), section === "setlists" ? `#/band/${bandId}` : `#/band/${bandId}?s=${section}`, `the band page is on ${section}`);
+    /** Opens a section and checks the address, data-section and that only that section is on screen. */
     const visit = async (label: BandSectionName) => {
       await openBandSection(p, bandId, label);
       await onBandAt(label.toLowerCase());
-      assert.deepEqual(await shownTexts(".band-page .band-tabs [role=tab][aria-selected=true]"), [label], `${label} is the selected tab`);
+      assert.equal(await p.evaluate<boolean>(bandSectionSelected(bandId, label)), true, `${label} is the open section`);
       assert.deepEqual(await bandSectionsShown(), [label], `${label} shows its own section and no other`);
     };
     const bandNotice = () => p.ui.text(".band-page .bands-notice");
@@ -370,14 +371,15 @@ try {
       await p.ui.until(".bands-sheet[data-view=list]");
       await p.ui.fill("New band", bandName, { within: ".bands-sheet" });
       await p.ui.press("Create band", { within: ".bands-sheet" });
-      await p.ui.until(".band-page .band-tabs");
-      const made = /^#\/band\/([^?/]+)\?s=members$/.exec(await hash());
-      assert.ok(made, `the new band opens on Members (${await hash()})`);
+      await p.ui.until(".band-page[data-section=setlists]");
+      const made = /^#\/band\/([^?/]+)$/.exec(await hash());
+      assert.ok(made, `the new band opens on Setlists (${await hash()})`);
       bandId = made[1];
       assert.equal(await count(".bands-sheet"), 0, "the New band sheet has closed");
       assert.equal(await p.ui.text(".band-page .band-page-top h2"), bandName, "the band page shows the band's name");
-      assert.deepEqual(await shownTexts(".band-page .band-tabs [role=tab]"), BAND_TABS, "the sections are Songs, Chat, Gigs and Members");
-      assert.deepEqual(await bandSectionsShown(), ["Members"], "Members shows and no other section");
+      assert.deepEqual(await bandSectionNames(p), [...BAND_SECTION_NAMES], "the menu sections are Setlists, Chat and Members");
+      assert.deepEqual(await bandSectionsShown(), ["Setlists"], "Setlists shows and no other section");
+      await visit("Members");
       assert.deepEqual(await memberRows(), [`${player.name}Admin`], "the maker is the band's one member, as admin");
 
       const invite = await player.call("/api/codes", { kind: "band", bandId });
@@ -410,7 +412,7 @@ try {
       await p.ui.until(".shared-setlist-open .band-setlist-songs li", setOrder[2]);
       assert.equal((await shownTexts(".shared-setlist-open .band-setlist-songs .band-library-name")).join(", "), setOrder.join(", "), "in the order it was saved");
       await p.route.go(`#/band/${bandId}?s=members`);
-      await p.ui.until(".band-page .band-tabs");
+      await p.ui.until(".band-page[data-section=members]");
 
       await visit("Songs");
       assert.deepEqual((await shownTexts(".band-page .band-library-songs .band-library-name")).sort(), SONGS.map((s) => s.title).sort(), "the set's songs came into the band with it");
@@ -453,7 +455,7 @@ try {
       assert.equal(await p.evaluate<string>(`[...document.querySelectorAll(".plan-gig input")].find((el) => el.labels?.[0]?.textContent.trim() === "Gig name")?.value ?? "missing"`), "", "a new plan starts blank");
       await p.ui.fill("Gig name", "Walk Cancelled Gig", { within: ".plan-gig" });
       await p.ui.press("Cancel", { within: ".plan-gig" });
-      await p.ui.until(".band-page .band-tabs");
+      await p.ui.until(".band-page[data-section]");
       assert.equal(await count(".plan-gig"), 0, "Cancel leaves the form");
       assert.ok((await hash()).startsWith(`#/band/${bandId}`) && !(await hash()).includes("/plan/"), `and lands on the band page (${await hash()})`);
       await visit("Gigs");
@@ -465,8 +467,9 @@ try {
       await p.ui.until(".bands-tab .song-row", bandName);
       assert.deepEqual(await shownTexts(".bands-tab .song-row"), [`${bandName}Admin · 2 members`], "the list shows the band, its maker as admin and both members");
       await p.ui.press(bandName, { within: ".bands-tab", match: "start" });
-      await p.ui.until(".band-page .band-tabs");
-      await onBandAt("gigs");
+      await p.ui.until(".band-page[data-section=setlists]");
+      await onBandAt("setlists");
+      await visit("Gigs");
       await p.reload();
       await p.ui.until(".band-page .gig-card[data-gig]");
       await onBandAt("gigs");
@@ -475,11 +478,9 @@ try {
       assert.deepEqual(await serverGigs(), [[GIG.name, GIG.date, bandSetlistId, [player.userId, mate.userId].sort()]], "the server holds the gig as sent: name, date, set and both members on the lineup");
       await visit("Members");
       assert.deepEqual(await memberRows(), [`${player.name}Admin`, mate.name], "Members lists the maker as admin and the bandmate who joined");
-      await p.route.go(`#/band/${bandId}?s=setlists`);
-      await p.ui.until(".shared-setlists[data-ready=true] .shared-setlist-row", SET_NAME);
-      assert.deepEqual(await shownTexts(".shared-setlists .shared-setlist-row .song-title"), [SET_NAME], "Setlists still holds the shared set");
-      await p.route.go(`#/band/${bandId}?s=members`);
-      await p.ui.until(".band-page .band-tabs");
+      await visit("Setlists");
+      await p.ui.until(".band-page .band-setlist-row", SET_NAME);
+      assert.deepEqual(await shownTexts(".band-page .band-setlist-row .band-setlist-name"), [SET_NAME], "Setlists still holds the shared set");
       await visit("Chat");
       await p.ui.until(".band-page .chat-messages .chat-bubble", CHAT_LINE);
       await visit("Songs");

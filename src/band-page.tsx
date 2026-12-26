@@ -1,29 +1,32 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BandLibraryTab } from "./band-library";
-import { songFromSent, type BandLibrary, type WireBandLibrary, type WireBandSong } from "./band-library-model";
+import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
+import { BandSetlists } from "./band-setlists";
 import { dropSetlists, holdSetlists } from "./band-setlist-view";
 import { BandSettings } from "./band-settings";
 import { OFFLINE, type BandView, type Member } from "./bands-model";
 import { message, MESSAGES, SignInToBands, Status, unreachable, type BandLanding } from "./bands-sheet";
 import type { Inbox } from "./chat";
-import { unread } from "./chat-model";
 import { ShowCode, shareLink, useCode } from "./codes";
 import { downloadPack, packsOnPhone, settleEndedPacks, type GigPack } from "./gig-pack";
 import { GigCard, newGigId, PastGigCard, planAgainHref } from "./gig-plan";
 import type { GigList, GigView } from "./gig-plan-model";
 import { HoldConfirm, HoldMenu, useHoldMenu, type HoldItem } from "./hold-menu";
 import { useGigRefresh } from "./hooks";
+import { publishBandName } from "./nav-title";
 import { NextGigCard } from "./next-gig-card";
-import { allOnPhone, clearBand, heldFor, holdBandSongs, type CachedBandSong } from "./phone-db";
+import { allOnPhone, clearBand, heldFor, holdBandSongs, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
 import { Room } from "./room";
-import { BAND_SECTIONS, bandHref, bandPlanHref, bandSongHref, gigHref, sectionOf, type BandSection } from "./route";
+import { BAND_MENU_SECTIONS, bandPlanHref, bandSongHref, gigHref, type BandSection } from "./route";
+import { useShareView } from "./share-sync";
 import { ApiError, api } from "./sign-in-methods";
 import { read, READ_TIMEOUT_MS, within } from "./within";
 import "./friends.css";
 
 type PageView = { name: "band" } | { name: "invite" } | { name: "settings" };
 
-const SECTION_LABELS: Record<BandSection, string> = { songs: "Songs", chat: "Chat", gigs: "Gigs", members: "Members" };
+const SECTION_LABELS: Record<BandSection, string> = { setlists: "Setlists", chat: "Chat", members: "Members", songs: "Songs", gigs: "Gigs" };
+const MENU_SECTIONS_ATTR = BAND_MENU_SECTIONS.map((key) => SECTION_LABELS[key]).join(",");
 
 /** What anyone other than the band's creator sees on Invite and Show as QR, with no request to the server. */
 function askCreator(band: BandView): string {
@@ -45,7 +48,8 @@ let lastShown: { bandId: string; me: string } | null = null;
 type PageProps = {
   me: string | null;
   bandId: string;
-  section: BandSection | null;
+  section: BandSection;
+  invite?: boolean;
   landing?: BandLanding;
   inbox: Inbox;
   onMessage: (userId: string) => Promise<void>;
@@ -55,17 +59,16 @@ type PageProps = {
 };
 
 /**
- * One band's page at `#/band/:bandId`: Invite, the next gig, the status strip's slot, and the sections Songs, Chat, Gigs
- * and Members, the open one kept in the hash. The band's setlists live under Setlists > Shared with me. `onGone` lands on Bands with the words once the player is out.
+ * One band's page at `#/band/:bandId`: lands on Setlists, with Chat and Members in the menu and Songs and Gigs still
+ * reachable at their addresses. `onGone` lands on Bands with the words once the player is out.
  */
 export function BandPage(props: PageProps) {
   return props.me ? <BandScreen {...props} me={props.me} /> : <SignInToBands onSignIn={props.onSignIn} />;
 }
 
-function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onSignedOut, onGone }: PageProps & { me: string }) {
+function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, onMessage, onSignedOut, onGone }: PageProps & { me: string }) {
   const titleId = useId();
-  const section = sectionOf(bandId, asked);
-  const [view, setView] = useState<PageView>({ name: "band" });
+  const [view, setView] = useState<PageView>(() => (openInvite ? { name: "invite" } : { name: "band" }));
   const [band, setBand] = useState<BandView | null>(null);
   const [library, setLibrary] = useState<BandLibrary | null>(null);
   const [rawSongs, setRawSongs] = useState<WireBandSong[] | null>(null);
@@ -73,6 +76,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const [past, setPast] = useState<GigView[]>([]);
   const [packs, setPacks] = useState<Record<string, GigPack>>({});
   const [cached, setCached] = useState<CachedBandSong[] | null>(null);
+  const [cachedSetlists, setCachedSetlists] = useState<SharedSetlist[] | null>(null);
   const [cachedAliases, setCachedAliases] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<string | null>(null);
   const resetAskId = useId();
@@ -95,14 +99,24 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   /** Only the band's creator asks for the invite code, since the server refuses anyone else. */
   const invite = useCode(isCreator ? { kind: "band", bandId } : null);
 
-  const toSection = (next: BandSection) => window.location.replace(bandHref(bandId, next));
-
   const go = (next: PageView) => {
     setError("");
     setNotice("");
     setConfirming(null);
     setView(next);
   };
+
+  const closeInvite = () => {
+    go({ name: "band" });
+    if (openInvite) window.location.replace(section === "setlists" ? `#/band/${bandId}` : `#/band/${bandId}?s=${section}`);
+  };
+
+  const prevInvite = useRef(openInvite);
+  useEffect(() => {
+    if (openInvite) setView({ name: "invite" });
+    else if (prevInvite.current) setView((cur) => (cur.name === "invite" ? { name: "band" } : cur));
+    prevInvite.current = openInvite;
+  }, [openInvite]);
 
   /** False once the page is gone (Sign out, another account, another screen), so an answer that lands later changes nothing. */
   const alive = useRef(true);
@@ -117,9 +131,6 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
    * Once the band reads for this account it is a member, so a later not-a-member means it was removed and says so.
    */
   const stranger = useRef(lastShown !== null && lastShown.bandId === bandId && lastShown.me !== me);
-  useEffect(() => {
-    lastShown = { bandId, me };
-  }, [bandId, me]);
 
   const left = useRef(false);
   const gone = async (words: string) => {
@@ -134,6 +145,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const reread = () =>
     read<BandView>("/api/bands/open", { bandId }).then((next) => {
       stranger.current = false;
+      lastShown = { bandId, me };
       setBand(next);
       return next;
     });
@@ -148,23 +160,31 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     setError(message(caught));
   };
 
-  /** With no signal the page shows the band songs and gig packs this phone holds, and the live sections say so. */
+  /** With no signal the page shows the band songs, setlists and gig packs this phone holds, and the live sections say so. */
   const loaded = (caught: unknown) => {
     if (caught instanceof ApiError && caught.reason === "bad-request") return setDead(true);
     if (!unreachable(caught)) return failed(caught);
-    const mine = heldFor(me) ? allOnPhone("bandSongs") : Promise.resolve([]);
-    mine.then(
-      (all) => {
+    const mine = heldFor(me) ? allOnPhone("bandSongs").catch(() => [] as CachedBandSong[]) : Promise.resolve([] as CachedBandSong[]);
+    const heldSets = heldFor(me) ? sharedSetlistsOnPhone(me).catch(() => [] as SharedSetlist[]) : Promise.resolve([] as SharedSetlist[]);
+    Promise.all([mine, heldSets]).then(
+      ([all, sets]) => {
         const aliases: Record<string, string> = {};
         const songs: CachedBandSong[] = [];
         for (const item of all.filter((row) => row.bandId === bandId)) {
           if (item.aliasOf) aliases[item.songId] = item.aliasOf;
           else songs.push({ ...item, song: songFromSent(item.song) });
         }
+        const bandSets = sets
+          .filter((row) => row.bandId === bandId)
+          .sort((a, b) => a.setlist.sharedAt - b.setlist.sharedAt || a.setlist.setlistId.localeCompare(b.setlist.setlistId));
         setCached(songs);
+        setCachedSetlists(bandSets);
         setCachedAliases(aliases);
       },
-      () => setCached([]),
+      () => {
+        setCached([]);
+        setCachedSetlists([]);
+      },
     );
     if (heldFor(me)) {
       allOnPhone("gigPacks").then(
@@ -195,14 +215,23 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     }
   };
 
+  /** Library reads by the order sent. Only a later read that landed overtakes one, so a failed read never costs the rows an earlier one brings. */
+  const libraryReads = useRef({ sent: 0, landed: 0 });
   const reloadLibrary = async () => {
+    const seq = ++libraryReads.current.sent;
     const raw = await read<WireBandLibrary>("/api/bands/library", { bandId });
+    if (seq < libraryReads.current.landed) return;
+    libraryReads.current.landed = seq;
     const next: BandLibrary = { ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
     setRawSongs(raw.songs);
     setLibrary(next);
     holdSetlists(me, bandId, next);
-    return next;
   };
+  /** The page's own library read. It never rejects: a failure shows the offline view while no library has landed, and leaves the rows alone after. */
+  const refreshLibrary = () =>
+    reloadLibrary().catch((caught) => {
+      if (libraryReads.current.landed === 0) loaded(caught);
+    });
 
   /**
    * The band's gigs and the packs this phone holds for them, set together so a card never pairs a gig with a pack it lacks.
@@ -217,28 +246,41 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   };
 
   useEffect(() => {
-    if (asked === null) window.location.replace(bandHref(bandId, section));
-  }, [asked]);
-
-  useEffect(() => {
-    reloadLibrary().catch(loaded);
+    void refreshLibrary();
   }, []);
   /** The gigs on open and again while the page stays up, so a gig going live or ending reaches the card and Band status with no reload. */
   useGigRefresh((alive) => void loadGigs().catch((caught) => alive() && loaded(caught)), []);
 
-  /** The band as it is now, each time the page comes back from Invite, settings or a form, so Members shows who joined meanwhile. */
+  /** The band as it is now, on open (including &invite=1) and each time the page comes back from Invite, settings or a form, so Members shows who joined meanwhile. */
   useEffect(() => {
-    if (view.name === "band") reread().catch(loaded);
+    if (view.name === "band" || !band) reread().catch(loaded);
   }, [view.name]);
 
-  /** Back in view after the phone was put down, so a role changed meanwhile shows before Invite or an admin link is tapped. */
+  /** Back in view after the phone was put down, so a role or setlist changed meanwhile shows before a tap. */
   useEffect(() => {
     const back = () => {
-      if (document.visibilityState === "visible") reread().catch(() => {});
+      if (document.visibilityState === "visible") {
+        reread().catch(() => {});
+        void refreshLibrary();
+      }
     };
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, []);
+
+  /** When a share-follow run finishes (e.g. after renaming a setlist in Mine), read the band library again. */
+  const shareView = useShareView();
+  const wasShareBusy = useRef(shareView.busy);
+  useEffect(() => {
+    const finished = wasShareBusy.current && !shareView.busy && shareView.owner === me;
+    wasShareBusy.current = shareView.busy;
+    if (finished) void refreshLibrary();
+  }, [shareView.busy, shareView.owner, me]);
+
+  const publishedName = band?.name ?? cached?.[0]?.bandName ?? cachedSetlists?.[0]?.bandName;
+  useEffect(() => {
+    if (publishedName) publishBandName(bandId, publishedName);
+  }, [bandId, publishedName]);
 
   useEffect(() => {
     if (band && rawSongs) holdBandSongs(me, bandId, band.name, rawSongs, library?.aliases ?? {}).catch(() => {});
@@ -292,7 +334,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
           if (!sheet) send();
           return;
         }
-        setView({ name: "band" });
+        closeInvite();
         setError(askCreator(now));
       },
       (caught) => {
@@ -314,12 +356,12 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     asCreator(() => void shareLink(link, `Join ${band?.name ?? "the band"}`).then((copied) => copied && setNotice("Link copied")), !!navigator.share);
   };
 
-  const name = band?.name ?? cached?.[0]?.bandName ?? "Band";
+  const name = publishedName ?? "Band";
   const chatEntry = inbox.chats?.find((c) => c.roomId === bandId);
   const loading = <p className="account-note">Loading…</p>;
   const cannotReach = <p className="account-note">{OFFLINE}</p>;
   const backToBand = (
-    <button type="button" className="account-link" onClick={() => go({ name: "band" })}>
+    <button type="button" className="account-link" onClick={closeInvite}>
       Back
     </button>
   );
@@ -336,7 +378,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       onClick={() => {
         setError("");
         reread().catch(loaded);
-        if (!library) reloadLibrary().catch(loaded);
+        if (!library) void refreshLibrary();
         if (!gigs) loadGigs().catch(loaded);
       }}
     >
@@ -367,6 +409,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
           <MemberRow
             key={member.userId}
             member={member}
+            isCreator={member.creator === true || member.userId === shown.createdBy}
             mine={member.userId === me}
             isAdmin={isAdmin}
             bandId={bandId}
@@ -420,12 +463,12 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       band={shown}
       me={me}
       library={library}
-      reload={() => reloadLibrary().then(() => {})}
+      reload={reloadLibrary}
       busy={busy}
       run={run}
       notify={setNotice}
       onOpenSong={(item) => (window.location.hash = bandSongHref(bandId, item.songId))}
-      onError={failed}
+      onError={loaded}
     />
   );
 
@@ -449,24 +492,68 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     </>
   );
 
-  /** The band answered but its library read failed: the offline view and one read again, not Loading for good. */
-  const libraryMissed = (offline: ReactNode) => (
-    <>
-      {offline}
-      <button
-        type="button"
-        className="account-secondary"
-        onClick={() => {
-          setError("");
-          void reloadLibrary().catch(loaded);
-        }}
-      >
-        Try again
-      </button>
-    </>
+  /** The band answered but its library read failed: shown under the offline view, not Loading for good. */
+  const readLibraryAgain = (
+    <button
+      type="button"
+      className="account-secondary"
+      onClick={() => {
+        setError("");
+        void refreshLibrary();
+      }}
+    >
+      Try again
+    </button>
   );
+  /** The gigs this phone can run with no signal: every pack it holds for this band whose gig is not over. */
+  const held = Object.values(packs).filter((pack) => pack.gig.bandId === bandId && pack.gig.status !== "ended");
+  const offlineSetlistItems: BandSetlist[] = (cachedSetlists ?? []).map((row) => row.setlist);
+  const live = band ? library : null;
+  const nextGigBlock =
+    band && gigs ? (
+      <NextGigCard
+        band={band}
+        me={me}
+        gigs={gigs}
+        packs={packs}
+        library={library}
+        busy={busy}
+        onStart={(id) => (window.location.hash = gigHref(bandId, id))}
+        onOpen={(id) => document.querySelector(`.gig-card[data-gig="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" })}
+        onPlan={planFromTop}
+      />
+    ) : held.length > 0 ? (
+      <section className="next-gig" aria-label="Gigs on this phone">
+        {held.map((pack) => (
+          <button key={pack.gig.gigId} type="button" className="account-primary" onClick={() => (window.location.hash = gigHref(bandId, pack.gig.gigId))}>
+            Open {pack.gig.name}
+          </button>
+        ))}
+      </section>
+    ) : null;
+
   const sections: Record<BandSection, () => ReactNode> = {
-    songs: () => (!band ? offlineSongs : library || !cached ? libraryTab(band) : libraryMissed(offlineSongs)),
+    setlists: () =>
+      band && !library && !cached ? (
+        loading
+      ) : (
+        <>
+          {/* One position with and without a signal: a second one would remount it and lose an open setlist's edits. */}
+          <BandSetlists me={me} bandId={bandId} bandName={name} setlists={live?.setlists ?? offlineSetlistItems} offline={!live} onChanged={live ? refreshLibrary : undefined} />
+          {band && !library ? readLibraryAgain : null}
+        </>
+      ),
+    songs: () =>
+      !band ? (
+        offlineSongs
+      ) : library || !cached ? (
+        libraryTab(band)
+      ) : (
+        <>
+          {offlineSongs}
+          {readLibraryAgain}
+        </>
+      ),
     chat: () =>
       inbox.chats === null && !inbox.failed ? (
         loading
@@ -476,57 +563,39 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
           <Room me={me} roomId={bandId} entry={chatEntry} inline band={{ members: band?.members ?? [], songs: library?.songs ?? cached, aliases: library?.aliases ?? cachedAliases, reload: reloadLibrary }} onEntry={inbox.change} onGone={failed} onSignedOut={onSignedOut} />
         </>
       ),
-    gigs: () =>
-      !band || !gigs ? (
-        cached ? cannotReach : loading
-      ) : (
-        <>
-          {gigs.length === 0 ? <p className="account-note">No gigs planned yet.</p> : gigCards(band, gigs)}
-          {isAdmin ? (
-            <button type="button" className="account-secondary" disabled={busy} onClick={() => planFromTop()}>
-              Plan a gig
-            </button>
-          ) : null}
-          {past.length > 0 ? (
-            <>
-              <h3 className="gig-past-head">Past</h3>
-              {past.map((item) => (
-                <PastGigCard key={item.gig.gigId} view={item} band={band} onPlanAgain={isAdmin ? () => (window.location.hash = planAgainHref(me, item.gig)) : undefined} />
-              ))}
-            </>
-          ) : null}
-        </>
-      ),
+    gigs: () => (
+      <>
+        {nextGigBlock}
+        {!band || !gigs ? (
+          cached ? cannotReach : loading
+        ) : (
+          <>
+            {gigs.length === 0 ? <p className="account-note">No gigs planned yet.</p> : gigCards(band, gigs)}
+            {isAdmin ? (
+              <button type="button" className="account-secondary" disabled={busy} onClick={() => planFromTop()}>
+                Plan a gig
+              </button>
+            ) : null}
+            {past.length > 0 ? (
+              <>
+                <h3 className="gig-past-head">Past</h3>
+                {past.map((item) => (
+                  <PastGigCard key={item.gig.gigId} view={item} band={band} onPlanAgain={isAdmin ? () => (window.location.hash = planAgainHref(me, item.gig)) : undefined} />
+                ))}
+              </>
+            ) : null}
+          </>
+        )}
+      </>
+    ),
     members: () => (band ? members(band) : cannotReach),
   };
-
-  const badge = chatEntry && section !== "chat" ? unread(chatEntry) : 0;
-  /** The gigs this phone can run with no signal: every pack it holds for this band whose gig is not over. */
-  const held = Object.values(packs).filter((pack) => pack.gig.bandId === bandId && pack.gig.status !== "ended");
 
   const bodies: Record<PageView["name"], () => ReactNode> = {
     band: () => (
       <>
-        {band && gigs ? (
-          <NextGigCard band={band} me={me} gigs={gigs} packs={packs} library={library} busy={busy} onStart={(id) => (window.location.hash = gigHref(bandId, id))} onOpen={() => toSection("gigs")} onPlan={planFromTop} />
-        ) : held.length > 0 ? (
-          <section className="next-gig" aria-label="Gigs on this phone">
-            {held.map((pack) => (
-              <button key={pack.gig.gigId} type="button" className="account-primary" onClick={() => (window.location.hash = gigHref(bandId, pack.gig.gigId))}>
-                Open {pack.gig.name}
-              </button>
-            ))}
-          </section>
-        ) : null}
         <div className="band-status-slot" />
-        <div className="band-tabs" role="tablist" aria-label={name}>
-          {BAND_SECTIONS.map((key) => (
-            <button key={key} type="button" role="tab" aria-selected={section === key} onClick={() => toSection(key)}>
-              {SECTION_LABELS[key]}
-              {key === "chat" && badge > 0 ? <span className="chat-badge">{badge}</span> : null}
-            </button>
-          ))}
-        </div>
+        <h3 className="band-section-head">{SECTION_LABELS[section]}</h3>
         {sections[section]()}
         {band ? null : tryAgain}
       </>
@@ -547,7 +616,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
             gate={asCreator}
             onStopped={() => {
               invite.retry();
-              go({ name: "band" });
+              closeInvite();
               setNotice("Code stopped. Nobody can use it now.");
             }}
             onError={failed}
@@ -643,7 +712,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     );
   }
   return (
-    <section className="band-page" data-band={bandId} data-view={view.name} aria-labelledby={titleId}>
+    <section className="band-page" data-band={bandId} data-view={view.name} data-section={section} data-sections={MENU_SECTIONS_ATTR} aria-labelledby={titleId}>
       <header className="band-page-top">
         <h2 id={titleId}>{name}</h2>
         <span className="band-invite">
@@ -693,6 +762,7 @@ const HANDLE_LINE = { flex: "1 1 auto", minWidth: 0, maxWidth: "100%", overflow:
 
 type MemberRowProps = {
   member: Member;
+  isCreator: boolean;
   mine: boolean;
   isAdmin: boolean;
   bandId: string;
@@ -720,7 +790,7 @@ type MemberRowProps = {
  * and links, so what they read is unchanged.
  */
 function MemberRow(props: MemberRowProps) {
-  const { member, mine, isAdmin, busy, confirming, asking, onConfirm, onAsk, onKeep, onMessage, onMakeAdmin, onRemove } = props;
+  const { member, isCreator, mine, isAdmin, busy, confirming, asking, onConfirm, onAsk, onKeep, onMessage, onMakeAdmin, onRemove } = props;
   const menu = useHoldMenu<HTMLLIElement>();
   const orClose = (action: () => void) => () => (menu.open ? menu.close() : action());
   const askId = useId();
@@ -748,6 +818,12 @@ function MemberRow(props: MemberRowProps) {
         {member.name}
         {member.role === "admin" ? <small>Admin</small> : null}
       </span>
+      {isCreator ? (
+        <>
+          {" "}
+          <small className="band-member-creator">Creator</small>{" "}
+        </>
+      ) : null}
       {member.handle ? <small style={HANDLE_LINE}>@{member.handle}</small> : null}
       {!mine ? (
         <button type="button" className="account-link" disabled={busy} onClick={orClose(onMessage)}>

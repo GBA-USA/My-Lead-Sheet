@@ -1,0 +1,21 @@
+﻿
+> lead-sheets@0.1.0 check:gig-date-display
+> tsc -p worker && node --experimental-strip-types scripts/check-gig-date-display.ts
+
+ok   gigLine output is byte-identical for every existing pin (check-gig-plan-record.ts:76-79)
+ok   "nextGig" loop: 500 seeded cases around today, year ends and leap day pick the right gig
+ok   a future gig shows as Next, and a passed one dated before it does not
+ok   only passed gigs: the latest shows with Date passed and today's buttons, no crash
+ok   next year's date shows the year, this year's does not
+ok   Dec 31 to Jan 1 rollover and the phone's time zone (UTC-12 and UTC+14) pick the right day
+ok   "picker min": the Date picker starts at the injected today and the form does not block a past day
+ok   a day before today shows the passed-day note under the Date field; today and later do not
+ok   "picker min" in the app: the Date picker starts at the phone's own day (UTC+14, Jan 1 while UTC is Dec 31)
+ok   a past date typed in the form shows the passed-day note and keeps Send to band off
+ok   only passed gigs: the next-gig card shows the latest with Date passed, its year and Start gig
+ok   an existing past gig still opens and edits: Edit songs on its card saves a new order
+ok   a gig still ahead takes Next from the passed ones, and this year's date names no year
+ok   "mine and no setlist": with Mine empty the screen says Share a setlist first. and Go to Setlists; with Mine listed it does not say the band has none
+ok   "go to setlists beside mine": a band with no setlist keeps Go to Setlists while Mine is listed, and it opens Setlists
+ok   no page errors
+check:gig-date-display passed

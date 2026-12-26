@@ -498,7 +498,8 @@ async function run(s: Site) {
     const bandServerCalls = async () => (await log()).filter((r) => r.p.startsWith("/api/bands") && r.s > 0).length;
     const bandCallsBefore = await bandServerCalls();
     const bandPage = async (what: string) => {
-      await go(`#/band/${BAND.bandId}`);
+      // Re-pin (band-page-setlists): the next gig card ("Open Friday") moved into the band's Gigs section (?s=gigs).
+      await go(`#/band/${BAND.bandId}?s=gigs`);
       await app.until(`document.body.innerText.includes(${js(BAND.bandName)}) && document.body.innerText.includes("Open Friday")`, `${what}: the band page showing The Seeds and Open Friday from the phone`, 6000).catch(async (error) => {
         throw new Error(`${error.message}; on screen: ${await shown()}`);
       });

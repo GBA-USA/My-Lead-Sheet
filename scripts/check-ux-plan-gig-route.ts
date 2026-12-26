@@ -134,6 +134,8 @@ try {
     await onPage(bandId, "plan");
   };
   const tapPlanOnCard = async (bandId: string) => {
+    // Re-pin (band-page-setlists): next-gig card lives in Gigs (?s=gigs).
+    await section(bandId, "Gigs");
     await app.until(`!!${page(bandId)}?.querySelector(".next-gig")`, "the next-gig card", 15000);
     await app.click("Plan gig", `${page(bandId)}.querySelector(".next-gig")`);
     await atPlan(bandId);
@@ -206,6 +208,7 @@ try {
   let sent = "";
   await check("Plan gig opens at its route from the next-gig card and from a setlist row with that setlist named", async () => {
     await openBand(blue.bandId);
+    await section(blue.bandId, "Gigs");
     await app.until(`${page(blue.bandId)}?.querySelector(".next-gig")?.dataset.nextGig === ${js(pier)}`, "the Pier gig on the card");
     await tapPlanOnCard(blue.bandId);
     assert.equal(await site.evaluate<boolean>(`!!${plan(blue.bandId)}.closest(".account-backdrop") || !!document.querySelector(".account-backdrop")`), false, "the plan is a screen, not a sheet over the band page");
@@ -255,6 +258,7 @@ try {
   await check("with no band setlist the screen says Share a setlist first. and its button opens the Setlists section", async () => {
     const empty = (await appCalls("/api/bands/create", { name: "Empty Room" })).body.bandId as string;
     await openBand(empty);
+    await section(empty, "Gigs");
     await app.until(`(${page(empty)}.querySelector(".next-gig")?.textContent ?? "").includes("No gig planned.")`, "No gig planned");
     await tapPlanOnCard(empty);
     assert.match(await planText(empty), /Share a setlist first\./, "the screen says to share a setlist first");
@@ -315,11 +319,11 @@ try {
 
   await check("a non-admin never sees Plan gig and a direct open of the route shows Only a band admin can do that", async () => {
     await openBand(tides.bandId);
+    await section(tides.bandId, "Gigs");
     await app.until(`!!${page(tides.bandId)}.querySelector(".next-gig")`, "the Low Tides card");
     assert.ok(!(await buttonsIn(`${page(tides.bandId)}.querySelector(".next-gig")`)).includes("Plan gig"), "no Plan gig on a member's card");
-    await section(tides.bandId, "Gigs");
     assert.ok(!(await buttonsIn(page(tides.bandId))).some((text) => text.startsWith("Plan")), "no Plan button in Gigs");
-    await site.evaluate(`location.hash = ${js(`#/band/${tides.bandId}?s=setlists`)}`);
+    await site.evaluate(`location.hash = ${js(`#/setlists?band=${tides.bandId}`)}`);
     await app.until(`(document.querySelector(".shared-setlists[data-ready=true]")?.textContent ?? "").includes("Tides set")`, "the Tides set row");
     assert.ok(!(await buttonsIn(`document.querySelector(".shared-setlists")`)).includes("Plan a gig"), "no Plan a gig on a member's setlist rows");
     await site.evaluate(`location.hash = ${js(`#/band/${tides.bandId}/plan/${gigId()}?setlist=${tidesSet}`)}`);

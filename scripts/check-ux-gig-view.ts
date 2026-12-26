@@ -124,7 +124,8 @@ try {
   const nextTitle = () => text(".gig-next .gig-title");
   const currentStep = () => site.evaluate<number>(`[...document.querySelectorAll(".gig-progress > span")].findIndex((s) => s.getAttribute("aria-current") === "step")`);
   const bandPage = (id: string) => `document.querySelector(${js(`.band-page[data-band="${id}"]`)})`;
-  const openBand = (id: string) => go(`#/band/${id}`, `${bandPage(id)}?.dataset.view === "band" && !${bandPage(id)}.textContent.includes("Loading")`, "the band page");
+  // Re-pin (band-page-setlists): next-gig card lives in Gigs (?s=gigs).
+  const openBand = (id: string) => go(`#/band/${id}?s=gigs`, `${bandPage(id)}?.dataset.view === "band" && !${bandPage(id)}.textContent.includes("Loading")`, "the band page Gigs");
   const sheetRows = () =>
     site.evaluate<Row[]>(`[...document.querySelectorAll(".chart .pair")].filter((pair) => pair.querySelector(".chords")?.firstChild && pair.querySelector(".lyrics")?.firstChild).map((pair) => {
       const chords = pair.querySelector(".chords");
@@ -376,6 +377,7 @@ try {
       await app.click("Yes, end");
       await app.until(`location.hash.startsWith(${js(`#/band/${bandId}`)})`, "landing on the band page", 15000);
       assert.equal(viewOf(await open(mike, friday), "Mike's phone opens the gig").gig.status, "ended", "the gig is over for everyone");
+      await openBand(bandId);
       await app.until(`${card}?.dataset.nextGig === ${js(sunday)}`, "the next gig card moves on to Sunday", 15000);
     } finally {
       removed = (await terry.call("/api/bands/remove-admin", { bandId, userId: sam.userId })).status;
@@ -480,9 +482,9 @@ try {
   });
 
   await check("band Live with a song not on this phone keeps an enabled Next that reaches the next song", async () => {
-    // The old link opens Setlists > Shared with me (cook band-setlists-tab-retire).
+    // Re-pin (band-page-setlists): Shared with me mark link is #/setlists?band=<id>.
     const setlists = `document.querySelectorAll(".shared-setlists[data-ready=true] .shared-setlist-row")`;
-    await go(`#/band/${bandId}?s=setlists`, `[...(${setlists} ?? [])].some((b) => b.textContent.includes("Friday set"))`, "the Friday set row");
+    await go(`#/setlists?band=${bandId}`, `[...(${setlists} ?? [])].some((b) => b.textContent.includes("Friday set"))`, "the Friday set row");
     await site.evaluate(`[...${setlists}].find((b) => b.textContent.includes("Friday set")).click()`);
     await app.until(`!!document.querySelector(".shared-setlist-open .band-setlist-view")`, "the band setlist view", 15000);
     await settle(1500);
@@ -589,8 +591,9 @@ try {
         await app.until(`document.body.textContent.includes("End the gig for everyone?")`, `${width} px: the question`);
         await tapButton("Yes, end");
         await app.until(`location.hash.startsWith(${js(`#/band/${mojo}`)})`, `${width} px: landing on the band page`, 15000);
-        await app.until(`/No gig planned/.test(${mojoCard}?.textContent ?? "")`, `${width} px: the card says No gig planned`, 15000);
         await app.until(`document.querySelector(".gig-strip")?.dataset.strip !== "leading" && ![...document.querySelectorAll(".gig-strip")].some((s) => s.textContent.includes("You're leading"))`, `${width} px: the strip leaves You're leading within 4 s of End (strip ${js(await stripKey())})`, 4000);
+        await openBand(mojo);
+        await app.until(`/No gig planned/.test(${mojoCard}?.textContent ?? "")`, `${width} px: the card says No gig planned`, 15000);
         await neverLeading(1000, `${width} px, Bands after End`);
         await app.shot(shots && `${shots}/ended-band-${width}.png`);
         await go("#/songs", `!!document.querySelector(".shell-header")`, "My Songs");

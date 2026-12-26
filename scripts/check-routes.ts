@@ -322,7 +322,10 @@ const GOOD_HASHES: [string, string][] = [
   ["#/messages", "messages"],
   ["#/messages/room-1", "room"],
   ["#/band/b-1", "band"],
+  ["#/band/b-1?s=setlists", "band"],
+  ["#/band/b-1/setlists", "band"],
   ["#/band/b-1?s=chat", "band"],
+  ["#/band/b-1?invite=1", "band"],
   ["#/band/b-1/song/s-1", "band-song"],
   ["#/band/b-1/plan/g-1?setlist=x", "band-plan"],
   ["#/live/band/b-1/s-1/2", "band-live"],
@@ -344,6 +347,11 @@ function hashChecks() {
   return check("9. parseHash: a bad address is the missing page with Back to its tab, every good address opens as before", () => {
     const { parseHash, backHref, songHref, bandHref, bandSongHref, bandPlanHref, roomHref, bandLiveHref, gigHref, messagesHref, settingsHref } = H();
     for (const [hash, name] of GOOD_HASHES) same(parseHash(hash).name, name, `parseHash(${js(hash)})`);
+    same(parseHash("#/band/b-1"), { name: "band", bandId: "b-1", section: "setlists" }, "bare band opens Setlists");
+    same(parseHash("#/band/b-1?s=setlists"), { name: "band", bandId: "b-1", section: "setlists" }, "?s=setlists opens band Setlists");
+    same(parseHash("#/band/b-1/setlists"), { name: "band", bandId: "b-1", section: "setlists" }, "/setlists opens band Setlists");
+    same(parseHash("#/band/b-1?s=nope"), { name: "band", bandId: "b-1", section: "setlists" }, "unknown ?s= opens band Setlists");
+    same(parseHash("#/band/b-1?invite=1"), { name: "band", bandId: "b-1", section: "setlists", invite: true }, "&invite=1 sets invite:true");
     const written = [songHref(4, "songs"), songHref(4, "setlists"), bandHref("b-1"), bandHref("b-1", "gigs"), bandSongHref("b-1", "s-1"), bandPlanHref("b-1", "g-1", null), bandPlanHref("b-1", "g-1", "s-2"), roomHref("r-1"), bandLiveHref("b-1", "s-1", 0), gigHref("b-1", "g-1"), gigHref("b-1", "g-1", 2), messagesHref, settingsHref("songs"), settingsHref("bands")];
     for (const hash of written) truly(parseHash(hash).name !== "missing", `the app's own link ${js(hash)} opens a screen, got ${js(parseHash(hash))}`);
     for (const [hash, from, link] of BAD_HASHES) {

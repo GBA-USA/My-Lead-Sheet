@@ -18,8 +18,9 @@ All code is in 0a437a09, and every result below is from that commit unless it sa
 
 - **`check:account-delete` is not a real npm script, and its screen case is stale.** The PLAN names it, but only `scripts/check-account-delete.ts` exists, so verify and CI never run it. `check:one-copy` already prints a WATCH line about this.
   - Its 4 API cases pass. The screen case fails with "timed out waiting for the library", the same at the branch point and here.
-  - Cause: the script starts the Worker with accounts required, so the sign-in wall covers the library it waits for. A scratch copy with `ACCOUNT_REQUIRED: ""` passes that case. The copy also left out the screenshot writes, some of which go to `/opt/cursor`, and is deleted.
-  - I did not fix or register it: the script and any second package.json line are outside this brief.
+  - Cause: the script starts the Worker with accounts required, so the sign-in wall covers the library it waits for. A scratch copy with `ACCOUNT_REQUIRED: ""` passes all 5 cases on this branch (`20261226-235902-166695-account-delete-all-wall-off.log`). The copy also left out the screenshot writes, some of which go to `/opt/cursor`, and is deleted.
+  - The fix is that one setting, at `scripts/check-account-delete.ts:296`. The script, `api-session.ts` and `chrome.ts` are unchanged since the branch point.
+  - I did not fix or register it: the script and any second package.json line are outside this brief. It needs either a yes to that edit or a waiver of this rerun.
 - **Before this goes live,** `RESEND_API_KEY` must be set and the domain in `MAIL_FROM` verified at Resend. Until then the config says `email: false` and nothing changes for players.
 
 ## Where it differs from the PLAN, or the PLAN is silent
@@ -74,7 +75,7 @@ Each bug was planted alone, run with `ONLY=<case>`, and reverted. The full check
 | check:one-copy | 0 | 20261226-235337-165937-check-one-copy.log |
 | `scripts/check-account-delete.ts` | **1**, screen case only | 20261226-235243-165879-account-delete-head.log |
 | The same, at the branch point | **1**, same case | 20261226-234133-165357-baseline-account-delete.log |
-| Its screen case with the wall off (scratch copy) | 0 | 20261226-235328-165911-account-delete-wall-off.log |
+| All 5 cases with the wall off (scratch copy) | 0 | 20261226-235902-166695-account-delete-all-wall-off.log |
 | Extra: check:account, check:sql-audit, check:edit-cleanup, check:ci-shard | 0 | 20261226-235407-166054, -235339-165966, -235349-165995, -235405-166025 |
 | ESLint on the touched `.ts` files | 0 | 20261226-235719-166521-eslint-touched.log |
 | `npm run lint:report` | 0 errors, 0 warnings | 20261226-235723-166550-lint-report.log |
@@ -105,5 +106,5 @@ Each bug was planted alone, run with `ONLY=<case>`, and reverted. The full check
 | no deploy, no secret read | no deploy or upload output in tool-logs; no such command in either session's tool calls | PASS | tool-logs/20261226-235729-166579-tool-log-deploy-grep.log |
 | bite proof | both named bugs turn their case red, and 5 more | PASS | tool-logs/20261226-235505-166239-mutant-ticket-off-mac-2.log, tool-logs/20261226-235437-166129-mutant-await-send.log |
 | PLAN reruns, 7 of 8 | exit 0 each | PASS | table above |
-| PLAN rerun `check:account-delete` | 4 of 5 cases; the screen case is red here and at the branch point | FAIL, not caused by this branch | tool-logs/20261226-235243-165879-account-delete-head.log |
+| PLAN rerun `check:account-delete` | 4 of 5 cases; the screen case is red here and at the branch point. All 5 pass in a scratch copy with the wall off | FAIL, not caused by this branch | tool-logs/20261226-235243-165879-account-delete-head.log |
 | a real mail through Resend | needs the live key; ruled out here | UNPROVEN | none |

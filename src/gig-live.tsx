@@ -10,7 +10,7 @@ import { atPassEnd, downloadPack, packToShow, type GigPack } from "./gig-pack";
 import type { GigList, GigPlan } from "./gig-plan-model";
 import { useGigPosition, type GigPosition } from "./gig-position";
 import { latest, position as positionAt } from "./gig-state";
-import { LineupAsks, asLineupAsks, useAdmitted, useGigPack, type LineupAsk } from "./gig-view";
+import { asLineupAsks, useAdmitted, useGigPack, useLate, type LineupAsk } from "./gig-view";
 import {
   CLICK_ANSWERS,
   CLICK_QUESTION,
@@ -737,6 +737,7 @@ export function GigStrip({ strip, sleepy, error = null, on }: { strip: Strip; sl
 /** The strip as App mounts it, with the click question under it the first time and the leader's hand-off for anyone who asked. */
 export function LiveGigStrip({ live }: { live: Live }) {
   const { strip, joined } = live;
+  const screens = useLate(live.lineupAsks.length > 0);
   if (!strip) return null;
   const view = joined?.session.view();
   const state = view?.state;
@@ -760,7 +761,7 @@ export function LiveGigStrip({ live }: { live: Live }) {
       {joined && live.me ? <CheckInWarning me={live.me} bandId={joined.gig.bandId} gigId={joined.gig.gigId} /> : null}
       {joined && live.me ? <VersionCheck me={live.me} gigId={joined.gig.gigId} names={live.names} ask={live.askUpdate} refused={live.updateRefused} /> : null}
       {joined && live.update ? <UpdatePrompt state={live.update} onUpdate={live.updateNow} onLater={live.notNow} /> : null}
-      {joined ? <LineupAsks bandId={joined.gig.bandId} gigId={joined.gig.gigId} asks={live.lineupAsks} style={{ ...STRIP_STYLE, ...TONE_STYLE.grey }} button={BUTTON_STYLE} /> : null}
+      {joined && screens ? <screens.LineupAsks bandId={joined.gig.bandId} gigId={joined.gig.gigId} asks={live.lineupAsks} style={{ ...STRIP_STYLE, ...TONE_STYLE.grey, borderRadius: 0 }} button={BUTTON_STYLE} /> : null}
       {live.asking ? (
         <div className="gig-question" role="group" aria-label={CLICK_QUESTION} style={{ ...STRIP_STYLE, ...TONE_STYLE.grey }}>
           <span>{CLICK_QUESTION}</span>

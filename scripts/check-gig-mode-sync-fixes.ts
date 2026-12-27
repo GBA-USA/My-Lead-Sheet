@@ -201,13 +201,21 @@ async function phoneOn(site: Site) {
     async answerClick() {
       if (await evaluate<boolean>(`!!document.querySelector(".gig-question")`)) await evaluate(`[...document.querySelectorAll(".gig-question button")].find((b) => b.textContent === "Dot only").click()`);
     },
-    async shot(name: string) {
+    /** `lit` waits for the beat dot to flash before each picture, and takes it again if the flash was over by then. */
+    async shot(name: string, lit = false) {
       if (!SHOTS) return;
       mkdirSync(SHOTS, { recursive: true });
       for (const theme of ["stage", "day"]) {
         await evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
         await pause(200);
-        writeFileSync(join(SHOTS, `${name}-${theme}.png`), Buffer.from((await site.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+        const isLit = () => evaluate<boolean>(`document.querySelector(".beat-dot")?.dataset.beat === "on"`);
+        let png = "";
+        for (let i = 0; i < (lit ? 12 : 1); i += 1) {
+          if (lit) await evaluate(`new Promise((done) => { const from = window.__flashes.length; const look = () => (window.__flashes.length > from ? done(0) : requestAnimationFrame(look)); look(); })`);
+          png = (await site.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: lit })).data;
+          if (!lit || (await isLit())) break;
+        }
+        writeFileSync(join(SHOTS, `${name}-${theme}.png`), Buffer.from(png, "base64"));
       }
       await evaluate(`document.documentElement.dataset.theme = "stage"`);
     },
@@ -377,14 +385,19 @@ await check("D1 Count in puts the dot on both phones, pulsed on one timeline", a
   await dotsOn("the dot on the leader's and the member's sheet");
   for (const phone of [lead, member]) await phone.evaluate("void (window.__flashes = [])");
   await pause(5_000);
-  await lead.shot("leader-count-in-390");
-  await member.shot("member-count-in-390");
   const [a, b] = [await lead.evaluate<number[]>("window.__flashes"), await member.evaluate<number[]>("window.__flashes")];
   const beat = 60_000 / SONGS[0].bpm;
   assert.ok(a.length >= 5 && b.length >= 5, `both dots pulse (${a.length} and ${b.length} flashes in 5 s)`);
   const gaps = b.map((t) => { const off = mod(t - a[0] + beat / 2, beat) - beat / 2; return Math.abs(off); }).sort((x, y) => x - y);
   const middle = gaps[Math.floor(gaps.length / 2)];
   assert.ok(middle <= 50, `the two dots flash together (median ${middle.toFixed(1)} ms apart)`);
+  for (const px of SHOTS ? [1280, 390] : []) {
+    for (const [phone, who] of [[lead, "leader"], [member, "member"]] as const) {
+      await phone.width(px);
+      await pause(300);
+      await phone.shot(`${who}-count-in-${px}`, true);
+    }
+  }
   return `${a.length} and ${b.length} flashes, median ${middle.toFixed(1)} ms apart`;
 });
 

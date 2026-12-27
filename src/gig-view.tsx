@@ -1,4 +1,4 @@
-import { useEffect, useId, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useId, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { plural } from "./band-library";
 import { bandSong } from "./band-setlist-view";
 import { BandStatusDoor } from "./band-status";
@@ -36,10 +36,6 @@ const NEEDS_CONNECTION = "Needs a connection";
 const PACK_OFFLINE = "Can't download now · try on Wi-Fi";
 const FOLLOWING = "Following the leader starts when the gig goes live.";
 const FOLLOWING_LIVE = "The gig is live. The leader moves the songs.";
-const ASK_TO_JOIN = "Ask to join tonight's lineup";
-const ASKED_TO_JOIN = "Asked. You're in as soon as the leader or an admin lets you in.";
-const NOT_PLAYING = "The gig is live and you're not on tonight's lineup.";
-const NOT_LET_IN = "That didn't go through. Try again.";
 /** How often a phone that asked to join looks for the answer. */
 const ASKED_EVERY_MS = 3_000;
 const NOT_ON_PHONE = "This song isn't on this phone.";
@@ -84,38 +80,32 @@ const onAdmitted = (listener: () => void) => {
 /** Goes up each time this phone's player is let into a live gig, so the live gig looks for it now and not at its next poll. */
 export const useAdmitted = () => useSyncExternalStore(onAdmitted, admittedNow, admittedNow);
 
-/** One line per member asking to join tonight's lineup, with the one tap that lets that member in. Not now hides the line on this phone. */
-export function LineupAsks({ bandId, gigId, asks, onAdmitted, style, button }: { bandId: string; gigId: string; asks: readonly LineupAsk[]; onAdmitted?: () => void; style?: CSSProperties; button?: CSSProperties }) {
-  const [done, setDone] = useState<string[]>([]);
-  const [busy, setBusy] = useState("");
-  const [failed, setFailed] = useState("");
-  const admit = (userId: string) => {
-    setBusy(userId);
-    setFailed("");
-    api("/api/bands/gig/admit", { bandId, gigId, userId })
-      .then(
-        () => {
-          setDone((list) => [...list, userId]);
-          onAdmitted?.();
+/** The late-join screens (gig-late.tsx) load the first time one is needed, so the main script keeps its size; a load that fails is tried again. */
+let late: typeof import("./gig-late") | null = null;
+const LATE_AGAIN_MS = 5_000;
+export function useLate(wanted: boolean) {
+  const [screens, setScreens] = useState(late);
+  useEffect(() => {
+    if (!wanted || screens) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let live = true;
+    const load = () =>
+      void import("./gig-late").then(
+        (module) => {
+          late = module;
+          if (live) setScreens(module);
         },
-        () => setFailed(userId),
-      )
-      .finally(() => setBusy(""));
-  };
-  return asks
-    .filter((ask) => !done.includes(ask.userId))
-    .map((ask) => (
-      <div key={ask.userId} className="lineup-ask" role="group" aria-label={`${ask.name} asks to join tonight's lineup`} data-ask={ask.userId} style={style}>
-        <span>{ask.name} asks to join tonight's lineup</span>
-        <button type="button" className={button ? undefined : "account-primary"} style={button} disabled={busy !== ""} onClick={() => admit(ask.userId)}>
-          Let in
-        </button>
-        <button type="button" className={button ? undefined : "account-secondary"} style={button} onClick={() => setDone((list) => [...list, ask.userId])}>
-          Not now
-        </button>
-        {failed === ask.userId ? <span role="alert">{NOT_LET_IN}</span> : null}
-      </div>
-    ));
+        () => {
+          if (live) timer = setTimeout(load, LATE_AGAIN_MS);
+        },
+      );
+    load();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [wanted, screens]);
+  return screens;
 }
 
 /**
@@ -338,7 +328,6 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
     const timer = setInterval(() => document.visibilityState === "visible" && askAgain(), ASKED_EVERY_MS);
     return () => clearInterval(timer);
   }, [asked]);
-  const askToJoin = () => run(async () => take(await api<Opened>("/api/bands/gig/ask", { bandId, gigId })));
   // The reminder bar's Create account opens the sign-in screen through this, on stage too.
   useSignInAsk(bandId, gigId, onSignIn);
   // A guest's view, and the Band chat on it, closes the moment the pass ends. The end came with `gig/open`, so this needs no pack and no signal.
@@ -417,7 +406,9 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
   const known = opened?.gig.status ?? pack?.gig.status ?? "planned";
   const status = known === "planned" && (roster || pack?.gig.status === "live") ? "live" : known;
   // A member who joined the band after the lineup was set. An admin sets the lineup for themselves, and a guest's pass is their way in.
-  const late = !!me && !guest && status === "live" && !!opened && !opened.guest && !!band && band.role !== "admin" && !opened.gig.lineup.includes(me);
+  const isLate = !!me && !guest && status === "live" && !!opened && !opened.guest && !!band && band.role !== "admin" && !opened.gig.lineup.includes(me);
+  const waitingAsks = !isLate && !roster ? (opened?.asks ?? []).filter((ask) => ask.userId !== me) : [];
+  const screens = useLate(isLate || waitingAsks.length > 0);
   // A planned gig is the admin's to end; the leader and the backup may end it once it is live, as the Room decides.
   const mayEnd = gig !== undefined && (band?.role === "admin" || ((gig.leader === me || gig.backup === me) && status === "live"));
   // The ask goes with End, so a read that takes End away takes back an ask made before it.
@@ -451,19 +442,12 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
       ) : null}
       {line ? <p className="account-note gig-line">{line}</p> : null}
       {pack === undefined || (pack === null && !checked) ? <p className="account-note">Loading…</p> : null}
-      {late ? (
-        <section className="gig-late">
-          <p>{asked ? ASKED_TO_JOIN : NOT_PLAYING}</p>
-          {asked ? null : (
-            <button type="button" className="account-primary" disabled={busy || !online} onClick={askToJoin}>
-              {ASK_TO_JOIN}
-            </button>
-          )}
-        </section>
+      {isLate && screens ? (
+        <screens.LateAsk asked={asked} off={busy || !online} onAsk={() => run(async () => take(await api<Opened>("/api/bands/gig/ask", { bandId, gigId })))} />
       ) : null}
       {/* Once this phone is in the gig its strip shows the asks, on every screen. */}
-      {opened?.asks && !late && !roster ? <LineupAsks bandId={bandId} gigId={gigId} asks={opened.asks.filter((ask) => ask.userId !== me)} onAdmitted={askAgain} /> : null}
-      {pack === null && checked && !late ? (
+      {waitingAsks.length && screens ? <screens.LineupAsks bandId={bandId} gigId={gigId} asks={waitingAsks} onAdmitted={askAgain} /> : null}
+      {pack === null && checked && !isLate ? (
         <>
           <p className="account-note">{GETTING_READY}</p>
           <button type="button" className="account-primary" disabled={busy} onClick={getReady}>
@@ -496,7 +480,7 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
           </div>
         </section>
       ) : null}
-      {pack && !position.canMove && !late ? <p className="account-note">{status === "live" ? FOLLOWING_LIVE : FOLLOWING}</p> : null}
+      {pack && !position.canMove && !isLate ? <p className="account-note">{status === "live" ? FOLLOWING_LIVE : FOLLOWING}</p> : null}
       {next ? (
         <section className="gig-next">
           <p className="gig-kicker">NEXT</p>

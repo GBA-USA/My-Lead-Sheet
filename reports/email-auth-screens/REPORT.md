@@ -33,92 +33,87 @@ Every box of PLAN 6.3 by name. Measure the built JavaScript's gzip size at the b
 | bundle within 8 KB gzip | both sizes |
 | no deploy, no secret read | tool-log grep |
 
-# Report: email-auth-screens, 2026-12-27
+# Report: email-auth-screens, corrective retry (attempt 2), 2026-12-27
 
-On a server that sends mail, the sign-in sheet now offers email sign-up, sign-in by email or @name, the code step,
+On a server that sends mail, the sign-in sheet offers email sign-up, sign-in by email or @name, the code step,
 forgot, reset, and add or change an email. On any other server it is today's sheet, word for word.
-Every check in the brief passes. Nothing was pushed, merged or deployed.
+Nothing was pushed, merged or deployed.
 **The merge waits for the operator's review of the 40 screenshots in `reports/email-auth-screens/screens/`.**
+
+## The two CI failures (Deep verify run 52125887337, at 06553bae)
+
+1. **`check:song-import`: real, caused by this branch, fixed.** Its "perf 1" case caps the main script at 272.2 KB gzipped.
+   The branch point was at 271.83 KB, and this branch made it 275.11 KB. The email screens are now their own script,
+   fetched only when the server's config says `email: true`. The main script is 272.12 KB.
+2. **`check:offline`: a crash in the test harness, not fixed here.** Chrome's debugging link answered
+   `Not attached to an active page` (thrown at `scripts/chrome.ts:110`). The log has no FAIL line, so no assertion failed.
+   It passed locally on the same failing source. Among the failed Deep verify runs in the latest 60, no other failed on it.
+   I think it is a race: the check sends page commands while Chrome is swapping pages. That is my reading, not proven,
+   and CI could hit it again. Both files are outside this cook's owned files, so neither was edited, and no
+   reproducing case was added for it.
 
 ## What changed
 
-- `src/account-email.tsx` (new): the email forms, the wait words, and the record that reopens the code screen after a reload.
-- `src/account.tsx`: the new steps and their wiring, all behind `config.email`. `src/sign-in-methods.ts`: the six calls and two fields.
+- `src/account-email.tsx` (new): the email forms, their API calls, the wait words, and the record that reopens the code screen after a reload.
+- `src/account.tsx`: the new steps, and `withMail`, which loads the email script. One `Field` component replaces five copies of a label and input.
+- `src/sign-in-methods.ts`: two config and account fields, and `createLabel` is given only where it differs from `label`.
 - `src/account.css`: two small rules, one for the code box and one so a long address wraps. No new color.
 - `src/data-kinds.ts`: the `leadSheetsEmailCode` entry. The record holds no password and no code.
-- `scripts/check-email-screens.ts` (new, 17 cases), its line in `package.json`, and its name in `AUTH_FAMILY` in `scripts/verify.sh`.
+- `scripts/check-email-screens.ts` (new, 19 cases), its line in `package.json`, and its name in `AUTH_FAMILY` in `scripts/verify.sh`.
+  Two cases are new in this retry: the main script's size, and an email script that cannot load.
 
 ## Bundle
 
-| | gzip bytes of the built .js files |
-|---|---|
-| Branch point 961c4085, measured before any edit | 372,954 |
-| This branch | 376,230 |
-| Growth | 3,276 (limit 8,192) |
+| gzip | Branch point 961c4085 | This branch | Growth |
+|---|---|---|---|
+| All built .js files, bytes | 371,232 | 375,383 | 4,151 (limit 8,192) |
+| Main script, KB | 271.83 | 272.12 | 0.29 (cap 272.2 in `check:song-import`) |
+
+The first report's 372,954 and 376,230 were measured another way. Both numbers here come from one script.
+
+## For the operator
+
+- **The main script has 0.08 KB left under its cap.** The next feature that adds about 0.1 KB to it turns `check:song-import` red.
+  The cap is in `scripts/check-song-import.ts`, which this cook does not own, so it was not raised.
+- If the email script cannot load, the sheet acts as if the server could not be reached: the wall says so and offers Try again.
+  If a new build has been published meanwhile, the page reloads onto it.
+- If the reply to **Confirm** is lost after the server made the account, trying again says the code is wrong. The account
+  exists, and signing in with that email and password works. The plan does not cover this case, and no check covers it.
+- The plan says the sheet is at most 560 px wide. The real limit in `src/account.css` is 420 px. I left it.
 
 ## Choices the plan left open
 
+- Plan 5.1 puts the email API calls in `src/sign-in-methods.ts`. They are in `src/account-email.tsx`, because anything in
+  `sign-in-methods.ts` stays in the main script.
 - After a reload the typed name and password are gone, so **Send again** and **Use a different email** on a sign-up go back
   to the name screen, with the address kept. For an add-an-email code, Send again goes back to that form. A reset is sent again directly.
 - An add-an-email code resumes when the player opens Settings, then Account. The sheet does not open by itself, because `src/App.tsx` was off limits.
 - A waiting band invite wins over a resumed add-an-email code, so the invite can finish.
-- A sign-out in another tab also clears the typed address and leaves the code screen. This had a red run first, then a fix.
-- With no signal and mail on, a sign-up or reset now says it can't reach the server, where the common-password list used to
-  fail with "Something went wrong". The mail-off words are unchanged.
-
-## For the operator
-
-- If the reply to **Confirm** is lost after the server made the account, trying again says the code is wrong. The account
-  exists, and signing in with that email and password works. The plan does not cover this case, and no check covers it.
-- The plan says the sheet is at most 560 px wide. The real limit in `src/account.css` is 420 px. I left it.
-- `lint:report` still says "format: 4 files differ": `package.json`, `src/account.tsx`, `src/data-kinds.ts`, `src/sign-in-methods.ts`. All 4 differed
-  before this branch. Getting to 0 means reformatting all of `package.json` and `src/data-kinds.ts`, and the brief allows one line and one entry
-  there. I kept to the brief. If you want them formatted, a separate change is safer, because other cooks add lines to `package.json` too.
+- A sign-out in another tab also clears the typed address and leaves the code screen.
+- With no signal and mail on, a sign-up or reset says it can't reach the server. Add or Change password keeps today's "Something went wrong".
+- An email typed in the sign-in box is cleared when the player opens Create an account.
 
 ## Not done, or done another way
 
-- `pstack:poteto-mode` could not be loaded. The Skill tool refused it in session 0, and it was not offered in session 2. The brief was done without it.
-- `package.json` has no script named `lint`. It has `lint:report`, a watch-only count, and `check:lint-watch`, which tests that report.
-  ESLint on the changed files gives 0 errors. The branch point had 5 `no-empty` errors in `src/account.tsx`; each empty block now holds a comment.
-  17 warnings remain: 8 were there before, and 9 are new, all `react-refresh/only-export-components` in `src/account-email.tsx`.
-  `lint:report` counts 4 files that differ from Prettier's format. All 4 differed at the branch point. The lines this branch added to
-  `src/account.tsx` are formatted; the older lines were left, to keep the diff small.
-- The lint edits came after the eight reruns. They are comments and line breaks: `src/account.tsx` compiles to the same code before and after.
-  `check:one-copy`, which reads the source text, and `check:email-screens` were run again.
-- The full `npm run verify` was not run, as CLAUDE.md says for Windows. CI Deep verify on Linux is still to come.
+- `pstack:poteto-mode` could not be loaded. The Skill tool refuses it: only a person can start it. The brief was done without it.
+- `package.json` has no script named `lint`. ESLint on the changed files gives 0 errors and 25 warnings.
+  One `react-hooks/refs` error on the `emailParts` call is turned off on its line, with the reason: the email screens call the
+  functions that read refs only from taps and submits.
+- `lint:report` counts 4 files that differ from Prettier's format: `package.json`, `src/account.tsx`, `src/data-kinds.ts`,
+  `src/sign-in-methods.ts`. All 4 differed at the branch point. Reformatting them would touch lines the brief does not give this cook.
+- The committed screenshots are from before the split. A new set was compared with them: 31 of 40 are the same, and the other 9 differ in
+  one small box each, at the "Backed up" line or the Send again countdown. I read those as the clock.
+- The full `npm run verify` was not run, as the runner rule says. CI Deep verify on Linux is still to come.
 - Real mail was never sent. Every mail went to the check's local mock server.
-- `fits` failed twice from faults in the check itself, both fixed in the check. First it typed the new code before the reply to Send again had
-  arrived (commit aa836a29). Then it asked for a sign-up mail inside the mail minute of the reset mail to the same address. The pass before
-  that was slower because it took screenshots, which hid the fault. It now waits, and two full runs without screenshots passed.
-- The path jail logged one WOULD-BLOCK in session 2: a `node` script that read this run's transcripts for the deploy search.
-  It only read them. The search was redone with grep.
-- That first search found nothing because the transcripts are UTF-16. The search in the table decodes them, counts what it
-  read, and tests its own pattern. Its only hits are the search's own patterns and the check's made-up mail key.
 
 ## EVIDENCE
 
-Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_email-auth-screens_20261227-083045/tool-logs/`.
+Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_email-auth-screens_20261227-102349/tool-logs/`.
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| Each walk and state works in Chrome | `check:email-screens` exit 0, 17 cases: `sign-up-walk`, `sign-in-walk`, `forgot-walk`, `add-email-walk`, five `states` cases | PASS | 20261227-093337-188569-email-screens-noshots-2.log |
-| Unit: resume rule, wait words | the two `unit` cases, same run | PASS | 20261227-093337-188569-email-screens-noshots-2.log |
-| Mail off is today's sheet | `mail-off` exit 0 on this branch, and exit 0 with the branch point's `account.tsx`, `account.css` and `sign-in-methods.ts`: one word list matches both | PASS | 20261227-091944-187377-restored-mail-off.log, 20261227-091735-187170-mail-off-branch-point.log |
-| Never trapped, invite finishes | `not-trapped` exit 0 | PASS | 20261227-091911-187334-restored-not-trapped.log |
-| A reload resumes, a shared phone leaks nothing | `resume` and `resume: a sign-out in another tab` exit 0 | PASS | 20261227-091816-187283-restored-resume.log |
-| Fits five widths, two themes | `fits`, 190 screens measured. 40 screenshots in `screens/`, from the earlier run with SHOTS | PASS | 20261227-093337-188569-email-screens-noshots-2.log, 20261227-090304-186565-email-screens-final.log |
-| Operator's review of the screenshots | waits for a person, before merge | UNPROVEN | `reports/email-auth-screens/screens/` |
-| Bundle within 8 KB gzip | 372,954 before, 376,230 after | PASS | 20261227-083548-185863-gzip-baseline.log, 20261227-092612-188381-gzip-lintfix.log |
-| Build | `npm run build` exit 0, on the final source | PASS | 20261227-092554-188345-build-lintfix.log |
-| Lint | ESLint 0 errors; `check:lint-watch` exit 0; the 4 unformatted files differed at the branch point too | PASS | 20261227-092612-188403-eslint-lintfix.log, 20261227-092203-187662-lint-watch.log, 20261227-093748-188808-lint-report.log, 20261227-093722-188602-format-vs-branch-point.log |
-| Bite proof: record kept on Sign out | `resume` red, exit 1 | PASS | 20261227-091608-186959-bite-A-resume.log |
-| Bite proof: `reset` without Back | `not-trapped` red, exit 1 | PASS | 20261227-091653-187060-bite-B-not-trapped.log |
-| `check:password` | exit 0 | PASS | 20261227-090638-186603-rerun-password.log |
-| `check:ux-shell-settings` | exit 0 | PASS | 20261227-090804-186641-rerun-ux-shell-settings.log |
-| `check:account-signout-handles` | exit 0 | PASS | 20261227-090855-186671-rerun-account-signout-handles.log |
-| `check:ux-invite-links` | exit 0 | PASS | 20261227-090947-186701-rerun-ux-invite-links.log |
-| `check:signin-wall` | exit 0, 23 of 23 | PASS | 20261227-091101-186731-rerun-signin-wall.log |
-| `check:privacy` | exit 0 | PASS | 20261227-091421-186764-rerun-privacy.log |
-| `check:one-copy` | exit 0 | PASS | 20261227-092619-188433-one-copy-lintfix.log |
-| `check:a11y-basics` | exit 0 | PASS | 20261227-091441-186825-rerun-a11y-basics.log |
-| No deploy, no secret read | grep of every shell command and file path in all three sessions | PASS | 20261227-092042-187428-no-deploy-no-secret.log |
+| CI failure: main script over its cap, red first | `bundle` case red on the old source, 275.11 KB over 272.20 | PASS | 20261227-103709-190882-repro-bundle-size.log |
+| Email script that cannot load, red first | red on the old source; exit 0 after | PASS | 20261227-103206-190147-repro-noload.log, 20261227-105933-193025-noload-deploy-2.log |
+| Build | `npm run build` exit 0 on the final source | PASS | 20261227-110309-193414-build-final2.log |
+| Lint | ESLint 0 errors | PASS | 20261227-110333-193461-eslint-final2.log |
+| Every other row | being rerun on the final source | UNPROVEN |  |

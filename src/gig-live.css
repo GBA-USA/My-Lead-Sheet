@@ -98,6 +98,25 @@
   white-space: nowrap;
 }
 
+/* Beside the buttons a phone has 86 px or less for the title, which cut it to "2 of 3 · …". On its own line it is whole. */
+@media (max-width: 599px) {
+  .gig-stage .song-header > .shell-title:not([data-folded] *) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-bottom: 4px;
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  .gig-stage .song-header > .shell-title:not([data-folded] *) + * {
+    grid-column-start: 3;
+  }
+}
+
+.gig-stage .song-chrome-bar[data-folded] .shell-title {
+  font-size: 14px;
+}
+
 .app:has([data-stage-corners]) .shell-header .text-size {
   display: none;
 }
@@ -141,6 +160,22 @@
 .gig-ask p {
   margin: 0;
   font-weight: 700;
+}
+
+.gig-late,
+.lineup-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.gig-late p {
+  flex: 1 1 100%;
+  margin: 0;
 }
 
 .gig-count {

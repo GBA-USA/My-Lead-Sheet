@@ -1,4 +1,4 @@
-import { BURST, PING_EVERY_MS, addPing, newClock, rebase, type BandMs, type Clock, type LinkRoute } from "../band-time";
+import { BURST, FASTEST, PING_EVERY_MS, addPing, newClock, rebase, type BandMs, type Clock, type LinkRoute, type Ping } from "../band-time";
 import { internetRow } from "./internet-link";
 import { NOT_ON_LINEUP_CLOSE, type Attempt, type GigPeers, type JoinGig, type Link } from "./link";
 import { answerPeer, dialPeer, type Intro, type Peer, type PeerRow } from "./peer-link";
@@ -51,8 +51,10 @@ const rank = (route: LinkRoute) => ROUTES.indexOf(route);
 type Try = { to: string; peer: Peer | null; heard: boolean };
 
 /**
- * Join gig: ask the room for tonight's leader, then make one attempt with every address type at once and fall to the
- * server if no direct link opens in time. A lost link is introduced again through the room with no tap from the person.
+ * Join gig: ask the room for tonight's leader, then make one attempt with every address type at once. The server link
+ * carries the gig from the start, so a phone with no direct path is not left at Syncing until the last row's deadline,
+ * and a direct link takes over once it has a clock of its own. A lost link is introduced again through the room with no
+ * tap from the person.
  * If the room says this phone leads, it answers instead.
  */
 export function linkToLeader(options: LinkOptions): GigLinks {
@@ -73,6 +75,9 @@ export function linkToLeader(options: LinkOptions): GigLinks {
   let trying: Try | null = null;
   let clock = newClock();
   let hadLink = false;
+  /** The direct link gathering its first pings while the server link still carries the gig. */
+  let warming: WiredLink | null = null;
+  let warmTimer: ReturnType<typeof setTimeout> | null = null;
   let pingTimer: ReturnType<typeof setTimeout> | null = null;
   let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
   let askTimer: ReturnType<typeof setTimeout> | null = null;
@@ -116,15 +121,46 @@ export function linkToLeader(options: LinkOptions): GigLinks {
     tick();
   }
 
-  /** Make before break: the new link is open before the old one closes, and the clock carries across with `rebase`. */
-  function choose(link: WiredLink | null) {
+  /**
+   * A direct link that opens while the server link carries the gig waits here for `FASTEST` pings of its own and is
+   * chosen with them, so the change of route needs as many pings as ever and never shows Syncing or drops the click.
+   */
+  function warm(link: WiredLink) {
+    if (warming === link) return;
+    stopWarming();
+    warming = link;
+    const pings: Ping[] = [];
+    let burst = BURST.pings;
+    const tick = () => {
+      warmTimer = stopTimer(warmTimer);
+      if (warming !== link || link.state !== "open") return;
+      link.ping().then(
+        (ping) => {
+          if (warming === link && pings.push(ping) >= FASTEST) choose(link, pings);
+        },
+        () => {},
+      );
+      warmTimer = setTimeout(tick, burst-- > 0 ? BURST.everyMs : PING_EVERY_MS[link.route]);
+    };
+    tick();
+  }
+
+  function stopWarming() {
+    warmTimer = stopTimer(warmTimer);
+    warming = null;
+  }
+
+  /** Make before break: the new link is open before the old one closes, and the clock carries across with `rebase`. `pings` are the ones it already answered. */
+  function choose(link: WiredLink | null, pings: readonly Ping[] = []) {
     if (link === chosen) return;
+    stopWarming();
     const old = chosen;
     chosen = link;
     pingTimer = stopTimer(pingTimer);
     if (link) {
       if (hadLink) clock = rebase(clock);
       hadLink = true;
+      for (const ping of pings) clock = addPing(clock, ping, null);
       for (const row of rows) if (rank(row.route) >= rank(link.route) && reasons[row.route] === row.failed) delete reasons[row.route];
       startPings(link);
     }
@@ -134,6 +170,7 @@ export function linkToLeader(options: LinkOptions): GigLinks {
 
   function lostChosen(link: WiredLink) {
     if (chosen !== link) return;
+    if (warming?.state === "open") return choose(warming);
     chosen = null;
     pingTimer = stopTimer(pingTimer);
     changed();
@@ -142,6 +179,7 @@ export function linkToLeader(options: LinkOptions): GigLinks {
 
   function stopTrying() {
     deadlineTimer = stopTimer(deadlineTimer);
+    stopWarming();
     trying?.peer?.link.close();
     trying = null;
   }
@@ -149,9 +187,10 @@ export function linkToLeader(options: LinkOptions): GigLinks {
   function fallToServer(to: string) {
     if (!routes.includes("server") || closed) return changed();
     if (!tried.includes("server")) tried = [...tried, "server"];
+    if (chosen?.state === "open") return changed();
     const link = serverLink(room, to, null);
     link.onState((state) => state === "closed" && lostChosen(link));
-    if (link.state === "open" && (!chosen || chosen.state !== "open")) choose(link);
+    if (link.state === "open") choose(link);
     else link.close();
   }
 
@@ -184,7 +223,7 @@ export function linkToLeader(options: LinkOptions): GigLinks {
     const peer = dialPeer(crypto.randomUUID(), rows, (intro) => room.send({ kind: "intro", to, body: intro }));
     now.peer = peer;
     peer.link.onState((state) => {
-      if (state === "open" && trying === now) choose(peer.link);
+      if (state === "open" && trying === now) (chosen?.state === "open" && chosen.route === "server" ? warm : choose)(peer.link);
       if (state === "closed") lostChosen(peer.link);
       changed();
     });
@@ -197,7 +236,7 @@ export function linkToLeader(options: LinkOptions): GigLinks {
     }
     const steps = [...rows].sort((x, y) => x.deadlineMs - y.deadlineMs);
     deadlineTimer = setTimeout(() => judge(steps, 0, now), steps[0].deadlineMs);
-    changed();
+    fallToServer(to);
   }
 
   function onGig(message: GigPeers) {

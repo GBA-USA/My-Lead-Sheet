@@ -39,6 +39,8 @@ type GigRow = {
   pack_rev: number | null;
   /** JSON id list that `pack_rev` was advertised for. Null until the first read records it. */
   played_ids: string | null;
+  /** JSON id list of the members who asked to join a live gig's lineup and are not on it yet. Null until the first ask. */
+  asks: string | null;
   kind: GigKind;
   start_time: string | null;
   call_time: string | null;
@@ -57,6 +59,7 @@ const GIG_COLUMNS_ADDED: Record<string, string> = {
   notes: "TEXT",
   pack_rev: "INTEGER",
   played_ids: "TEXT",
+  asks: "TEXT",
 };
 
 /**
@@ -180,6 +183,24 @@ function viewOf({ sql, bandId }: RoomStore, row: GigRow): GigView {
   const { songIds, packRev } = played(sql, row);
   return { gig: planOf(row, bandId), packRev, receipts, songIds, songCount: songIds.length };
 }
+
+/** A member who asked to join tonight's lineup, for the player leading and the admins, who let them in. */
+export type LineupAsk = { userId: string; name: string };
+
+/** Everyone still waiting to be let in, oldest ask first: active members who are not on the lineup. */
+function asksOf(sql: SqlStorage, row: GigRow): LineupAsk[] {
+  const asked: string[] = row.asks && row.status === "live" ? JSON.parse(row.asks) : [];
+  const lineup = lineupOf(row);
+  return asked.flatMap((userId) => {
+    const member = sql.exec<{ display_name: string }>(`SELECT display_name FROM members WHERE user_id = ? AND state = 'active'`, userId).toArray()[0];
+    return member && !lineup.includes(userId) ? [{ userId, name: member.display_name }] : [];
+  });
+}
+
+const mayAdmit = (sql: SqlStorage, row: GigRow, userId: string) => leadingNow(row) === userId || isAdmin(sql, userId);
+
+/** Who is waiting, as `userId` may see it: whoever may let them in sees every ask, and anyone else only their own. */
+const asksFor = (sql: SqlStorage, row: GigRow, userId: string) => asksOf(sql, row).filter((ask) => ask.userId === userId || mayAdmit(sql, row, userId));
 
 /** A lineup of active members, each once. The leader must be on it. */
 function checkedLineup(sql: SqlStorage, lineup: string[], leader: string): string[] {
@@ -306,16 +327,59 @@ export const gigRoom = {
   },
 
   /** A guest opens only their pass's gig, sees its lineup by first name, and is told what else their pass opens and when it ends. */
-  open(band: RoomStore, userId: string, gigId: string): GigView & { names?: Record<string, string>; guest?: GuestOpens } {
+  open(band: RoomStore, userId: string, gigId: string): GigView & { names?: Record<string, string>; guest?: GuestOpens; asks?: LineupAsk[] } {
     const { me } = inRoom(band.sql, userId, { gigId });
     const row = gigRow(band.sql, gigId);
     if (!row) throw refused("not-found");
-    return me.role === "guest" ? { ...viewOf(band, row), names: firstNames(band.sql, row), guest: guestOpens(band.sql, me, Date.now()) } : viewOf(band, row);
+    return me.role === "guest" ? { ...viewOf(band, row), names: firstNames(band.sql, row), guest: guestOpens(band.sql, me, Date.now()) } : { ...viewOf(band, row), asks: asksFor(band.sql, row, userId) };
   },
 
   setLineup(band: RoomStore, userId: string, gigId: string, lineup: string[]): GigView {
     const row = changeable(band, userId, gigId, "lineup");
     return save(band, row, { lineup: checkedLineup(band.sql, lineup, row.leader) });
+  },
+
+  /** A member who is not on a live gig's lineup asks to be let in. Asking again, or once on the lineup, changes nothing. */
+  ask(band: RoomStore, userId: string, gigId: string): GigView & { asks: LineupAsk[] } {
+    inRoom(band.sql, userId);
+    const row = gigRow(band.sql, gigId);
+    if (!row) throw refused("not-found");
+    if (row.status === "ended") throw refused("gig-ended");
+    if (row.status !== "live") throw refused("not-allowed");
+    const asked: string[] = row.asks ? JSON.parse(row.asks) : [];
+    if (!lineupOf(row).includes(userId) && !asked.includes(userId)) {
+      row.asks = JSON.stringify([...asked, userId]);
+      band.sql.exec(`UPDATE gigs SET asks = ? WHERE gig_id = ?`, row.asks, gigId);
+    }
+    return { ...viewOf(band, row), asks: asksFor(band.sql, row, userId) };
+  },
+
+  /**
+   * Whoever leads the live gig now, or an admin, lets in one member who asked, and only them. The songs and the secret
+   * stay as they are, so the pack rev does too and nobody already playing has to download again. A second tap, or a
+   * second admin's, finds the player already on the lineup and changes nothing.
+   */
+  admit(band: RoomStore, userId: string, gigId: string, asker: string): GigView & { asks: LineupAsk[] } {
+    inRoom(band.sql, userId);
+    const row = gigRow(band.sql, gigId);
+    if (!row) throw refused("not-found");
+    if (!mayAdmit(band.sql, row, userId)) throw refused("not-allowed");
+    if (row.status === "ended") throw refused("gig-ended");
+    const lineup = lineupOf(row);
+    if (!lineup.includes(asker)) {
+      if (!asksOf(band.sql, row).some((ask) => ask.userId === asker) || lineup.length >= MAX_LINEUP) throw refused("not-allowed");
+      const asks = (JSON.parse(row.asks!) as string[]).filter((id) => id !== asker);
+      row.lineup = JSON.stringify([...lineup, asker]);
+      row.asks = JSON.stringify(asks);
+      band.sql.exec(`UPDATE gigs SET lineup = ?, asks = ? WHERE gig_id = ?`, row.lineup, row.asks, gigId);
+    }
+    return { ...viewOf(band, row), asks: asksFor(band.sql, row, userId) };
+  },
+
+  /** Every ask still waiting on a live gig, for the phones `roster` names. */
+  asks(band: RoomStore, gigId: string): LineupAsk[] {
+    const row = gigRow(band.sql, gigId);
+    return row ? asksOf(band.sql, row) : [];
   },
 
   setBackup(band: RoomStore, userId: string, gigId: string, backup: string | null): GigView {
@@ -430,6 +494,7 @@ export const gigRoom = {
   /** Someone who left or was removed comes off every lineup not yet played and the secret changes for the rest. If they led, the backup leads, or else whoever is first on the lineup. */
   dropMember(band: RoomStore, userId: string) {
     for (const row of band.sql.exec<GigRow>(`SELECT * FROM gigs WHERE status != 'ended'`).toArray()) {
+      if (row.asks) band.sql.exec(`UPDATE gigs SET asks = ? WHERE gig_id = ?`, JSON.stringify((JSON.parse(row.asks) as string[]).filter((id) => id !== userId)), row.gig_id);
       const lineup = lineupOf(row).filter((id) => id !== userId);
       if (lineup.length === lineupOf(row).length || lineup.length === 0) continue;
       save(band, row, { lineup, leader: row.leader === userId ? (row.backup ?? lineup[0]) : row.leader });
@@ -604,6 +669,18 @@ export const GIG_ROUTES: Record<string, Route> = {
   async "POST /api/bands/gig/lineup"(c) {
     const { room, gigId, me } = inGig(c);
     return { body: await fromGigChange(room.gigLineup(me, gigId, lineupIn(c.body.lineup))) };
+  },
+
+  async "POST /api/bands/gig/ask"(c) {
+    const { room, gigId, me } = inGig(c);
+    return { body: await fromRoom(room.gigAsk(me, gigId)) };
+  },
+
+  async "POST /api/bands/gig/admit"(c) {
+    const { room, gigId, me } = inGig(c);
+    const asker = userIdOrNull(c.body.userId);
+    if (!asker) throw new Refused("bad-request");
+    return { body: await fromRoom(room.gigAdmit(me, gigId, asker)) };
   },
 
   async "POST /api/bands/gig/backup"(c) {

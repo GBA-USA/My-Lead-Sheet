@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AccountSheet, googleReturn, useAccount, useOnline, usePreviewEntry } from "./account";
 import { backupOff, backupOn, syncBackup, type BackupResult } from "./backup";
 import { BandPlayMissing, useBandPlay } from "./band-setlist-view";
@@ -54,15 +54,9 @@ type Teaching = { take: Take } | { learning: true };
 
 const BACKUP_EVERY_MS = 60_000;
 
-/** Below 390 px a gig sheet's title is the count alone ("10/12"), so it stays whole beside the door (CoS, 2026-11-29). */
-const NARROW = "(max-width: 389px)";
-const narrowQuery = () => (typeof matchMedia === "function" ? matchMedia(NARROW) : null);
-const watchNarrow = (changed: () => void) => {
-  const query = narrowQuery();
-  query?.addEventListener?.("change", changed);
-  return () => query?.removeEventListener?.("change", changed);
-};
-const isNarrow = () => narrowQuery()?.matches ?? false;
+/** A key label with a long caveat is cut here, so a gig sheet's title keeps room for the BPM after it. */
+const TITLE_KEY_CHARS = 18;
+const titleKey = (label: string) => (label.length > TITLE_KEY_CHARS ? `${label.slice(0, TITLE_KEY_CHARS - 1).trimEnd()}…` : label);
 
 const loadAllSongData = (library: Library): SongDataByRef => Object.fromEntries(library.songs.map((song) => [song.ref, loadSongData(song.ref)]));
 
@@ -76,7 +70,6 @@ export function App() {
   const [editing, setEditing] = useState<SongEdit | null>(null);
   const [dropped, setDropped] = useState<File[]>([]);
   const [teaching, setTeaching] = useState<Teaching | null>(null);
-  const narrow = useSyncExternalStore(watchNarrow, isNarrow, () => false);
   const [hash, setHash] = useState(() => window.location.hash);
   const [menu, setMenu] = useState<MenuId>(null);
   const [scrollSheet, setScrollSheet] = useState<false | "speed" | "learn">(false);
@@ -274,7 +267,7 @@ export function App() {
       <SongChromeSlot chrome={chrome} list={fold === "list"}>
         <header className={activeSong ? "shell-header song-header" : "shell-header"}>
           <NavMenu route={route} me={me} kept={kept} inbox={inbox} guest={guest.me !== null}
-            song={activeSong ? (gigRoute && stage && shownSong && draft ? (narrow ? `${stage.index + 1}/${stage.count}` : `${stage.index + 1} of ${stage.count} · ${displayKeyLabel(shownSong, draft.semitones)} · ${tempoText(shownSong.tempo)}`) : APP_NAME) : null} />
+            song={activeSong ? (gigRoute && stage && shownSong && draft ? `${stage.index + 1} of ${stage.count} · ${titleKey(displayKeyLabel(shownSong, draft.semitones))} · ${tempoText(shownSong.tempo)}` : APP_NAME) : null} />
           {activeSong ? <TextSizeButtons {...text.steps} /> : null}
           {activeSong ? (
             <OverflowMenu label="More" size="shell" open={menu === "shell"} onToggle={() => toggleMenu("shell")} onClose={closeMenu} onSongData={notOwn ? undefined : () => setEditing("timing")} {...(!notOwn && (route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>

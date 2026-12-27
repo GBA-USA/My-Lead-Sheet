@@ -165,7 +165,8 @@ export type Strip = {
 
 const barsOf = (spread: number) => (spread <= 2 ? 4 : spread <= 5 ? 3 : spread <= 8 ? 2 : 1);
 
-function gridAt(click: Timeline<Grid | null>, t: number): Grid | null {
+/** The grid the click runs on at `t`, or null while it is stopped. */
+export function gridAt(click: Timeline<Grid | null>, t: number): Grid | null {
   let grid: Grid | null = null;
   for (const step of click) if (step.at <= t) grid = step.value;
   return grid;
@@ -324,6 +325,7 @@ export function liveGig(options: LiveGigOptions): LiveGig {
   let handoffAt: BandMs | null = null;
   let lastRefusal: unknown = null;
   let refused: string | null = null;
+  let lastMove: string | null = null;
   let offLineup = false;
   let ops = 0;
   const asks = new Set<UserId>();
@@ -390,6 +392,14 @@ export function liveGig(options: LiveGigOptions): LiveGig {
     if (last !== null && last !== lastPoint) {
       lastPoint = last;
       heardAt = localNow();
+    }
+    // A change only the leader's phone makes is that phone heard from too, by whichever route it came, however quiet the
+    // pings are. It counts from when the leader made it, so an old copy from the room does not hide a dropped leader.
+    const move = state && JSON.stringify([state.epoch, state.current, state.section, state.click, state.scroll, state.order, state.handoff]);
+    if (state && move !== lastMove) {
+      lastMove = move;
+      const t = bandAt(localNow());
+      heardAt = Math.max(heardAt, localNow() - (t === null ? 0 : Math.max(0, t - state.changedAt))) as LocalMs;
     }
     const leadingNow = isLeader();
     if (wasLeading && !leadingNow) heardAt = localNow();

@@ -10,7 +10,7 @@ import { SYNC_ROOM } from "./codes";
 import { chatRoom, createChatTables, type Card, type Posted } from "./room-chat";
 import { exportBand, importBandFile } from "./room-export";
 import { bandLibrary, createLibraryTables, selfCopies, type SentSetlist, type SetlistFields, type SetlistSend, type SetlistShare, type SongChange, type SongShare } from "./room-library";
-import { createGigTables, gigRoom, type GigFields } from "./room-gig";
+import { createGigTables, gigRoom, type GigFields, type LineupAsk } from "./room-gig";
 import { createGuestTables, guestAuthor, guestDayMs, guestRoom, liveGuestGigs, type PassFields } from "./room-guest";
 import { gigRelay } from "./room-relay";
 import { bandRoom, createMemberTables, hasMeta, readsChat, shutOut } from "./room-members";
@@ -46,6 +46,7 @@ type Outbound =
   | Roster
   | UpdateNow
   | UpdateRefused
+  | { kind: "lineup-asks"; gigId: string; asks: LineupAsk[] }
   | { kind: "error"; error: "bad-message" | "no-peer" | "not-on-lineup"; to?: string };
 
 /**
@@ -315,6 +316,30 @@ export class Room extends DurableObject<Env> {
     }
     this.pushRoster(gigId);
     return view;
+  }
+
+  /** A member's ask reaches the player leading now and the band's admins at once. */
+  gigAsk(userId: string, gigId: string) {
+    const view = gigRoom.ask(this.band, userId, gigId);
+    this.pushAsks(gigId);
+    return view;
+  }
+
+  /** Letting one member in tells that member's phones to join, and every phone that saw the ask that it is answered. */
+  gigAdmit(userId: string, gigId: string, asker: string) {
+    const view = gigRoom.admit(this.band, userId, gigId, asker);
+    for (const ws of this.ctx.getWebSockets(userTag(asker))) if (attachment(ws).gigId !== gigId) send(ws, { kind: "on-lineup", gigId });
+    this.pushAsks(gigId);
+    this.pushRoster(gigId);
+    return view;
+  }
+
+  /** The whole list of asks still waiting, to the sockets the roster goes to and no one else. */
+  private pushAsks(gigId: string) {
+    const to = gigRoom.roster(this.band, gigId)?.to;
+    if (!to) return;
+    const asks = gigRoom.asks(this.band, gigId);
+    for (const ws of this.gigSockets(gigId)) if (to.has(this.userOf(ws))) send(ws, { kind: "lineup-asks", gigId, asks });
   }
 
   gigBackup(userId: string, gigId: string, backup: string | null) {
@@ -708,7 +733,12 @@ export class Room extends DurableObject<Env> {
     if (inbound.kind === "update-now") return this.askUpdate(ws, inbound.gigId);
     if (inbound.kind === "gig-op" || inbound.kind === "gig-start") return this.takeGig(ws, inbound);
     // Answered only on a socket in that gig whose player the Room sends the roster to; anyone else hears nothing.
-    if (inbound.kind === "roster-ask") return void (attachment(ws).gigId === inbound.gigId && this.pushRoster(inbound.gigId, { asker: ws }));
+    if (inbound.kind === "roster-ask") {
+      if (attachment(ws).gigId !== inbound.gigId) return;
+      this.pushRoster(inbound.gigId, { asker: ws });
+      if (gigRoom.asks(this.band, inbound.gigId).length > 0) this.pushAsks(inbound.gigId);
+      return;
+    }
     const target = this.ctx.getWebSockets(inbound.to).find((ws) => this.socketId(ws) === inbound.to);
     if (!target) return send(ws, { kind: "error", error: "no-peer", to: inbound.to });
     const gigId = attachment(ws).gigId;

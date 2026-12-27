@@ -7,7 +7,8 @@ export const PING_EVERY_MS: Record<LinkRoute, number> = { wifi: 2000, internet: 
 export const BURST = { pings: 16, everyMs: 100 };
 
 const KEEP_SAMPLES = 32;
-const FASTEST = 8;
+/** The clock is served from this many pings on. A phone changing links gathers as many on the new one first (src/links/attempt.ts). */
+export const FASTEST = 8;
 const MARK_MS = 30_000;
 const MARKS_KEPT_MS = 20 * 60_000;
 const MIN_FIT_MS = 10_000;

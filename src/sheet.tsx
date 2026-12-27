@@ -3,7 +3,7 @@ import { chartColumns, chartFont, fitChartFont, wrapAligned, type ChartPiece } f
 import { useBattery } from "./battery";
 import { usePlayingLearned } from "./cues";
 import { onPlayhead, useLookAhead } from "./hooks";
-import { BeatDot, type MetronomeState } from "./metronome-view";
+import { BeatDot, useBandClick, type MetronomeState } from "./metronome-view";
 import { displayChordLine, displayKeyLabel, namesChords, type Notation } from "./music";
 import type { SheetEdit } from "./quick-edit-model";
 import { ChordEditOverlays, ChordHits, LyricEditor, QuickEditHint, useQuickEdit, type ChordEditController } from "./quick-edit";
@@ -33,10 +33,13 @@ export function LeadSheet({
 }) {
   const battery = useBattery();
   useReadingRow(scale);
+  // In a live gig the band runs the click, so the dot follows the shared one and this phone's own clock does not decide.
+  const { band, runs } = useBandClick();
+  const dot = band ? runs && (metronome.playing || (metronome.click ?? metronome.prefs).indicator) : metronome.playing;
 
   return (
     <article className="sheet" style={{ fontSize: `calc(16px * ${scale})` }}>
-      {metronome.playing ? <BeatDot metronome={metronome} battery={battery} /> : null}
+      {dot ? <BeatDot metronome={metronome} battery={battery} band={band} /> : null}
       <LookTag />
       <h1 className="sheet-title">
         <span className="sheet-name">{song.title}</span>

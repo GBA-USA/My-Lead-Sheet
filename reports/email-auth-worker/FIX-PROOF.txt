@@ -1,0 +1,3 @@
+CHECK=check:email-auth
+CLASS=feature
+WHY=New feature, no fix round. check:email-auth is new, so there is no old head to compare. It passes at 0a437a09 (20 cases, exit 0) and each of 7 planted bugs turns its named case red, including the two the brief names: the ticket dropped from the MAC (code-rules) and the send awaited (send-after-reply). See REPORT.md.

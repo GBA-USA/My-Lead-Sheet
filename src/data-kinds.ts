@@ -19,6 +19,9 @@ export const SESSION_ENDED_KEY = "leadSheetsSessionEnded";
 /** Whether this server requires an account, as this phone last heard: "1" or "0" (src/account.tsx, docs/PLAN-signin-guest.md 4.2). */
 export const ACCOUNT_REQUIRED_KEY = "leadSheetsAccountRequired";
 
+/** The mailed code this phone is waiting for (src/account-email.tsx). Never the code itself or a password. */
+export const EMAIL_CODE_KEY = "leadSheetsEmailCode";
+
 export const DATA_KINDS: readonly DataKind[] = [
   { key: "leadSheetsLibraryV2", place: "phone", what: "Your songs and setlists, including any changes you make to them." },
   {
@@ -82,6 +85,11 @@ export const DATA_KINDS: readonly DataKind[] = [
     key: ACCOUNT_REQUIRED_KEY,
     place: "phone",
     what: "Whether this server asks everyone to sign in or create an account before using the app, as this phone last heard it: 1 or 0. Written once when the app first opens on this build, then each time the server answers. It holds no account and nothing about you.",
+  },
+  {
+    key: EMAIL_CODE_KEY,
+    place: "phone",
+    what: "While a code we mailed you is waiting to be typed: the email address, whether it is to sign up, reset your password or add an email (and to which account), when it was sent, and a random ticket the code works with, so the app can ask for the code again if it reloads while you read your mail. It holds no code and no password. Removed when the code is used, when you go back or sign out, or, once 15 minutes have passed, when you next open the sign-in or account screen.",
   },
   {
     key: "leadSheetsPendingInvite",

@@ -1,6 +1,19 @@
-import { Fragment, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from "react";
+import type { CodeStep, MailState } from "./account-email";
+import { reloadOntoPublished } from "./app-build";
 import type { BackupResult } from "./backup";
-import { ACCOUNT_REQUIRED_KEY, APP_NAME, PRIVACY_HREF, SESSION_ENDED_KEY } from "./data-kinds";
+import { ACCOUNT_REQUIRED_KEY, APP_NAME, EMAIL_CODE_KEY, PRIVACY_HREF, SESSION_ENDED_KEY } from "./data-kinds";
 import { handleFromName, reservedHandle } from "./handle";
 import { trapTab, useEscape } from "./hooks";
 import { commonPasswords, MIN_PASSWORD_LENGTH, passwordProblem } from "./password";
@@ -23,7 +36,7 @@ import {
 import { dropPhoneAsk, forgetAccountHere, LIBRARY_KEY, OLD_LIBRARY_KEY, onStorageChange, phoneAskFor, SIGNED_IN_KEY, storageGeneration, waitingOnPhone } from "./storage";
 import "./account.css";
 
-type Step =
+export type Step =
   | { name: "loading" }
   | { name: "start" }
   | { name: "create" }
@@ -33,10 +46,37 @@ type Step =
   | { name: "password" }
   | { name: "make-password" }
   | { name: "set-password" }
+  | { name: "add-email"; userId: string | null }
+  | CodeStep<Step>
   | { name: "sign-out"; path: string }
   | { name: "delete" };
 
+/** The steps only a server that sends mail has. */
+type EmailStep = "add-email" | CodeStep<Step>["name"];
+
+export type Shown = { title: string; body: ReactNode };
+type Screen = () => Shown;
+
 const SIGNED_OUT_STEPS: ReadonlySet<Step["name"]> = new Set<Step["name"]>(["start", "create", "forgot", "password", "make-password"]);
+
+/** What this server offers, with the code of the email screens when it sends mail. One value, so no screen sees the one without the other. */
+type Offers = AuthConfig & { mail?: typeof import("./account-email") };
+
+/**
+ * The email screens are their own script, so the main script keeps its size and a phone on a server that sends no mail
+ * never fetches them. As in `lazySheet`, a load that fails because a deploy replaced this page's files reloads onto the
+ * published version, unless `stop` says the sheet has closed. Any other failure rejects, as a config that never came.
+ */
+const withMail = async (config: AuthConfig, stop: AbortSignal): Promise<Offers> =>
+  config.email
+    ? {
+        ...config,
+        mail: await import("./account-email").catch(async (failed) => {
+          if ((await reloadOntoPublished(stop)) === "reloading") await new Promise(() => {});
+          throw failed;
+        }),
+      }
+    : config;
 
 /** The word the Worker put in `?google=` when it sent the phone back from Google, or null. */
 export const googleReturn = () => new URLSearchParams(window.location.search).get("google");
@@ -58,7 +98,9 @@ const signedInMark = () => {
 const forgetEnded = () => {
   try {
     localStorage.removeItem(SESSION_ENDED_KEY);
-  } catch {}
+  } catch {
+    // No storage (a private window): nothing is kept.
+  }
 };
 
 /** Whether this phone's session ended on the server with its account kept: the session-ended key and a mark. A key with no mark is removed. */
@@ -76,7 +118,9 @@ const sessionEndedHere = () => {
 const writeAnswer = (value: "1" | "0") => {
   try {
     localStorage.setItem(ACCOUNT_REQUIRED_KEY, value);
-  } catch {}
+  } catch {
+    // No storage (a private window): nothing is kept.
+  }
 };
 
 /**
@@ -91,7 +135,9 @@ let required = (() => {
   try {
     held = localStorage.getItem(ACCOUNT_REQUIRED_KEY);
     inUse = localStorage.getItem(LIBRARY_KEY) !== null || localStorage.getItem(OLD_LIBRARY_KEY) !== null;
-  } catch {}
+  } catch {
+    // No storage (a private window): nothing is kept.
+  }
   if (held === "1" || held === "0") return held === "1";
   writeAnswer(inUse ? "0" : "1");
   return !inUse;
@@ -191,7 +237,9 @@ export function useAccount(): {
     try {
       if (next) localStorage.setItem(SIGNED_IN_KEY, next.userId);
       else localStorage.removeItem(SIGNED_IN_KEY);
-    } catch {}
+    } catch {
+      // No storage (a private window): nothing is kept.
+    }
   }, []);
   /** Any 401: the account leaves the screen but its mark, backup state and band data stay. A phone with no mark keeps nothing more. */
   const endSession = useCallback(() => {
@@ -202,7 +250,9 @@ export function useAccount(): {
     if (signedInMark() === null) return;
     try {
       localStorage.setItem(SESSION_ENDED_KEY, "1");
-    } catch {}
+    } catch {
+      // No storage (a private window): nothing is kept.
+    }
     setEnded(true);
   }, []);
   useEffect(() => {
@@ -379,6 +429,25 @@ export function FieldCounter({ value, max }: { value: string; max: number }) {
   );
 }
 
+/** A labelled box of this sheet, counting its characters when it has a `maxLength`. */
+export function Field({
+  label,
+  value,
+  onChange,
+  ...input
+}: { label: string; value: string; onChange: (value: string) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "value" | "onChange">) {
+  const id = useId();
+  return (
+    <>
+      <label className="account-field" htmlFor={id}>
+        {label}
+      </label>
+      <input className="account-input" {...input} id={id} value={value} onChange={(event) => onChange(event.target.value)} />
+      {input.maxLength ? <FieldCounter value={value} max={input.maxLength} /> : null}
+    </>
+  );
+}
+
 /** The words of the ask and the row for songs made on this phone with no account (docs/cooks/signin-move-songs.md). */
 const MOVE_WORDS = {
   title: "Songs on this phone",
@@ -396,8 +465,12 @@ const counted = (count: number, word: string) => `${count} ${word}${count === 1 
 const waitingWords = ({ songs, setlists }: { songs: number; setlists: number }) =>
   [songs ? counted(songs, "song") : "", setlists ? counted(setlists, "setlist") : ""].filter(Boolean).join(" and ");
 
-/** On Change password and Delete account a `wrong-password` refusal is about the current password, so it gets its own words. */
-const aboutCurrent = (error: unknown) => (error instanceof ApiError && error.reason === "wrong-password" ? new ApiError("wrong-current", error.status, error.waitMs) : error);
+/** Rejects with `error`, its Worker reason `from` turned into `to`, for a screen where that refusal needs its own words. */
+export const reworded = (from: string, to: string) => (error: unknown) =>
+  Promise.reject(error instanceof ApiError && error.reason === from ? new ApiError(to, error.status, error.waitMs) : error);
+
+/** On Change password and Delete account a `wrong-password` refusal is about the current password. */
+const aboutCurrent = reworded("wrong-password", "wrong-current");
 
 /** The @name the make-password box offers: from the name, past a reserved one the way Face ID and Google sign-up go ("Admin" offers admin2). */
 const suggestedHandle = (name: string) => {
@@ -405,7 +478,7 @@ const suggestedHandle = (name: string) => {
   return reservedHandle(base) ? `${base}2` : base;
 };
 
-const minutes = (ms: number) => {
+export const minutes = (ms: number) => {
   const count = Math.max(1, Math.ceil(ms / 60000));
   return `${count} minute${count === 1 ? "" : "s"}`;
 };
@@ -427,6 +500,15 @@ const message = (error: unknown): ReactNode => {
   const key = error instanceof ApiError ? (error.status >= 500 && error.reason !== "not-configured" ? "offline" : error.reason) : error instanceof DOMException ? error.name : "";
   const text = MESSAGES[key] ?? "Something went wrong. Try again.";
   return error instanceof ApiError && error.waitMs > 0 ? `${text} Wait ${minutes(error.waitMs)} before the next try.` : text;
+};
+
+/** Forgets the mailed code this phone waits for. Here and not in account-email.tsx, so a sign-out does it even when that script never came. */
+export const dropSentCode = () => {
+  try {
+    localStorage.removeItem(EMAIL_CODE_KEY);
+  } catch {
+    // No storage, so no record either.
+  }
 };
 
 const BACKUP_PROBLEM = { offline: "can't reach the server", full: "your backup is full", failed: "the backup didn't go through" } as const;
@@ -501,36 +583,38 @@ export function AccountSheet({
   onClose: () => void;
 }) {
   const titleId = useId();
-  const nameId = useId();
-  const handleId = useId();
-  const currentId = useId();
-  const secretId = useId();
   const sheetRef = useRef<HTMLElement>(null);
   const [opener] = useState(() => document.activeElement);
   const [chosen, setStep] = useState<Step>(account ? { name: "account" } : { name: "loading" });
   // The account can arrive from outside the sheet (the launch's retry), so a signed-out screen never shows beside one.
-  const step: Step = account && SIGNED_OUT_STEPS.has(chosen.name) ? { name: "account" } : chosen;
+  // An email screen that names an account, or a signed-out phone (null), never shows to another one, or after a sign-out in another tab.
+  const strayed = "userId" in chosen && chosen.userId !== (account?.userId ?? null);
+  const step: Step = strayed || (account && SIGNED_OUT_STEPS.has(chosen.name)) ? { name: account ? "account" : "start" } : chosen;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReactNode>("");
   const [name, setName] = useState("");
   const [handle, setHandle] = useState("");
+  /** Kept here for the email script, which starts it on the first screen it sees. */
+  const [mail, setMail] = useState<MailState | null>(null);
   const [secret, setSecret] = useState("");
   const [current, setCurrent] = useState("");
-  const [config, setConfig] = useState<AuthConfig>({ google: false, password: false });
+  const [config, setConfig] = useState<Offers>({ google: false, password: false });
   // Whether the last GET /api/auth/config got no answer: the wall's can't-reach words and Try again.
   const [unreached, setUnreached] = useState(false);
+  /** Aborted when the sheet closes. */
+  const [closed] = useState(() => new AbortController());
   const askConfig = () =>
-    api<AuthConfig>("/api/auth/config").then(
-      (reply) => {
+    api<AuthConfig>("/api/auth/config")
+      .then(async (reply) => {
         keepAnswer(reply.accountRequired);
+        const offers = await withMail(reply, closed.signal);
         setUnreached(false);
-        return reply;
-      },
-      (caught) => {
+        return offers;
+      })
+      .catch((caught) => {
         setUnreached(!(caught instanceof ApiError) || caught.status === 0 || caught.status >= 500);
         return null;
-      },
-    );
+      });
   const [returned] = useState(googleReturn);
   // The sheet's opening /api/me reply is older than any account or step this sheet sets, so it must not undo one.
   const accountSet = useRef(false);
@@ -619,11 +703,12 @@ export function AccountSheet({
   useEffect(() => {
     sheetRef.current?.focus({ preventScroll: true });
     return () => {
+      closed.abort();
       if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
         opener.focus({ preventScroll: true });
       }
     };
-  }, [opener]);
+  }, [opener, closed]);
 
   useEffect(() => {
     if (sheetRef.current && !sheetRef.current.contains(document.activeElement)) {
@@ -644,21 +729,25 @@ export function AccountSheet({
     setStep(next);
   };
 
-  /** Back to Sign in for whoever holds the phone next: the last person's name and @name leave with them. */
-  const signedOutHere = () => {
-    setAccount(null);
+  /** Back to Sign in for whoever holds the phone next: the last person's name, @name, email and mailed code leave with them. */
+  const startOver = () => {
+    setMail(null);
+    dropSentCode();
     setName("");
     setHandle("");
     go({ name: "start" });
   };
 
-  /** The session ended on the server: back to Sign in with nothing said, while the phone keeps the account's songs and band data. The name and @name boxes start empty, as after a sign-out. */
+  const signedOutHere = () => {
+    setAccount(null);
+    startOver();
+  };
+
+  /** The session ended on the server: back to Sign in with nothing said, while the phone keeps the account's songs and band data. The name, @name and email boxes start empty, as after a sign-out. */
   const endedHere = () => {
     accountSet.current = true;
     onEnded();
-    setName("");
-    setHandle("");
-    go({ name: "start" });
+    startOver();
   };
 
   /** A signed-out refusal ends the session; Sign out and Delete pass `refused` (`signedOutHere`) to sign out and say so, as before. */
@@ -671,7 +760,7 @@ export function AccountSheet({
       const out = caught instanceof ApiError && caught.reason === "signed-out";
       if (out && !refused) return endedHere();
       if (out) refused?.();
-      setError(message(caught));
+      setError(config.mail?.mailWords(caught) ?? message(caught));
     } finally {
       setBusy(false);
     }
@@ -679,6 +768,7 @@ export function AccountSheet({
 
   const signedIn = (reply: SignedIn, created = false) => {
     if (created) onCreated?.();
+    dropSentCode();
     setAccount(reply.account);
     const next = created ? afterCreate(reply.account, config) : { name: "account" as const };
     go(next);
@@ -711,7 +801,7 @@ export function AccountSheet({
       // Worked out before the delete goes out, so a salt request that gets no answer is never taken for an unanswered Delete.
       const proof = hasPassword && account ? { currentKey: await currentKey(account.handle, current) } : {};
       try {
-        await api("/api/me/delete", { confirm: "DELETE", ...proof }).catch((refused) => Promise.reject(aboutCurrent(refused)));
+        await api("/api/me/delete", { confirm: "DELETE", ...proof }).catch(aboutCurrent);
       } catch (caught) {
         if (!(caught instanceof ApiError)) throw caught;
         if (caught.status === 0 && account) deleteUnansweredFor.current = account.userId;
@@ -734,41 +824,38 @@ export function AccountSheet({
     </p>
   ) : null;
 
-  const newPasswordOk = async () => {
+  const newPasswordOk = async (secret: string) => {
     const problem = passwordProblem(secret, await commonPasswords());
     if (problem) setError(problem);
     return !problem;
   };
 
-  const secretField = (label: string, autoComplete: string) => (
-    <>
-      <label className="account-field" htmlFor={secretId}>
-        {label}
-      </label>
-      <input id={secretId} className="account-input" type="password" autoComplete={autoComplete} value={secret} onChange={(event) => setSecret(event.target.value)} />
-    </>
-  );
-
   const hasPassword = !!account?.ways.some((way) => way.kind === "password");
-  const currentField = () => (
-    <>
-      <label className="account-field" htmlFor={currentId}>
-        Current password
-      </label>
-      <input id={currentId} className="account-input" type="password" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} />
-    </>
+  const secretField = (label: string, autoComplete: string) => (
+    <Field label={label} type="password" autoComplete={autoComplete} value={secret} onChange={setSecret} />
   );
+  const currentField = () => <Field label="Current password" type="password" autoComplete="current-password" value={current} onChange={setCurrent} />;
+  const handleField = (label: string) => <Field label={label} autoCapitalize="none" autoComplete="username" value={handle} onChange={setHandle} />;
 
-  const handleField = (label: string) => (
-    <>
-      <label className="account-field" htmlFor={handleId}>
-        {label}
-      </label>
-      <input id={handleId} className="account-input" autoCapitalize="none" autoComplete="username" value={handle} onChange={(event) => setHandle(event.target.value)} />
-    </>
-  );
+  // eslint-disable-next-line react-hooks/refs -- run, go and signedIn read refs, and the email screens call them only from taps and submits
+  const mailed = config.mail?.emailParts({
+    account,
+    invite,
+    step,
+    busy,
+    name,
+    handle,
+    setHandle,
+    mail,
+    setMail,
+    run,
+    go,
+    setStep,
+    signedIn,
+    newPasswordOk,
+  });
 
-  const screens: Record<Step["name"], () => { title: string; body: ReactNode }> = {
+  const screens: Record<Exclude<Step["name"], EmailStep>, Screen> = {
     loading: () => ({ title: "Sign in", body: <p className="account-note">Checking…</p> }),
 
     start: () => ({
@@ -800,15 +887,11 @@ export function AccountSheet({
         title: "Create an account",
         body: (
           <>
-            <label className="account-field" htmlFor={nameId}>
-              Your name (what bandmates see)
-            </label>
-            <input id={nameId} className="account-input" autoComplete="name" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} />
-            <FieldCounter value={name} max={40} />
+            <Field label="Your name (what bandmates see)" autoComplete="name" maxLength={40} value={name} onChange={setName} />
             {browserNote}
             {usable.map((method) => (
               <button key={method.kind} type="button" className="account-primary" disabled={busy || !typed} onClick={() => create(method.create, typed)}>
-                {method.createLabel}
+                {method.createLabel ? (config.mail?.SIGN_UP ?? method.createLabel) : method.label}
               </button>
             ))}
             <button type="button" className="account-link" onClick={() => go({ name: "start" })}>
@@ -875,7 +958,7 @@ export function AccountSheet({
       const submit = (event: FormEvent) => {
         event.preventDefault();
         run(async () => {
-          if (await newPasswordOk()) signedIn(await createWithPassword(name.trim(), handle, secret), true);
+          if (await newPasswordOk(secret)) signedIn(await createWithPassword(name.trim(), handle, secret), true);
         });
       };
       return {
@@ -901,9 +984,9 @@ export function AccountSheet({
       const submit = (event: FormEvent) => {
         event.preventDefault();
         run(async () => {
-          if (!(await newPasswordOk())) return;
+          if (!(await newPasswordOk(secret))) return;
           const proof = changing && account ? { handle: account.handle, typed: current } : undefined;
-          signedIn(await setPassword(secret, proof).catch((refused) => Promise.reject(aboutCurrent(refused))));
+          signedIn(await setPassword(secret, proof).catch(aboutCurrent));
         });
       };
       return {
@@ -949,6 +1032,7 @@ export function AccountSheet({
         body: (
           <>
             <p className="account-handle">@{account.handle}</p>
+            {mailed?.addressRow}
             <p className="account-note" role="status">
               {backupLine(backup)}
             </p>
@@ -1040,10 +1124,7 @@ export function AccountSheet({
           <p className="account-note">Songs and setlists you shared with a band stay with the band.</p>
           <p className="account-note">Your @name is held for 30 days. After that, someone else can take it.</p>
           {hasPassword ? currentField() : null}
-          <label className="account-field" htmlFor={secretId}>
-            Type DELETE to confirm
-          </label>
-          <input id={secretId} className="account-input" autoComplete="off" value={secret} onChange={(event) => setSecret(event.target.value)} />
+          <Field label="Type DELETE to confirm" autoComplete="off" value={secret} onChange={setSecret} />
           <button type="submit" className="account-primary" disabled={busy || secret !== "DELETE" || (hasPassword && !current)}>
             Delete
           </button>
@@ -1055,7 +1136,8 @@ export function AccountSheet({
     }),
   };
 
-  const { title, body } = screens[step.name]();
+  // Only the email script opens an EmailStep, and it has a screen for each one.
+  const { title, body } = mailed?.screen ?? screens[step.name as Exclude<Step["name"], EmailStep>]();
 
   return (
     <div className="account-backdrop" onClick={close}>
@@ -1091,7 +1173,7 @@ export function AccountSheet({
           </p>
         ) : null}
         {/* A 44 px hit box: the wall's screen keeps every control at 44 px (docs/cooks/signin-wall.md). */}
-        <a className="account-privacy" href={PRIVACY_HREF} style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>
+        <a className="account-privacy" href={PRIVACY_HREF}>
           Privacy: what we keep and why
         </a>
       </section>

@@ -16,6 +16,8 @@ export interface Account {
   userId: string;
   handle: string;
   displayName: string;
+  /** The confirmed address, or null. An older Worker leaves it out. */
+  email?: string | null;
   ways: Way[];
 }
 
@@ -57,12 +59,14 @@ export async function api<T>(path: string, body?: object, send: (input: string, 
 
 /**
  * What this server offers, from `GET /api/auth/config`. Google stays hidden until the Worker has a Google client, and passwords until it has a pepper.
+ * `email` says whether it sends mail: email sign-up, reset and the account's address show only when it is true, and an older Worker leaves it out.
  * `previewOpen` is only there on a Preview server that gives each signed-out phone its own account with no sign-in.
  * `accountRequired` says whether the server walls a phone with no account; an older Worker leaves it out.
  */
 export interface AuthConfig {
   google: boolean;
   password: boolean;
+  email?: boolean;
   accountRequired?: boolean;
   previewOpen?: true;
 }
@@ -81,7 +85,8 @@ export type Action<Args extends unknown[]> = ((...args: Args) => Promise<SignedI
 export interface SignInMethod {
   kind: WayKind;
   label: string;
-  createLabel: string;
+  /** The create screen's button, where it differs from `label`. */
+  createLabel?: string;
   wayLabel: string;
   /** Shown under this way's button on the sign-in screen. */
   note?: string;
@@ -137,7 +142,6 @@ async function makePasskey(path: string, body: object) {
 const passkey: SignInMethod = {
   kind: "passkey",
   label: "Sign in with Face ID or fingerprint",
-  createLabel: "Sign in with Face ID or fingerprint",
   wayLabel: "Face ID or fingerprint",
   offered: () => true,
   works: () => typeof PublicKeyCredential === "function" && !!navigator.credentials,
@@ -172,7 +176,6 @@ async function goToGoogle(body: { intent: "sign-in" | "link"; name?: string }): 
 const google: SignInMethod = {
   kind: "google",
   label: "Continue with Google",
-  createLabel: "Continue with Google",
   wayLabel: "Google",
   note: "New here? This makes a new account. Already have one? Sign in another way, then connect Google in Settings.",
   offered: (config) => config.google,

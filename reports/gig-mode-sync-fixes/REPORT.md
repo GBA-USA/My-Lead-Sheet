@@ -52,14 +52,14 @@ Sync got stricter. A trace found that 8 pings taken around that freeze gave a cl
 - **From 390 to 599 px the title row can still end in an ellipsis**, such as "2 of 3 · F…" for a member at 390 px. check:gig-corners wants the full text in that row at 390 px, and it does not fit beside the buttons. The line below has the key and BPM whole.
 - A key over 18 characters is cut with an ellipsis, so the BPM keeps its room.
 - The main script is 271.96 KB gzipped against a cap of 272.2 KB in check:song-import. The next feature that adds to it will probably go over.
-- check:links case 1, check:mirror (3 cases) and check:song-import perf 2 were red on this laptop in the first attempt. All three checks passed in CI at 507e3f20. They were not run again here.
+- check:links case 1, check:mirror (3 cases) and check:song-import perf 2 were red on this laptop in the first attempt. All three checks passed in CI at 507e3f20, and the retry changed nothing in the sync code since then (src/links, src/band-time.ts, src/gig-live.tsx, src/gig-live-model.ts, worker/room.ts). They are not among the brief's checks, so they were not run again here.
 
 ## Limits
 
 - Everything ran in desktop Chrome. No real phone was used.
 - A player let in mid-gig is not added to the live lineup that hand-off reads, so they probably can't be handed the lead that night. Not tested.
 - The gigs table has a new nullable column, `asks`. src/data-kinds.ts describes that table to players and does not mention it; the file is outside the brief.
-- `src/gig-view-screen.tsx` is new and not in the owned list. The gig view moved there and loads as its own script, because the main script had gone over its size cap.
+- `src/gig-view-screen.tsx` is new and not in the owned list. The gig view moved there and loads as its own script, because the main script would go over its size cap: 274.72 KB gzipped with the gig view in it, 271.96 KB as committed, cap 272.2 KB (logs 20261227-170426-201029-size-split.log and 20261227-170433-201058-size-folded-in.log). The owned src/gig-view.tsx loads it. Every other changed file is on the brief's list or is this cook's paperwork.
 - src/stage-bar.tsx needed no change.
 - The poteto-mode skill refused to load, since only a person can start it, so the work followed the brief without it.
 - package.json has no lint script. `tsc --noEmit` is clean.

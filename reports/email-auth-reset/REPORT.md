@@ -22,6 +22,7 @@ All code is in 3de6f6a5. The branch point is 0830377d. Logs are in `C:/Users/ord
 - Its 4 API cases pass. The screen case fails with "timed out waiting for the library", here and at the branch point.
 - Cause: the script starts the Worker with accounts required, so the sign-in wall covers the library it waits for. A scratch copy with `ACCOUNT_REQUIRED: ""` and no screenshot files passes all 5 cases on this branch. The copy is deleted.
 - The fix is that one setting, in `screenProof`. The script is not one of this cook's files, so I left it alone.
+- CoS's waiver for cook 1 is in `cooks/briefs/BRIEF-email-auth-worker-closeout.md`. It covers "this cook" only and says "A later cook fixes that script." I searched the briefs, state and reports folders and found no waiver that names email-auth-reset. No branch in this clone has changed the script since the branch point.
 
 ## What changed
 

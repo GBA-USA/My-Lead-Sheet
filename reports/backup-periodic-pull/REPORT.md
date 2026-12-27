@@ -4,11 +4,27 @@ A phone with Groovist open, visible, signed in and idle now pulls another device
 
 Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-134032/tool-logs/` (`tool-logs/` below).
 
+## Fix round on f0bb70ec: the missing test
+
+**P2 CLASS=state-machine, a visible tick that cannot reach the server has no test: FIXED** in ae254f18, proved by `check:backup-periodic-pull`. This round changed no product code.
+
+- **Two new cases:** no signal (Chrome set offline) and a server that answers 503. In each, an idle visible tick changes the Settings line from "Backed up" to the failure words and leaves the library as it was. Once the server is back, the other device saves, and the next tick pulls that song and shows "Backed up" again. No reload or tab switch.
+- **Not red at the failed head:** the brief asks for a case that fails there first. Both new cases pass on f0bb70ec's `src/`, because the product already worked and only the test was missing (`20261226-194054-162262-new-case-on-head.log`).
+- **Red on the old behavior:** with the old timer line (M1) both new cases fail (`20261226-194320-162328-mutant-M1.log`).
+- **Red on two new breaks:** M8 hides a failed sync from the status line (`20261226-194320-162330-mutant-M8.log`). M9 treats any failed sync as a sign-out (`20261226-195335-162453-mutant-M9.log`). Both new cases fail under each.
+- **Green:** exit 0, 8 of 8 at ae254f18 (`20261226-195558-162534-check-at-commit.log`). `npm run build` exit 0 (`20261226-194320-162331-build.log`).
+- **Discarded mutant:** the first M9 never cleared the running sync, which froze the page and hung the run, so it was stopped and replaced. Its log is empty.
+- **Not rerun:** M2 to M7 and every other check. The full suite runs at the merge gate.
+- **Guard level:** a check, not a structure or type change, because there was no wrong state in the code to remove.
+- **Left alone:** the P3 nits, as told. The Song timing overwrite (`src/song-data-editor.tsx:85`) needs its own cook: this PR makes it easier to hit.
+
+Logs for this section are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-backup-periodic-pull-fix_20261226-193936/tool-logs/`.
+
 ## Change
 
 - `src/App.tsx:118`: the backup timer calls `runBackup(document.visibilityState !== "visible")`. Visible is a full sync; hidden is still `runBackup(true)`. One line changed, line count the same.
 - `src/backup.ts` and `worker/` are untouched, so `onlyIfChanged`, the hide and pagehide flush, and the signed-out and session-ended guards are as they were.
-- New `check:backup-periodic-pull` (6 cases). Case 1 waits for the app's own 60 s timer. The later cases fire the page's one-minute timer by hand.
+- New `check:backup-periodic-pull` (6 cases, 8 since the fix round). Case 1 waits for the app's own 60 s timer. The later cases fire the page's one-minute timer by hand.
 
 ## Red, green, mutants
 
@@ -61,7 +77,7 @@ Only this report changed since d00398d6. The first round ran with the CPU at or 
 ## Worth knowing
 
 - **Second request after a pull:** when a pull changes the library, the app syncs once more 0.8 s later (`useShareFollow`, `src/share-sync.ts:485`). Coming back to the tab already does this. So a tick is one request, or two when it brought a library change, against a limit of 60 a minute.
-- **Offline wording:** an open, idle phone with no signal should now show "Not backed up · can't reach the server" in the account sheet and Settings within a minute. Before, that waited for a change or a tab switch. Read from the code (`src/account.tsx:440`), not tested.
+- **Offline wording:** an open, idle phone with no signal now shows "Not backed up · can't reach the server" in the account sheet and Settings within a minute. Before, that waited for a change or a tab switch. Tested in Settings since the fix round; the account sheet uses the same `backupLine`.
 - **Stale comment:** the comment on `syncBackup` in `src/backup.ts` still says an idle open app costs no requests. That is now true only while hidden. The file is outside this brief, so I left it.
 - **Not run:** the full `npm run verify` (Linux CI runs it) and any test on a real phone. package.json has no lint script.
 - **Skill not loaded:** the harness refused `pstack:poteto-mode` (user invocation only), so this work followed the brief without it.
@@ -85,6 +101,7 @@ Only this report changed since d00398d6. The first round ran with the CPU at or 
 | check:one-copy | exit 0 | PASS | tool-logs/20261226-143110-148034-final-check-one-copy.log |
 | build | exit 0 | PASS | tool-logs/20261226-142241-147297-final-build.log |
 | CI failures explained | same signatures without this change (settings-panel, mirror); timer not yet fired (update-now) | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-160216/ci/ |
+| tick that cannot reach the server | no signal and 503 cases pass at ae254f18; both red under M1, M8 and M9 | PASS | logs in the fix round section |
 | cause of the update-now U5 failure | not found | UNPROVEN | C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-160216/ci/b/update-now.log |
 | Deep verify green on this branch | run 52004793187 attempt 2 on d00398d6: all 201 checks passed; later commits change only this report | PASS | https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/52004793187 |
 | named checks, this round | all seven exit 0; backup-on-hide and move-songs on their one rerun | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_backup-periodic-pull_20261226-160216/tool-logs/ (`retry-*` and `rerun-*`) |

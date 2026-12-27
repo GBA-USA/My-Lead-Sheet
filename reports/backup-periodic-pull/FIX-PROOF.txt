@@ -1,0 +1,3 @@
+CHECK=check:backup-periodic-pull
+CLASS=state-machine
+WHY=An idle visible tick that cannot reach the server had no test, so the check now has a no-signal and a 503 case that both fail on the old timer line and on mutants M8 and M9, and that pass at ae254f18 and on f0bb70ec's src/ too, because the product was already right and only the test was missing.

@@ -115,7 +115,7 @@ export function App() {
   useEffect(() => {
     runBackup();
     const stop = new AbortController();
-    const timer = setInterval(() => runBackup(true), BACKUP_EVERY_MS);
+    const timer = setInterval(() => runBackup(document.visibilityState !== "visible"), BACKUP_EVERY_MS);
     stop.signal.addEventListener("abort", () => clearInterval(timer));
     const onTurn = (event: Event) => (event.type === "visibilitychange" && document.visibilityState === "visible" ? runBackup() : runBackup(true, true));
     document.addEventListener("visibilitychange", onTurn, { signal: stop.signal });

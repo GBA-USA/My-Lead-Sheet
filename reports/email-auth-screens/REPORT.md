@@ -75,7 +75,9 @@ Every check in the brief passes. Nothing was pushed, merged or deployed.
 ## Not done, or done another way
 
 - `pstack:poteto-mode` could not be loaded. The Skill tool refused it in session 0, and it was not offered in session 2. The brief was done without it.
-- `package.json` has no `lint` script. ESLint run by hand on the changed files gives 5 `no-empty` errors in `src/account.tsx`, the same 5 as at the branch point.
+- `package.json` has no script named `lint`. It has `lint:report`, a watch-only count that fails nothing, and `check:lint-watch`, which tests that report.
+  ESLint on the changed files gives 5 `no-empty` errors, all in `src/account.tsx`. The branch point's copy of that file gives the same 5, 33 lines higher up. I left them.
+  The branch adds 9 warnings, all `react-refresh/only-export-components` in `src/account-email.tsx`, for helpers exported beside components. `src/account.tsx` already has the same kind.
 - The full `npm run verify` was not run, as CLAUDE.md says for Windows. CI Deep verify on Linux is still to come.
 - Real mail was never sent. Every mail went to the check's local mock server.
 - In the first full run on the final source, `fits` failed once: the check typed the new code before the reply to Send again
@@ -99,7 +101,8 @@ Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_email-auth-screens_20261227
 | Fits five widths, two themes | `fits`, 190 screens measured. 40 screenshots in `screens/` | PASS | 20261227-090304-186565-email-screens-final.log |
 | Operator's review of the screenshots | waits for a person, before merge | UNPROVEN | `reports/email-auth-screens/screens/` |
 | Bundle within 8 KB gzip | 372,954 before, 376,233 after | PASS | 20261227-083548-185863-gzip-baseline.log, 20261227-085915-186507-gzip-final.log |
-| Build | `npm run build` exit 0 | PASS | 20261227-085858-186478-build-final.log |
+| Build | `npm run build` exit 0, run again after the report commit: 376,239 bytes | PASS | 20261227-092114-187512-build-head.log, 20261227-092133-187540-gzip-head.log |
+| Lint adds no error | 5 errors here, the same 5 at the branch point; `check:lint-watch` exit 0 | PASS | 20261227-092134-187562-eslint-head.log, 20261227-092140-187591-eslint-branch-point.log, 20261227-092203-187662-lint-watch.log, 20261227-092359-188013-lint-report.log |
 | Bite proof: record kept on Sign out | `resume` red, exit 1 | PASS | 20261227-091608-186959-bite-A-resume.log |
 | Bite proof: `reset` without Back | `not-trapped` red, exit 1 | PASS | 20261227-091653-187060-bite-B-not-trapped.log |
 | `check:password` | exit 0 | PASS | 20261227-090638-186603-rerun-password.log |

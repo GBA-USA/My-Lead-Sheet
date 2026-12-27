@@ -1,8 +1,9 @@
 /**
  * Backup on the timer: a phone that stays open, visible, signed in and idle pulls what another device saved on the next
  * 60 s tick, with no reload and no tab switch. Hidden with nothing changed, signed out, or with its session ended, the
- * tick sends nothing. Hiding still sends what changed with keepalive, and nothing when nothing changed. The network is a
- * mock API in this script that keeps rows by rev, as the Worker does, and counts every /api/backup request from the page.
+ * tick sends nothing. A tick that can't reach the server says so, and the next one pulls again. Hiding still sends what
+ * changed with keepalive, and nothing when nothing changed. The network is a mock API in this script that keeps rows by
+ * rev, as the Worker does, and counts every /api/backup request from the page.
  * The first case waits for the app's own timer; after it the page's one-minute timers run only when a case fires them.
  */
 import { createServer } from "node:http";
@@ -33,8 +34,8 @@ interface Seen {
 /** The page's backup requests, in order. The other device's own requests are not in it. */
 const seen: Seen[] = [];
 let lastAt = 0;
-/** What the server says to the page: signed in, or 401 to everything. */
-let session: "live" | "over" = "live";
+/** What the server says to the page: signed in, 401 to everything, or 503 to everything. */
+let session: "live" | "over" | "down" = "live";
 const stored = new Map<string, Row>();
 let rev = 0;
 const server = createServer((request, response) => {
@@ -54,6 +55,7 @@ const server = createServer((request, response) => {
       lastAt = Date.now();
     }
     if (session === "over" && !other) return reply(401, { error: "signed-out" });
+    if (session === "down" && !other) return reply(503, { error: "down" });
     if (path === "/api/me") return reply(200, { account: ACCOUNT });
     if (!backup) return reply(404, { error: "not-found" });
     for (const { key, value, base } of body.changes) if ((stored.get(key)?.rev ?? 0) === base) stored.set(key, { key, value, rev: (rev += 1) });
@@ -232,6 +234,48 @@ try {
     if ((await site.evaluate<string>(`localStorage.getItem("leadSheetsLibraryV2")`)) !== library) problems.push("the tick with nothing new changed the library");
     return problems;
   });
+
+  await site.send("Network.enable");
+  const signal = (on: boolean) => site.send("Network.emulateNetworkConditions", { offline: !on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  const outages = [
+    { name: "no signal", reaches: 0, line: "Not backed up · can't reach the server", set: (out: boolean) => signal(!out) },
+    { name: "server 503", reaches: 1, line: "Not backed up · the backup didn't go through", set: async (out: boolean) => void (session = out ? "down" : "live") },
+  ];
+  for (const { name, reaches, line, set } of outages) {
+    await test(`${name}: an idle visible tick says the backup failed and changes nothing, and the next tick after it pulls again`, async () => {
+      const title = `Saved After ${name}`;
+      const status = () => site.evaluate<string>(`[...document.querySelectorAll('[role="status"]')].map((note) => note.innerText).find((text) => /back(ed|ing) up/i.test(text)) ?? "no backup line"`);
+      const library = () => site.evaluate<string>(`localStorage.getItem("leadSheetsLibraryV2")`);
+      await site.evaluate(`window.__samePage = true; __turns = 0; location.hash = "#/settings"`);
+      try {
+        await until(`document.body.innerText.includes("Backed up · ")`, "the backup line in Settings");
+        const held = await library();
+        await during(() => set(true));
+        const before = await status();
+        const failed = await tick();
+        const [said, kept] = [await status(), (await library()) === held];
+        // The browser's own "online" event syncs too, so the other device saves only once that is over: the tick alone can pull it.
+        await during(() => set(false));
+        await otherDeviceSaves(title);
+        const early = await heldTitle();
+        await tick();
+        const [after, pulled] = [await status(), await heldTitle()];
+        const problems: string[] = [];
+        if (!before.startsWith("Backed up · ")) problems.push(`before the tick the line is ${js(before)}, want "Backed up · …"`);
+        if (failed.length !== reaches || failed.some((request) => request.keys.length > 0)) problems.push(`the tick got ${js(failed)} to the server, want ${reaches} with no changes`);
+        if (said !== line) problems.push(`after the tick the line is ${js(said)}, want ${js(line)}`);
+        if (!kept) problems.push("the failed tick changed the library");
+        if (early === title) problems.push("the song was there before the next tick");
+        if (pulled !== title || !after.startsWith("Backed up · ")) problems.push(`the next tick holds ${js(pulled)} with the line ${js(after)}, want ${js(title)} and "Backed up · …"`);
+        if (!(await site.evaluate<boolean>("window.__samePage === true && __turns === 0"))) problems.push("the page reloaded or its visibility changed");
+        return problems;
+      } finally {
+        await set(false);
+        await site.evaluate(`location.hash = "#/songs"`);
+        await quiet();
+      }
+    });
+  }
 
   await test("hidden: a tick with nothing changed here sends nothing, and one with a change sends it", async () => {
     await during(hide);

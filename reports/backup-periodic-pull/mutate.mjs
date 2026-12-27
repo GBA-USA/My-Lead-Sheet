@@ -1,5 +1,6 @@
 // Bite proof for check:backup-periodic-pull: each mutant breaks one rule, runs the check, and must turn its named case red.
 // Run from the worktree: node reports/backup-periodic-pull/mutate.mjs. Restores each file from memory.
+// Name mutants to run only those: node reports/backup-periodic-pull/mutate.mjs M1 M8.
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -12,10 +13,13 @@ const MUTANTS = [
   { id: "M5", file: "src/backup.ts", from: "if (!state) return running?.done", to: 'if (!state) void fetch("/api/backup", { method: "POST", body: JSON.stringify({ since: 0, changes: [] }) });\n  if (!state) return running?.done', expect: "signed out" },
   { id: "M6", file: "src/App.tsx", from: "runBackup(true, true)", to: "runBackup(true)", expect: "hide and pagehide" },
   { id: "M7", file: "src/App.tsx", from: "runBackup(true, true)", to: "runBackup(false, true)", expect: "hide and pagehide" },
+  { id: "M8", file: "src/App.tsx", from: "setBackup(result);", to: "if (result.ok) setBackup(result);", expect: "no signal" },
+  { id: "M9", file: "src/App.tsx", from: "if (result.signedOut) endSession();", to: "if (!result.ok) endSession();", expect: "server 503" },
 ];
 
 let bad = 0;
-for (const m of MUTANTS) {
+const only = process.argv.slice(2);
+for (const m of MUTANTS.filter(({ id }) => only.length === 0 || only.includes(id))) {
   const original = readFileSync(m.file, "utf8");
   if (original.split(m.from).length !== 2) throw new Error(`${m.id}: pattern not found exactly once in ${m.file}`);
   writeFileSync(m.file, original.replace(m.from, () => m.to));

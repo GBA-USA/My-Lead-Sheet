@@ -202,6 +202,9 @@ const mayAdmit = (sql: SqlStorage, row: GigRow, userId: string) => leadingNow(ro
 /** Who is waiting, as `userId` may see it: whoever may let them in sees every ask, and anyone else only their own. */
 const asksFor = (sql: SqlStorage, row: GigRow, userId: string) => asksOf(sql, row).filter((ask) => ask.userId === userId || mayAdmit(sql, row, userId));
 
+/** A gig's read names who is waiting only while someone is, so every other gig reads as it does after a change. */
+const withAsks = (view: GigView, asks: LineupAsk[]): GigView & { asks?: LineupAsk[] } => (asks.length > 0 ? { ...view, asks } : view);
+
 /** A lineup of active members, each once. The leader must be on it. */
 function checkedLineup(sql: SqlStorage, lineup: string[], leader: string): string[] {
   const active = activeIds(sql);
@@ -331,7 +334,7 @@ export const gigRoom = {
     const { me } = inRoom(band.sql, userId, { gigId });
     const row = gigRow(band.sql, gigId);
     if (!row) throw refused("not-found");
-    return me.role === "guest" ? { ...viewOf(band, row), names: firstNames(band.sql, row), guest: guestOpens(band.sql, me, Date.now()) } : { ...viewOf(band, row), asks: asksFor(band.sql, row, userId) };
+    return me.role === "guest" ? { ...viewOf(band, row), names: firstNames(band.sql, row), guest: guestOpens(band.sql, me, Date.now()) } : withAsks(viewOf(band, row), asksFor(band.sql, row, userId));
   },
 
   setLineup(band: RoomStore, userId: string, gigId: string, lineup: string[]): GigView {

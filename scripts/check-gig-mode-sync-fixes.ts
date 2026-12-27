@@ -2,7 +2,7 @@
  * check:gig-mode-sync-fixes (Dec 27 2026, from the Dec 26 preview gig). Two real phones, each its own headless Chrome,
  * play a live gig through the real Worker: Lee leads, and Mo, then Kit, follow.
  *
- * - T  the top bar names position, key and BPM, whole, at 360, 390, 768, 1024 and 1280 px, for the leader and a member.
+ * - T  the top bar names position, key and BPM, readable, at 360, 390, 768, 1024 and 1280 px, for the leader and a member.
  * - S  a member with no direct path to the leader leaves Syncing in under 3 s, on a clock of 8 pings as before,
  *      and 8 pings taken while a page stood still are not yet a clock.
  * - D  the beat dot follows the shared click on both phones: on from Count in, off on Stop and on a song change, and
@@ -158,8 +158,10 @@ const HOOKS = `(() => {
     const on = document.querySelector(".beat-dot")?.dataset.beat === "on";
     if (on && !lit) window.__flashes.push(now());
     lit = on;
-    requestAnimationFrame(look);
+    next();
   };
+  // The lateFrames flag draws this record's frames 400 ms apart, as a loaded machine does.
+  const next = () => (flag("lateFrames") ? setTimeout(() => requestAnimationFrame(look), 400) : requestAnimationFrame(look));
   requestAnimationFrame(look);
 })()`;
 
@@ -194,8 +196,13 @@ async function phoneOn(site: Site) {
       await post("/api/auth/sign-out", {});
       assert.equal(await post("/api/auth/password/sign-in", { handle: who.handle, key: who.key }), 200, `${who.name} signs in`);
       await evaluate(`localStorage.setItem("leadSheetsSignedIn", ${js(who.userId)})`);
-      await site.send("Page.reload");
+      await phone.reload();
       await until(`document.querySelector(".shell-header")`, "the app for the signed-in player", 20_000);
+    },
+    async reload() {
+      const old = await evaluate<number>("performance.timeOrigin");
+      await site.send("Page.reload");
+      await until(`performance.timeOrigin > ${old}`, "the reloaded page", 20_000);
     },
     async go(hash: string) {
       await evaluate(`location.hash = ${js(hash)}`);
@@ -274,6 +281,9 @@ await check("G1 while the gig is planned, a member's gig page says following sta
   await isSong(lead, 1);
 }
 
+/** When the member's page first drew Synced. The strip says so up to a frame before the page's record does, and a loaded machine's frames are slow. */
+const firstSynced = (since = 0) => waitFor("Synced in the page's record", 5_000, async () => (await member.seen()).find((s) => s.at >= since && s.strip === "synced")?.at);
+
 /** Taps Join gig and times the phone from the tap to its first Synced, answering the click question on the way. */
 async function joinGig(phone: Phone) {
   await phone.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
@@ -284,6 +294,7 @@ async function joinGig(phone: Phone) {
     await phone.answerClick();
     return FOLLOWING.includes(await phone.strip());
   });
+  await firstSynced(await phone.evaluate<number>("window.__tapped"));
   return phone.evaluate<{ ms: number; syncing: number }>(`(() => {
     const seen = window.__seen.filter((s) => s.at >= window.__tapped);
     const synced = seen.find((s) => s.strip === "synced").at;
@@ -312,72 +323,106 @@ await check("S1 a member with no direct path to the leader leaves Syncing in und
   return `Syncing ${took.syncing} ms, ${took.ms} ms from the tap`;
 });
 if (!FOLLOWING.includes(await member.strip())) await joinGig(member);
+await check("S0 on a phone whose frames come late, Synced is still timed from the page's own record", async () => {
+  await member.evaluate(`sessionStorage.setItem("lateFrames", "1")`);
+  try {
+    await member.reload();
+    await waitFor("the phone synced after the reload", 20_000, async () => (await member.strip()) === "synced");
+    const from = await member.evaluate<number>("performance.timeOrigin");
+    const first = await firstSynced();
+    assert.ok(first > from, `synced ${Math.round(first - from)} ms after the load`);
+  } finally {
+    await member.evaluate(`sessionStorage.removeItem("lateFrames")`);
+    await member.reload();
+    await waitFor("the phone synced again", 20_000, async () => (await member.strip()) === "synced");
+  }
+});
 await check("S2 with a direct path open, the phone moves to it and never goes back to Syncing", async () => {
   // Joining made this Chrome's first RTCPeerConnection, which holds the page still for 2 to 3 s; a reload inside that would time the hold.
   await pause(4_000);
-  await member.evaluate(`sessionStorage.removeItem("noDirect")`);
-  await member.site.send("Page.reload");
-  await waitFor("the phone synced after the reload", 15_000, async () => (await member.strip()) === "synced");
-  const from = await member.evaluate<number>("performance.timeOrigin");
-  const first = (await member.seen()).find((s) => s.strip === "synced")!.at - from;
-  const words = () => member.evaluate<string>(`document.querySelector(".gig-strip-words")?.textContent ?? ""`);
-  await waitFor("a direct link", 12_000, async () => /Wi-Fi/.test(await words()));
-  await pause(1_000);
-  const strips = (await member.seen()).map((s) => s.strip);
-  assert.ok(strips.slice(strips.indexOf("synced")).every((strip) => strip === "synced"), `the strip after the first Synced: ${js(strips)}`);
-  assert.ok(first < SYNC_MS, `synced ${Math.round(first)} ms after the load`);
-  const route = await words();
-  await member.evaluate(`sessionStorage.setItem("noDirect", "1")`);
-  await member.site.send("Page.reload");
-  await waitFor("the phone back on the server link", 15_000, async () => (await member.strip()) === "synced");
-  return `synced ${Math.round(first)} ms after the load, then ${js(route)}`;
+  try {
+    await member.evaluate(`sessionStorage.removeItem("noDirect")`);
+    await member.reload();
+    await waitFor("the phone synced after the reload", 15_000, async () => (await member.strip()) === "synced");
+    const from = await member.evaluate<number>("performance.timeOrigin");
+    const first = (await firstSynced()) - from;
+    const words = () => member.evaluate<string>(`document.querySelector(".gig-strip-words")?.textContent ?? ""`);
+    await waitFor("a direct link", 12_000, async () => /Wi-Fi/.test(await words()));
+    await pause(1_000);
+    const strips = (await member.seen()).map((s) => s.strip);
+    assert.ok(strips.slice(strips.indexOf("synced")).every((strip) => strip === "synced"), `the strip after the first Synced: ${js(strips)}`);
+    assert.ok(first < SYNC_MS, `synced ${Math.round(first)} ms after the load`);
+    return `synced ${Math.round(first)} ms after the load, then ${js(await words())}`;
+  } finally {
+    // The cases after this one need the server link, whether or not this one passed.
+    await member.evaluate(`sessionStorage.setItem("noDirect", "1")`);
+    await member.reload();
+    await waitFor("the phone back on the server link", 15_000, async () => (await member.strip()) === "synced");
+  }
 });
 await member.until(`location.hash.startsWith(${js(`${PAGE}/`)})`, "the member's gig sheet");
 await isSong(member, 1);
 
 // ---- the top bar ----------------------------------------------------------------------------------------------
 
-type Title = { text: string; lines: number; whole: boolean; seen: boolean; clear: boolean };
-const titleOf = (phone: Phone) =>
-  phone.evaluate<Title>(`(() => {
-    const title = document.querySelector(".shell-title");
+type Line = { text: string; lines: number; whole: boolean; seen: boolean; clear: boolean };
+/** The title, and under 600 px the key and BPM line below it. `until` measures the title's first words alone, for one whose tail is cut. */
+const lineOf = (phone: Phone, selector: string, until = "") =>
+  phone.evaluate<Line | null>(`(() => {
+    const el = document.querySelector(${js(selector)});
+    if (!el || !el.getClientRects().length) return null;
     const range = document.createRange();
-    range.selectNodeContents(title);
+    range.selectNodeContents(el);
+    const cut = ${js(until)};
+    if (cut) range.setEnd(el.firstChild, el.firstChild.textContent.indexOf(cut) + cut.length), range.setStart(el.firstChild, 0);
     const words = range.getBoundingClientRect();
-    const box = title.getBoundingClientRect();
-    const style = getComputedStyle(title);
-    const others = [...document.querySelectorAll(".shell-header button, .shell-header a")].filter((el) => !title.contains(el) && !el.contains(title)).map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const others = [...document.querySelectorAll(".shell-header button, .shell-header a, .shell-title, .gig-key-line")].filter((o) => !el.contains(o) && !o.contains(el)).map((o) => o.getBoundingClientRect()).filter((r) => r.width > 0);
     return {
-      text: title.textContent,
+      text: el.textContent,
       lines: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size,
-      whole: title.scrollWidth <= title.clientWidth && title.scrollHeight <= title.clientHeight + 1 && words.left >= box.left - 0.5 && words.right <= box.right + 0.5,
+      whole: (cut !== "" || (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1)) && words.left >= box.left - 0.5 && words.right <= box.right + 0.5,
       seen: style.color !== "rgba(0, 0, 0, 0)" && style.visibility === "visible" && words.width > 0 && words.left >= 0 && words.right <= innerWidth && words.top >= 0 && parseFloat(style.fontSize) >= 13,
       clear: !others.some((r) => r.left < words.right - 0.5 && words.left < r.right - 0.5 && r.top < words.bottom - 0.5 && words.top < r.bottom - 0.5),
     };
   })()`);
+const READABLE = { lines: 1, whole: true, seen: true, clear: true };
+const KEY_BPM = /^F# minor · ~?128 bpm$/;
+const measured = (line: Line | null) => line && { lines: line.lines, whole: line.whole, seen: line.seen, clear: line.clear };
 
 await step("Next");
 await isSong(lead, 2);
 await isSong(member, 2);
 for (const px of [360, 390, 768, 1024, 1280]) {
-  await check(`T${px} the top bar names 2 of 3, the key and the BPM, whole, at ${px} px`, async () => {
+  await check(`T${px} the top bar names 2 of 3, the key and the BPM, readable, at ${px} px`, async () => {
     let shown = "";
     for (const [phone, who] of [[lead, "leader"], [member, "member"]] as const) {
       await phone.width(px);
       await pause(400);
-      const title = await titleOf(phone);
-      shown = title.text;
-      assert.match(title.text, /^2 of 3 · F# minor · ~?128 bpm$/, `the ${who}'s title reads ${js(title.text)}`);
-      assert.deepEqual({ ...title, text: "" }, { text: "", lines: 1, whole: true, seen: true, clear: true }, `the ${who}'s title is one whole, readable line`);
+      // On a phone the title keeps its one row beside the buttons, the count alone below 390 px (CoS, Nov 29 2026), and the key and BPM have the line below it.
+      const place = px < 390 ? "2/3" : "2 of 3";
+      const title = await lineOf(phone, ".shell-title", px < 600 ? place : "");
+      assert.match(title?.text ?? "", px < 390 ? /^2\/3$/ : /^2 of 3 · F# minor · ~?128 bpm$/, `the ${who}'s title reads ${js(title?.text)}`);
+      assert.deepEqual(measured(title), READABLE, `the ${who}'s ${px < 600 ? place : "title"} is one whole, readable line`);
+      const now = await lineOf(phone, ".gig-key-line");
+      if (px < 600) {
+        assert.match(now?.text ?? "", KEY_BPM, `the ${who}'s line below the title reads ${js(now?.text)}`);
+        assert.deepEqual(measured(now), READABLE, `the ${who}'s key and BPM are one whole, readable line`);
+      } else assert.ok(!now, `the ${who}'s title holds the key and BPM, so no line repeats them`);
+      shown = px < 600 ? `${place}, then ${now!.text}` : title!.text;
       const page = await phone.evaluate<number>("document.documentElement.scrollWidth - innerWidth");
       assert.ok(page <= 0, `the ${who}'s page does not scroll sideways (${page} px over)`);
       if (px === 360 || px === 390 || px === 1280) await phone.shot(`${who}-gig-${px}`);
       // Scrolled down, the bar folds to one row and still names all three.
       await phone.evaluate(`document.getElementById("sheet-scroll").scrollTop = 400`);
       await pause(500);
-      const folded = await titleOf(phone);
+      const folded = await lineOf(phone, ".shell-title");
+      const foldedNow = await lineOf(phone, ".gig-key-line");
       if (px < 700) await phone.shot(`${who}-gig-folded-${px}`);
-      assert.ok(folded.text === title.text && folded.lines <= 2 && folded.whole && folded.seen && folded.clear, `the ${who}'s folded title is whole (${js(folded)})`);
+      assert.ok(folded?.text === title!.text && folded.lines <= 2 && folded.whole && folded.seen && folded.clear, `the ${who}'s folded title is whole (${js(folded)})`);
+      if (px < 390) assert.ok(foldedNow && KEY_BPM.test(foldedNow.text) && js(measured(foldedNow)) === js(READABLE), `the ${who}'s folded bar keeps the key and BPM (${js(foldedNow)})`);
+      else assert.ok(!foldedNow, `the ${who}'s folded title holds the key and BPM, so no line repeats them`);
       await phone.evaluate(`document.getElementById("sheet-scroll").scrollTop = 0`);
     }
     return shown;
@@ -471,8 +516,7 @@ async function cameBack() {
 await check("R1 a reload during song 3 draws song 3 and never song 1", async () => {
   await member.evaluate(`location.hash = ${js(`${PAGE}/0`)}`);
   await pause(300);
-  await member.site.send("Page.reload");
-  await pause(500);
+  await member.reload();
   const back = await cameBack();
   assert.deepEqual(back.drawn, [SONGS[2].title], `drawn, in order: ${js(back.seen.map((s) => [s.song, s.strip]))}`);
   return `synced ${back.synced} ms after the load`;
@@ -535,6 +579,10 @@ const refusal = async (who: Player, path: string, body: object = {}) => {
   return `${reply.status} ${reply.body.error}`;
 };
 
+await check("L0 with nobody waiting, a gig reads as it always did, with no asks in it", async () => {
+  for (const who of [ada, lee, mo]) assert.ok(!("asks" in (await opened(who))), `${who.name}'s read has no asks`);
+});
+
 await check("L1 a member who joined the band mid-gig is offered the ask, and it reaches the leader's phone", async () => {
   ok(await kit.call("/api/bands/join", { code }), "Kit joins the band by invite");
   assert.equal(await refusal(kit, "/api/bands/gig/pack"), "403 not-on-lineup", "Kit has no set before being let in");
@@ -585,7 +633,8 @@ await check("L4 an admin lets a second late member in, one who never asked can't
 
 await check("L5 an ask on an ended gig is refused kindly", async () => {
   ok(await rex.call("/api/bands/join", { code }), "Rex joins the band");
-  ok(await ada.call("/api/bands/gig/end", gig), "the gig ends");
+  const ended = ok(await ada.call("/api/bands/gig/end", gig), "the gig ends");
+  assert.deepEqual(await opened(), ended, "the ended gig reads as the end answered");
   assert.match(await refusal(rex, "/api/bands/gig/ask"), /^4\d\d gig-ended$/);
 });
 

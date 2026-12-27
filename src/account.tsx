@@ -3,35 +3,17 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type FormEvent,
+  type InputHTMLAttributes,
   type ReactNode,
 } from "react";
-import {
-  AccountEmail,
-  AddEmailForm,
-  codeStepName,
-  codeWaitWords,
-  dropSentCode,
-  EmailCodeForm,
-  EmailField,
-  ForgotForm,
-  keepSentCode,
-  mailWaitWords,
-  minutes,
-  ResetForm,
-  resumedCode,
-  SEND_AGAIN_MS,
-  storedSentCode,
-  type CodePurpose,
-  type CodeStep,
-} from "./account-email";
+import type { CodeStep, MailState } from "./account-email";
+import { reloadOntoPublished } from "./app-build";
 import type { BackupResult } from "./backup";
-import { ACCOUNT_REQUIRED_KEY, APP_NAME, PRIVACY_HREF, SESSION_ENDED_KEY } from "./data-kinds";
-import { normalizeEmail } from "./email";
+import { ACCOUNT_REQUIRED_KEY, APP_NAME, EMAIL_CODE_KEY, PRIVACY_HREF, SESSION_ENDED_KEY } from "./data-kinds";
 import { handleFromName, reservedHandle } from "./handle";
 import { trapTab, useEscape } from "./hooks";
 import { commonPasswords, MIN_PASSWORD_LENGTH, passwordProblem } from "./password";
@@ -39,30 +21,22 @@ import { clearPhone } from "./phone-db";
 import {
   ApiError,
   SIGN_IN_METHODS,
-  addEmail,
   api,
-  confirmEmail,
-  confirmSignUp,
   createWithPassword,
   enterPreview,
-  forgotPassword,
-  resetPassword,
   setPassword,
   currentKey,
   signInWithPassword,
-  signUpWithEmail,
-  typedEmail,
   WrongAddress,
   type Account,
   type Action,
   type AuthConfig,
-  type SendCode,
   type SignedIn,
 } from "./sign-in-methods";
 import { dropPhoneAsk, forgetAccountHere, LIBRARY_KEY, OLD_LIBRARY_KEY, onStorageChange, phoneAskFor, SIGNED_IN_KEY, storageGeneration, waitingOnPhone } from "./storage";
 import "./account.css";
 
-type Step =
+export type Step =
   | { name: "loading" }
   | { name: "start" }
   | { name: "create" }
@@ -72,19 +46,37 @@ type Step =
   | { name: "password" }
   | { name: "make-password" }
   | { name: "set-password" }
-  | { name: "add-email" }
+  | { name: "add-email"; userId: string | null }
   | CodeStep<Step>
   | { name: "sign-out"; path: string }
   | { name: "delete" };
 
-/** The form a mailed code was asked from, for a sheet that opens on the code after a reload. The sign-up's name and password are gone by then, so it starts over at the name. */
-const FORM_FOR: Record<CodePurpose, Step> = {
-  "sign-up": { name: "create" },
-  attach: { name: "add-email" },
-  reset: { name: "forgot", back: "start" },
-};
+/** The steps only a server that sends mail has. */
+type EmailStep = "add-email" | CodeStep<Step>["name"];
+
+export type Shown = { title: string; body: ReactNode };
+type Screen = () => Shown;
 
 const SIGNED_OUT_STEPS: ReadonlySet<Step["name"]> = new Set<Step["name"]>(["start", "create", "forgot", "password", "make-password"]);
+
+/** What this server offers, with the code of the email screens when it sends mail. One value, so no screen sees the one without the other. */
+type Offers = AuthConfig & { mail?: typeof import("./account-email") };
+
+/**
+ * The email screens are their own script, so the main script keeps its size and a phone on a server that sends no mail
+ * never fetches them. As in `lazySheet`, a load that fails because a deploy replaced this page's files reloads onto the
+ * published version, unless `stop` says the sheet has closed. Any other failure rejects, as a config that never came.
+ */
+const withMail = async (config: AuthConfig, stop: AbortSignal): Promise<Offers> =>
+  config.email
+    ? {
+        ...config,
+        mail: await import("./account-email").catch(async (failed) => {
+          if ((await reloadOntoPublished(stop)) === "reloading") await new Promise(() => {});
+          throw failed;
+        }),
+      }
+    : config;
 
 /** The word the Worker put in `?google=` when it sent the phone back from Google, or null. */
 export const googleReturn = () => new URLSearchParams(window.location.search).get("google");
@@ -423,9 +415,6 @@ const MESSAGES: Record<string, string> = {
   "wrong-current": "That current password isn't right. Try again.",
   "reauth-needed": "For your safety, sign out, sign back in, then try again.",
   "limit-reached": "Limit reached",
-  "bad-email": "That doesn't look like an email address. Check it and try again.",
-  "wrong-code": "That code isn't right or has run out. Check it, or send a new one.",
-  "wrong-login": "That email or @name and password don't match. Check both and try again.",
 };
 
 /** From 80% of a field's maxLength, its count, and "Limit reached" once full. `max` is the field's own maxLength. */
@@ -437,6 +426,25 @@ export function FieldCounter({ value, max }: { value: string; max: number }) {
       {value.length}/{max}
       {full ? ` · ${MESSAGES["limit-reached"]}` : ""}
     </p>
+  );
+}
+
+/** A labelled box of this sheet, counting its characters when it has a `maxLength`. */
+export function Field({
+  label,
+  value,
+  onChange,
+  ...input
+}: { label: string; value: string; onChange: (value: string) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "value" | "onChange">) {
+  const id = useId();
+  return (
+    <>
+      <label className="account-field" htmlFor={id}>
+        {label}
+      </label>
+      <input className="account-input" {...input} id={id} value={value} onChange={(event) => onChange(event.target.value)} />
+      {input.maxLength ? <FieldCounter value={value} max={input.maxLength} /> : null}
+    </>
   );
 }
 
@@ -458,21 +466,21 @@ const waitingWords = ({ songs, setlists }: { songs: number; setlists: number }) 
   [songs ? counted(songs, "song") : "", setlists ? counted(setlists, "setlist") : ""].filter(Boolean).join(" and ");
 
 /** Rejects with `error`, its Worker reason `from` turned into `to`, for a screen where that refusal needs its own words. */
-const reworded = (from: string, to: string) => (error: unknown) =>
+export const reworded = (from: string, to: string) => (error: unknown) =>
   Promise.reject(error instanceof ApiError && error.reason === from ? new ApiError(to, error.status, error.waitMs) : error);
 
-/** On Change password, Delete account and Add an email a `wrong-password` refusal is about the current password. */
+/** On Change password and Delete account a `wrong-password` refusal is about the current password. */
 const aboutCurrent = reworded("wrong-password", "wrong-current");
-/** On a server that sends mail, the sign-in box takes an email too. */
-const aboutLogin = reworded("wrong-password", "wrong-login");
-/** A `wait` on a request for mail, and on a typed code. Any other `wait` is about wrong passwords. */
-const aboutMail = reworded("wait", "mail-wait");
-const aboutCode = reworded("wait", "code-wait");
 
 /** The @name the make-password box offers: from the name, past a reserved one the way Face ID and Google sign-up go ("Admin" offers admin2). */
 const suggestedHandle = (name: string) => {
   const base = handleFromName(name);
   return reservedHandle(base) ? `${base}2` : base;
+};
+
+export const minutes = (ms: number) => {
+  const count = Math.max(1, Math.ceil(ms / 60000));
+  return `${count} minute${count === 1 ? "" : "s"}`;
 };
 
 const message = (error: unknown): ReactNode => {
@@ -489,11 +497,18 @@ const message = (error: unknown): ReactNode => {
     );
   }
   if (error instanceof ApiError && error.reason === "wait") return `Too many wrong tries. Try again in ${minutes(error.waitMs)}.`;
-  if (error instanceof ApiError && error.reason === "mail-wait") return mailWaitWords(error.waitMs);
-  if (error instanceof ApiError && error.reason === "code-wait") return codeWaitWords(error.waitMs);
   const key = error instanceof ApiError ? (error.status >= 500 && error.reason !== "not-configured" ? "offline" : error.reason) : error instanceof DOMException ? error.name : "";
   const text = MESSAGES[key] ?? "Something went wrong. Try again.";
   return error instanceof ApiError && error.waitMs > 0 ? `${text} Wait ${minutes(error.waitMs)} before the next try.` : text;
+};
+
+/** Forgets the mailed code this phone waits for. Here and not in account-email.tsx, so a sign-out does it even when that script never came. */
+export const dropSentCode = () => {
+  try {
+    localStorage.removeItem(EMAIL_CODE_KEY);
+  } catch {
+    // No storage, so no record either.
+  }
 };
 
 const BACKUP_PROBLEM = { offline: "can't reach the server", full: "your backup is full", failed: "the backup didn't go through" } as const;
@@ -568,52 +583,39 @@ export function AccountSheet({
   onClose: () => void;
 }) {
   const titleId = useId();
-  const nameId = useId();
-  const handleId = useId();
-  const currentId = useId();
-  const secretId = useId();
   const sheetRef = useRef<HTMLElement>(null);
   const [opener] = useState(() => document.activeElement);
   const [chosen, setStep] = useState<Step>(account ? { name: "account" } : { name: "loading" });
   // The account can arrive from outside the sheet (the launch's retry), so a signed-out screen never shows beside one.
-  // A code screen belongs to the account that asked for the code, or to no account: it never shows to another one, or after a sign-out in another tab.
-  const strayed = "sent" in chosen && chosen.sent.userId !== (account?.userId ?? null);
+  // An email screen that names an account, or a signed-out phone (null), never shows to another one, or after a sign-out in another tab.
+  const strayed = "userId" in chosen && chosen.userId !== (account?.userId ?? null);
   const step: Step = strayed || (account && SIGNED_OUT_STEPS.has(chosen.name)) ? { name: account ? "account" : "start" } : chosen;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReactNode>("");
   const [name, setName] = useState("");
   const [handle, setHandle] = useState("");
-  const [email, setEmail] = useState("");
-  // A typed address is for the account that typed it. When that account leaves or changes, here or in another tab, the address goes too.
-  const holder = account?.userId ?? null;
-  const [emailFor, setEmailFor] = useState(holder);
-  if (emailFor !== holder) {
-    setEmailFor(holder);
-    setEmail("");
-    if (chosen.name === "add-email") setStep(account ? { name: "account" } : { name: "start" });
-  }
+  /** Kept here for the email script, which starts it on the first screen it sees. */
+  const [mail, setMail] = useState<MailState | null>(null);
   const [secret, setSecret] = useState("");
   const [current, setCurrent] = useState("");
-  const [config, setConfig] = useState<AuthConfig>({ google: false, password: false });
+  const [config, setConfig] = useState<Offers>({ google: false, password: false });
   // Whether the last GET /api/auth/config got no answer: the wall's can't-reach words and Try again.
   const [unreached, setUnreached] = useState(false);
+  /** Aborted when the sheet closes. */
+  const [closed] = useState(() => new AbortController());
   const askConfig = () =>
-    api<AuthConfig>("/api/auth/config").then(
-      (reply) => {
+    api<AuthConfig>("/api/auth/config")
+      .then(async (reply) => {
         keepAnswer(reply.accountRequired);
+        const offers = await withMail(reply, closed.signal);
         setUnreached(false);
-        return reply;
-      },
-      (caught) => {
+        return offers;
+      })
+      .catch((caught) => {
         setUnreached(!(caught instanceof ApiError) || caught.status === 0 || caught.status >= 500);
         return null;
-      },
-    );
+      });
   const [returned] = useState(googleReturn);
-  /** Goes up each time the sheet moves on or closes, so a mail reply for a screen the player left opens nothing. */
-  const turn = useRef(0);
-  /** A sheet looks for a mailed code once, on the first screen it shows. */
-  const resumed = useRef(false);
   // The sheet's opening /api/me reply is older than any account or step this sheet sets, so it must not undo one.
   const accountSet = useRef(false);
   const setAccount = (next: Account | null) => {
@@ -652,14 +654,11 @@ export function AccountSheet({
         if (!live || accountSet.current) return;
         const signedOut = caught instanceof ApiError && caught.status === 401;
         if (signedOut) keepAnswer(caught.accountRequired);
-        if (signedOut) {
-          onEnded();
-          resumed.current = false;
-        }
+        if (signedOut) onEnded();
         await Promise.race([configured, new Promise((done) => setTimeout(done, CONFIG_WAIT_MS))]);
         if (!live || accountSet.current) return;
         setStep((current) =>
-          current.name === "loading" || (signedOut && ["account", "sign-out", "add-email"].includes(current.name)) ? { name: "start" } : current,
+          current.name === "loading" || (signedOut && (current.name === "account" || current.name === "sign-out")) ? { name: "start" } : current,
         );
         if (returned !== null) setError(message(new ApiError(returned)));
       },
@@ -668,24 +667,6 @@ export function AccountSheet({
       live = false;
     };
   }, [onAccount, onEnded, returned]);
-
-  // The phone reloaded the app while its player read the mail: back to the screen that takes the code, before the first screen
-  // is drawn. A record that is not for this phone's account, or too old, goes. An invite finishes from the account screen instead.
-  useLayoutEffect(() => {
-    if (resumed.current || !config.email || (step.name !== "start" && step.name !== "account") || (invite && account)) return;
-    resumed.current = true;
-    const sent = resumedCode(storedSentCode(), Date.now(), account?.userId ?? null);
-    if (!sent) return dropSentCode();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the record is only known to apply once the server says it sends mail and who is signed in
-    setEmail(sent.email);
-    setStep({
-      name: codeStepName(sent.purpose),
-      sent,
-      againAt: sent.sentAt + SEND_AGAIN_MS,
-      again: sent.purpose === "reset" ? forgotPassword(sent.email) : undefined,
-      back: FORM_FOR[sent.purpose],
-    });
-  }, [config.email, step.name, account, invite]);
 
   // Songs made on this phone with no account wait until a player taps Move them; the sheet reads them again on every storage change.
   useSyncExternalStore(onStorageChange, storageGeneration, storageGeneration);
@@ -722,12 +703,12 @@ export function AccountSheet({
   useEffect(() => {
     sheetRef.current?.focus({ preventScroll: true });
     return () => {
-      turn.current += 1;
+      closed.abort();
       if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
         opener.focus({ preventScroll: true });
       }
     };
-  }, [opener]);
+  }, [opener, closed]);
 
   useEffect(() => {
     if (sheetRef.current && !sheetRef.current.contains(document.activeElement)) {
@@ -743,38 +724,30 @@ export function AccountSheet({
     setError("");
     setSecret("");
     setCurrent("");
-    turn.current += 1;
-    resumed.current = true;
-    // The sign-in box may hold an email, which is no @name to offer.
-    if (next.name === "make-password")
-      setHandle((current) => (current && !(config.email && normalizeEmail(current)) ? current : suggestedHandle(name)));
+    if (next.name === "make-password") setHandle((current) => current || suggestedHandle(name));
     if (next.name !== "nudge") holdNudge(null);
     setStep(next);
   };
 
-  /** The last person's address, and the code mailed to it, leave with them. */
-  const forgetEmail = () => {
-    setEmail("");
+  /** Back to Sign in for whoever holds the phone next: the last person's name, @name, email and mailed code leave with them. */
+  const startOver = () => {
+    setMail(null);
     dropSentCode();
-  };
-
-  /** Back to Sign in for whoever holds the phone next: the last person's name, @name and email leave with them. */
-  const signedOutHere = () => {
-    setAccount(null);
-    forgetEmail();
     setName("");
     setHandle("");
     go({ name: "start" });
+  };
+
+  const signedOutHere = () => {
+    setAccount(null);
+    startOver();
   };
 
   /** The session ended on the server: back to Sign in with nothing said, while the phone keeps the account's songs and band data. The name, @name and email boxes start empty, as after a sign-out. */
   const endedHere = () => {
     accountSet.current = true;
     onEnded();
-    forgetEmail();
-    setName("");
-    setHandle("");
-    go({ name: "start" });
+    startOver();
   };
 
   /** A signed-out refusal ends the session; Sign out and Delete pass `refused` (`signedOutHere`) to sign out and say so, as before. */
@@ -787,7 +760,7 @@ export function AccountSheet({
       const out = caught instanceof ApiError && caught.reason === "signed-out";
       if (out && !refused) return endedHere();
       if (out) refused?.();
-      setError(message(caught));
+      setError(config.mail?.mailWords(caught) ?? message(caught));
     } finally {
       setBusy(false);
     }
@@ -800,49 +773,6 @@ export function AccountSheet({
     const next = created ? afterCreate(reply.account, config) : { name: "account" as const };
     go(next);
     if (next.name === "nudge") holdNudge(reply.account?.userId ?? null);
-  };
-
-  /**
-   * Asks for a mailed code, then opens the screen that takes it (`back` is the form it came from) and keeps the record a
-   * reload comes back to. A player who left meanwhile stays where they are.
-   */
-  const sendCode = async (purpose: CodePurpose, to: string, prepare: () => SendCode | Promise<SendCode>, back: Step) => {
-    const asked = turn.current;
-    const send = await prepare();
-    if (turn.current !== asked) return;
-    const ticket = await send().catch(aboutMail);
-    if (turn.current !== asked) return;
-    const sent = keepSentCode({ purpose, email: to, ticket, userId: purpose === "attach" && account ? account.userId : null });
-    const next: Step = { name: codeStepName(purpose), sent, againAt: sent.sentAt + SEND_AGAIN_MS, again: send, back };
-    // Send again stays on its screen, with a new password typed there.
-    if (step.name === next.name) setStep(next);
-    else go(next);
-  };
-
-  /** What every code screen does the same: Send again, and leaving for the form, which ends the wait for the code. */
-  const codeScreen = (at: CodeStep<Step>) => {
-    const { sent, again } = at;
-    const leave = () => {
-      setEmail(sent.email);
-      dropSentCode();
-      go(at.back);
-    };
-    return {
-      step: at,
-      busy,
-      onBack: leave,
-      // After a reload the typed password is gone, so the form asks for it again.
-      onAgain: () =>
-        again
-          ? run(() =>
-              sendCode(sent.purpose, sent.email, () => again, at.back).catch((caught) => {
-                if (caught instanceof ApiError && caught.reason === "mail-wait")
-                  setStep((current) => (current === at ? { ...at, againAt: Date.now() + caught.waitMs } : current));
-                throw caught;
-              }),
-            )
-          : leave(),
-    };
   };
 
   const create = (action: Action<[displayName: string]>, displayName: string) =>
@@ -894,43 +824,24 @@ export function AccountSheet({
     </p>
   ) : null;
 
-  const newPasswordOk = async () => {
-    // The list is fetched the first time it is needed, so with no signal it is what fails. With mail off the words stay as they were.
-    const common = await commonPasswords().catch((caught) => Promise.reject(config.email ? new ApiError("offline") : caught));
-    const problem = passwordProblem(secret, common);
+  const newPasswordOk = async (secret: string) => {
+    const problem = passwordProblem(secret, await commonPasswords());
     if (problem) setError(problem);
     return !problem;
   };
 
-  const secretField = (label: string, autoComplete: string) => (
-    <>
-      <label className="account-field" htmlFor={secretId}>
-        {label}
-      </label>
-      <input id={secretId} className="account-input" type="password" autoComplete={autoComplete} value={secret} onChange={(event) => setSecret(event.target.value)} />
-    </>
-  );
-
   const hasPassword = !!account?.ways.some((way) => way.kind === "password");
+  const secretField = (label: string, autoComplete: string) => (
+    <Field label={label} type="password" autoComplete={autoComplete} value={secret} onChange={setSecret} />
+  );
   const currentField = () => (
-    <>
-      <label className="account-field" htmlFor={currentId}>
-        Current password
-      </label>
-      <input id={currentId} className="account-input" type="password" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} />
-    </>
+    <Field label="Current password" type="password" autoComplete="current-password" value={current} onChange={setCurrent} />
   );
+  const handleField = (label: string) => <Field label={label} autoCapitalize="none" autoComplete="username" value={handle} onChange={setHandle} />;
 
-  const handleField = (label: string) => (
-    <>
-      <label className="account-field" htmlFor={handleId}>
-        {label}
-      </label>
-      <input id={handleId} className="account-input" autoCapitalize="none" autoComplete="username" value={handle} onChange={(event) => setHandle(event.target.value)} />
-    </>
-  );
+  const mailed = config.mail?.emailParts({ account, invite, step, busy, name, handle, setHandle, mail, setMail, run, go, setStep, signedIn, newPasswordOk });
 
-  const screens: Record<Step["name"], () => { title: string; body: ReactNode }> = {
+  const screens: Record<Exclude<Step["name"], EmailStep>, Screen> = {
     loading: () => ({ title: "Sign in", body: <p className="account-note">Checking…</p> }),
 
     start: () => ({
@@ -962,15 +873,11 @@ export function AccountSheet({
         title: "Create an account",
         body: (
           <>
-            <label className="account-field" htmlFor={nameId}>
-              Your name (what bandmates see)
-            </label>
-            <input id={nameId} className="account-input" autoComplete="name" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} />
-            <FieldCounter value={name} max={40} />
+            <Field label="Your name (what bandmates see)" autoComplete="name" maxLength={40} value={name} onChange={setName} />
             {browserNote}
             {usable.map((method) => (
               <button key={method.kind} type="button" className="account-primary" disabled={busy || !typed} onClick={() => create(method.create, typed)}>
-                {method.createLabel(config)}
+                {method.createLabel ? (config.mail?.SIGN_UP ?? method.createLabel) : method.label}
               </button>
             ))}
             <button type="button" className="account-link" onClick={() => go({ name: "start" })}>
@@ -983,20 +890,7 @@ export function AccountSheet({
 
     forgot: () => ({
       title: "Forgot your login?",
-      body: config.email ? (
-        <ForgotForm
-          email={email}
-          onEmail={setEmail}
-          busy={busy}
-          onSubmit={() =>
-            run(async () => {
-              const to = typedEmail(email);
-              await sendCode("reset", to, () => forgotPassword(to), step);
-            })
-          }
-          onBack={() => go({ name: step.name === "forgot" ? step.back : "start" })}
-        />
-      ) : (
+      body: (
         <>
           <p className="account-note">Password and login reset is coming. For now, sign in another way you set up, or create a new account.</p>
           <button type="button" className="account-link" onClick={() => go({ name: step.name === "forgot" ? step.back : "start" })}>
@@ -1024,27 +918,18 @@ export function AccountSheet({
     password: () => {
       const submit = (event: FormEvent) => {
         event.preventDefault();
-        run(async () =>
-          signedIn(await signInWithPassword(handle, secret).catch((refused) => (config.email ? aboutLogin(refused) : Promise.reject(refused)))),
-        );
+        run(async () => signedIn(await signInWithPassword(handle, secret)));
       };
       return {
         title: "Sign in with a password",
         body: (
           <form className="account-form" onSubmit={submit}>
-            {handleField(config.email ? "Email or @name" : "Your @name")}
+            {handleField("Your @name")}
             {secretField("Password", "current-password")}
             <button type="submit" className="account-primary" disabled={busy || !handle.trim() || !secret}>
               Sign in
             </button>
-            <button
-              type="button"
-              className="account-link"
-              onClick={() => {
-                if (normalizeEmail(handle)) setEmail(handle.trim());
-                go({ name: "forgot", back: "password" });
-              }}
-            >
+            <button type="button" className="account-link" onClick={() => go({ name: "forgot", back: "password" })}>
               Forgot your login?
             </button>
             <button type="button" className="account-link" onClick={() => go({ name: "start" })}>
@@ -1059,23 +944,17 @@ export function AccountSheet({
       const submit = (event: FormEvent) => {
         event.preventDefault();
         run(async () => {
-          if (!config.email) {
-            if (await newPasswordOk()) signedIn(await createWithPassword(name.trim(), handle, secret), true);
-            return;
-          }
-          const to = typedEmail(email);
-          if (await newPasswordOk()) await sendCode("sign-up", to, () => signUpWithEmail(name.trim(), handle, to, secret), { name: "make-password" });
+          if (await newPasswordOk(secret)) signedIn(await createWithPassword(name.trim(), handle, secret), true);
         });
       };
       return {
-        title: config.email ? "Sign up with email" : "Make a password",
+        title: "Make a password",
         body: (
-          <form className="account-form" noValidate onSubmit={submit}>
-            {config.email ? <EmailField value={email} onChange={setEmail} /> : null}
+          <form className="account-form" onSubmit={submit}>
             {handleField("Username (your public @name)")}
             {secretField("Password", "new-password")}
             <p className="account-note">At least {MIN_PASSWORD_LENGTH} characters. Common passwords are turned down.</p>
-            <button type="submit" className="account-primary" disabled={busy || !handle.trim() || !secret || (!!config.email && !email.trim())}>
+            <button type="submit" className="account-primary" disabled={busy || !handle.trim() || !secret}>
               Make account
             </button>
             <button type="button" className="account-link" onClick={() => go({ name: "create" })}>
@@ -1091,7 +970,7 @@ export function AccountSheet({
       const submit = (event: FormEvent) => {
         event.preventDefault();
         run(async () => {
-          if (!(await newPasswordOk())) return;
+          if (!(await newPasswordOk(secret))) return;
           const proof = changing && account ? { handle: account.handle, typed: current } : undefined;
           signedIn(await setPassword(secret, proof).catch(aboutCurrent));
         });
@@ -1112,51 +991,6 @@ export function AccountSheet({
             </button>
           </form>
         ),
-      };
-    },
-
-    "add-email": () => ({
-      title: account?.email ? "Change email" : "Add an email",
-      body: (
-        <AddEmailForm
-          handle={account?.handle ?? ""}
-          password={hasPassword ? currentField() : null}
-          ready={!hasPassword || !!current}
-          email={email}
-          onEmail={setEmail}
-          busy={busy}
-          onSubmit={() =>
-            run(async () => {
-              const to = typedEmail(email);
-              const proof = hasPassword && account ? { handle: account.handle, typed: current } : undefined;
-              await sendCode("attach", to, () => addEmail(to, proof), { name: "add-email" }).catch(aboutCurrent);
-            })
-          }
-          onBack={() => go({ name: "account" })}
-        />
-      ),
-    }),
-
-    "email-code": () => {
-      if (step.name !== "email-code") return screens.loading();
-      const { purpose, ticket } = step.sent;
-      const submit = (code: string) =>
-        run(async () =>
-          signedIn(await (purpose === "attach" ? confirmEmail(ticket, code) : confirmSignUp(ticket, code)).catch(aboutCode), purpose === "sign-up"),
-        );
-      return { title: "Check your email", body: <EmailCodeForm {...codeScreen(step)} onSubmit={submit} /> };
-    },
-
-    reset: () => {
-      if (step.name !== "reset") return screens.loading();
-      const { ticket } = step.sent;
-      const submit = (code: string) =>
-        run(async () => {
-          if (await newPasswordOk()) signedIn(await resetPassword(ticket, code, secret).catch(aboutCode));
-        });
-      return {
-        title: "Set a new password",
-        body: <ResetForm {...codeScreen(step)} onSubmit={submit} password={secretField("New password", "new-password")} ready={!!secret} />,
       };
     },
 
@@ -1184,16 +1018,7 @@ export function AccountSheet({
         body: (
           <>
             <p className="account-handle">@{account.handle}</p>
-            {config.email ? (
-              <AccountEmail
-                email={account.email}
-                busy={busy}
-                onChange={() => {
-                  setEmail("");
-                  go({ name: "add-email" });
-                }}
-              />
-            ) : null}
+            {mailed?.addressRow}
             <p className="account-note" role="status">
               {backupLine(backup)}
             </p>
@@ -1285,10 +1110,7 @@ export function AccountSheet({
           <p className="account-note">Songs and setlists you shared with a band stay with the band.</p>
           <p className="account-note">Your @name is held for 30 days. After that, someone else can take it.</p>
           {hasPassword ? currentField() : null}
-          <label className="account-field" htmlFor={secretId}>
-            Type DELETE to confirm
-          </label>
-          <input id={secretId} className="account-input" autoComplete="off" value={secret} onChange={(event) => setSecret(event.target.value)} />
+          <Field label="Type DELETE to confirm" autoComplete="off" value={secret} onChange={setSecret} />
           <button type="submit" className="account-primary" disabled={busy || secret !== "DELETE" || (hasPassword && !current)}>
             Delete
           </button>
@@ -1300,7 +1122,8 @@ export function AccountSheet({
     }),
   };
 
-  const { title, body } = screens[step.name]();
+  // Only the email script opens an EmailStep, and it has a screen for each one.
+  const { title, body } = mailed?.screen ?? screens[step.name as Exclude<Step["name"], EmailStep>]();
 
   return (
     <div className="account-backdrop" onClick={close}>
@@ -1336,7 +1159,7 @@ export function AccountSheet({
           </p>
         ) : null}
         {/* A 44 px hit box: the wall's screen keeps every control at 44 px (docs/cooks/signin-wall.md). */}
-        <a className="account-privacy" href={PRIVACY_HREF} style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>
+        <a className="account-privacy" href={PRIVACY_HREF}>
           Privacy: what we keep and why
         </a>
       </section>

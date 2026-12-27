@@ -9,9 +9,7 @@ import type { SheetEdit } from "./quick-edit-model";
 import { ChordEditOverlays, ChordHits, LyricEditor, QuickEditHint, useQuickEdit, type ChordEditController } from "./quick-edit";
 import { isChord } from "./song-text";
 import { useReadingRow } from "./reading-row";
-import { evenPlan } from "./scroll-timing";
 import { OriginalKeyHint, SongInfo } from "./song-info";
-import { hasTiming } from "./song-version";
 import { tempoText } from "./storage";
 import type { ChartLine, Song } from "./types";
 
@@ -136,9 +134,6 @@ function Chart({
   return (
     <div className={edit ? "chart is-editable" : "chart"} id="chord-section" ref={ref} onDoubleClick={quick.onDoubleClick}>
       <BandLine />
-      {notation === "chords" && !evenPlan(song) && !hasTiming(song.ref) ? (
-        <p className="chart-note">This song has no tempo and length yet, so the chords don't fill as it plays.</p>
-      ) : null}
       {song.body.map((section, index) => {
         const learned = playing?.sections[index];
         const heard = learned?.heading === section.heading ? learned.heard : undefined;

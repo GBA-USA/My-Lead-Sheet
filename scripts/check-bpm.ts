@@ -15,7 +15,7 @@ function check(ok: boolean, message: string) {
 const entry = `
   export * from "./src/bpm-detect.ts";
   export { LISTEN_SECONDS } from "./src/bpm-finder.tsx";
-  export { SongDataEditor } from "./src/song-data-editor.tsx";
+  export { SongDataEditor } from "./src/song-timing-form.tsx";
   export { createElement } from "react";
   export { createRoot } from "react-dom/client";
 `;

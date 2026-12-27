@@ -13,13 +13,88 @@
  */
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
 import { openSite } from "./chrome.ts";
 import { returningPhone } from "./app-page.ts";
 import { stylesText } from "./styles-text.ts";
+
+// ==== A laid-out chart and a fake scroller, also used by check:timing-autoscroll =====================================
+
+/** One song line as the test lays it out: the box its rows fill, in px down the scroller. */
+export interface LineBox {
+  section: number;
+  line: number;
+  top: number;
+  bottom: number;
+}
+
+export const ROWS = { heading: 34, pair: 52, chordsOnly: 26, bars: 28, lyric: 28, note: 44 };
+const TOKEN = /[^\s|]+/g;
+
+/**
+ * Lays a song's chart out the way the sheet draws it on a phone `columns` characters wide: a heading per section, a
+ * chord+lyric line wraps into one `.pair` per `columns` characters (each holding the chords that start in it), a bar
+ * line into `.bars` rows the same way, a lyric-only line is one `.lyric-only`, a note one `.chart-note`. `grow` is
+ * the text size: rows that many times taller.
+ */
+export function layOut(song: Song, chartTop: number, columns = 35, grow = 1) {
+  const ROW = Object.fromEntries(Object.entries(ROWS).map(([kind, height]) => [kind, height * grow])) as typeof ROWS;
+  let y = chartTop;
+  const boxes: LineBox[] = [];
+  const laid = song.body.map((section, s) => {
+    const heading = { top: y, height: ROW.heading };
+    y += ROW.heading;
+    const rows: { kind: "pair" | "bars" | "lyric-only" | "chart-note"; chords: number; top: number; height: number }[] = [];
+    section.lines.forEach((line, l) => {
+      const first = rows.length;
+      const wrap = (kind: "pair" | "bars", text: string, width: number, height: number) => {
+        const starts = [...text.matchAll(TOKEN)].map((token) => token.index);
+        for (let from = 0; from < Math.max(1, width); from += columns) {
+          rows.push({ kind, chords: starts.filter((at) => at >= from && at < from + columns).length, top: y, height });
+          y += height;
+        }
+      };
+      if (line.chords !== undefined) wrap("pair", line.chords, Math.max(line.chords.length, line.lyrics?.length ?? 0), line.lyrics === undefined ? ROW.chordsOnly : ROW.pair);
+      else if (line.lyrics !== undefined) {
+        rows.push({ kind: "lyric-only", chords: 0, top: y, height: ROW.lyric });
+        y += ROW.lyric;
+      }
+      if (line.bars !== undefined) wrap("bars", line.bars, line.bars.length, ROW.bars);
+      if (line.note !== undefined) {
+        rows.push({ kind: "chart-note", chords: 0, top: y, height: ROW.note });
+        y += ROW.note;
+      }
+      if (rows.length > first) boxes.push({ section: s, line: l, top: rows[first].top, bottom: y });
+    });
+    return { heading, rows };
+  });
+  return { laid, boxes, chartTop, chartBottom: y };
+}
+
+export class Sheet {
+  scrollTop = 0;
+  clientHeight: number;
+  scrollHeight: number;
+  constructor(clientHeight: number, scrollHeight: number) {
+    this.clientHeight = clientHeight;
+    this.scrollHeight = scrollHeight;
+  }
+  listeners = new Map<string, () => void>();
+  addEventListener(type: string, listener: () => void) {
+    this.listeners.set(type, listener);
+  }
+  removeEventListener(type: string) {
+    this.listeners.delete(type);
+  }
+  /** The player moves the sheet: the browser sets scrollTop, then fires scroll. */
+  handScroll(top: number) {
+    this.scrollTop = top;
+    this.listeners.get("scroll")?.();
+  }
+}
 
 // ==== Part 1, was check:ux-scroll-sync ==============================================================================
 
@@ -456,20 +531,26 @@ check(chain.officialRuntimeSec === 197 && chain.tempo === 78, "Chain Breaker has
 
 for (const missing of [take, half]) {
   const motion = app.scrollMotion(missing, null, null, null, 100);
-  check(motion.kind === "pace" && motion.pxPerSec === app.scrollPixelsPerSecond(null, 100), `${missing.title} has no BPM, so it keeps the old 90 BPM page speed`);
-  const run = scroller(app, motion, 100);
-  play(2);
-  check(near(run.sheet.scrollTop, 100 + 22.5 * run.elapsed()), `${missing.title} scrolls the whole page at 22.5px/s as before (${run.sheet.scrollTop.toFixed(1)})`);
-  const bottom = scroller(app, motion, 4200);
+  const runtime = missing.officialRuntimeSec!;
+  check(missing.tempo === null && motion.kind === "timed" && motion.rate === 1 && motion.startAt(1, 0) === runtime, `${missing.title} has no BPM, so it is timed over its length, ${runtime} s`);
+  const run = scroller(app, motion, SECTION.start);
+  play(runtime / 2);
+  const half = SECTION.start + (DISTANCE * (runtime / 2 - 2)) / (runtime - 2);
+  check(near(run.sheet.scrollTop, half), `${missing.title} is half its time down the chart after the 2 s opening hold (${run.sheet.scrollTop.toFixed(1)}, want ${half.toFixed(1)})`);
+  play(runtime / 2 + 1);
+  check(run.stops.length === 1 && run.stops[0].reason === "end" && near(run.stops[0].at - run.startedAt, runtime, 0.1), `${missing.title} ends by itself at ${runtime} s`);
+  const bottom = scroller(app, motion, SECTION.end);
   play(0.02);
-  check(bottom.sheet.scrollTop < 10, "starting at the bottom of the page still restarts at the top");
+  check(near(bottom.sheet.scrollTop, SECTION.start), "starting at the bottom of the chart restarts at its top");
+  bottom.cancel();
 }
 const noRuntime = { ...chain, officialRuntimeSec: null };
-check(app.scrollMotion(noRuntime, null, null, 78, 100).kind === "pace", "a song with a BPM but no runtime keeps the old page speed");
+const guessed = app.scrollMotion(noRuntime, null, null, 78, 100);
+check(guessed.kind === "timed" && guessed.startAt(1, 0) === app.songPace(noRuntime)!.length, "a song with a BPM but no runtime is timed over the guess from its bars");
 
 {
-  const speed = app.scrollPixelsPerSecond(78, 100);
-  const run = scroller(app, app.scrollMotion(noRuntime, null, null, 78, 100), 1500);
+  const speed = DISTANCE / app.songPace(noRuntime)!.length;
+  const run = scroller(app, guessed, 1500);
   const moves: string[] = [];
   const onFor = (label: string, from: number) => {
     play(1);
@@ -493,7 +574,7 @@ check(app.scrollMotion(noRuntime, null, null, 78, 100).kind === "pace", "a song 
   onFor("after the drag and lift", 600);
   check(
     run.stops.length === 0 && moves.length === 0,
-    `D8 page speed (no runtime) keeps Scroll on through a hand scroll, a still press and a drag, and goes on from the new top at ${speed.toFixed(2)} px/s (stops ${JSON.stringify(run.stops.map((stop) => stop.reason))}${moves.length ? `; ${moves.join("; ")}` : ""})`,
+    `D8 the guessed pace (no runtime) keeps Scroll on through a hand scroll, a still press and a drag, and goes on from the new top at ${speed.toFixed(2)} px/s (stops ${JSON.stringify(run.stops.map((stop) => stop.reason))}${moves.length ? `; ${moves.join("; ")}` : ""})`,
   );
 }
 
@@ -854,77 +935,6 @@ function play(seconds: number, each?: () => void) {
   }
 }
 
-/** One song line as the test lays it out: the box its rows fill, in px down the scroller. */
-interface LineBox {
-  section: number;
-  line: number;
-  top: number;
-  bottom: number;
-}
-
-const ROW = { heading: 34, pair: 52, chordsOnly: 26, bars: 28, lyric: 28, note: 44 };
-const TOKEN = /[^\s|]+/g;
-
-/**
- * Lays a song's chart out the way the sheet draws it on a phone `columns` characters wide: a heading per section, a
- * chord+lyric line wraps into one `.pair` per `columns` characters (each holding the chords that start in it), a bar
- * line into `.bars` rows the same way, a lyric-only line is one `.lyric-only`, a note one `.chart-note`.
- */
-function layOut(song: Song, chartTop: number, columns = 35) {
-  let y = chartTop;
-  const boxes: LineBox[] = [];
-  const laid = song.body.map((section, s) => {
-    const heading = { top: y, height: ROW.heading };
-    y += ROW.heading;
-    const rows: { kind: "pair" | "bars" | "lyric-only" | "chart-note"; chords: number; top: number; height: number }[] = [];
-    section.lines.forEach((line, l) => {
-      const first = rows.length;
-      const wrap = (kind: "pair" | "bars", text: string, width: number, height: number) => {
-        const starts = [...text.matchAll(TOKEN)].map((token) => token.index);
-        for (let from = 0; from < Math.max(1, width); from += columns) {
-          rows.push({ kind, chords: starts.filter((at) => at >= from && at < from + columns).length, top: y, height });
-          y += height;
-        }
-      };
-      if (line.chords !== undefined) wrap("pair", line.chords, Math.max(line.chords.length, line.lyrics?.length ?? 0), line.lyrics === undefined ? ROW.chordsOnly : ROW.pair);
-      else if (line.lyrics !== undefined) {
-        rows.push({ kind: "lyric-only", chords: 0, top: y, height: ROW.lyric });
-        y += ROW.lyric;
-      }
-      if (line.bars !== undefined) wrap("bars", line.bars, line.bars.length, ROW.bars);
-      if (line.note !== undefined) {
-        rows.push({ kind: "chart-note", chords: 0, top: y, height: ROW.note });
-        y += ROW.note;
-      }
-      if (rows.length > first) boxes.push({ section: s, line: l, top: rows[first].top, bottom: y });
-    });
-    return { heading, rows };
-  });
-  return { laid, boxes, chartTop, chartBottom: y };
-}
-
-class Sheet {
-  scrollTop = 0;
-  clientHeight: number;
-  scrollHeight: number;
-  constructor(clientHeight: number, scrollHeight: number) {
-    this.clientHeight = clientHeight;
-    this.scrollHeight = scrollHeight;
-  }
-  listeners = new Map<string, () => void>();
-  addEventListener(type: string, listener: () => void) {
-    this.listeners.set(type, listener);
-  }
-  removeEventListener(type: string) {
-    this.listeners.delete(type);
-  }
-  /** The player moves the sheet: the browser sets scrollTop, then fires scroll. */
-  handScroll(top: number) {
-    this.scrollTop = top;
-    this.listeners.get("scroll")?.();
-  }
-}
-
 /** Runs the app's scroll over a laid-out chart and records where the reading line is, in chart px, every frame. */
 function perform(app: App, motion: ReturnType<Timing["scrollMotion"]>, song: Song, clientHeight: number, lines?: () => number[], chartTop = 1200) {
   const chart = layOut(song, chartTop);
@@ -950,6 +960,8 @@ function crossing(seen: { t: number; top: number }[], clientHeight: number, y: n
 
 const app = await loadApp();
 const fireAway = { ...seed.songs.find((song) => song.title === "Fire Away")!, ref: "local/1" } as Song;
+/** Fire Away with its length blank: every line lasts its bars at 116 BPM, as `expectedLines(FIRE_AWAY)` has them. */
+const fireAwayBlank: Song = { ...fireAway, officialRuntimeSec: null };
 
 /**
  * Fire Away as it is played, read off the chart: the intro is two lines of four bars, and it is "the same pattern as
@@ -983,19 +995,22 @@ test("a known song layout reaches screen center at the expected beat times withi
   const expected = expectedLines(FIRE_AWAY);
   assert(expected.length === fireAway.body.flatMap((section) => section.lines).length, "the expected plan covers every chart line");
   const clientHeight = 700;
-  const run = perform(app, app.scrollMotion(fireAway, null, null, 116, 100), fireAway, clientHeight);
-  run.run(expected.at(-1)!.start + expected.at(-1)!.length + 5);
-  const wrong: string[] = [];
-  for (const line of expected) {
-    const box = run.chart.boxes.find((each) => each.section === line.section && each.line === line.line)!;
-    const at = crossing(run.seen, clientHeight, (box.top + box.bottom) / 2);
-    const heading = fireAway.body[line.section].heading.split(/\s+[(—]/)[0];
-    if (Math.abs(at - line.mid) > beat) wrong.push(`${heading} line ${line.line + 1} centered at ${at.toFixed(2)} s, want ${line.mid.toFixed(2)} s`);
-  }
-  assert(wrong.length === 0, `every Fire Away line is centered within one beat (${beat.toFixed(3)} s) of its time: ${wrong.join("; ")}`);
   const outro = expected.at(-1)!;
   assert(Math.abs(outro.start - 88 * 3 * beat) < 1e-9, "the outro starts 88 bars in, after the doubled last chorus");
-  assert(run.stops.length === 1 && run.stops[0] === "end", `the scroll ends by itself once the song is sung (${run.stops.join(",")})`);
+  // With the length blank each line comes at its BPM time. With the length on, every line's time is stretched to fill it.
+  for (const [song, stretch] of [[fireAwayBlank, 1], [fireAway, fireAway.officialRuntimeSec! / (outro.start + outro.length)]] as const) {
+    const run = perform(app, app.scrollMotion(song, null, null, 116, 100), song, clientHeight);
+    run.run((outro.start + outro.length) * stretch + 5);
+    const wrong: string[] = [];
+    for (const line of expected) {
+      const box = run.chart.boxes.find((each) => each.section === line.section && each.line === line.line)!;
+      const at = crossing(run.seen, clientHeight, (box.top + box.bottom) / 2);
+      const heading = fireAway.body[line.section].heading.split(/\s+[(—]/)[0];
+      if (Math.abs(at - line.mid * stretch) > beat) wrong.push(`${heading} line ${line.line + 1} centered at ${at.toFixed(2)} s, want ${(line.mid * stretch).toFixed(2)} s`);
+    }
+    assert(wrong.length === 0, `every Fire Away line is centered within one beat (${beat.toFixed(3)} s) of its time, stretched ${stretch.toFixed(3)} times: ${wrong.join("; ")}`);
+    assert(run.stops.length === 1 && run.stops[0] === "end", `the scroll ends by itself once the song is sung (${run.stops.join(",")})`);
+  }
 
   const mixed: Song = {
     ...fireAway,
@@ -1032,14 +1047,19 @@ test("the pace comes from the song alone; there is no album or radio-edit choice
   const centers = (runtime: number | null) => {
     const song = { ...fireAway, officialRuntimeSec: runtime };
     const run = perform(app, app.scrollMotion(song, null, null, 116, 100), song, clientHeight);
-    run.run(60);
+    run.run(90);
     run.cancel();
-    return run.chart.boxes.slice(0, 8).map((box) => crossing(run.seen, clientHeight, (box.top + box.bottom) / 2).toFixed(3));
+    return run.chart.boxes.slice(0, 8).map((box) => crossing(run.seen, clientHeight, (box.top + box.bottom) / 2));
   };
-  const album = centers(244);
-  assert(album.every((at) => at !== "Infinity"), `the first eight lines reach the middle in the first minute (${album.join(", ")})`);
-  assert(JSON.stringify(centers(180)) === JSON.stringify(album), "a shorter recorded length does not change when a line is centered");
-  assert(JSON.stringify(centers(null)) === JSON.stringify(album), "a song with a BPM and no recorded length still gets the song's own pace");
+  const show = (times: number[]) => times.map((at) => at.toFixed(2)).join(", ");
+  const own = centers(null);
+  const mids = expectedLines(FIRE_AWAY).slice(0, 8).map((line) => line.mid);
+  assert(own.every((at, i) => Math.abs(at - mids[i]) <= beat), `a song with a BPM and no recorded length still gets the song's own pace (${show(own)}, want ${show(mids)})`);
+  const guess = 92 * 3 * beat;
+  for (const length of [244, 180]) {
+    const at = centers(length);
+    assert(at.every((each, i) => Math.abs(each - (own[i] * length) / guess) < 0.05), `a ${length} s length moves every line by the one share ${(length / guess).toFixed(3)} (${show(at)}, from ${show(own)})`);
+  }
   const picker = /album|radio/i;
   const names = Object.keys(app).filter((name) => picker.test(name));
   assert(names.length === 0, `scroll-timing exports no album or radio-edit choice (${names.join(", ")})`);
@@ -1059,7 +1079,7 @@ test("the pace comes from the song alone; there is no album or radio-edit choice
 test("the current lyric+chord line is at the vertical midpoint, with lines ahead below and lines just played above", () => {
   const expected = expectedLines(FIRE_AWAY);
   for (const clientHeight of [520, 700, 940]) {
-    const run = perform(app, app.scrollMotion(fireAway, null, null, 116, 100), fireAway, clientHeight);
+    const run = perform(app, app.scrollMotion(fireAwayBlank, null, null, 116, 100), fireAwayBlank, clientHeight);
     run.run(expected[9].mid + 1);
     run.cancel();
     const wrong: string[] = [];
@@ -1092,7 +1112,7 @@ test("chart above middle: sung line reaches and holds the middle", () => {
   const songEnd = expected.at(-1)!.start + expected.at(-1)!.length;
   for (const { name, clientHeight, firstLine } of ABOVE_MIDDLE) {
     const middle = clientHeight / 2;
-    const run = perform(app, app.scrollMotion(fireAway, null, null, 116, 100), fireAway, clientHeight, undefined, firstLine - ROW.heading);
+    const run = perform(app, app.scrollMotion(fireAwayBlank, null, null, 116, 100), fireAwayBlank, clientHeight, undefined, firstLine - ROWS.heading);
     run.run(songEnd + 5);
     run.cancel();
     const first = run.chart.boxes[0].top;
@@ -1128,7 +1148,7 @@ test("chart moved mid-scroll: sung line stays where an untouched scroll has it",
   const expected = expectedLines(FIRE_AWAY);
   const songEnd = expected.at(-1)!.start + expected.at(-1)!.length;
   for (const { name, clientHeight, firstLine, infoOpens } of ABOVE_MIDDLE) {
-    const start = () => perform(app, app.scrollMotion(fireAway, null, null, 116, 100), fireAway, clientHeight, undefined, firstLine - ROW.heading);
+    const start = () => perform(app, app.scrollMotion(fireAwayBlank, null, null, 116, 100), fireAwayBlank, clientHeight, undefined, firstLine - ROWS.heading);
     const still = start();
     still.run(songEnd + 5);
     still.cancel();
@@ -1202,7 +1222,7 @@ test("plus and minus change the pace in small steps during playback without a ju
 
   const paced = app.scrollMotion({ ...fireAway, tempo: null }, null, null, null, 100);
   const sped = app.atSpeed(paced, 1.1);
-  assert(paced.kind === "pace" && sped.kind === "pace" && Math.abs(sped.pxPerSec - paced.pxPerSec * 1.1) < 1e-9, "a song with no BPM speeds its page scroll by the same factor");
+  assert(paced.kind === "timed" && sped.kind === "timed" && paced.rate === 1 && Math.abs(sped.rate - 1.1) < 1e-9 && Math.abs(sped.sung!.rate - 1.1) < 1e-9, "a song with no BPM speeds its clock by the same factor");
 });
 
 function controlsProps(scrolling: boolean) {
@@ -1321,11 +1341,12 @@ test("a hand scroll, a still press and a drag keep a sung or learned scroll on, 
   };
 
   const lines = expectedLines(FIRE_AWAY);
-  const noRuntime = { ...fireAway, officialRuntimeSec: null };
+  /** Fire Away's bars run 142.76 s at 116 BPM and its length is 244 s, so with the length on they pass this much slower. */
+  const slowed = (lines.at(-1)!.start + lines.at(-1)!.length) / fireAway.officialRuntimeSec!;
   const sungKinds: { label: string; motion: ReturnType<typeof app.scrollMotion>; kind: string; speed: number }[] = [
-    { label: "sung", motion: app.scrollMotion(fireAway, null, null, 116, 100), kind: "timed", speed: 1 },
-    { label: "sung at 110%", motion: app.atSpeed(app.scrollMotion(fireAway, null, null, 116, 100), 1.1), kind: "timed", speed: 1.1 },
-    { label: "sung on page speed (no runtime)", motion: app.scrollMotion(noRuntime, null, null, 116, 100), kind: "pace", speed: 1 },
+    { label: "sung", motion: app.scrollMotion(fireAway, null, null, 116, 100), kind: "timed", speed: slowed },
+    { label: "sung at 110%", motion: app.atSpeed(app.scrollMotion(fireAway, null, null, 116, 100), 1.1), kind: "timed", speed: 1.1 * slowed },
+    { label: "sung on the guess (no runtime)", motion: app.scrollMotion(fireAwayBlank, null, null, 116, 100), kind: "timed", speed: 1 },
   ];
   for (const { label, motion, kind, speed } of sungKinds) {
     assert(motion.kind === kind && "sung" in motion && motion.sung, `Fire Away ${label} plays its sung pace on the ${kind} motion (got ${motion.kind})`);
@@ -1395,7 +1416,7 @@ test("the live speed stays out of a Learn take: at 110%, a take's clock still ru
   assert(Math.abs(held.marks.at(-1)!.progress - want) < 0.001, `a Hold tapped 20 s in marks where the song is at 20 s (${held.marks.at(-1)!.progress.toFixed(4)}, want ${want.toFixed(4)})`);
 });
 
-/** When the song's own pace ends, in seconds at its BPM. */
+/** When the song's own pace ends: its sections' seconds, summed. */
 const paceEnd = (song: Song) => app.songPace(song)!.sections.reduce((end, section) => end + section.length, 0);
 
 test("a bar has the beats of a time signature that stands for the whole song", () => {
@@ -1412,18 +1433,19 @@ test("a bar has the beats of a time signature that stands for the whole song", (
   assert(wrong.length === 0, `a leading N/M alone or before an aside sets the bar; one that names a part of the song does not: ${wrong.join("; ")}`);
 });
 
-test("every built-in song's own pace ends by its recording's end", () => {
-  const timed = seed.songs.filter((song) => (song.tempo ?? 0) > 0 && (song.officialRuntimeSec ?? 0) > 0);
-  assert(timed.length >= 10, `the library has songs with a BPM and a recorded length (${timed.length})`);
-  const over = timed
-    .map((song) => ({ title: song.title, ratio: paceEnd(song) / song.officialRuntimeSec! }))
-    .filter((each) => each.ratio > 1.05)
-    .map((each) => `${each.title} ${each.ratio.toFixed(2)}`);
-  assert(over.length === 0, `no song's pace runs more than 5% past its recording: ${over.join("; ")}`);
-  const brown = seed.songs.find((song) => song.title === "Brown Eyed Girl")!;
+test("every built-in song's own pace ends on its recorded length", () => {
+  const timed = seed.songs.filter((song) => (song.officialRuntimeSec ?? 0) > 0) as Song[];
+  assert(timed.length >= 15 && timed.some((song) => song.tempo === null), `the library has songs with a recorded length, some with no BPM (${timed.length})`);
+  const off = timed
+    .map((song) => ({ title: song.title, by: paceEnd(song) - song.officialRuntimeSec! }))
+    .filter((each) => Math.abs(each.by) > 1e-9)
+    .map((each) => `${each.title} ${each.by.toFixed(3)} s`);
+  assert(off.length === 0, `every song's lines add up to its recording: ${off.join("; ")}`);
+  const brown = seed.songs.find((song) => song.title === "Brown Eyed Girl")! as Song;
   const intro = app.songPace(brown)!.sections[0];
   const bar = (4 * 60) / brown.tempo!;
-  assert(Math.abs(intro.length - 8 * bar) < 1e-9, `the bars a chart counts keep their length when its guessed lines shrink (Brown Eyed Girl intro ${intro.length.toFixed(2)} s, want ${(8 * bar).toFixed(2)} s)`);
+  const want = (8 * bar * brown.officialRuntimeSec!) / paceEnd({ ...brown, officialRuntimeSec: null });
+  assert(want < 8 * bar && Math.abs(intro.length - want) < 1e-9, `the bars a chart counts shrink with its guessed lines (Brown Eyed Girl intro ${intro.length.toFixed(2)} s, want ${want.toFixed(2)} s)`);
 });
 
 const builtIn = (title: string) => seed.songs.find((song) => song.title === title)! as Song;
@@ -1483,8 +1505,8 @@ test("every built-in repeat or direction lasts as long as the music it stands fo
     if (Math.abs(got - want) > 1e-9) wrong.push(`${title} "${builtIn(title).body[section].heading}" ${got.toFixed(2)} s, want ${times} × "${builtIn(title).body[plays].heading}" = ${want.toFixed(2)} s`);
   }
   for (const { title, section, line, bars } of WRITTEN_BARS) {
-    const song = builtIn(title);
-    const bar = paceEnd({ ...song, officialRuntimeSec: null, body: [{ heading: "ONE BAR", lines: [{ bars: "| C |" }] }] });
+    const song: Song = { ...builtIn(title), officialRuntimeSec: null };
+    const bar = paceEnd({ ...song, body: [{ heading: "ONE BAR", lines: [{ bars: "| C |" }] }] });
     const got = app.songPace(song)!.sections[section].lines[line].length / bar;
     if (Math.abs(got - bars) > 1e-9) wrong.push(`${title} "${song.body[section].heading}" line ${line + 1} is ${got.toFixed(2)} bars, want ${bars}`);
   }
@@ -1499,11 +1521,13 @@ return failures;
 // ==== The run ========================================================================================================
 
 let failed = 0;
-for (const [name, part] of [
+// check:timing-autoscroll imports the laid-out chart above, and must not start this run.
+const parts = basename(process.argv[1] ?? "") === "check-timing-autoscroll.ts" ? [] : ([
   ["ux-scroll-sync", uxScrollSync],
   ["scroll", scrollModel],
   ["scroll-sync", scrollSyncModel],
-] as const) {
+] as const);
+for (const [name, part] of parts) {
   try {
     failed += await part();
   } catch (error) {
@@ -1511,4 +1535,4 @@ for (const [name, part] of [
     console.error(`FAIL the ${name} part stopped: ${error instanceof Error ? error.stack : String(error)}`);
   }
 }
-process.exit(failed ? 1 : 0);
+if (parts.length) process.exit(failed ? 1 : 0);

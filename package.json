@@ -201,6 +201,7 @@
                     "check:version-pill":  "node --experimental-strip-types scripts/check-version-pill.ts",
                     "check:view-pill":  "node --experimental-strip-types scripts/check-view-pill.ts",
                     "check:tab-retire":  "tsc -p worker && node --experimental-strip-types scripts/check-tab-retire.ts",
+                    "check:timing-autoscroll":  "node --experimental-strip-types scripts/check-timing-autoscroll.ts",
                     "check:tabs-session-end":  "tsc -p worker && node --experimental-strip-types scripts/check-tabs-session-end.ts",
                     "check:nav-helpers":  "tsc -p worker && node --experimental-strip-types scripts/check-nav-helpers.ts",
                     "check:nav-hamburger":  "tsc -p worker && node --experimental-strip-types scripts/check-nav-hamburger.ts",

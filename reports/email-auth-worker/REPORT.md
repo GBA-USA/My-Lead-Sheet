@@ -14,6 +14,29 @@ The Worker side works against a mock mail service: sign-up, the mailed code, and
 
 All code is in 0a437a09, and every result below is from that commit unless it says baseline. Branch point: 34432a8c. Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_email-auth-worker_20261226-233708/tool-logs/`.
 
+## Fix round, Dec 27 2026
+
+Goal: close the five test gaps the check of PR #307 found at b41c6541. All five are closed in dd4ab353. Only `scripts/check-email-auth.ts` changed. No product code changed, because the check found no product bug.
+
+The new cases pass at b41c6541's product code, so "fails before" could not be shown on the clean head. It is shown on that product code with the checker's own bug planted. P2-5 came with no planted bug, so I made one.
+
+| Finding | Answer | Case | With the bug planted | Log |
+|---|---|---|---|---|
+| P2-1, 10 mails a day | FIXED, dd4ab353, `check:email-auth` | `limits: a day` | red: "one address was sent 11 mails in a day, not 10" | 20261227-012615-170028-mutant-day-2.log |
+| P2-2, expired codes deleted | FIXED, dd4ab353, `check:email-auth` | `code-rules: expired` | red: the expired address is still kept | 20261227-012503-169757-mutant-purge.log |
+| P2-3, 15 second give-up | FIXED, dd4ab353, `check:email-auth` | `mail-hangs` | red: still waiting at 20 s | 20261227-012615-170030-mutant-hang-2.log |
+| P2-4, held @name | FIXED, dd4ab353, `check:email-auth` | `delete` | red: 200, not `409 handle-taken` | 20261227-012615-170032-mutant-held-2.log |
+| P2-5, seeded loop | FIXED, dd4ab353, `check:email-auth` | `normalizeEmail: seeded`, 20,000 inputs | red: an output that is not its own normal form | 20261227-012531-169888-mutant-norm.log |
+
+- The P2-5 bug lowercases before NFKC and lets `LOCAL_PART` match capitals. The old table stays green with it (20261227-012531-169890-mutant-norm-old-check.log).
+- That the old check stays green with the P2-1 to P2-4 bugs is the checker's result. I did not rerun it.
+- The P2-3 and P2-4 bugs leave an unused name, so `tsc -p worker` stops them first. Those two runs, and the P2-1 rerun, skipped `tsc`.
+- Clean code: `check:email-auth` exit 0, 23 cases (20261227-012615-170034-email-auth-final.log). `npm run build` exit 0 (20261227-012531-169891-build.log). ESLint on the file exit 0.
+- `mail-hangs` runs beside the other cases. The whole check took 31 s.
+- Prevention is level 4, assertions in the PR's own check. A structure or type change would have meant editing product code that is right.
+- The three P3 nits were left alone, as the brief says to touch nothing else.
+- Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-email-auth-worker-fix_20261227-012140/tool-logs/`. Everything below this section is from the first cook.
+
 ## Needs a decision
 
 - **`check:account-delete` is not a real npm script, and its screen case is stale.** The PLAN names it, but only `scripts/check-account-delete.ts` exists, so verify and CI never run it. `check:one-copy` already prints a WATCH line about this.

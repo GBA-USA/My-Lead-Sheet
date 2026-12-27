@@ -293,7 +293,7 @@ async function screenProof() {
   let apiBase = "";
   const site = await openSite(root, "check-account-delete", () => apiBase);
   const origin = site.origin.replace("127.0.0.1", "localhost");
-  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost" });
+  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", ACCOUNT_REQUIRED: "" });
   apiBase = base;
   const js = JSON.stringify;
   const until = async (expression: string, what: string, ms = 15000) => {

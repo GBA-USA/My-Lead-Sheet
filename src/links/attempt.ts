@@ -20,9 +20,10 @@ const ASK_AGAIN_MS = 1000;
 /** The direct try starts by now even if the stand-in has no clock yet. */
 const DIAL_BY_MS = 2500;
 /** Once it has one, this long for the screen to leave Syncing before the try may hold the page still. */
-const DIAL_AFTER_MS = 250;
-/** Pings sent to a page that stands still all come back late together, so no more than this wait for an answer at once. */
+const DIAL_AFTER_MS = 100;
+/** Pings sent to a page that stands still all come back late together, so no more than this go out in a second with no answer. */
 const PINGS_OUT = 3;
+const PING_OUT_MS = 1000;
 
 export interface LinkOptions {
   room: RoomLine;
@@ -48,15 +49,6 @@ export interface GigLinks {
   /** On the leader's phone, one link per follower and route. */
   followers(): Link[];
   close(): void;
-}
-
-/** Sent just before a dial, so the leader's page makes its first connection while the follower's does, and not after it. */
-const HEADS_UP = "heads-up";
-let warm = false;
-function warmUp() {
-  if (warm) return;
-  warm = true;
-  new RTCPeerConnection().close();
 }
 
 const rank = (route: LinkRoute) => ROUTES.indexOf(route);
@@ -138,16 +130,18 @@ export function linkToLeader(options: LinkOptions): GigLinks {
   function startPings(link: WiredLink) {
     let burst = BURST.pings;
     let heard = localNow();
-    let out = 0;
+    let out: number[] = [];
     const tick = () => {
       pingTimer = stopTimer(pingTimer);
       if (link !== carrying() || link.state !== "open") return;
       if (localNow() - heard > LOST_AFTER_MS) return link.end(LINK_LOST);
-      if (out >= PINGS_OUT) return void (pingTimer = setTimeout(tick, BURST.everyMs));
-      out += 1;
+      const sent = localNow();
+      out = out.filter((at) => sent - at < PING_OUT_MS);
+      if (out.length >= PINGS_OUT) return void (pingTimer = setTimeout(tick, BURST.everyMs));
+      out.push(sent);
       link.ping().then(
         (ping) => {
-          out -= 1;
+          out = out.filter((at) => at !== sent);
           if (link !== carrying()) return;
           heard = localNow();
           take(ping);
@@ -164,7 +158,7 @@ export function linkToLeader(options: LinkOptions): GigLinks {
           }
           changed();
         },
-        () => (out -= 1),
+        () => {},
       );
       pingTimer = setTimeout(tick, burst-- > 0 ? BURST.everyMs : PING_EVERY_MS[link.route]);
     };
@@ -295,7 +289,6 @@ export function linkToLeader(options: LinkOptions): GigLinks {
    */
   function dial(now: Try) {
     const { to } = now;
-    room.send({ kind: "intro", to, body: { a: HEADS_UP } });
     const peer = dialPeer(crypto.randomUUID(), rows, (intro) => room.send({ kind: "intro", to, body: intro }));
     now.peer = peer;
     peer.link.onState((state) => {
@@ -352,7 +345,6 @@ export function linkToLeader(options: LinkOptions): GigLinks {
   }
 
   function answer(from: string, intro: Intro) {
-    if (intro.a === HEADS_UP) return warmUp();
     const entry = follower(from);
     if (intro.sdp && entry.peer?.a !== intro.a) {
       entry.peer?.link.close();

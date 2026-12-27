@@ -3,7 +3,8 @@
  * play a live gig through the real Worker: Lee leads, and Mo, then Kit, follow.
  *
  * - T  the top bar names position, key and BPM, whole, at 360, 390, 768, 1024 and 1280 px, for the leader and a member.
- * - S  a member with no direct path to the leader leaves Syncing in under 3 s, on a clock of 8 pings as before.
+ * - S  a member with no direct path to the leader leaves Syncing in under 3 s, on a clock of 8 pings as before,
+ *      and 8 pings taken while a page stood still are not yet a clock.
  * - D  the beat dot follows the shared click on both phones: on from Count in, off on Stop and on a song change, and
  *      never drawn while the Beat dot setting is off.
  * - R  a reload while the band is on song 3, and a phone that opens the gig fresh, never draw song 1.
@@ -18,6 +19,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { addPing, bandNow, confidence, newClock, type BandMs, type Clock, type LocalMs } from "../src/band-time.ts";
 import { passwordKey } from "../src/password.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
@@ -291,6 +293,19 @@ async function joinGig(phone: Phone) {
 }
 
 await member.evaluate(`sessionStorage.setItem("noDirect", "1")`);
+await check("S3 pings taken while a page stood still give no clock until 8 of them agree", async () => {
+  // Band time is this phone's time plus 5000. A reply that waited 0.5 to 1.2 s in a page that stood still is stamped late.
+  const ping = (clock: Clock, at: number, wait: number) => addPing(clock, { t0: at as LocalMs, t1: (at + 10 + wait) as LocalMs, band: (at + 5005 + wait) as BandMs }, null);
+  let clock = newClock();
+  for (let i = 0; i < 8; i += 1) clock = ping(clock, i * 100, i < 4 ? 0 : 1200 - i * 100);
+  assert.equal(confidence(clock, 1_300 as LocalMs), "syncing", "8 pings that disagree are not a clock");
+  for (let i = 8; i < 12; i += 1) clock = ping(clock, 1_300 + i * 100, 0);
+  assert.equal(confidence(clock, 2_500 as LocalMs), "synced", "8 that agree are");
+  const off = bandNow(clock, 2_500 as LocalMs)! - 7_500;
+  assert.ok(Math.abs(off) < 1, `the clock is ${off.toFixed(1)} ms off`);
+  return `then ${Math.abs(off).toFixed(1)} ms off`;
+});
+
 await check("S1 a member with no direct path to the leader leaves Syncing in under 3 s", async () => {
   const took = await joinGig(member);
   assert.ok(took.syncing < SYNC_MS, `Syncing lasted ${took.syncing} ms, ${took.ms} ms from the tap`);

@@ -18,7 +18,7 @@ export const LOST_AFTER_MS = 10_000;
 /** A beat between losing a link and asking the room again, so a room that refuses fast is not asked in a tight loop. */
 const ASK_AGAIN_MS = 1000;
 /** The direct try starts by now even if the stand-in has no clock yet. */
-const DIAL_BY_MS = 2500;
+const DIAL_BY_MS = 1500;
 /** Once it has one, this long for the screen to leave Syncing before the try may hold the page still. */
 const DIAL_AFTER_MS = 100;
 /** Pings sent to a page that stands still all come back late together, so no more than this go out in a second with no answer. */

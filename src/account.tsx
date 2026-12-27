@@ -839,6 +839,7 @@ export function AccountSheet({
   );
   const handleField = (label: string) => <Field label={label} autoCapitalize="none" autoComplete="username" value={handle} onChange={setHandle} />;
 
+  // eslint-disable-next-line react-hooks/refs -- run, go and signedIn read refs, and the email screens call them only from taps and submits
   const mailed = config.mail?.emailParts({ account, invite, step, busy, name, handle, setHandle, mail, setMail, run, go, setStep, signedIn, newPasswordOk });
 
   const screens: Record<Exclude<Step["name"], EmailStep>, Screen> = {

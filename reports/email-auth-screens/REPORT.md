@@ -1,0 +1,113 @@
+## HANDOFF
+GOAL: On a server that sends mail, the sign-in sheet gains email sign-up, sign-in by email or @name, the code step, forgot, reset, and add or change an email. On any other server it is today's sheet, word for word.
+DECIDED: Model claude-opus-5-6. after=email-auth-reset. Build PLAN 5 as written. Everything new shows only when `config.email` is true. Merge waits for the operator's review of the screenshots.
+REJECTED: a link landing screen; a changed label when mail is off; a second copy of `useEscape`, `FieldCounter` or `normalizeEmail`; a password or code kept on the phone.
+Ruled out: src/App.tsx, src/route.ts, src/settings.tsx, worker/, the running cooks' files, Bands files, existing checks, deploying, wrangler, any secret's value.
+DONE MEANS: every evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
+SOURCE: PLAN-email-auth.md in the cooks briefs folder, next to this brief (C:\Users\order\cooks\briefs\PLAN-email-auth.md on GBA, C:\Users\guard\cooks\briefs\PLAN-email-auth.md on CaptainAwesome; outside the repo, read only), sections 5, 6.3, 6.4.
+NEEDS TERRY: none beyond the screenshot review before merge named in DECIDED.
+Decisions locked: DECIDED and REJECTED above, and PLAN-email-auth.md sections 5, 6.3 and 6.4 as written.
+Context budget: 250K, reason: src/account.tsx is 1,100 lines.
+Changes: the sheet gains the screens of PLAN 5.1 on a mail-on server only.
+
+## Owned files
+src/account.tsx, new src/account-email.tsx, src/sign-in-methods.ts, src/account.css, src/data-kinds.ts (one phone entry), new scripts/check-email-screens.ts, scripts/verify.sh (AUTH_FAMILY), package.json (the `check:email-screens` line only).
+
+## Required test cases
+Every box of PLAN 6.3 by name. Measure the built JavaScript's gzip size at the branch point first.
+
+## Tests the reviewer will expect
+- UI widths 360/390/768/1024/1280, day and stage: `fits`, with screenshots at 390 and 1280.
+- Theme tokens, 44 px hit boxes, no gradients, glows, glassy panels or card stacks.
+- Bite proof: stop clearing the record on Sign out (`resume` red); remove Back from `reset` (`not-trapped` red).
+- Reruns: the eight named in PLAN 6.3.
+
+## Evidence checklist
+| Objective | One proof |
+|---|---|
+| each walk and state works in Chrome | the four `-walk` cases, `states` |
+| mail off is today's sheet | `mail-off` |
+| never trapped, invite finishes | `not-trapped` |
+| a reload resumes, a shared phone leaks nothing | `resume` |
+| fits five widths, two themes | `fits`, screenshots |
+| bundle within 8 KB gzip | both sizes |
+| no deploy, no secret read | tool-log grep |
+
+# Report: email-auth-screens, 2026-12-27
+
+On a server that sends mail, the sign-in sheet now offers email sign-up, sign-in by email or @name, the code step,
+forgot, reset, and add or change an email. On any other server it is today's sheet, word for word.
+Every check in the brief passes. Nothing was pushed, merged or deployed.
+**The merge waits for the operator's review of the 40 screenshots in `reports/email-auth-screens/screens/`.**
+
+## What changed
+
+- `src/account-email.tsx` (new): the email forms, the wait words, and the record that reopens the code screen after a reload.
+- `src/account.tsx`: the new steps and their wiring, all behind `config.email`. `src/sign-in-methods.ts`: the six calls and two fields.
+- `src/account.css`: two small rules, one for the code box and one so a long address wraps. No new color.
+- `src/data-kinds.ts`: the `leadSheetsEmailCode` entry. The record holds no password and no code.
+- `scripts/check-email-screens.ts` (new, 17 cases), its line in `package.json`, and its name in `AUTH_FAMILY` in `scripts/verify.sh`.
+
+## Bundle
+
+| | gzip bytes of the built .js files |
+|---|---|
+| Branch point 961c4085, measured before any edit | 372,954 |
+| This branch | 376,233 |
+| Growth | 3,279 (limit 8,192) |
+
+## Choices the plan left open
+
+- After a reload the typed name and password are gone, so **Send again** and **Use a different email** on a sign-up go back
+  to the name screen, with the address kept. For an add-an-email code, Send again goes back to that form. A reset is sent again directly.
+- An add-an-email code resumes when the player opens Settings, then Account. The sheet does not open by itself, because `src/App.tsx` was off limits.
+- A waiting band invite wins over a resumed add-an-email code, so the invite can finish.
+- A sign-out in another tab also clears the typed address and leaves the code screen. This had a red run first, then a fix.
+- With no signal and mail on, a sign-up or reset now says it can't reach the server, where the common-password list used to
+  fail with "Something went wrong". The mail-off words are unchanged.
+
+## For the operator
+
+- If the reply to **Confirm** is lost after the server made the account, trying again says the code is wrong. The account
+  exists, and signing in with that email and password works. The plan does not cover this case, and no check covers it.
+- The plan says the sheet is at most 560 px wide. The real limit in `src/account.css` is 420 px. I left it.
+
+## Not done, or done another way
+
+- `pstack:poteto-mode` could not be loaded. The Skill tool refused it in session 0, and it was not offered in session 2. The brief was done without it.
+- `package.json` has no `lint` script. ESLint run by hand on the changed files gives 5 `no-empty` errors in `src/account.tsx`, the same 5 as at the branch point.
+- The full `npm run verify` was not run, as CLAUDE.md says for Windows. CI Deep verify on Linux is still to come.
+- Real mail was never sent. Every mail went to the check's local mock server.
+- In the first full run on the final source, `fits` failed once: the check typed the new code before the reply to Send again
+  had arrived. The check now waits for that reply (commit aa836a29), and the next full run passed. No source changed.
+- The path jail logged one WOULD-BLOCK in session 2: a `node` script that read this run's transcripts for the deploy search.
+  It only read them. The search was redone with grep.
+- That first search found nothing because the transcripts are UTF-16. The search in the table decodes them, counts what it
+  read, and tests its own pattern. Its only hits are the search's own patterns and the check's made-up mail key.
+
+## EVIDENCE
+
+Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_email-auth-screens_20261227-083045/tool-logs/`.
+
+| Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
+|---|---|---|---|
+| Each walk and state works in Chrome | `check:email-screens` exit 0, 17 cases: `sign-up-walk`, `sign-in-walk`, `forgot-walk`, `add-email-walk`, five `states` cases | PASS | 20261227-090304-186565-email-screens-final.log |
+| Unit: resume rule, wait words | the two `unit` cases, same run | PASS | 20261227-090304-186565-email-screens-final.log |
+| Mail off is today's sheet | `mail-off` exit 0 on this branch, and exit 0 with the branch point's `account.tsx`, `account.css` and `sign-in-methods.ts`: one word list matches both | PASS | 20261227-091944-187377-restored-mail-off.log, 20261227-091735-187170-mail-off-branch-point.log |
+| Never trapped, invite finishes | `not-trapped` exit 0 | PASS | 20261227-091911-187334-restored-not-trapped.log |
+| A reload resumes, a shared phone leaks nothing | `resume` and `resume: a sign-out in another tab` exit 0 | PASS | 20261227-091816-187283-restored-resume.log |
+| Fits five widths, two themes | `fits`, 190 screens measured. 40 screenshots in `screens/` | PASS | 20261227-090304-186565-email-screens-final.log |
+| Operator's review of the screenshots | waits for a person, before merge | UNPROVEN | `reports/email-auth-screens/screens/` |
+| Bundle within 8 KB gzip | 372,954 before, 376,233 after | PASS | 20261227-083548-185863-gzip-baseline.log, 20261227-085915-186507-gzip-final.log |
+| Build | `npm run build` exit 0 | PASS | 20261227-085858-186478-build-final.log |
+| Bite proof: record kept on Sign out | `resume` red, exit 1 | PASS | 20261227-091608-186959-bite-A-resume.log |
+| Bite proof: `reset` without Back | `not-trapped` red, exit 1 | PASS | 20261227-091653-187060-bite-B-not-trapped.log |
+| `check:password` | exit 0 | PASS | 20261227-090638-186603-rerun-password.log |
+| `check:ux-shell-settings` | exit 0 | PASS | 20261227-090804-186641-rerun-ux-shell-settings.log |
+| `check:account-signout-handles` | exit 0 | PASS | 20261227-090855-186671-rerun-account-signout-handles.log |
+| `check:ux-invite-links` | exit 0 | PASS | 20261227-090947-186701-rerun-ux-invite-links.log |
+| `check:signin-wall` | exit 0, 23 of 23 | PASS | 20261227-091101-186731-rerun-signin-wall.log |
+| `check:privacy` | exit 0 | PASS | 20261227-091421-186764-rerun-privacy.log |
+| `check:one-copy` | exit 0 | PASS | 20261227-091439-186795-rerun-one-copy.log |
+| `check:a11y-basics` | exit 0 | PASS | 20261227-091441-186825-rerun-a11y-basics.log |
+| No deploy, no secret read | grep of every shell command and file path in all three sessions | PASS | 20261227-092042-187428-no-deploy-no-secret.log |

@@ -1,0 +1,20 @@
+email-auth-screens: bite proofs, 2026-12-27. Each edit was made in the worktree, run, and restored with git checkout.
+
+A. Stop clearing the record on Sign out
+   Edit:     removed "forgetEmail();" from signedOutHere in src/account.tsx
+   Command:  ONLY=resume npm run check:email-screens
+   Broken:   exit 1  FAIL resume: Sign out with a code still out leaves no record
+             tool-logs/20261227-091608-186959-bite-A-resume.log
+   Restored: exit 0  tool-logs/20261227-091816-187283-restored-resume.log
+
+B. Remove Back from reset
+   Edit:     the last button of CodeForm in src/account-email.tsx drawn only for the 6-digit screen
+   Command:  ONLY=not-trapped npm run check:email-screens
+   Broken:   exit 1  FAIL not-trapped: timed out waiting for a Back button to tap (saw reset: Set a new password ...)
+             tool-logs/20261227-091653-187060-bite-B-not-trapped.log
+   Restored: exit 0  tool-logs/20261227-091911-187334-restored-not-trapped.log
+
+C. A sign-out in another tab takes the typed address along (found and fixed in session 1)
+   Command:  ONLY="resume: a sign-out in another tab" npm run check:email-screens
+   Before:   exit 1  tool-logs/20261227-085659-186319-resume-other-tab-before.log
+   After:    exit 0  tool-logs/20261227-085805-186413-resume-other-tab-after.log

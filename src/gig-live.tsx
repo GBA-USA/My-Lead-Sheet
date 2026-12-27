@@ -10,7 +10,7 @@ import { atPassEnd, downloadPack, packToShow, type GigPack } from "./gig-pack";
 import type { GigList, GigPlan } from "./gig-plan-model";
 import { useGigPosition, type GigPosition } from "./gig-position";
 import { latest, position as positionAt } from "./gig-state";
-import { asLineupAsks, useAdmitted, useGigPack, useLate, type LineupAsk } from "./gig-view";
+import { asLineupAsks, useAdmitted, useGigPack, useGigScreens, type LineupAsk } from "./gig-view";
 import {
   CLICK_ANSWERS,
   CLICK_QUESTION,
@@ -737,7 +737,7 @@ export function GigStrip({ strip, sleepy, error = null, on }: { strip: Strip; sl
 /** The strip as App mounts it, with the click question under it the first time and the leader's hand-off for anyone who asked. */
 export function LiveGigStrip({ live }: { live: Live }) {
   const { strip, joined } = live;
-  const screens = useLate(live.lineupAsks.length > 0);
+  const { screens } = useGigScreens(live.lineupAsks.length > 0);
   if (!strip) return null;
   const view = joined?.session.view();
   const state = view?.state;

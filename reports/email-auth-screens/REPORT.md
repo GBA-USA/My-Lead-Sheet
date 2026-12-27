@@ -71,6 +71,9 @@ Every check in the brief passes. Nothing was pushed, merged or deployed.
 - If the reply to **Confirm** is lost after the server made the account, trying again says the code is wrong. The account
   exists, and signing in with that email and password works. The plan does not cover this case, and no check covers it.
 - The plan says the sheet is at most 560 px wide. The real limit in `src/account.css` is 420 px. I left it.
+- `lint:report` still says "format: 4 files differ": `package.json`, `src/account.tsx`, `src/data-kinds.ts`, `src/sign-in-methods.ts`. All 4 differed
+  before this branch. Getting to 0 means reformatting all of `package.json` and `src/data-kinds.ts`, and the brief allows one line and one entry
+  there. I kept to the brief. If you want them formatted, a separate change is safer, because other cooks add lines to `package.json` too.
 
 ## Not done, or done another way
 

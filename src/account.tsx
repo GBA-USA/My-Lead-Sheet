@@ -559,6 +559,14 @@ export function AccountSheet({
   const [name, setName] = useState("");
   const [handle, setHandle] = useState("");
   const [email, setEmail] = useState("");
+  // A typed address is for the account that typed it. When that account leaves or changes, here or in another tab, the address goes too.
+  const holder = account?.userId ?? null;
+  const [emailFor, setEmailFor] = useState(holder);
+  if (emailFor !== holder) {
+    setEmailFor(holder);
+    setEmail("");
+    if (chosen.name === "add-email") setStep(account ? { name: "account" } : { name: "start" });
+  }
   const [secret, setSecret] = useState("");
   const [current, setCurrent] = useState("");
   const [config, setConfig] = useState<AuthConfig>({ google: false, password: false });

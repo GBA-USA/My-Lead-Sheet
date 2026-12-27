@@ -575,6 +575,37 @@ try {
     assert.equal(await phone.record(), null, "and her record goes");
   });
 
+  await check("resume: a sign-out in another tab takes the address along", async () => {
+    await player("Oz Other", "ozother");
+    /** What this tab hears when another one signs out (src/storage.ts). That tab has cleared the phone already. */
+    const signedOutElsewhere = () =>
+      phone.evaluate(`(() => {
+        const oldValue = localStorage.getItem("leadSheetsSignedIn");
+        localStorage.removeItem("leadSheetsSignedIn");
+        localStorage.removeItem(${js(EMAIL_CODE_KEY)});
+        window.dispatchEvent(new StorageEvent("storage", { key: "leadSheetsSignedIn", oldValue, newValue: null, storageArea: localStorage }));
+      })()`);
+    for (const from of ["add-email", "email-code"]) {
+      await phone.fresh();
+      await phone.signIn("ozother");
+      await phone.inApp();
+      await phone.openAccount();
+      await tap("+ Add an email");
+      await type("Current password", PASSWORD);
+      await type("Email", "oz@example.com");
+      if (from === "email-code") await tap("Send code");
+      await atStep(from);
+      await signedOutElsewhere();
+      await atStep("start");
+      assert.ok(!(await phone.sheetText()).includes("oz@"), `from ${from}: no address on the sheet`);
+      await tap(CREATE);
+      await type(NAME_LABEL, "Next Person");
+      await tap("Sign up with email");
+      await atStep("make-password");
+      assert.equal(await phone.value("Email"), "", `from ${from}: the next person's email box is empty`);
+    }
+  });
+
   await check("states: sending, no signal, bad address", async () => {
     await phone.fresh();
     await phone.fillSignUp("Una Slow", "not an address");

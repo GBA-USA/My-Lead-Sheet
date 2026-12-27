@@ -141,7 +141,7 @@ const PAGE_NET = `(() => {
   window.__api = [];
   window.__rules = [];
   window.fetch = async (input, init) => {
-    const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+    const path = new URL(input instanceof Request ? input.url : input, location.href).pathname;
     if (path.startsWith("/api/")) __api.push(path);
     const at = __rules.findIndex((rule) => rule.path === path);
     if (at < 0) return real(input, init);
@@ -984,6 +984,13 @@ try {
       assert.ok((await phone.buttons()).includes("Try again"), "the wall offers Try again");
       await tap("Try again");
       await settle(500);
+      await says(OFFLINE);
+      // When the site publishes another version, this page's files are gone for good, so it reloads onto that one.
+      await phone.rule({ path: "/build.json", kind: "answer", status: 200, body: { id: "another-build" } });
+      await phone.evaluate(`void (window.__old = true)`);
+      await tap("Try again");
+      await until(`!window.__old && !!document.querySelector(".app")`, "the page to reload onto the published version");
+      await atStep("start");
       await says(OFFLINE);
       await blocked([]);
       await tap("Try again");

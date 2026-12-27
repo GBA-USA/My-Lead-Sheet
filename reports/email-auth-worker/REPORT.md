@@ -23,6 +23,10 @@ All code is in 0a437a09, and every result below is from that commit unless it sa
   - I did not fix or register it: the script and any second package.json line are outside this brief. It needs either a yes to that edit or a waiver of this rerun.
 - **Before this goes live,** `RESEND_API_KEY` must be set and the domain in `MAIL_FROM` verified at Resend. Until then the config says `email: false` and nothing changes for players.
 
+## Open failures
+
+- **`check:account-delete` was waived for this cook by CoS (Dec 27 2026, 12:15 AM ET).** It is not an npm script, and its screen case is just as red at the branch point 34432a8c; its 4 API cases pass, `check:email-auth` covers the `account_emails` delete, and a later cook fixes the script.
+
 ## Where it differs from the PLAN, or the PLAN is silent
 
 - **User-Agent header.** Resend's docs say a request without one gets 403. `mailer` sends `rooms-worker/1.0`, and the mock refuses a request without one. With the header removed, the local Worker's mail got that 403.

@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { createEmailTables, EMAIL_ROUTES } from "./auth-email";
 import { codeLanding, CODE_ROUTES, createCodeTables, LANDING_PATH, syncCodeLive } from "./codes";
 import { ACCOUNT_ROUTES, authorizeRoom, closeRooms, createAccountTables } from "./directory-account";
 import { currentGuest, handleDirectoryRequest } from "./directory-http";
@@ -15,7 +16,7 @@ import { SHARE_ROUTES } from "./shares";
 import { accountScope, addDay, bump, capsFor, countOf, decide, GLOBAL_SCOPE, minuteBucket, oldestKeptDay, type TrafficKind } from "./usage-limits";
 
 /** Every API route the Directory serves. Exported so check:guest-identity can sweep each one with a guest cookie. */
-export const ROUTES = { ...ACCOUNT_ROUTES, ...CODE_ROUTES, ...FRIEND_ROUTES, ...BAND_ROUTES, ...LIBRARY_ROUTES, ...GIG_ROUTES, ...CHAT_ROUTES, ...EXPORT_ROUTES, ...NOTE_ROUTES, ...GUEST_ROUTES, ...SHARE_ROUTES };
+export const ROUTES = { ...ACCOUNT_ROUTES, ...EMAIL_ROUTES, ...CODE_ROUTES, ...FRIEND_ROUTES, ...BAND_ROUTES, ...LIBRARY_ROUTES, ...GIG_ROUTES, ...CHAT_ROUTES, ...EXPORT_ROUTES, ...NOTE_ROUTES, ...GUEST_ROUTES, ...SHARE_ROUTES };
 
 type DayRow = { day: string; connects: number; messages: number; backups: number; bytes: number; busy: number };
 type Gate = { status: "ok" } | { status: "paused" } | { status: "busy"; retryAfter: number };
@@ -24,6 +25,7 @@ export class Directory extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     createAccountTables(ctx.storage.sql);
+    createEmailTables(ctx.storage.sql);
     createCodeTables(ctx.storage.sql);
     createFriendTables(ctx.storage.sql);
     createBandIndex(ctx.storage.sql);

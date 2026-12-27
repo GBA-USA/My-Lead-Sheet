@@ -67,6 +67,9 @@ export async function deleteAccount(c: Context): Promise<Reply> {
     c.sql.exec(`DELETE FROM backup_codes WHERE user_id = ?`, current.user_id);
     c.sql.exec(`DELETE FROM google_logins WHERE user_id = ?`, current.user_id);
     c.sql.exec(`DELETE FROM passwords WHERE user_id = ?`, current.user_id);
+    // The address is free at once, unlike the @name: only someone who can read its mail can confirm it.
+    c.sql.exec(`DELETE FROM email_codes WHERE user_id = ?1 OR email IN (SELECT email FROM account_emails WHERE user_id = ?1)`, current.user_id);
+    c.sql.exec(`DELETE FROM account_emails WHERE user_id = ?`, current.user_id);
     c.sql.exec(`DELETE FROM challenges WHERE user_id = ?`, current.user_id);
     c.sql.exec(`DELETE FROM users WHERE user_id = ?`, current.user_id);
     c.sql.exec(`DELETE FROM revoked_sessions WHERE user_id = ?`, current.user_id);

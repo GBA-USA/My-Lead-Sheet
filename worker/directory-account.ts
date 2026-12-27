@@ -1,10 +1,12 @@
+import { signInName, type SignInName } from "../src/email";
 import { handleFromName, normalizeHandle, reservedHandle } from "../src/handle";
 import { authorizeUrl, googleClient, identityFromCode, type GoogleClient } from "./auth-google";
-import { bytesField, counterKey, hasPepper, KEY_BYTES, keyMac, longestWait, madeUpSalt, passwordSecrets, proofProblem, readProof, recordMiss, refuseProof, SALT_BYTES, sameText, type Counter, type PasswordSecrets } from "./auth-password";
+import { addressCounter, bytesField, counterKey, hasPepper, KEY_BYTES, keyMac, longestWait, madeUpSalt, passwordSecrets, proofProblem, readProof, recordMiss, refuseProof, SALT_BYTES, sameText, type Counter, type PasswordSecrets } from "./auth-password";
 import { clientChallenge, creationOptions, relyingParty, requestOptions, verifyAssertion, verifyRegistration, type Ceremony } from "./auth-passkey";
 import { fromBase64Url, randomBytes, toBase64Url } from "./bytes";
 import type { Env } from "./index";
 import { currentUser, signedIn, userById, type Context, type Reply, type Route, type User } from "./directory-http";
+import { mailReady } from "./mail";
 import { dropHidden, Refused } from "./refused";
 import { cookieValue, sessionKey } from "./session";
 import { deleteAccount, heldHandle, handlesInUse } from "./account-delete";
@@ -64,6 +66,11 @@ const SCHEMA = [
     key_mac TEXT NOT NULL,
     created_at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS account_emails (
+    user_id TEXT PRIMARY KEY REFERENCES users (user_id),
+    email TEXT NOT NULL UNIQUE,
+    verified_at INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS password_misses (
     counter TEXT NOT NULL,
     at INTEGER NOT NULL
@@ -102,7 +109,7 @@ const PREVIEW_NAME = "Band member";
 
 const crockford = (bytes: Uint8Array) => Array.from(bytes, (byte) => CROCKFORD[byte & 31]).join("");
 
-function ulid(now: number): string {
+export function ulid(now: number): string {
   let time = "";
   for (let rest = now, index = 0; index < 10; index += 1, rest = Math.floor(rest / 32)) time = CROCKFORD[rest % 32] + time;
   return time + crockford(randomBytes(16));
@@ -128,7 +135,7 @@ export function displayName(value: unknown): string {
  * A free lowercase @handle from the display name: "Sam Rivera" becomes samrivera, then samrivera2 on a clash. A name held after account delete is taken
  * until the hold ends, and a reserved one (src/handle.ts) is never free, so "Admin" becomes admin2.
  */
-function freeHandle(sql: SqlStorage, name: string, now: number): string {
+export function freeHandle(sql: SqlStorage, name: string, now: number): string {
   const base = handleFromName(name) || "player";
   const taken = handlesInUse(sql, base, now);
   for (let n = 1; ; n += 1) {
@@ -149,7 +156,7 @@ function previewHandle(sql: SqlStorage, now: number): string {
 }
 
 /** A username someone picks with a password: their public @name, 3 to 20 of a-z and 0-9 (anything not a string reads as ""), and not a reserved one. */
-function pickedHandle(value: unknown): string {
+export function pickedHandle(value: unknown): string {
   const handle = normalizeHandle(value);
   if (!/^[a-z0-9]{3,20}$/.test(handle)) throw new Refused("bad-handle");
   if (reservedHandle(handle)) throw new Refused("handle-reserved");
@@ -187,11 +194,13 @@ function removeWay(c: Context, kind: WayKind): Reply {
   return { body: { account: accountView(c.sql, user) } };
 }
 
-function accountView(sql: SqlStorage, user: User) {
-  return { userId: user.user_id, handle: user.handle, displayName: user.display_name, ways: ways(sql, user.user_id) };
+/** The account as its signed-in owner sees it. Nobody else is ever sent the `email`. */
+export function accountView(sql: SqlStorage, user: User) {
+  const email = sql.exec<{ email: string }>(`SELECT email FROM account_emails WHERE user_id = ?`, user.user_id).toArray()[0]?.email ?? null;
+  return { userId: user.user_id, handle: user.handle, displayName: user.display_name, email, ways: ways(sql, user.user_id) };
 }
 
-function insertUser(c: Context, userId: string, name: string, handle = freeHandle(c.sql, name, c.now)): User {
+export function insertUser(c: Context, userId: string, name: string, handle = freeHandle(c.sql, name, c.now)): User {
   c.sql.exec(`INSERT INTO users (user_id, handle, display_name, created_at, session_version) VALUES (?, ?, ?, ?, 1)`, userId, handle, name, c.now);
   return userById(c.sql, userId);
 }
@@ -239,12 +248,12 @@ function takeChallenge(sql: SqlStorage, clientDataJSON: Uint8Array, ceremony: Ce
 }
 
 /** The phone's password result as sent: `salt` (16 bytes it picked) and `key` (its 32-byte PBKDF2 output). */
-async function passwordFields(c: Context, secrets: PasswordSecrets) {
+export async function passwordFields(c: Context, secrets: PasswordSecrets) {
   const salt = toBase64Url(bytesField(c.body, "salt", SALT_BYTES));
   return { salt, mac: await keyMac(secrets, bytesField(c.body, "key", KEY_BYTES)) };
 }
 
-function storePassword(c: Context, userId: string, password: { salt: string; mac: string }) {
+export function storePassword(c: Context, userId: string, password: { salt: string; mac: string }) {
   c.sql.exec(
     `INSERT INTO passwords (user_id, salt, key_mac, created_at) VALUES (?, ?, ?, ?)
      ON CONFLICT (user_id) DO UPDATE SET salt = excluded.salt, key_mac = excluded.key_mac`,
@@ -298,15 +307,26 @@ async function finishGoogle(c: Context, flow: ChallengeRow, state: string, code:
   return { googleReturn: "new", signIn: user };
 }
 
-/**
- * The wait counters for one try: the typed @name, and the network address when Cloudflare gives one.
- * Without an address there is no address counter, so one caller can never hold up everyone.
- */
-async function passwordCounters(c: Context, secrets: PasswordSecrets, handle: string): Promise<{ name: Counter; all: Counter[] }> {
-  const name = { key: await counterKey(secrets, "name", handle), rule: secrets.forName };
-  const address = c.request.headers.get("CF-Connecting-IP");
-  return { name, all: address ? [name, { key: await counterKey(secrets, "address", address), rule: secrets.forAddress }] : [name] };
+/** The password row of the account a typed sign-in name belongs to. One indexed lookup for an email or an @name, found or not. */
+function passwordOwner(sql: SqlStorage, typed: SignInName) {
+  type Owner = { user_id: string; salt: string; key_mac: string };
+  const found =
+    typed.kind === "email"
+      ? sql.exec<Owner>(`SELECT p.user_id, p.salt, p.key_mac FROM account_emails e JOIN passwords p ON p.user_id = e.user_id WHERE e.email = ?`, typed.email)
+      : sql.exec<Owner>(`SELECT p.user_id, p.salt, p.key_mac FROM users u JOIN passwords p ON p.user_id = u.user_id WHERE u.handle = ?`, typed.handle);
+  return found.toArray()[0];
 }
+
+/**
+ * The wait counters for one try: the name as typed, an email or an @name, and the network address. An account's two names
+ * wait apart: a wait they shared would tell a stranger that an email and an @name are one account.
+ */
+async function passwordCounters(c: Context, secrets: PasswordSecrets, typed: string): Promise<{ name: Counter; all: Counter[] }> {
+  const name = { key: await counterKey(secrets, "name", typed), rule: secrets.forName };
+  return { name, all: [name, ...(await addressCounter(c, secrets))] };
+}
+
+const typedText = (typed: SignInName) => (typed.kind === "email" ? typed.email : typed.handle);
 
 function credentialId(body: Record<string, unknown>): string {
   if (typeof body.id !== "string" || !fromBase64Url(body.id)) throw new Refused("bad-request");
@@ -410,7 +430,7 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
   },
 
   async "GET /api/auth/config"(c) {
-    return { body: { google: googleClient(c.env) !== null, password: hasPepper(c.env), accountRequired: accountRequired(c.env), ...(previewOpen(c.env) ? { previewOpen: true } : {}) } };
+    return { body: { google: googleClient(c.env) !== null, password: hasPepper(c.env), email: mailReady(c.env), accountRequired: accountRequired(c.env), ...(previewOpen(c.env) ? { previewOpen: true } : {}) } };
   },
 
   async "POST /api/preview-enter"(c) {
@@ -449,10 +469,9 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
 
   async "POST /api/auth/password/salt"(c) {
     const secrets = await passwordSecrets(c.env);
-    const handle = normalizeHandle(c.body.handle);
-    const madeUp = await madeUpSalt(secrets, handle);
-    const stored = c.sql.exec<{ salt: string }>(`SELECT p.salt FROM passwords p JOIN users u ON u.user_id = p.user_id WHERE u.handle = ?`, handle).toArray()[0];
-    return { body: { salt: stored?.salt ?? madeUp } };
+    const typed = signInName(c.body.handle);
+    const madeUp = await madeUpSalt(secrets, typedText(typed));
+    return { body: { salt: passwordOwner(c.sql, typed)?.salt ?? madeUp } };
   },
 
   async "POST /api/auth/password/create"(c) {
@@ -472,14 +491,14 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
 
   async "POST /api/auth/password/sign-in"(c) {
     const secrets = await passwordSecrets(c.env);
-    const handle = normalizeHandle(c.body.handle);
+    const typed = signInName(c.body.handle);
     const mac = await keyMac(secrets, bytesField(c.body, "key", KEY_BYTES));
-    const counters = await passwordCounters(c, secrets, handle);
-    // The address counter runs first. The @name's wait never blocks the right password, so wrong tries by someone
+    const counters = await passwordCounters(c, secrets, typedText(typed));
+    // The address counter runs first. The typed name's wait never blocks the right password, so wrong tries by someone
     // else cannot lock the owner out; a wrong try during that wait is refused `wait` and still counts.
     const addressWait = longestWait(c, counters.all.filter((counter) => counter !== counters.name));
     if (addressWait > 0) throw new Refused("wait", 429, { waitMs: addressWait });
-    const found = c.sql.exec<User & { key_mac: string }>(`SELECT u.*, p.key_mac FROM users u JOIN passwords p ON p.user_id = u.user_id WHERE u.handle = ?`, handle).toArray()[0];
+    const found = passwordOwner(c.sql, typed);
     if (!found || !sameText(found.key_mac, mac)) {
       const waiting = longestWait(c, [counters.name]);
       const started = recordMiss(c, secrets, counters.all);
@@ -487,7 +506,7 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
       throw new Refused("wrong-password", 401, started > 0 ? { waitMs: started } : {});
     }
     c.sql.exec(`DELETE FROM password_misses WHERE counter = ?`, counters.name.key);
-    const { key_mac: _, ...user } = found;
+    const user = userById(c.sql, found.user_id);
     return { body: { account: accountView(c.sql, user) }, signIn: user };
   },
 

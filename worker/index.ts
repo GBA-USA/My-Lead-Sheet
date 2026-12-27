@@ -25,6 +25,12 @@ export interface Env {
   PASSWORD_PEPPER?: string;
   PASSWORD_MINUTE_MS?: string;
   CODE_MINUTE_MS?: string;
+  /** The mail service's key (a secret), the sender, and where the service takes a mail. With any one missing no mail is sent and sign-up by email is off. */
+  RESEND_API_KEY?: string;
+  MAIL_FROM?: string;
+  MAIL_API_URL?: string;
+  /** One minute of a mailed code and its limits, in ms, for checks only. Never set in worker/wrangler.jsonc. */
+  EMAIL_MINUTE_MS?: string;
   /** One day of a guest pass, in ms, for checks only. Unset means 24 hours; never set in worker/wrangler.jsonc. */
   GUEST_DAY_MS?: string;
   PREVIEW_OPEN_ACCESS?: string;

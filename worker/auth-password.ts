@@ -53,7 +53,7 @@ export const keyMac = async (secrets: PasswordSecrets, key: Uint8Array) => toBas
 export const madeUpSalt = async (secrets: PasswordSecrets, handle: string) => toBase64Url((await mac(secrets.pepper, utf8(`salt:${handle}`))).slice(0, SALT_BYTES));
 
 /** The key a wait counter is stored under, so a typed @name or a network address is never kept as written. */
-export const counterKey = async (secrets: PasswordSecrets, kind: "name" | "address", value: string) => toBase64Url(await mac(secrets.pepper, utf8(`${kind}:${value}`)));
+export const counterKey = async (secrets: PasswordSecrets, kind: "name" | "address" | "mail" | "mail-address", value: string) => toBase64Url(await mac(secrets.pepper, utf8(`${kind}:${value}`)));
 
 export function sameText(a: string, b: string): boolean {
   let diff = a.length ^ b.length;
@@ -70,6 +70,12 @@ export function bytesField(source: unknown, name: string, length?: number): Uint
 }
 
 export type Counter = { key: string; rule: WaitRule };
+
+/** The wrong-try counter of the caller's network address. None when Cloudflare gives no address, so one caller can never hold up everyone. */
+export async function addressCounter(c: Context, secrets: PasswordSecrets): Promise<Counter[]> {
+  const address = c.request.headers.get("CF-Connecting-IP");
+  return address ? [{ key: await counterKey(secrets, "address", address), rule: secrets.forAddress }] : [];
+}
 
 /** How long a counter must still wait, from its latest wrong try and how many came in the rule's window before it. */
 function waitLeft(sql: SqlStorage, counter: string, rule: WaitRule, now: number): number {

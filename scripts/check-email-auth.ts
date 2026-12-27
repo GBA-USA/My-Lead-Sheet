@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -125,6 +127,31 @@ await check("normalizeEmail", () => {
   }
 });
 
+await check("normalizeEmail: seeded", () => {
+  let seed = 20261227;
+  const random = (below: number) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor((seed / 2 ** 32) * below);
+  };
+  // With letters NFKC turns into capitals (\u2122 is "TM"), into "@" or "/", or into nothing an address may hold.
+  const alphabet = [..."abzAZ019.@@+-_'%\"<>, \t\n\0\u200B\u00AD\uFF20\uFF21\u00A0\u212A\u0130\u2100\u2122\uFE6B\u3002\u00DF"];
+  let accepted = 0;
+  for (let n = 0; n < 20_000; n += 1) {
+    const drawn = Array.from({ length: 1 + random(14) }, () => alphabet[random(alphabet.length)]).join("");
+    const typed = n % 2 ? `${drawn}@ex${drawn.slice(0, 2)}.com` : drawn;
+    const email = code.normalizeEmail(typed);
+    if (!email) continue;
+    accepted += 1;
+    const from = `${JSON.stringify(typed)} gave ${JSON.stringify(email)}`;
+    assert.equal(code.normalizeEmail(email), email, `${from}, which is its own normal form`);
+    assert.equal(code.normalizeEmail(` ${email.toUpperCase()} `), email, `${from}, in any capitals and with spaces around it`);
+    assert.match(email, /^[!-?A-~]+@[!-?A-~]+$/, `${from}, printable ASCII with one @`);
+    assert.doesNotMatch(email, /[<>",]/, `${from}, with nothing that could add a second address`);
+    assert.deepEqual(code.signInName(email), { kind: "email", email }, `${from}, which signs in as an email`);
+  }
+  assert.ok(accepted >= 200, `${accepted} of 20,000 inputs were addresses`);
+});
+
 await check("signInName", () => {
   assert.deepEqual(code.signInName("@Pat"), { kind: "handle", handle: "pat" });
   assert.deepEqual(code.signInName("pat"), { kind: "handle", handle: "pat" });
@@ -204,6 +231,27 @@ await check("mails", async () => {
   );
 });
 
+// Not awaited here: the give-up takes 15 seconds, so it runs beside the cases below.
+const hanging = check("mail-hangs", async () => {
+  let reached = 0;
+  const silent = createServer(() => (reached += 1));
+  await new Promise<void>((done) => silent.listen(0, "127.0.0.1", done));
+  const logged: unknown[][] = [];
+  const real = console.error;
+  console.error = (...args) => (args[0] === "mail-failed" ? logged.push(args) : real(...args));
+  try {
+    const url = `http://127.0.0.1:${(silent.address() as AddressInfo).port}/emails`;
+    const sending = code.mailer({ ...mailVars, MAIL_API_URL: url })!(code.confirmMail(MAIL_FROM, "a@app.test", "012345"));
+    const end = await Promise.race([sending.then(() => "gave up"), sleep(20_000).then(() => "still waiting")]);
+    assert.deepEqual([reached, end], [1, "gave up"], "20 seconds after asking a mail service that never answers");
+    assert.deepEqual(logged, [["mail-failed", "no-answer"]], "and it is logged");
+  } finally {
+    console.error = real;
+    silent.close();
+    silent.closeAllConnections();
+  }
+});
+
 const SECRETS = new Set<string>();
 const CODES = new Set<string>();
 const keep = (secret: string) => (SECRETS.add(secret), secret);
@@ -257,18 +305,18 @@ async function made(phone: Phone, who: Person) {
 
 const state = mkdtempSync(join(tmpdir(), "check-email-auth-"));
 type Row = Record<string, unknown>;
-/** Every saved row by table, over all the SQLite files the Worker wrote. */
-function savedTables(): Map<string, Row[]> {
+/** Every saved row by table, over all the SQLite files a Worker wrote. */
+function savedTables(folder = state): Map<string, Row[]> {
   const tables = new Map<string, Row[]>();
-  for (const file of (readdirSync(state, { recursive: true }) as string[]).filter((name) => name.endsWith(".sqlite"))) {
-    const db = new DatabaseSync(join(state, file), { readOnly: true });
+  for (const file of (readdirSync(folder, { recursive: true }) as string[]).filter((name) => name.endsWith(".sqlite"))) {
+    const db = new DatabaseSync(join(folder, file), { readOnly: true });
     for (const { name } of db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[])
       tables.set(name, [...(tables.get(name) ?? []), ...(db.prepare(`SELECT * FROM "${name}"`).all() as Row[])]);
     db.close();
   }
   return tables;
 }
-const saved = (table: string) => savedTables().get(table) ?? assert.fail(`no saved table ${table}`);
+const saved = (table: string, folder = state) => savedTables(folder).get(table) ?? assert.fail(`no saved table ${table}`);
 
 /** An account the sign-in case made, tried again once mail is turned off. */
 let madeByEmail: { who: Person; userId: string } | undefined;
@@ -589,6 +637,11 @@ try {
     );
     assert.equal(saved("email_codes").filter((row) => row.email === who.email).length, 0, "and any code for it");
     assert.deepEqual(answer(await signIn(phone(), who.email, who.key)), [401, "wrong-password"], "the address no longer signs in");
+    assert.deepEqual(
+      answer(await signUp(phone(), person("leaver", { email: "stranger@example.com" }))),
+      [409, "handle-taken"],
+      "the deleted @name is held, so sign-up says so before it mails a code",
+    );
     await sleep(MINUTE_MS + 50);
     const again = await confirm(phone(), await asked(phone(), person("leavertwo", { email: who.email }), 2));
     assert.deepEqual([again.status, again.body.account?.email], [200, who.email], "the same address signs up again, with no hold");
@@ -664,18 +717,43 @@ await check("stored-hashed", () => {
   );
 });
 
-await check("code-rules: expired", async () => {
-  const short = await startApi({ ...mailVars, EMAIL_MINUTE_MS: String(SHORT_MINUTE_MS) });
-  try {
-    const late = await asked(new OwnAddressPhone(short.base), person("latecomer"));
-    await sleep(15 * SHORT_MINUTE_MS + 50);
-    assert.deepEqual(answer(await confirm(new OwnAddressPhone(short.base), late)), WRONG_CODE, "a right code after its 15 minutes");
-    const intime = await asked(new OwnAddressPhone(short.base), person("latecomer"), 2);
-    assert.equal((await confirm(new OwnAddressPhone(short.base), intime)).status, 200, "a new one works");
-  } finally {
-    await short.worker.dispose();
-  }
-});
+const shortState = mkdtempSync(join(tmpdir(), "check-email-auth-short-"));
+const short = await startApi({ ...mailVars, EMAIL_MINUTE_MS: String(SHORT_MINUTE_MS) }, shortState);
+const shortPhone = () => new OwnAddressPhone(short.base);
+try {
+  await Promise.all([
+    check("code-rules: expired", async () => {
+      const waiting = () => saved("email_codes", shortState).map((row) => row.email);
+      const late = await asked(shortPhone(), person("latecomer"));
+      assert.ok(waiting().includes("latecomer@example.com"), "a sign-up waits in the saved file");
+      await sleep(15 * SHORT_MINUTE_MS + 50);
+      assert.deepEqual(answer(await confirm(shortPhone(), late)), WRONG_CODE, "a right code after its 15 minutes");
+      await asked(shortPhone(), person("nextcomer"));
+      const kept = waiting();
+      assert.ok(kept.includes("nextcomer@example.com"), "the next sign-up waits in its turn");
+      assert.ok(!kept.includes("latecomer@example.com"), `and the one that ran out is deleted (kept: ${kept.join(", ")})`);
+      const intime = await asked(shortPhone(), person("latecomer"), 2);
+      assert.equal((await confirm(shortPhone(), intime)).status, 200, "a new one works");
+    }),
+    check("limits: a day", async () => {
+      const hour = 60 * SHORT_MINUTE_MS;
+      let mailed = 0;
+      let waitMs = 0;
+      // Asks again after every wait of an hour or less, so only the day's limit can end it at 10.
+      for (let tries = 0; tries < 40 && mailed <= 10 && waitMs <= hour; tries += 1) {
+        await sleep(waitMs);
+        const reply = await signUp(shortPhone(), person("dayone"));
+        if (reply.status === 200) mailed += 1;
+        else assert.deepEqual(answer(reply), [429, "wait"], `after ${mailed} mails`);
+        waitMs = reply.body.waitMs ?? 0;
+      }
+      assert.equal(mailed, 10, `one address was sent ${mailed} mails in a day, not 10`);
+      assert.ok(waitMs > hour && waitMs <= 24 * hour, `the 11th waits for the day (${waitMs / SHORT_MINUTE_MS} minutes)`);
+    }),
+  ]);
+} finally {
+  await short.worker.dispose();
+}
 
 await check("old-accounts: mail off", async () => {
   // The same saved accounts under a Worker with a pepper and no mail vars, as Live is and as a rollback would be.
@@ -734,8 +812,9 @@ await check("no-resend-host", () => {
   );
 });
 
+await hanging;
 await mock.close();
-rmSync(state, { recursive: true, force: true });
+for (const folder of [state, shortState]) rmSync(folder, { recursive: true, force: true });
 if (ran === 0) {
   failures += 1;
   console.log(`FAIL no case is named like "${only}"`);

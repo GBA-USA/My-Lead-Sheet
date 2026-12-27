@@ -113,8 +113,12 @@
   }
 }
 
+/* Folded, the bar is one 48 px row, so a title too long for it takes a second line there and nothing is cut. */
 .gig-stage .song-chrome-bar[data-folded] .shell-title {
   font-size: 14px;
+  line-height: 18px;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .app:has([data-stage-corners]) .shell-header .text-size {

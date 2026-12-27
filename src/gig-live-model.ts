@@ -257,7 +257,7 @@ export type LiveView = {
   spread: number;
   route: LinkRoute | null;
   heard: LeaderHeard;
-  /** When the leader last answered a ping, on this phone's clock. */
+  /** When the leader last answered a ping or moved the gig, on this phone's clock. */
   heardAt: LocalMs | null;
   signal: boolean;
   offLineup: boolean;

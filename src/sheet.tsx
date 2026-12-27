@@ -34,12 +34,14 @@ export function LeadSheet({
   const battery = useBattery();
   useReadingRow(scale);
   // In a live gig the band runs the click, so the dot follows the shared one and this phone's own clock does not decide.
+  // The pill stays for a player who hears the click with the dot off, as on a sheet, so the tap that hid the dot can bring it back.
   const { band, runs } = useBandClick();
-  const dot = band ? runs && (metronome.playing || (metronome.click ?? metronome.prefs).indicator) : metronome.playing;
+  const click = metronome.click ?? metronome.prefs;
+  const pill = band ? runs && (metronome.playing || click.indicator || click.sound) : metronome.playing;
 
   return (
     <article className="sheet" style={{ fontSize: `calc(16px * ${scale})` }}>
-      {dot ? <BeatDot metronome={metronome} battery={battery} band={band} /> : null}
+      {pill ? <BeatDot metronome={metronome} battery={battery} band={band} /> : null}
       <LookTag />
       <h1 className="sheet-title">
         <span className="sheet-name">{song.title}</span>

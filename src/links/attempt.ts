@@ -17,6 +17,10 @@ const PEER_ROWS: Record<Exclude<LinkRoute, "server">, (stun: readonly string[]) 
 export const LOST_AFTER_MS = 10_000;
 /** A beat between losing a link and asking the room again, so a room that refuses fast is not asked in a tight loop. */
 const ASK_AGAIN_MS = 1000;
+/** The direct try starts by now even if the server link has no clock yet. */
+const DIAL_BY_MS = 1500;
+/** Once it has one, this long for the screen to leave Syncing before the try may hold the page still. */
+const DIAL_AFTER_MS = 250;
 
 export interface LinkOptions {
   room: RoomLine;
@@ -52,8 +56,8 @@ type Try = { to: string; peer: Peer | null; heard: boolean };
 
 /**
  * Join gig: ask the room for tonight's leader, then make one attempt with every address type at once. The server link
- * carries the gig from the start, so a phone with no direct path is not left at Syncing until the last row's deadline,
- * and a direct link takes over once it has a clock of its own. A lost link is introduced again through the room with no
+ * carries the gig from the start, so a phone with no direct path is not left at Syncing until the last row's deadline;
+ * the direct try follows once that link has a clock, and a direct link takes over once it has one of its own. A lost link is introduced again through the room with no
  * tap from the person.
  * If the room says this phone leads, it answers instead.
  */
@@ -80,6 +84,9 @@ export function linkToLeader(options: LinkOptions): GigLinks {
   let warmTimer: ReturnType<typeof setTimeout> | null = null;
   let pingTimer: ReturnType<typeof setTimeout> | null = null;
   let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The direct try, held back until the server link has a clock. */
+  let dialSoon: (() => void) | null = null;
+  let dialTimer: ReturnType<typeof setTimeout> | null = null;
   let askTimer: ReturnType<typeof setTimeout> | null = null;
   const followers = new Map<string, { peer: Peer | null; server: WiredLink | null }>();
 
@@ -100,6 +107,9 @@ export function linkToLeader(options: LinkOptions): GigLinks {
     if (!closed) askTimer = setTimeout(ask, ASK_AGAIN_MS);
   };
 
+  /** The chosen link has answered as many pings as the clock needs to be in time. */
+  const gathered = () => clock.points.length >= FASTEST;
+
   function startPings(link: WiredLink) {
     let burst = BURST.pings;
     let heard = localNow();
@@ -112,6 +122,17 @@ export function linkToLeader(options: LinkOptions): GigLinks {
           if (link !== chosen) return;
           heard = localNow();
           clock = addPing(clock, ping, null);
+          // A leader who was away answers again after the quick pings ran out: the rest go out quickly too, not one every 5 s.
+          if (!gathered() && burst <= 0) {
+            burst = BURST.pings;
+            stopTimer(pingTimer);
+            pingTimer = setTimeout(tick, BURST.everyMs);
+          }
+          if (gathered() && dialSoon) {
+            stopTimer(dialTimer);
+            dialTimer = setTimeout(dialSoon, DIAL_AFTER_MS);
+            dialSoon = null;
+          }
           changed();
         },
         () => {},
@@ -179,6 +200,8 @@ export function linkToLeader(options: LinkOptions): GigLinks {
 
   function stopTrying() {
     deadlineTimer = stopTimer(deadlineTimer);
+    dialTimer = stopTimer(dialTimer);
+    dialSoon = null;
     stopWarming();
     trying?.peer?.link.close();
     trying = null;
@@ -220,6 +243,22 @@ export function linkToLeader(options: LinkOptions): GigLinks {
       fallToServer(to);
       return changed();
     }
+    fallToServer(to);
+    if (chosen?.state !== "open" || chosen.route !== "server" || gathered()) return dial(now);
+    dialSoon = () => {
+      dialTimer = stopTimer(dialTimer);
+      dialSoon = null;
+      dial(now);
+    };
+    dialTimer = setTimeout(dialSoon, DIAL_BY_MS);
+  }
+
+  /**
+   * The first RTCPeerConnection a page makes can hold it still for 2 to 3 s (measured in desktop Chrome), and the leader's page
+   * too as it answers. So a phone already on the server link gathers its pings there first and dials once it is in time.
+   */
+  function dial(now: Try) {
+    const { to } = now;
     const peer = dialPeer(crypto.randomUUID(), rows, (intro) => room.send({ kind: "intro", to, body: intro }));
     now.peer = peer;
     peer.link.onState((state) => {
@@ -236,7 +275,7 @@ export function linkToLeader(options: LinkOptions): GigLinks {
     }
     const steps = [...rows].sort((x, y) => x.deadlineMs - y.deadlineMs);
     deadlineTimer = setTimeout(() => judge(steps, 0, now), steps[0].deadlineMs);
-    fallToServer(to);
+    changed();
   }
 
   function onGig(message: GigPeers) {

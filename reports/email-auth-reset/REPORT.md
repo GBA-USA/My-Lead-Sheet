@@ -10,11 +10,13 @@ Changes: new `POST /api/auth/email/forgot`, `/api/auth/email/reset`, `/api/me/em
 
 # email-auth-reset
 
-The four routes work against the mock mail service, and `check:email-reset` passes all 17 cases. **The goal is not met:** `npm run check:account-delete` exits 1, because no script has that name. The file behind it also fails one case, here and at the branch point. No mail has been sent through the real Resend.
+The four routes work against the mock mail service, and `check:email-reset` passes all 17 cases. CoS waived the one red rerun, `check:account-delete`, for this cook (see "Needs a decision"). No mail has been sent through the real Resend.
 
 All code is in 3de6f6a5. The branch point is 0830377d. The third session (the escalated retry) changed only this report. Its logs, marked S2 below, are in `C:/Users/order/cooks/runs/My-Lead-Sheet_email-auth-reset-s2_20261227-035022/tool-logs/`. The others, marked S1, are in `C:/Users/order/cooks/runs/My-Lead-Sheet_email-auth-reset_20261227-033031/tool-logs/`.
 
 ## Needs a decision
+
+**Decided: CoS waived `check:account-delete` for this cook (Dec 27 2026).** It is not an npm script, its screen case is red at the branch point 0830377d too, and its 4 API cases pass. The patch below is not applied here; a separate later cook registers and fixes that script. The rest of this section is the question as it was asked.
 
 **Allow the two-file patch below, or waive `check:account-delete` for this cook.** A waiver must also take the name off the queue item. The runner compares those names with package.json (`cooks/queue-io.ps1`, `Resolve-QueueChecks`), so it stops with "unknown check" whatever this branch does.
 
@@ -131,6 +133,7 @@ Cook 1 recorded 0.579 ms for that sign-in in its own run. Compare the reset with
 | Extra: check:sql-audit, check:ci-shard, check:edit-cleanup | 0 | S1 20261227-034626-867, -034632-897, -034633-927 |
 | `npm run lint:report` | 0 errors, 0 warnings | S1 20261227-034559-690-lint-report.log |
 
+- The close-out session (Dec 27 2026, 4:10 AM ET) ran the first six rows again at 31f46602, once each, and all exited 0. Logs: `C:/Users/order/cooks/runs/My-Lead-Sheet_email-auth-reset_20261227-041026/tool-logs/`. It changed only this report.
 - package.json has no `lint` script, only `lint:report`. Its one format note is `package.json`, which fails the format check at the branch point too.
 - `flock` is not installed on this laptop, so the auth-family checks ran one at a time without the lock.
 - The full `npm run verify` was not run, as CLAUDE.md says for laptops.
@@ -162,5 +165,5 @@ Cook 1 recorded 0.579 ms for that sign-in in its own run. Compare the reset with
 | no deploy, no secret read | search of the first two sessions' commands and the third's tool logs | PASS | S1 20261227-034806-831-tool-log-grep.log, S2 20261227-035823-569-deploy-secret-grep.log |
 | bite proof | both named bugs turn their case red, and 7 more | PASS | S2 20261227-035655-1630-bite-no-version-close.log, 20261227-035700-1658-bite-row-kept.log; S1 for the 7 |
 | PLAN reruns, 4 of 5 | exit 0 each | PASS | Reruns table above |
-| PLAN rerun `check:account-delete` | no such npm script; run directly, 4 of 5 cases pass, and the red one is red at the branch point too | FAIL, not caused by this branch | S2 20261227-035510-820-check-account-delete.log, 20261227-035511-854-account-delete-direct.log |
+| PLAN rerun `check:account-delete` | no such npm script; run directly, 4 of 5 cases pass, and the red one is red at the branch point too | WAIVED by CoS | S2 20261227-035510-820-check-account-delete.log, 20261227-035511-854-account-delete-direct.log |
 | a real mail through Resend | needs the live key; ruled out here | UNPROVEN | none |

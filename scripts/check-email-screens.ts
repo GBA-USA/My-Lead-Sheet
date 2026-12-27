@@ -299,6 +299,12 @@ async function emailPlayer(name: string, handle: string, email: string, at = mai
 try {
   const phone = await phoneTab(site, origin);
   const { tap, type, atStep, says, until } = phone;
+  /** The phone has the reply to Send again, which empties the code box. The mail can land first. */
+  const counting = () =>
+    until(
+      `/^Send again in/.test([...${SHEET}.querySelectorAll("button")].find((b) => b.textContent.startsWith("Send again")).textContent)`,
+      "a new countdown",
+    );
 
   await check("sign-up-walk", async () => {
     const email = "pat@example.com";
@@ -750,10 +756,7 @@ try {
     await phone.later(61_000);
     await tap("Send again");
     const fresh = await codeTo(email, 2);
-    await until(
-      `/^Send again in/.test([...${SHEET}.querySelectorAll("button")].find((b) => b.textContent.startsWith("Send again")).textContent)`,
-      "a new countdown",
-    );
+    await counting();
     assert.equal(await phone.value("Code"), "", "a new mail empties the code box");
     if (old !== fresh) {
       await type("Code", old);
@@ -1181,7 +1184,9 @@ try {
     await settle(MINUTE_MS);
     await phone.later(61_000);
     await tap("Send again");
-    await type("Code", await codeTo(long, 2));
+    const next = await codeTo(long, 2);
+    await counting();
+    await type("Code", next);
     await tap("Confirm");
     await atStep("account");
     await wraps();

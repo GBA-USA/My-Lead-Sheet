@@ -204,6 +204,7 @@
                     "check:ux-theme-tokens":  "node --experimental-strip-types scripts/check-ux-theme-tokens.ts",
                     "check:version-pill":  "node --experimental-strip-types scripts/check-version-pill.ts",
                     "check:view-pill":  "node --experimental-strip-types scripts/check-view-pill.ts",
+                    "check:windows-safe":  "node --experimental-strip-types scripts/check-windows-safe.ts",
                     "check:tab-retire":  "tsc -p worker && node --experimental-strip-types scripts/check-tab-retire.ts",
                     "check:timing-autoscroll":  "node --experimental-strip-types scripts/check-timing-autoscroll.ts",
                     "check:tabs-session-end":  "tsc -p worker && node --experimental-strip-types scripts/check-tabs-session-end.ts",

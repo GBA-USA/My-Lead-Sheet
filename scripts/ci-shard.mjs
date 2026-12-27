@@ -44,6 +44,7 @@ export const SECONDS = {
   "check:deep-verify-reuse": 0, "check:file-urls": 0, "check:gig": 0, "check:learn-local": 0, "check:metronome": 0,
   "check:one-copy": 0, "check:personal-settings": 0, "check:share": 0, "check:stage-selectors": 0,
   "check:update-now-model": 0, "check:ux-settings-only-old-build": 0,
+  "check:windows-safe": 0,
 };
 
 // Off switch: VERIFY_SHARD_SECONDS=old plans with the table this one replaced, kept as scripts/ci-check-seconds.old.json.

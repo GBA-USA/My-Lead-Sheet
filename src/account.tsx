@@ -1,4 +1,15 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   AccountEmail,
   AddEmailForm,
@@ -67,7 +78,11 @@ type Step =
   | { name: "delete" };
 
 /** The form a mailed code was asked from, for a sheet that opens on the code after a reload. The sign-up's name and password are gone by then, so it starts over at the name. */
-const FORM_FOR: Record<CodePurpose, Step> = { "sign-up": { name: "create" }, attach: { name: "add-email" }, reset: { name: "forgot", back: "start" } };
+const FORM_FOR: Record<CodePurpose, Step> = {
+  "sign-up": { name: "create" },
+  attach: { name: "add-email" },
+  reset: { name: "forgot", back: "start" },
+};
 
 const SIGNED_OUT_STEPS: ReadonlySet<Step["name"]> = new Set<Step["name"]>(["start", "create", "forgot", "password", "make-password"]);
 
@@ -91,7 +106,9 @@ const signedInMark = () => {
 const forgetEnded = () => {
   try {
     localStorage.removeItem(SESSION_ENDED_KEY);
-  } catch {}
+  } catch {
+    // No storage (a private window): nothing is kept.
+  }
 };
 
 /** Whether this phone's session ended on the server with its account kept: the session-ended key and a mark. A key with no mark is removed. */
@@ -109,7 +126,9 @@ const sessionEndedHere = () => {
 const writeAnswer = (value: "1" | "0") => {
   try {
     localStorage.setItem(ACCOUNT_REQUIRED_KEY, value);
-  } catch {}
+  } catch {
+    // No storage (a private window): nothing is kept.
+  }
 };
 
 /**
@@ -124,7 +143,9 @@ let required = (() => {
   try {
     held = localStorage.getItem(ACCOUNT_REQUIRED_KEY);
     inUse = localStorage.getItem(LIBRARY_KEY) !== null || localStorage.getItem(OLD_LIBRARY_KEY) !== null;
-  } catch {}
+  } catch {
+    // No storage (a private window): nothing is kept.
+  }
   if (held === "1" || held === "0") return held === "1";
   writeAnswer(inUse ? "0" : "1");
   return !inUse;
@@ -224,7 +245,9 @@ export function useAccount(): {
     try {
       if (next) localStorage.setItem(SIGNED_IN_KEY, next.userId);
       else localStorage.removeItem(SIGNED_IN_KEY);
-    } catch {}
+    } catch {
+      // No storage (a private window): nothing is kept.
+    }
   }, []);
   /** Any 401: the account leaves the screen but its mark, backup state and band data stay. A phone with no mark keeps nothing more. */
   const endSession = useCallback(() => {
@@ -235,7 +258,9 @@ export function useAccount(): {
     if (signedInMark() === null) return;
     try {
       localStorage.setItem(SESSION_ENDED_KEY, "1");
-    } catch {}
+    } catch {
+      // No storage (a private window): nothing is kept.
+    }
     setEnded(true);
   }, []);
   useEffect(() => {
@@ -721,7 +746,8 @@ export function AccountSheet({
     turn.current += 1;
     resumed.current = true;
     // The sign-in box may hold an email, which is no @name to offer.
-    if (next.name === "make-password") setHandle((current) => (current && !(config.email && normalizeEmail(current)) ? current : suggestedHandle(name)));
+    if (next.name === "make-password")
+      setHandle((current) => (current && !(config.email && normalizeEmail(current)) ? current : suggestedHandle(name)));
     if (next.name !== "nudge") holdNudge(null);
     setStep(next);
   };
@@ -810,7 +836,8 @@ export function AccountSheet({
         again
           ? run(() =>
               sendCode(sent.purpose, sent.email, () => again, at.back).catch((caught) => {
-                if (caught instanceof ApiError && caught.reason === "mail-wait") setStep((current) => (current === at ? { ...at, againAt: Date.now() + caught.waitMs } : current));
+                if (caught instanceof ApiError && caught.reason === "mail-wait")
+                  setStep((current) => (current === at ? { ...at, againAt: Date.now() + caught.waitMs } : current));
                 throw caught;
               }),
             )
@@ -997,7 +1024,9 @@ export function AccountSheet({
     password: () => {
       const submit = (event: FormEvent) => {
         event.preventDefault();
-        run(async () => signedIn(await signInWithPassword(handle, secret).catch((refused) => (config.email ? aboutLogin(refused) : Promise.reject(refused)))));
+        run(async () =>
+          signedIn(await signInWithPassword(handle, secret).catch((refused) => (config.email ? aboutLogin(refused) : Promise.reject(refused)))),
+        );
       };
       return {
         title: "Sign in with a password",
@@ -1112,7 +1141,9 @@ export function AccountSheet({
       if (step.name !== "email-code") return screens.loading();
       const { purpose, ticket } = step.sent;
       const submit = (code: string) =>
-        run(async () => signedIn(await (purpose === "attach" ? confirmEmail(ticket, code) : confirmSignUp(ticket, code)).catch(aboutCode), purpose === "sign-up"));
+        run(async () =>
+          signedIn(await (purpose === "attach" ? confirmEmail(ticket, code) : confirmSignUp(ticket, code)).catch(aboutCode), purpose === "sign-up"),
+        );
       return { title: "Check your email", body: <EmailCodeForm {...codeScreen(step)} onSubmit={submit} /> };
     },
 
@@ -1123,7 +1154,10 @@ export function AccountSheet({
         run(async () => {
           if (await newPasswordOk()) signedIn(await resetPassword(ticket, code, secret).catch(aboutCode));
         });
-      return { title: "Set a new password", body: <ResetForm {...codeScreen(step)} onSubmit={submit} password={secretField("New password", "new-password")} ready={!!secret} /> };
+      return {
+        title: "Set a new password",
+        body: <ResetForm {...codeScreen(step)} onSubmit={submit} password={secretField("New password", "new-password")} ready={!!secret} />,
+      };
     },
 
     account: () => {

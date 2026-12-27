@@ -53,8 +53,8 @@ Every check in the brief passes. Nothing was pushed, merged or deployed.
 | | gzip bytes of the built .js files |
 |---|---|
 | Branch point 961c4085, measured before any edit | 372,954 |
-| This branch | 376,233 |
-| Growth | 3,279 (limit 8,192) |
+| This branch | 376,230 |
+| Growth | 3,276 (limit 8,192) |
 
 ## Choices the plan left open
 
@@ -75,13 +75,18 @@ Every check in the brief passes. Nothing was pushed, merged or deployed.
 ## Not done, or done another way
 
 - `pstack:poteto-mode` could not be loaded. The Skill tool refused it in session 0, and it was not offered in session 2. The brief was done without it.
-- `package.json` has no script named `lint`. It has `lint:report`, a watch-only count that fails nothing, and `check:lint-watch`, which tests that report.
-  ESLint on the changed files gives 5 `no-empty` errors, all in `src/account.tsx`. The branch point's copy of that file gives the same 5, 33 lines higher up. I left them.
-  The branch adds 9 warnings, all `react-refresh/only-export-components` in `src/account-email.tsx`, for helpers exported beside components. `src/account.tsx` already has the same kind.
+- `package.json` has no script named `lint`. It has `lint:report`, a watch-only count, and `check:lint-watch`, which tests that report.
+  ESLint on the changed files gives 0 errors. The branch point had 5 `no-empty` errors in `src/account.tsx`; each empty block now holds a comment.
+  17 warnings remain: 8 were there before, and 9 are new, all `react-refresh/only-export-components` in `src/account-email.tsx`.
+  `lint:report` counts 4 files that differ from Prettier's format. All 4 differed at the branch point. The lines this branch added to
+  `src/account.tsx` are formatted; the older lines were left, to keep the diff small.
+- The lint edits came after the eight reruns. They are comments and line breaks: `src/account.tsx` compiles to the same code before and after.
+  `check:one-copy`, which reads the source text, and `check:email-screens` were run again.
 - The full `npm run verify` was not run, as CLAUDE.md says for Windows. CI Deep verify on Linux is still to come.
 - Real mail was never sent. Every mail went to the check's local mock server.
-- In the first full run on the final source, `fits` failed once: the check typed the new code before the reply to Send again
-  had arrived. The check now waits for that reply (commit aa836a29), and the next full run passed. No source changed.
+- `fits` failed twice from faults in the check itself, both fixed in the check. First it typed the new code before the reply to Send again had
+  arrived (commit aa836a29). Then it asked for a sign-up mail inside the mail minute of the reset mail to the same address. The pass before
+  that was slower because it took screenshots, which hid the fault. It now waits, and two full runs without screenshots passed.
 - The path jail logged one WOULD-BLOCK in session 2: a `node` script that read this run's transcripts for the deploy search.
   It only read them. The search was redone with grep.
 - That first search found nothing because the transcripts are UTF-16. The search in the table decodes them, counts what it
@@ -93,16 +98,16 @@ Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_email-auth-screens_20261227
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| Each walk and state works in Chrome | `check:email-screens` exit 0, 17 cases: `sign-up-walk`, `sign-in-walk`, `forgot-walk`, `add-email-walk`, five `states` cases | PASS | 20261227-090304-186565-email-screens-final.log |
-| Unit: resume rule, wait words | the two `unit` cases, same run | PASS | 20261227-090304-186565-email-screens-final.log |
+| Each walk and state works in Chrome | `check:email-screens` exit 0, 17 cases: `sign-up-walk`, `sign-in-walk`, `forgot-walk`, `add-email-walk`, five `states` cases | PASS | 20261227-093337-188569-email-screens-noshots-2.log |
+| Unit: resume rule, wait words | the two `unit` cases, same run | PASS | 20261227-093337-188569-email-screens-noshots-2.log |
 | Mail off is today's sheet | `mail-off` exit 0 on this branch, and exit 0 with the branch point's `account.tsx`, `account.css` and `sign-in-methods.ts`: one word list matches both | PASS | 20261227-091944-187377-restored-mail-off.log, 20261227-091735-187170-mail-off-branch-point.log |
 | Never trapped, invite finishes | `not-trapped` exit 0 | PASS | 20261227-091911-187334-restored-not-trapped.log |
 | A reload resumes, a shared phone leaks nothing | `resume` and `resume: a sign-out in another tab` exit 0 | PASS | 20261227-091816-187283-restored-resume.log |
-| Fits five widths, two themes | `fits`, 190 screens measured. 40 screenshots in `screens/` | PASS | 20261227-090304-186565-email-screens-final.log |
+| Fits five widths, two themes | `fits`, 190 screens measured. 40 screenshots in `screens/`, from the earlier run with SHOTS | PASS | 20261227-093337-188569-email-screens-noshots-2.log, 20261227-090304-186565-email-screens-final.log |
 | Operator's review of the screenshots | waits for a person, before merge | UNPROVEN | `reports/email-auth-screens/screens/` |
-| Bundle within 8 KB gzip | 372,954 before, 376,233 after | PASS | 20261227-083548-185863-gzip-baseline.log, 20261227-085915-186507-gzip-final.log |
-| Build | `npm run build` exit 0, run again after the report commit: 376,239 bytes | PASS | 20261227-092114-187512-build-head.log, 20261227-092133-187540-gzip-head.log |
-| Lint adds no error | 5 errors here, the same 5 at the branch point; `check:lint-watch` exit 0 | PASS | 20261227-092134-187562-eslint-head.log, 20261227-092140-187591-eslint-branch-point.log, 20261227-092203-187662-lint-watch.log, 20261227-092359-188013-lint-report.log |
+| Bundle within 8 KB gzip | 372,954 before, 376,230 after | PASS | 20261227-083548-185863-gzip-baseline.log, 20261227-092612-188381-gzip-lintfix.log |
+| Build | `npm run build` exit 0, on the final source | PASS | 20261227-092554-188345-build-lintfix.log |
+| Lint | ESLint 0 errors; `check:lint-watch` exit 0; the 4 unformatted files differed at the branch point too | PASS | 20261227-092612-188403-eslint-lintfix.log, 20261227-092203-187662-lint-watch.log, 20261227-093748-188808-lint-report.log, 20261227-093722-188602-format-vs-branch-point.log |
 | Bite proof: record kept on Sign out | `resume` red, exit 1 | PASS | 20261227-091608-186959-bite-A-resume.log |
 | Bite proof: `reset` without Back | `not-trapped` red, exit 1 | PASS | 20261227-091653-187060-bite-B-not-trapped.log |
 | `check:password` | exit 0 | PASS | 20261227-090638-186603-rerun-password.log |
@@ -111,6 +116,6 @@ Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_email-auth-screens_20261227
 | `check:ux-invite-links` | exit 0 | PASS | 20261227-090947-186701-rerun-ux-invite-links.log |
 | `check:signin-wall` | exit 0, 23 of 23 | PASS | 20261227-091101-186731-rerun-signin-wall.log |
 | `check:privacy` | exit 0 | PASS | 20261227-091421-186764-rerun-privacy.log |
-| `check:one-copy` | exit 0 | PASS | 20261227-091439-186795-rerun-one-copy.log |
+| `check:one-copy` | exit 0 | PASS | 20261227-092619-188433-one-copy-lintfix.log |
 | `check:a11y-basics` | exit 0 | PASS | 20261227-091441-186825-rerun-a11y-basics.log |
 | No deploy, no secret read | grep of every shell command and file path in all three sessions | PASS | 20261227-092042-187428-no-deploy-no-secret.log |

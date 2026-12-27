@@ -1171,6 +1171,8 @@ try {
     await measure("make-password");
     await offline("Make account");
     await measure("make-password", true);
+    // The reset above mailed this address too, and measuring can take less than the mail minute.
+    await settle(MINUTE_MS);
     await tap("Make account");
     await atStep("email-code");
     await wraps();

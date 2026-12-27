@@ -7,8 +7,7 @@ export const PING_EVERY_MS: Record<LinkRoute, number> = { wifi: 2000, internet: 
 export const BURST = { pings: 16, everyMs: 100 };
 
 const KEEP_SAMPLES = 32;
-/** The clock is served from this many pings on. A phone changing links gathers as many on the new one first (src/links/attempt.ts). */
-export const FASTEST = 8;
+const FASTEST = 8;
 const MARK_MS = 30_000;
 const MARKS_KEPT_MS = 20 * 60_000;
 const MIN_FIT_MS = 10_000;
@@ -17,6 +16,8 @@ const MAX_SLEW = 0.001;
 const STEP_OVER_MS = 50;
 const SPREAD_OK_MS = 8;
 const OUT_OF_SYNC_AFTER_MS = 10_000;
+/** A page that stood still in the middle of a ping stamps it wrong, so pings that disagree by more than this are not a clock yet. */
+const SETTLED_MS = 20;
 
 export interface Line {
   at: LocalMs;
@@ -137,7 +138,7 @@ export function addPing(clock: Clock, ping: Ping, grid: Grid | null): Clock {
   const now = ping.t1;
   const spreadHighSince = full && spread > SPREAD_OK_MS ? (clock.spreadHighSince ?? now) : null;
   const next = { ...clock, points, marks, skew, skewSpan, spread, spreadHighSince };
-  if (!full) return next;
+  if (!settled(next)) return next;
 
   const current = servedLine(clock, now);
   if (!current) return { ...next, served: { from: target, to: target, since: now }, step: null };
@@ -149,6 +150,12 @@ export function addPing(clock: Clock, ping: Ping, grid: Grid | null): Clock {
   const stepAt = localAt(current, barLine);
   return { ...next, served: { from: current, to: current, since: now }, step: { at: stepAt, to: target } };
 }
+
+/** The clock has its 8 pings and they agree, or it has a full window and this is as good as the route gets. */
+export const settled = (clock: Clock) => clock.points.length >= KEEP_SAMPLES || (clock.points.length >= FASTEST && clock.spread <= SETTLED_MS);
+
+/** More quick pings would still help: the window is not full and its fastest 8 are not close. */
+export const wantsPings = (clock: Clock) => clock.points.length < KEEP_SAMPLES && clock.spread > SPREAD_OK_MS;
 
 export const rebase = (clock: Clock): Clock => ({ ...clock, points: [], marks: [], spread: Infinity, spreadHighSince: null });
 

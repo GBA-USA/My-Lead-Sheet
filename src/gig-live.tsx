@@ -133,7 +133,7 @@ export type Live = {
   /** The Room turned the last Update now down: this phone is not leading now. */
   updateRefused: boolean;
   /** Members asking to join tonight's lineup. The Room tells only the player leading and the band's admins. */
-  lineupAsks: LineupAsk[];
+  lineupAsks?: LineupAsk[];
   /**
    * What the gig's screen waits for before it may show a song: "answer" while the phone does not know yet whether the
    * gig is live, "song" while it is going back into a live gig and the leader's song has not arrived. Null when it knows.
@@ -547,7 +547,7 @@ function useHold(key: string | null, ms: number): boolean {
 /** The band's song this phone last showed in a live gig, kept in this page's history entry so a reload finds it. */
 type KeptSong = { me: string | null; gigId: string; songId: string };
 const keptSong = (me: string | null, gigId: string): string | null => {
-  const kept = (window.history.state as { gigSong?: KeptSong } | null)?.gigSong;
+  const kept = (window.history?.state as { gigSong?: KeptSong } | null)?.gigSong;
   return kept?.me === me && kept.gigId === gigId ? kept.songId : null;
 };
 
@@ -583,7 +583,7 @@ export function useGigStage({ me, route, personal, setPersonal, deps }: { me: st
   const playingId = playing ? following?.pack.songs[playing.index]?.songId : undefined;
   const gigId = route?.gigId ?? null;
   useEffect(() => {
-    if (gigId && playingId) window.history.replaceState({ ...window.history.state, gigSong: { me, gigId, songId: playingId } satisfies KeptSong }, "");
+    if (gigId && playingId) window.history?.replaceState({ ...window.history.state, gigSong: { me, gigId, songId: playingId } satisfies KeptSong }, "");
   }, [me, gigId, route?.index, playingId]);
 
   // Going back into a live gig, the phone's own place in the set is not the band's: a reload shows the song the band was
@@ -737,7 +737,8 @@ export function GigStrip({ strip, sleepy, error = null, on }: { strip: Strip; sl
 /** The strip as App mounts it, with the click question under it the first time and the leader's hand-off for anyone who asked. */
 export function LiveGigStrip({ live }: { live: Live }) {
   const { strip, joined } = live;
-  const { screens } = useGigScreens(live.lineupAsks.length > 0);
+  const asks = live.lineupAsks ?? [];
+  const { screens } = useGigScreens(asks.length > 0);
   if (!strip) return null;
   const view = joined?.session.view();
   const state = view?.state;
@@ -761,7 +762,7 @@ export function LiveGigStrip({ live }: { live: Live }) {
       {joined && live.me ? <CheckInWarning me={live.me} bandId={joined.gig.bandId} gigId={joined.gig.gigId} /> : null}
       {joined && live.me ? <VersionCheck me={live.me} gigId={joined.gig.gigId} names={live.names} ask={live.askUpdate} refused={live.updateRefused} /> : null}
       {joined && live.update ? <UpdatePrompt state={live.update} onUpdate={live.updateNow} onLater={live.notNow} /> : null}
-      {joined && screens ? <screens.LineupAsks bandId={joined.gig.bandId} gigId={joined.gig.gigId} asks={live.lineupAsks} style={{ ...STRIP_STYLE, ...TONE_STYLE.grey, borderRadius: 0 }} button={BUTTON_STYLE} /> : null}
+      {joined && screens ? <screens.LineupAsks bandId={joined.gig.bandId} gigId={joined.gig.gigId} asks={asks} style={{ ...STRIP_STYLE, ...TONE_STYLE.grey, borderRadius: 0 }} button={BUTTON_STYLE} /> : null}
       {live.asking ? (
         <div className="gig-question" role="group" aria-label={CLICK_QUESTION} style={{ ...STRIP_STYLE, ...TONE_STYLE.grey }}>
           <span>{CLICK_QUESTION}</span>

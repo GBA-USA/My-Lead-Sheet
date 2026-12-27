@@ -301,6 +301,8 @@ export interface LiveGig {
 }
 
 const ASK_TO_LEAD = "ask-to-lead";
+/** The slowest route pings every 5 s, so an answer older than this means the last ping got none. */
+const PING_OVERDUE_MS = 6_000;
 /** A page hidden this long comes back through Syncing. */
 const WAKE_AFTER_MS = 2_000;
 
@@ -355,8 +357,8 @@ export function liveGig(options: LiveGigOptions): LiveGig {
   const myLinks = (): readonly Link[] => {
     if (!links) return [];
     if (links.leading()) return links.followers();
-    const chosen = links.attempt().chosen;
-    return chosen ? [chosen] : [];
+    const link = links.carrying();
+    return link ? [link] : [];
   };
 
   function hearAsks() {
@@ -393,13 +395,14 @@ export function liveGig(options: LiveGigOptions): LiveGig {
       lastPoint = last;
       heardAt = localNow();
     }
-    // A change only the leader's phone makes is that phone heard from too, by whichever route it came, however quiet the
-    // pings are. It counts from when the leader made it, so an old copy from the room does not hide a dropped leader.
+    // A change only the leader's phone makes is that phone heard from too, by whichever route it came, once a ping is overdue.
+    // It counts from when the leader made it, so an old copy from the room does not hide a dropped leader.
     const move = state && JSON.stringify([state.epoch, state.current, state.section, state.click, state.scroll, state.order, state.handoff]);
     if (state && move !== lastMove) {
       lastMove = move;
-      const t = bandAt(localNow());
-      heardAt = Math.max(heardAt, localNow() - (t === null ? 0 : Math.max(0, t - state.changedAt))) as LocalMs;
+      const now = localNow();
+      const t = bandAt(now);
+      if (now - heardAt > PING_OVERDUE_MS) heardAt = Math.max(heardAt, now - (t === null ? 0 : Math.max(0, t - state.changedAt))) as LocalMs;
     }
     const leadingNow = isLeader();
     if (wasLeading && !leadingNow) heardAt = localNow();
@@ -474,16 +477,16 @@ export function liveGig(options: LiveGigOptions): LiveGig {
     view() {
       const state = sync.state();
       const leading = isLeader();
-      const chosen = links.attempt().chosen;
+      const link = links.carrying();
       return {
         state,
         leading,
         confidence: confidenceNow(),
         spread: links.clock().spread,
-        route: !leading && chosen?.state === "open" ? chosen.route : null,
+        route: !leading && link?.state === "open" ? link.route : null,
         heard: leading ? "answering" : leaderHeard(localNow() - heardAt),
         heardAt: leading ? null : heardAt,
-        signal: room.state === "open" || chosen?.state === "open",
+        signal: room.state === "open" || link?.state === "open",
         offLineup,
         steppedDown: led && !!state && state.leader !== me,
         refused,
@@ -515,7 +518,7 @@ export function liveGig(options: LiveGigOptions): LiveGig {
       return out;
     },
     askToLead() {
-      links.attempt().chosen?.send({ kind: ASK_TO_LEAD, from: me });
+      links.carrying()?.send({ kind: ASK_TO_LEAD, from: me });
     },
     wake,
     close() {

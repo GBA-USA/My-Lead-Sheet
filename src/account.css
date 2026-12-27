@@ -70,6 +70,18 @@
   font-size: 16px;
 }
 
+/* A mailed code: digits of one width, set apart so they can be checked against the mail. */
+.account-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2em;
+}
+
+/* An email address has no spaces to break at, so a long one breaks anywhere. */
+.account-address {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .account-mono,
 .account-codes {
   font-family: "IBM Plex Mono", ui-monospace, monospace;

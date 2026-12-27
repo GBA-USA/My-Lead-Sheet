@@ -1,3 +1,4 @@
+import { normalizeEmail } from "./email";
 import { normalizeHandle } from "./handle";
 import { fromBase64Url, newSalt, passwordKey, toBase64Url } from "./password";
 
@@ -16,6 +17,8 @@ export interface Account {
   userId: string;
   handle: string;
   displayName: string;
+  /** The confirmed address, or null. An older Worker leaves it out. */
+  email?: string | null;
   ways: Way[];
 }
 
@@ -57,12 +60,14 @@ export async function api<T>(path: string, body?: object, send: (input: string, 
 
 /**
  * What this server offers, from `GET /api/auth/config`. Google stays hidden until the Worker has a Google client, and passwords until it has a pepper.
+ * `email` says whether it sends mail: email sign-up, reset and the account's address show only when it is true, and an older Worker leaves it out.
  * `previewOpen` is only there on a Preview server that gives each signed-out phone its own account with no sign-in.
  * `accountRequired` says whether the server walls a phone with no account; an older Worker leaves it out.
  */
 export interface AuthConfig {
   google: boolean;
   password: boolean;
+  email?: boolean;
   accountRequired?: boolean;
   previewOpen?: true;
 }
@@ -81,7 +86,7 @@ export type Action<Args extends unknown[]> = ((...args: Args) => Promise<SignedI
 export interface SignInMethod {
   kind: WayKind;
   label: string;
-  createLabel: string;
+  createLabel(config: AuthConfig): string;
   wayLabel: string;
   /** Shown under this way's button on the sign-in screen. */
   note?: string;
@@ -137,7 +142,7 @@ async function makePasskey(path: string, body: object) {
 const passkey: SignInMethod = {
   kind: "passkey",
   label: "Sign in with Face ID or fingerprint",
-  createLabel: "Sign in with Face ID or fingerprint",
+  createLabel: () => "Sign in with Face ID or fingerprint",
   wayLabel: "Face ID or fingerprint",
   offered: () => true,
   works: () => typeof PublicKeyCredential === "function" && !!navigator.credentials,
@@ -172,7 +177,7 @@ async function goToGoogle(body: { intent: "sign-in" | "link"; name?: string }): 
 const google: SignInMethod = {
   kind: "google",
   label: "Continue with Google",
-  createLabel: "Continue with Google",
+  createLabel: () => "Continue with Google",
   wayLabel: "Google",
   note: "New here? This makes a new account. Already have one? Sign in another way, then connect Google in Settings.",
   offered: (config) => config.google,
@@ -187,7 +192,7 @@ const google: SignInMethod = {
 const password: SignInMethod = {
   kind: "password",
   label: "Sign in with a password",
-  createLabel: "Make a password",
+  createLabel: (config) => (config.email ? "Sign up with email" : "Make a password"),
   wayLabel: "Password",
   offered: (config) => config.password,
   works: () => !!globalThis.crypto?.subtle,
@@ -225,3 +230,48 @@ export async function setPassword(typed: string, current?: { handle: string; typ
   const proof = current ? { currentKey: await currentKey(current.handle, current.typed) } : {};
   return api<SignedIn>("/api/me/password", { salt, key: await passwordKey(typed, salt), ...proof });
 }
+
+/** The address as the server keeps it, or its own `bad-email` refusal before anything is sent. */
+export function typedEmail(value: string): string {
+  const email = normalizeEmail(value);
+  if (!email) throw new ApiError("bad-email", 400);
+  return email;
+}
+
+/**
+ * Asks for one mailed code and gives back its ticket, which the code works with. Send again calls it again: the same
+ * request, so a password is turned into its key once. It lives in memory only.
+ */
+export type SendCode = () => Promise<string>;
+
+const codeFrom =
+  (path: string, body: object): SendCode =>
+  async () => {
+    const { ticket } = await api<{ ticket?: string }>(path, body);
+    // A reply cut off on the way reads as {}: with no ticket the mailed code opens nothing, as when no reply came.
+    if (!ticket) throw new ApiError("offline");
+    return ticket;
+  };
+
+export async function signUpWithEmail(name: string, handle: string, email: string, typed: string): Promise<SendCode> {
+  const salt = newSalt();
+  return codeFrom("/api/auth/email/sign-up", { name, handle: normalizeHandle(handle), email, salt, key: await passwordKey(typed, salt) });
+}
+
+/** Makes the account a sign-up asked for, and signs in. */
+export const confirmSignUp = (ticket: string, code: string) => api<SignedIn>("/api/auth/email/confirm", { ticket, code });
+
+export const forgotPassword = (email: string): SendCode => codeFrom("/api/auth/email/forgot", { email });
+
+/** Sets a new password with a mailed code and signs in here. Every other phone is signed out. */
+export async function resetPassword(ticket: string, code: string, typed: string): Promise<SignedIn> {
+  const salt = newSalt();
+  return api<SignedIn>("/api/auth/email/reset", { ticket, code, salt, key: await passwordKey(typed, salt) });
+}
+
+/** Adds or changes the account's email. An account with a password needs it (`current`); any other needs a recent sign-in. */
+export async function addEmail(email: string, current?: { handle: string; typed: string }): Promise<SendCode> {
+  return codeFrom("/api/me/email", { email, ...(current ? { currentKey: await currentKey(current.handle, current.typed) } : {}) });
+}
+
+export const confirmEmail = (ticket: string, code: string) => api<SignedIn>("/api/me/email/confirm", { ticket, code });

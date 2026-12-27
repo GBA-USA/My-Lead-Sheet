@@ -3,7 +3,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 OUT=${VERIFY_LOG_DIR:-.verify-logs}
 mkdir -p "$OUT"
-AUTH_FAMILY=" check:auth check:account check:google check:password check:email-auth check:email-reset check:backup "
+AUTH_FAMILY=" check:auth check:account check:google check:password check:email-auth check:email-reset check:email-screens check:backup "
 AUTH_LOCK=/tmp/mls-auth-checks.lock
 CHECK_TIMEOUT=${VERIFY_CHECK_TIMEOUT:-1200}
 

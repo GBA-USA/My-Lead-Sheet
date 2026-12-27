@@ -107,6 +107,13 @@ The first report's 372,954 and 376,230 were measured another way. Both numbers h
 - The full `npm run verify` was not run, as the runner rule says. CI Deep verify on Linux is still to come.
 - Real mail was never sent. Every mail went to the check's local mock server.
 
+## Open, and not something this cook can close
+
+- **The operator's review of the 40 screenshots has not happened.** The brief makes it a gate before merge. It is not in the brief's
+  evidence checklist, so it is listed here and not in the table.
+- **CI Deep verify on the new head has not run**, because this cook may not push. It is the proof still needed for
+  `check:song-import` perf 2 and for `check:offline` on Linux.
+
 ## EVIDENCE
 
 Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_email-auth-screens_20261227-102349/tool-logs/`.
@@ -119,10 +126,9 @@ Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_email-auth-screens_20261227
 | Never trapped, invite finishes | `not-trapped`, same run | PASS | 20261227-110657-193625-final-email-screens.log |
 | A reload resumes, a shared phone leaks nothing | the two `resume` cases, same run | PASS | 20261227-110657-193625-final-email-screens.log |
 | Fits five widths, two themes | `fits`, same run; 40 screenshots in `screens/` | PASS | 20261227-110657-193625-final-email-screens.log |
-| Operator's review of the screenshots | waits for a person, before merge | UNPROVEN | `reports/email-auth-screens/screens/` |
 | Bundle within 8 KB gzip | 371,232 before, 375,383 after | PASS | 20261227-102839-189923-build-base.log, 20261227-110309-193414-build-final2.log |
 | CI failure 1: main script over its cap | `bundle` case red on the old source (275.11 KB), and `check:song-import` perf 1 green now (272.12 KB, cap 272.2) | PASS | 20261227-103709-190882-repro-bundle-size.log, 20261227-110527-193577-final-song-import.log |
-| `check:song-import` as a whole | exit 1 on this laptop, for perf 2 only, a 5 s speed budget: 17.1 s here against 17.0 s on the untouched branch point, run back to back. CI passed perf 2 at 06553bae. Needs CI on the new head | UNPROVEN | 20261227-113311-194523-head-song-import-2.log, 20261227-113143-194491-base-song-import.log |
+| `check:song-import` as a whole | exit 1 on this laptop, for perf 2 only, a 5 s speed budget: 17.1 s here against 17.0 s on the untouched branch point, run back to back. With Google Chrome in place of Edge: 13.5 s, same single failure. CI passed perf 2 at 06553bae. Needs CI on the new head | UNPROVEN | 20261227-113311-194523-head-song-import-2.log, 20261227-113143-194491-base-song-import.log, 20261227-113550-194619-song-import-other-browser.log |
 | CI failure 2: `check:offline` | exit 0 here on the new source, and on the failing source too. The CI crash was never reproduced | PASS here, cause UNPROVEN | 20261227-110418-193523-final-offline.log, 20261227-103247-190179-offline-head-1.log |
 | Email script that cannot load | red on the old source, exit 0 after | PASS | 20261227-103206-190147-repro-noload.log, 20261227-105933-193025-noload-deploy-2.log |
 | Build | `npm run build` exit 0 on the final source | PASS | 20261227-110309-193414-build-final2.log |

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AccountSheet, googleReturn, useAccount, useOnline, usePreviewEntry } from "./account";
 import { backupOff, backupOn, syncBackup, type BackupResult } from "./backup";
 import { BandPlayMissing, useBandPlay } from "./band-setlist-view";
@@ -38,9 +38,9 @@ import { FOLDS, SongChromeRoom, SongChromeSlot, useSongChrome } from "./song-chr
 import { SongEditors, type SongEdit } from "./song-editor-loader";
 import { BandSongNotes } from "./song-notes";
 import { useSongPage } from "./song-page";
-import { GigStageBar, stageSetOf } from "./stage-bar"; import { notOwnSong, useHeldBandSongs } from "./setlist-band-songs";
+import { GigStageBar, stageSetOf, useGigTitle } from "./stage-bar"; import { notOwnSong, useHeldBandSongs } from "./setlist-band-songs";
 import { SongScales, useSongTextSize } from "./song-text-size";
-import { loadLibrary, loadPersonal, loadSongData, localRef, madeHere, savePersonal, songByRef, tempoText, withSongData } from "./storage";
+import { loadLibrary, loadPersonal, loadSongData, localRef, madeHere, savePersonal, songByRef, withSongData } from "./storage";
 import { TakeBar, useFollowTempo, VersionExit } from "./teach";
 import { SongLine, type LineMenu } from "./version-line";
 import type { Library, Setlist, SongData, SongRef } from "./types";
@@ -54,20 +54,6 @@ type Teaching = { take: Take } | { learning: true };
 
 const BACKUP_EVERY_MS = 60_000;
 
-/** Below 390 px a gig sheet's title is the count alone ("10/12"), so it stays whole beside the door (CoS, 2026-11-29). */
-const NARROW = "(max-width: 389px)";
-const narrowQuery = () => (typeof matchMedia === "function" ? matchMedia(NARROW) : null);
-const watchNarrow = (changed: () => void) => {
-  const query = narrowQuery();
-  query?.addEventListener?.("change", changed);
-  return () => query?.removeEventListener?.("change", changed);
-};
-const isNarrow = () => narrowQuery()?.matches ?? false;
-
-/** A key label with a long caveat is cut here, so a gig sheet's top bar keeps room for the BPM after it. */
-const TITLE_KEY_CHARS = 18;
-const titleKey = (label: string) => (label.length > TITLE_KEY_CHARS ? `${label.slice(0, TITLE_KEY_CHARS - 1).trimEnd()}…` : label);
-
 const loadAllSongData = (library: Library): SongDataByRef => Object.fromEntries(library.songs.map((song) => [song.ref, loadSongData(song.ref)]));
 
 export function App() {
@@ -80,7 +66,6 @@ export function App() {
   const [editing, setEditing] = useState<SongEdit | null>(null);
   const [dropped, setDropped] = useState<File[]>([]);
   const [teaching, setTeaching] = useState<Teaching | null>(null);
-  const narrow = useSyncExternalStore(watchNarrow, isNarrow, () => false);
   const [hash, setHash] = useState(() => window.location.hash);
   const [menu, setMenu] = useState<MenuId>(null);
   const [scrollSheet, setScrollSheet] = useState<false | "speed" | "learn">(false);
@@ -196,6 +181,7 @@ export function App() {
     setBpm: (bpm) => { setFollowed(null); songVersion.set({ bpm }); },
   });
   later.metronome = metronome;
+  const gigTitle = useGigTitle(gigRoute ? stage : null, shownSong, draft?.semitones);
   const take = teaching && "take" in teaching ? teaching.take : null;
   const fold = FOLDS[route.name] ?? (activeSong ? "song" : undefined);
   const chrome = useSongChrome(walled ? null : fold === "song" ? (activeSong?.ref ?? null) : fold ? under : null, performance.scrolling, take != null, () => setMenu(null));
@@ -273,13 +259,12 @@ export function App() {
   ) : null;
   // Walled, nothing of the app is on the page behind the sheet: no tab key or tap reaches it, and no data leaves the phone. A new account made on the wall holds the sheet open (holdSheet) for Create's last step, the nudge; its key keeps the same sheet when the wall gives way to the app.
   if (walled) return <div className="app" role="main">{waiting ? <div className="bands-tab"><p className="bands-tab-note">Checking…</p></div> : sheet}</div>;
-  const gigNow = gigRoute && stage && shownSong && draft ? `${titleKey(displayKeyLabel(shownSong, draft.semitones))} · ${tempoText(shownSong.tempo)}` : null;
   return (
     <div className={onStage ? "app gig-stage" : "app"} role="main">
       <SongChromeSlot chrome={chrome} list={fold === "list"}>
         <header className={activeSong ? "shell-header song-header" : "shell-header"}>
           <NavMenu route={route} me={me} kept={kept} inbox={inbox} guest={guest.me !== null}
-            song={activeSong ? (stage && gigNow ? (narrow ? `${stage.index + 1}/${stage.count}` : `${stage.index + 1} of ${stage.count} · ${gigNow}`) : APP_NAME) : null} />
+            song={activeSong ? (gigTitle?.title ?? APP_NAME) : null} />
           {activeSong ? <TextSizeButtons {...text.steps} /> : null}
           {activeSong ? (
             <OverflowMenu label="More" size="shell" open={menu === "shell"} onToggle={() => toggleMenu("shell")} onClose={closeMenu} onSongData={notOwn ? undefined : () => setEditing("timing")} {...(!notOwn && (route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>
@@ -289,7 +274,7 @@ export function App() {
           <SettingsDoor account={account} owner={owner} unread={unread(inbox.chats, inbox.unread)} />
           {activeSong && !onStage ? <SongLine key={activeSong.ref} state={songVersion} menu={menu} onToggleMenu={toggleMenu} onCloseMenu={closeMenu} /> : null}
         </header>
-        {gigNow ? <p className="gig-key-line" aria-hidden={!narrow}>{gigNow}</p> : null}
+        {gigTitle?.keyLine}
 
         {activeSong && shownSong && draft && !onStage ? (
           <SongControls

@@ -10,6 +10,13 @@ Decisions locked: DECIDED and REJECTED above, and the four findings below as wri
 Context budget: 250K, reason: about 12 owned files across src/ and worker/, one new check.
 Changes: the four fixes under Findings and fixes; no other product change.
 
+# gig-mode-sync-fixes: fix round, 2026-12-27
+
+CI Deep verify run 52179838806 failed two checks at 81dde6ca. The code for the first is changed; the proof runs follow this commit.
+
+- check:metronome-start G1: the gig title code moved from src/App.tsx to src/stage-bar.tsx (`useGigTitle`). App.tsx has 424 lines; the base has 433.
+- check:tabs-session-end: two local runs pending. No tabs or sign-out file is touched.
+
 # gig-mode-sync-fixes: report, 2026-12-27 (corrective retry)
 
 All four fixes are in, and the three checks CI Deep verify failed at 507e3f20 now pass on this laptop. Nothing was pushed
@@ -60,7 +67,6 @@ Sync got stricter. A trace found that 8 pings taken around that freeze gave a cl
 - A player let in mid-gig is not added to the live lineup that hand-off reads, so they probably can't be handed the lead that night. Not tested.
 - The gigs table has a new nullable column, `asks`. src/data-kinds.ts describes that table to players and does not mention it; the file is outside the brief.
 - `src/gig-view-screen.tsx` is new and not in the owned list. The gig view moved there and loads as its own script, because the main script would go over its size cap: 274.72 KB gzipped with the gig view in it, 271.96 KB as committed, cap 272.2 KB (logs 20261227-170426-201029-size-split.log and 20261227-170433-201058-size-folded-in.log). The owned src/gig-view.tsx loads it. Every other changed file is on the brief's list or is this cook's paperwork.
-- src/stage-bar.tsx needed no change.
 - The poteto-mode skill refused to load, since only a person can start it, so the work followed the brief without it.
 - package.json has no lint script. `tsc --noEmit` is clean.
 - The full `npm run verify` was not run, by the runner's rule. CI is the gate, and CI Deep verify has not run on the new commits, so it is unproven there.

@@ -10,19 +10,57 @@ Changes: new `POST /api/auth/email/forgot`, `/api/auth/email/reset`, `/api/me/em
 
 # email-auth-reset
 
-The four routes work against the mock mail service, and `check:email-reset` passes all 17 cases. One rerun the PLAN names, `check-account-delete`, exits 1, with the same single failure as at the branch point. No mail has been sent through the real Resend.
+The four routes work against the mock mail service, and `check:email-reset` passes all 17 cases. **The goal is not met:** `npm run check:account-delete` exits 1, because no script has that name. The file behind it also fails one case, here and at the branch point. No mail has been sent through the real Resend.
 
-All code is in 3de6f6a5. The branch point is 0830377d. Logs are in `C:/Users/order/cooks/runs/My-Lead-Sheet_email-auth-reset_20261227-033031/tool-logs/`.
+All code is in 3de6f6a5. The branch point is 0830377d. The third session (the escalated retry) changed only this report. Its logs, marked S2 below, are in `C:/Users/order/cooks/runs/My-Lead-Sheet_email-auth-reset-s2_20261227-035022/tool-logs/`. The others, marked S1, are in `C:/Users/order/cooks/runs/My-Lead-Sheet_email-auth-reset_20261227-033031/tool-logs/`.
 
 ## Needs a decision
 
-**`check-account-delete` needs the same waiver CoS gave cook 1, or a fix to the script.** I have seen no waiver for this cook.
+**Allow the two-file patch below, or waive `check:account-delete` for this cook.** A waiver must also take the name off the queue item. The runner compares those names with package.json (`cooks/queue-io.ps1`, `Resolve-QueueChecks`), so it stops with "unknown check" whatever this branch does.
 
-- It is not an npm script. Only `scripts/check-account-delete.ts` exists, so I ran it directly.
-- Its 4 API cases pass. The screen case fails with "timed out waiting for the library", here and at the branch point.
-- Cause: the script starts the Worker with accounts required, so the sign-in wall covers the library it waits for. A scratch copy with `ACCOUNT_REQUIRED: ""` and no screenshot files passes all 5 cases on this branch. The copy is deleted.
-- The fix is that one setting, in `screenProof`. The script is not one of this cook's files, so I left it alone.
-- CoS's waiver for cook 1 is in `cooks/briefs/BRIEF-email-auth-worker-closeout.md`. It covers "this cook" only and says "A later cook fixes that script." I searched the briefs, state and reports folders and found no waiver that names email-auth-reset. No branch in this clone has changed the script since the branch point.
+- **Why I did not apply it:** the brief allows package.json "the `check:email-reset` line only", and the script is not an owned file. CoS rejected both edits for cook 1, waived the check for that cook only, and wrote "A later cook fixes that script" (`cooks/briefs/BRIEF-email-auth-worker-closeout.md`). I found nothing that names this cook as the later one.
+- **Why the file fails:** its 4 API cases pass. The screen case starts the Worker with accounts required, so the sign-in wall covers the library it waits for.
+- **What the patch does:** adds the npm script, turns the wall off for the screen case, and drops a second screenshot written to `/opt/cursor/artifacts`, a folder outside the repo.
+- **Proof:** in a scratch copy of this branch, since deleted, `npm run check:account-delete` exits 0 with all 5 cases. `check:one-copy` and `check:ci-shard` stay green with it.
+- **Side effect:** each run rewrites the tracked file `artifacts/delete-confirm-390.png`.
+
+```diff
+diff --git a/package.json b/package.json
+index 628f7cff..687506b2 100644
+--- a/package.json
++++ b/package.json
+@@ -7,6 +7,7 @@
+                     "build":  "tsc --noEmit \u0026\u0026 vite build",
+                     "check:abuse-hardening":  "tsc -p worker && node --experimental-strip-types scripts/check-abuse-hardening.ts",
+                     "check:account":  "node --experimental-strip-types scripts/check-account.ts",
++                    "check:account-delete":  "tsc -p worker && node --experimental-strip-types scripts/check-account-delete.ts",
+                     "check:account-library":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-account-library.ts",
+                     "check:account-signout-handles":  "tsc -p worker && node --experimental-strip-types scripts/check-account-signout-handles.ts",
+                     "check:api":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-api.ts",
+diff --git a/scripts/check-account-delete.ts b/scripts/check-account-delete.ts
+index 4378121a..b973e81c 100644
+--- a/scripts/check-account-delete.ts
++++ b/scripts/check-account-delete.ts
+@@ -293,7 +293,7 @@ async function screenProof() {
+   let apiBase = "";
+   const site = await openSite(root, "check-account-delete", () => apiBase);
+   const origin = site.origin.replace("127.0.0.1", "localhost");
+-  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost" });
++  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", ACCOUNT_REQUIRED: "" });
+   apiBase = base;
+   const js = JSON.stringify;
+   const until = async (expression: string, what: string, ms = 15000) => {
+@@ -334,9 +334,7 @@ async function screenProof() {
+     await until(`!document.querySelector(".account-sheet button.account-primary")?.disabled`, "Delete enables");
+     const shot = Buffer.from((await site.send("Page.captureScreenshot", { format: "png" })).data, "base64");
+     mkdirSync(join(root, "artifacts"), { recursive: true });
+-    mkdirSync("/opt/cursor/artifacts", { recursive: true });
+     writeFileSync(join(root, "artifacts/delete-confirm-390.png"), shot);
+-    writeFileSync("/opt/cursor/artifacts/delete-confirm-390.png", shot);
+     const box = await site.evaluate<{ width: number; height: number }>(`({ width: innerWidth, height: innerHeight })`);
+     assert.deepEqual(box, { width: 390, height: 844 }, `viewport (${box.width}x${box.height})`);
+     assert.equal(await click("Delete"), true, "Delete");
+```
 
 ## What changed
 
@@ -61,34 +99,37 @@ Each bug was planted alone in `worker/auth-email.ts`, run with `ONLY=<case>`, an
 
 Two deletes remove a used reset row, the last line of `takeCode` and `dropCodes` in the reset. The "row kept" bug takes out both.
 
+The third session planted the two named bugs again in a scratch copy: S2 20261227-035655-1630-bite-no-version-close.log and 20261227-035700-1658-bite-row-kept.log, both red. Clean code passed there (20261227-035710-1683-bite-clean-control.log). The logs in the table are S1.
+
 ## CPU per try
 
-| Try | CPU | Bar |
-|---|---|---|
-| Reset, wrong code on a live ticket | 0.298 ms | 2 ms |
-| Reset, unknown ticket | 0.187 ms | 2 ms |
-| Sign-in, right password (`check:password`, this machine) | 0.251 ms | 2 ms |
+| Try | S1 | S2 | Bar |
+|---|---|---|---|
+| Reset, wrong code on a live ticket | 0.298 ms | 0.343 ms | 2 ms |
+| Reset, unknown ticket | 0.187 ms | 0.203 ms | 2 ms |
+| Sign-in, right password (`check:password`, this machine) | 0.251 ms | 0.281 ms | 2 ms |
 
-Cook 1 recorded 0.579 ms for that sign-in in its own run. Compare the reset with the 0.251 ms measured here.
+Cook 1 recorded 0.579 ms for that sign-in in its own run. Compare the reset with the figures measured here.
 
 ## Reruns
 
 | Check | Exit | Log |
 |---|---|---|
-| `npm run build` | 0 | 20261227-033943-876-build.log |
-| check:email-reset, before the bite proof | 0 | 20261227-033952-906-email-reset-full.log |
-| check:email-reset, after it | 0 | 20261227-034644-957-email-reset-final.log |
-| check:email-auth | 0 | 20261227-034043-935-email-auth.log |
-| check:password | 0 | 20261227-034118-1250-password.log |
-| check:session-security | 0 | 20261227-034253-1279-session-security.log |
-| check:guest-identity | 0 | 20261227-034318-1308-guest-identity.log |
-| `scripts/check-account-delete.ts` | **1**, screen case only | 20261227-034336-1337-account-delete-head.log |
-| The same, at the branch point | **1**, same case | 20261227-033256-1616-baseline-account-delete.log |
-| All 5 of its cases with the wall off (scratch copy) | 0 | 20261227-034538-668-account-delete-wall-off.log |
-| Extra: check:one-copy, check:portable, check:privacy | 0 | 20261227-034610-777, -034612-807, -034615-837 |
-| Extra: check:sql-audit, check:ci-shard, check:edit-cleanup | 0 | 20261227-034626-867, -034632-897, -034633-927 |
-| ESLint and Prettier on the two touched `.ts` files | 0 | 20261227-034605-719, -034608-748 |
-| `npm run lint:report` | 0 errors, 0 warnings | 20261227-034559-690-lint-report.log |
+| `npm run build` | 0 | S2 20261227-035724-1715-build.log |
+| `npm run check:email-reset` | 0 | S2 20261227-035111-607-check-email-reset.log |
+| `npm run check:email-auth` | 0 | S2 20261227-035202-639-check-email-auth.log |
+| `npm run check:password` | 0 | S2 20261227-035231-673-check-password.log |
+| `npm run check:session-security` | 0 | S2 20261227-035407-744-check-session-security.log |
+| `npm run check:guest-identity` | 0 | S2 20261227-035433-782-check-guest-identity.log |
+| `npm run check:account-delete` | **1**, missing script | S2 20261227-035510-820-check-account-delete.log |
+| `scripts/check-account-delete.ts`, run directly | **1**, screen case only | S2 20261227-035511-854-account-delete-direct.log |
+| The same, at the branch point | **1**, same case | S1 20261227-033256-1616-baseline-account-delete.log |
+| `npm run check:account-delete` with the patch (scratch copy) | 0 | S2 20261227-035605-535-account-delete-patched.log |
+| check:one-copy, check:ci-shard with the patch (scratch copy) | 0 | S2 20261227-035632-564, -035633-594 |
+| ESLint and Prettier on the two touched `.ts` files | 0 | S2 20261227-035638-1787, -035642-1817 |
+| Extra: check:one-copy, check:portable, check:privacy | 0 | S1 20261227-034610-777, -034612-807, -034615-837 |
+| Extra: check:sql-audit, check:ci-shard, check:edit-cleanup | 0 | S1 20261227-034626-867, -034632-897, -034633-927 |
+| `npm run lint:report` | 0 errors, 0 warnings | S1 20261227-034559-690-lint-report.log |
 
 - package.json has no `lint` script, only `lint:report`. Its one format note is `package.json`, which fails the format check at the branch point too.
 - `flock` is not installed on this laptop, so the auth-family checks ran one at a time without the lock.
@@ -102,23 +143,24 @@ Cook 1 recorded 0.579 ms for that sign-in in its own run. Compare the reset with
 
 ## Process notes
 
-- `pstack:poteto-mode` was not used. The Skill tool refused it in the first session, because only the user can start it.
-- The work took two sessions. The first stopped on its context budget after committing 3de6f6a5.
-- The deploy and secret search reads every shell command from both sessions, up to when it ran. It found no deploy, push, `wrangler` or `gh` command, and no read of a secrets file. The checks do start the Worker locally with made-up keys.
+- `pstack:poteto-mode` was not used. The Skill tool refuses it, because only the user can start it.
+- The work took three sessions. The first stopped on its context budget after committing 3de6f6a5, the second on the missing `check:account-delete` script.
+- For the first two sessions, the deploy and secret search read every shell command. For the third it read the saved tool logs. My first try there read the runner's `stream.jsonl`, which the path jail logged as WOULD-BLOCK (a protected run record). It found no commands to read, so I do not count it, and I did not try that file again.
+- No FIX-PROOF.txt or EDGE-CASES row: no product code was fixed in this retry.
 
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| reset sets the password and signs in | `reset`, `once`, `once: expired` | PASS | tool-logs/20261227-034644-957-email-reset-final.log |
-| every other session ends | `other-phones`; `race`, 40 rounds, only the two serial orders (21 and 19) | PASS | tool-logs/20261227-034644-957-email-reset-final.log |
-| no reply tells | `no-tell` (10 replies compared; forgot took 15 ms known, 16 ms unknown, with mail taking 1,500) and `add-taken` | PASS | tool-logs/20261227-034644-957-email-reset-final.log |
-| passkey-only accounts | `adds-a-password` | PASS | tool-logs/20261227-034644-957-email-reset-final.log |
-| old accounts add an email under proof | `add-email`, `wrong-account` | PASS | tool-logs/20261227-034644-957-email-reset-final.log |
-| reset CPU under 2 ms | 0.298 ms and 0.187 ms | PASS | tool-logs/20261227-034644-957-email-reset-final.log |
-| no deploy, no secret read | search of both sessions' 40 distinct commands and all logs | PASS | tool-logs/20261227-034806-831-tool-log-grep.log |
-| the PLAN's other cases | `limit rule`, `waits-cleared`, `shared-limits` | PASS | tool-logs/20261227-034644-957-email-reset-final.log |
-| bite proof | both named bugs turn their case red, and 7 more | PASS | tool-logs/20261227-034430-1809-mutant-no-version-close.log, tool-logs/20261227-034434-1833-mutant-row-kept.log |
+| reset sets the password and signs in | `reset`, `once`, `once: expired` | PASS | S2 20261227-035111-607-check-email-reset.log |
+| every other session ends | `other-phones`; `race`, 40 rounds, only the two serial orders (21 and 19) | PASS | same log |
+| no reply tells | `no-tell` (10 replies compared; forgot took 17 ms known, 18 ms unknown, with mail taking 1,500) and `add-taken` | PASS | same log |
+| passkey-only accounts | `adds-a-password` | PASS | same log |
+| old accounts add an email under proof | `add-email`, `wrong-account` | PASS | same log |
+| reset CPU under 2 ms | 0.343 ms and 0.203 ms | PASS | same log |
+| the PLAN's other cases | `limit rule`, `waits-cleared`, `shared-limits` | PASS | same log |
+| no deploy, no secret read | search of the first two sessions' commands and the third's tool logs | PASS | S1 20261227-034806-831-tool-log-grep.log, S2 20261227-035823-569-deploy-secret-grep.log |
+| bite proof | both named bugs turn their case red, and 7 more | PASS | S2 20261227-035655-1630-bite-no-version-close.log, 20261227-035700-1658-bite-row-kept.log; S1 for the 7 |
 | PLAN reruns, 4 of 5 | exit 0 each | PASS | Reruns table above |
-| PLAN rerun `check-account-delete` | 4 of 5 cases; the screen case is red here and at the branch point, and passes with the wall off | FAIL, not caused by this branch | tool-logs/20261227-034336-1337-account-delete-head.log |
+| PLAN rerun `check:account-delete` | no such npm script; run directly, 4 of 5 cases pass, and the red one is red at the branch point too | FAIL, not caused by this branch | S2 20261227-035510-820-check-account-delete.log, 20261227-035511-854-account-delete-direct.log |
 | a real mail through Resend | needs the live key; ruled out here | UNPROVEN | none |

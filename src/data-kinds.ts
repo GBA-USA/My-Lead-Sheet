@@ -151,6 +151,21 @@ export const DATA_KINDS: readonly DataKind[] = [
     what: "Each wrong password try, kept as one-way codes of the username typed and of the network address it came from, with the time, so waits can grow. A try stops counting after a day and is cleared out at the next wrong try.",
   },
   {
+    key: "account_emails",
+    place: "server",
+    what: "If you sign up with an email address: the address and when you confirmed it, used to sign you in. The address also goes to Resend, the mail service that sends the codes. Nobody else in the app sees it. Deleted with your account.",
+  },
+  {
+    key: "email_codes",
+    place: "server",
+    what: "While a code we mailed you is waiting to be typed: your email address, the code and the request it belongs to as one-way codes, how many wrong tries it had, and for a sign-up the name, username and one-way password code you gave. A code runs out after 15 minutes. It is deleted when it is used, after 5 wrong tries, or, once it has run out, when the next code is mailed.",
+  },
+  {
+    key: "mail_sends",
+    place: "server",
+    what: "Each time a code is asked for, kept as one-way codes of the email address typed and of the network address it came from, with the time, so nobody can flood an inbox. A request stops counting after a day and is cleared out at the next one.",
+  },
+  {
     key: "codes",
     place: "server",
     what: "Each code or share link you make: its kind, who it adds or what it opens, when it ends, and whether you stopped it. Ended codes are cleared out when the next code is made.",

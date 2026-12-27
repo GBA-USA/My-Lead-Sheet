@@ -1,0 +1,3 @@
+CHECK=check:email-auth
+CLASS=state-machine
+WHY=The product code at b41c6541 is right, so nothing fails on it as it stands; with each of the five bugs planted in it, the check at dd4ab353 goes red in the named case (limits: a day, code-rules: expired, mail-hangs, delete, normalizeEmail: seeded), and it passes on clean code with 23 cases.

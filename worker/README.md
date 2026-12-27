@@ -51,12 +51,14 @@ A removed member's open socket closes with code 4403 and their chat calls answer
 | `GOOGLE_ISSUER` | Where Google sign-in is found by OIDC discovery, `https://accounts.google.com` in both envs. Checks and local dev point it at the mock issuer. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_REDIRECT_URI` | Google sign-in client and its callback address, `<APP_ORIGIN>/api/auth/google/callback`. While `GOOGLE_CLIENT_ID` is empty the app hides Continue with Google. |
 | `PRIVACY_CONTACT` | Contact address on the privacy page |
+| `MAIL_FROM` | Who a mail comes from, `Name <address>`. The mails call the app by that name. The address's domain must be verified at Resend. |
+| `MAIL_API_URL` | Where a mail is sent, Resend's send-email address. Checks point it at `scripts/mock-resend.ts`. |
 | `CF_ACCOUNT_ID` | Cloudflare account id |
 | `TURN_KEY_ID` | Cloudflare Realtime TURN key id |
 | `MY_SONGS_PER_ACCOUNT` | `1` keeps My Songs per account; the test and production configs set it to `1` (Terry, Dec 13 2026). Empty keeps My Songs per phone. |
 | `ACCOUNT_REQUIRED` | `1` walls a phone with no account, no live guest pass and no guest invite behind the sign-in screen, which has no close. It is on: the `test` and `production` configs declare it `1` (cook signin-wall-on, Terry's go, Dec 18 2026); the top-level config leaves it unset. Empty or `0` keeps today's signed-out app, and stays the off-switch until cook signin-wall-cleanup. A Worker reaches the wall only when it is deployed (Live is Terry's deploy). With it on, `PREVIEW_OPEN_ACCESS` `1` no longer lets a signed-out phone in: the wall comes first. To put a Preview back to open access, deploy it with `--var ACCOUNT_REQUIRED:0` as well as `--var PREVIEW_OPEN_ACCESS:1`. `GET /api/auth/config` and the `401` of `GET /api/me` carry it as `accountRequired`; the phone keeps the last answer in `leadSheetsAccountRequired`. Deploy the Worker before the phone build, or with it: a brand-new phone that meets an older Worker gets no answer and is walled. |
 
-Secrets go in with `wrangler secret put NAME --env production`, never in a file: `SESSION_SECRET`, `PASSWORD_PEPPER`, `CODE_SIGNING_KEY`, `GOOGLE_CLIENT_SECRET`, `TURN_API_TOKEN`, `CF_ANALYTICS_TOKEN`.
+Secrets go in with `wrangler secret put NAME --env production`, never in a file: `SESSION_SECRET`, `PASSWORD_PEPPER`, `CODE_SIGNING_KEY`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`, `TURN_API_TOKEN`, `CF_ANALYTICS_TOKEN`.
 
 `npm run check:portable` fails on a hard-coded account id, `workers.dev` or `pages.dev` host, email, literal origin, relying-party id, `/My-Lead-Sheet/` path, or Terry or GBA string in `src`, `worker`, `functions`, `public`, the workflows or the root config files. Markdown files are skipped. Real values are allowed only in the `env.*.vars` slots of `wrangler.jsonc`, and a Terry or GBA string is refused even there.
 
@@ -66,16 +68,29 @@ The Directory answers every `/api/auth/*` and `/api/me*` route. Besides the pass
 
 | Route | Answer |
 |---|---|
-| `GET /api/auth/config` | `{"google":bool,"password":bool,"accountRequired":bool}`: whether this server has a Google client, a `PASSWORD_PEPPER`, and `ACCOUNT_REQUIRED` "1". The app hides a way the server can't do. |
+| `GET /api/auth/config` | `{"google":bool,"password":bool,"email":bool,"accountRequired":bool}`: whether this server has a Google client, a `PASSWORD_PEPPER`, everything sign-up by email needs (below), and `ACCOUNT_REQUIRED` "1". The app hides a way the server can't do. |
 | `POST /api/auth/google/start` `{intent:"sign-in"\|"link", name?}` | `{url}` to send the phone to Google, and a 10-minute `mls_google` cookie that ties the flow to this browser |
 | `GET /api/auth/google/callback` | Trades the code (with the PKCE verifier) for an ID token, checks signature, issuer, audience, expiry and nonce, then redirects to `<APP_ORIGIN>/?google=new\|in\|linked` or `?google=<refusal>` |
-| `POST /api/auth/password/salt` `{handle}` | `{salt}`. An @name with no password gets a made-up salt of the same shape. |
+| `POST /api/auth/password/salt` `{handle}` | `{salt}`. `handle` is what was typed, an @name or an email address. A name with no password gets a made-up salt of the same shape. |
 | `POST /api/auth/password/create` `{name, handle, salt, key}` | A new account with that @name, and its 8 backup codes |
-| `POST /api/auth/password/sign-in` `{handle, key}` | Signs in. A wrong try is `401 wrong-password`, and a wait is `429 wait` with `waitMs`. |
+| `POST /api/auth/password/sign-in` `{handle, key}` | Signs in, by @name or email address in `handle`. A wrong try is `401 wrong-password`, and a wait is `429 wait` with `waitMs`. |
 | `POST /api/me/password` `{salt, key}` | Sets or changes the password and signs out every other phone |
 | `POST /api/me/remove-google`, `POST /api/me/remove-password` | Removes that way, refused while it is the last one |
 
-`key` is the phone's PBKDF2-SHA256 result (600,000 rounds, 32 bytes). The Directory stores only `HMAC-SHA256(PASSWORD_PEPPER, key)`. After 5 wrong tries on one @name the next try waits 1, then 5, 15 and at most 60 minutes, and a right password resets it. 30 wrong tries from one address in 10 minutes make that address wait 15 minutes. `PASSWORD_MINUTE_MS` shortens a minute for checks only.
+`key` is the phone's PBKDF2-SHA256 result (600,000 rounds, 32 bytes). The Directory stores only `HMAC-SHA256(PASSWORD_PEPPER, key)`. After 5 wrong tries on one typed name (an account's @name and its email address count apart) the next try waits 1, then 5, 15 and at most 60 minutes, and a right password resets it. 30 wrong tries from one address in 10 minutes make that address wait 15 minutes. `PASSWORD_MINUTE_MS` shortens a minute for checks only.
+
+### Sign-up by email
+
+On when the Worker has `RESEND_API_KEY`, `MAIL_FROM`, `MAIL_API_URL` and `PASSWORD_PEPPER`. With any one missing, `GET /api/auth/config` says `"email":false` and both routes answer `503 not-configured`. Setting `MAIL_FROM` empty turns it off again; accounts already made keep signing in by email.
+
+| Route | Answer |
+|---|---|
+| `POST /api/auth/email/sign-up` `{name, handle, email, salt, key}` | `{ticket}`, and a 6-digit code by mail. No account exists until the code is typed. An address already on an account gets a notice by mail and the same answer, so the reply never tells. Refusals: `bad-name`, `bad-handle`, `handle-reserved`, `409 handle-taken`, `bad-email`, `bad-request`, `429 wait` with `waitMs`. |
+| `POST /api/auth/email/confirm` `{ticket, code}` | Makes the account and signs in: `{account}`. A wrong, expired or used code, an unknown ticket, and an address taken meanwhile are all `401 wrong-code`. If the @name was taken meanwhile the account gets the next free numbered one. |
+
+A code works for 15 minutes, once, and only with the ticket of its own request. The fifth wrong try ends it. The Directory stores the SHA-256 of the ticket and an HMAC of the code, never either one. One address can ask for mail once a minute, 5 times an hour and 10 times a day, and one network address 20 times an hour. A wrong code counts toward the 30 wrong tries a network address has. The reply does not wait for the mail service. A send that fails logs `mail-failed` and the status, nothing else. `EMAIL_MINUTE_MS` shortens a minute for checks only.
+
+`npm run check:email-auth` runs the real sender against `scripts/mock-resend.ts`, a local stand-in that never talks to Resend.
 
 ### Google without Brian's client
 

@@ -4,15 +4,15 @@ Logs are in C:/Users/guard/cooks/runs/My-Lead-Sheet_gig-mode-sync-fixes_20261227
 check:gig-mode-sync-fixes S2, B1, L3
    red    S0 with frames 400 ms late: "Cannot read properties of undefined (reading 'at')", CI's words
                                               20261227-162942-200255-red-s0-frames.log
-   green  rerun pending
+   green  20261227-164917-200700-proof-gig-mode-sync-fixes.log
 check:gig-end-first-open "ending twice"
    red    asks: [] in the read                20261227-162724-200140-red-end-first-open.log
           and in this check, L0 and L5        20261227-162504-200048-red-gig-mode-sync-fixes.log
-   green  rerun pending
+   green  20261227-165522-200761-proof-gig-end-first-open.log
 check:gig-corners T2, H1, H4
    red    H1, 336 against 336 px              20261227-162717-200109-red-corners-h1.log
           T2 and H4 in the CI log (ran whole there)
-   green  rerun pending
+   green  20261227-165120-200730-proof-gig-corners.log
 
 Below: the first attempt's proofs. Its T360 and T390 lines were for the title on its own line, which this retry replaced.
 

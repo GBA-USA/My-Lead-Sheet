@@ -37,7 +37,7 @@ title. They now want the position in the title and the key and BPM whole on the 
    - Under 600 px the key and BPM have a line under the title row. The bar is 80 px tall there. Scrolled down, it folds to one row that still holds all three.
    - Syncing lasts about 1 s. It was 12.1 s at the base with no direct path.
    - A reload shows the band's last song, or no chart until the leader's song arrives. That wait stops after 10 s, so a phone with poor signal still gets a chart.
-4. **Status text.** The live gig page says "The gig is live. The leader moves the songs." News from the leader clears "isn't answering" and "dropped" in about 0.2 s.
+4. **Status text.** The live gig page says "The gig is live. The leader moves the songs." News from the leader clears "isn't answering" and "dropped" in 0.2 to 0.3 s.
 
 ## Why Syncing took so long
 
@@ -52,7 +52,7 @@ Sync got stricter. A trace found that 8 pings taken around that freeze gave a cl
 - **From 390 to 599 px the title row can still end in an ellipsis**, such as "2 of 3 · F…" for a member at 390 px. check:gig-corners wants the full text in that row at 390 px, and it does not fit beside the buttons. The line below has the key and BPM whole.
 - A key over 18 characters is cut with an ellipsis, so the BPM keeps its room.
 - The main script is 271.96 KB gzipped against a cap of 272.2 KB in check:song-import. The next feature that adds to it will probably go over.
-- check:links case 1, check:mirror (3 cases) and check:song-import perf 2 were red on this laptop in the first attempt. None of them failed in CI at 507e3f20. They were not run again here.
+- check:links case 1, check:mirror (3 cases) and check:song-import perf 2 were red on this laptop in the first attempt. All three checks passed in CI at 507e3f20. They were not run again here.
 
 ## Limits
 
@@ -63,7 +63,7 @@ Sync got stricter. A trace found that 8 pings taken around that freeze gave a cl
 - src/stage-bar.tsx needed no change.
 - The poteto-mode skill refused to load, since only a person can start it, so the work followed the brief without it.
 - package.json has no lint script. `tsc --noEmit` is clean.
-- The full `npm run verify` was not run, by the runner's rule. CI is the gate.
+- The full `npm run verify` was not run, by the runner's rule. CI is the gate, and CI Deep verify has not run on the new commits, so it is unproven there.
 
 Screenshots are in `screens/`: 360, 390 and 1280 px, day and stage, all taken again on the new top bar.
 
@@ -74,21 +74,20 @@ C:/Users/guard/cooks/runs/My-Lead-Sheet_gig-mode-sync-fixes_20261227-125540/tool
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| Dot follows the shared click | D1 to D4: on during Count in for leader and member, flashing together; off after Stop, after a song change, and with the indicator off. `screens/*-count-in-*` | UNPROVEN | rerun pending |
-| Late member admitted | L0 to L5: asks, leader admits in one tap, enters; an admin admits a second; outsider refused. `screens/late-*`, `leader-lineup-ask-*` | UNPROVEN | rerun pending |
-| Top bar readable | T360, T390, T768, T1024, T1280, leader and member, open and folded. `screens/*-gig-*` | UNPROVEN | rerun pending |
-| Syncing under 3 s | S0 to S3; 12119 ms at the base | UNPROVEN | rerun pending, first/20261227-132927-195696-base-red.log |
-| No song 1 flash | R1 (reload on song 3) and R2 (first open) | UNPROVEN | rerun pending |
-| Live-gig and leader-drop text accurate | G1, G2, B1. `screens/member-live-page-*`, `member-dropped-*` | UNPROVEN | rerun pending |
+| Dot follows the shared click | D1 to D4: on during Count in for leader and member, flashing together; off after Stop, after a song change, and with the indicator off. `screens/*-count-in-*` | PASS | 20261227-164917-200700-proof-gig-mode-sync-fixes.log |
+| Late member admitted | L0 to L5: asks, leader admits in one tap, enters; an admin admits a second; outsider refused. `screens/late-*`, `leader-lineup-ask-*` | PASS | 20261227-164917-200700-proof-gig-mode-sync-fixes.log |
+| Top bar readable | T360, T390, T768, T1024, T1280, leader and member, open and folded. `screens/*-gig-*` | PASS | 20261227-164917-200700-proof-gig-mode-sync-fixes.log |
+| Syncing under 3 s | S0 to S3; 12119 ms at the base | PASS | 20261227-164917-200700-proof-gig-mode-sync-fixes.log, first/20261227-132927-195696-base-red.log |
+| No song 1 flash | R1 (reload on song 3) and R2 (first open) | PASS | 20261227-164917-200700-proof-gig-mode-sync-fixes.log |
+| Live-gig and leader-drop text accurate | G1, G2, B1. `screens/member-live-page-*`, `member-dropped-*` | PASS | 20261227-164917-200700-proof-gig-mode-sync-fixes.log |
 | New check red at the base | 17 of the first 21 cases red; B1 and S3 red when run alone | PASS | first/20261227-132927-195696-base-red.log, first/20261227-133204-195779-base-b1.log, first/20261227-153256-199556-base-s3.log |
 | CI failures reproduced before the fix | S0, L0, L5, H1 and "ending twice" red; T2 and H4 red in the CI log of run 52169979834 | PASS | 20261227-162942-200255-red-s0-frames.log, 20261227-162504-200048-red-gig-mode-sync-fixes.log, 20261227-162717-200109-red-corners-h1.log, 20261227-162724-200140-red-end-first-open.log |
-| CI fix: check:gig-corners | exit 0, all cases | UNPROVEN | rerun pending |
-| CI fix: check:gig-end-first-open | exit 0 | UNPROVEN | rerun pending |
-| npm run build | exit 0 | UNPROVEN | rerun pending |
-| check:gig | exit 0 | UNPROVEN | rerun pending |
-| check:ux-gig-view | exit 0 | UNPROVEN | rerun pending |
-| check:gig-check-in | exit 0 | UNPROVEN | rerun pending |
-| check:metronome | exit 0 | UNPROVEN | rerun pending |
-| check:ux-invite-links | exit 0 | UNPROVEN | rerun pending |
-| check:one-copy | exit 0 | UNPROVEN | rerun pending |
-| CI Deep verify on the new commits | not pushed, so not run | UNPROVEN | none |
+| CI fix: check:gig-corners | exit 0, all cases | PASS | 20261227-165120-200730-proof-gig-corners.log |
+| CI fix: check:gig-end-first-open | exit 0 | PASS | 20261227-165522-200761-proof-gig-end-first-open.log |
+| npm run build | exit 0 | PASS | 20261227-164901-200672-proof-build.log |
+| check:gig | exit 0 | PASS | 20261227-165618-200791-proof-gig.log |
+| check:ux-gig-view | exit 0 | PASS | 20261227-165620-200821-proof-ux-gig-view.log |
+| check:gig-check-in | exit 0 | PASS | 20261227-165809-200851-proof-gig-check-in.log |
+| check:metronome | exit 0 | PASS | 20261227-170201-200883-proof-metronome.log |
+| check:ux-invite-links | exit 0 | PASS | 20261227-170206-200914-proof-ux-invite-links.log |
+| check:one-copy | exit 0 | PASS | 20261227-170319-200946-proof-one-copy.log |

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 import { EMAIL_CODE_KEY } from "../src/data-kinds.ts";
 import { newSalt, passwordKey } from "../src/password.ts";
@@ -938,6 +939,63 @@ try {
       assert.ok(!api.some((path) => path.includes("email")), "and no email route is called");
     } finally {
       apiBase = main.base;
+    }
+  });
+
+  await check("bundle: the email screens are their own script, which only a server that sends mail has the phone fetch", async () => {
+    // check:song-import owns the cap on the main script. Read from there, so a new pin there is the pin here.
+    const pinned = /const MAIN_BASELINE_KB = ([\d.]+);/.exec(readFileSync(join(root, "scripts/check-song-import.ts"), "utf8"));
+    assert.ok(pinned, "check:song-import still names the main script's size at its branch point");
+    const cap = Number(pinned[1]) + 15;
+    const page = await (await fetch(`${site.origin}/`)).text();
+    const entry = /src="[^"]*?(assets\/index-[^"]+\.js)"/.exec(page);
+    assert.ok(entry, "the page names its main script");
+    const script = Buffer.from(await (await fetch(`${site.origin}/${entry[1]}`)).arrayBuffer());
+    const kb = gzipSync(script).length / 1000;
+    console.log(`     main script ${kb.toFixed(2)} KB gzipped, cap ${cap.toFixed(2)} KB`);
+    assert.ok(kb <= cap, `the main script is ${kb.toFixed(2)} KB, within ${cap.toFixed(2)} KB`);
+    const fetched = () => phone.evaluate<boolean>(`performance.getEntriesByType("resource").some((entry) => entry.name.includes("/account-email-"))`);
+    apiBase = noMail.base;
+    try {
+      await phone.fresh();
+      await settle(500);
+      assert.equal(await fetched(), false, "with mail off the phone never asks for the email screens");
+    } finally {
+      apiBase = main.base;
+    }
+    await phone.fresh();
+    assert.equal(await fetched(), true, "with mail on it does");
+    assert.ok(!script.includes("Use a different email"), "the main script holds no email screen");
+  });
+
+  await check("states: the email screens' script cannot load", async () => {
+    const blocked = (urls: string[]) => site.send("Network.setBlockedURLs", { urls });
+    // The service worker would answer from its copy, which is the good case.
+    await site.send("Network.setBypassServiceWorker", { bypass: true });
+    await blocked(["*/account-email-*"]);
+    try {
+      await site.send("Network.setExtraHTTPHeaders", { headers: ownAddress() });
+      await site.send("Page.navigate", { url: "about:blank" });
+      await site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
+      await site.send("Network.clearBrowserCookies");
+      await site.send("Page.navigate", { url: `${origin}/#/songs` });
+      await atStep("start");
+      await says(OFFLINE);
+      assert.ok((await phone.buttons()).includes("Try again"), "the wall offers Try again");
+      await tap("Try again");
+      await settle(500);
+      await says(OFFLINE);
+      await blocked([]);
+      await tap("Try again");
+      await tap(CREATE);
+      await type(NAME_LABEL, "Lou Later");
+      await tap("Sign up with email");
+      await atStep("make-password");
+      assert.deepEqual(await phone.labels(), ["Email", USERNAME_LABEL, "Password"], "the email sign-up opens once the script loads");
+      assert.equal(await phone.alert(), "", "and the error is gone");
+    } finally {
+      await blocked([]);
+      await site.send("Network.setBypassServiceWorker", { bypass: false });
     }
   });
 

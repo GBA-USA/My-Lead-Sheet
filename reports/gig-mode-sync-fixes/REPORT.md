@@ -12,10 +12,17 @@ Changes: the four fixes under Findings and fixes; no other product change.
 
 # gig-mode-sync-fixes: fix round, 2026-12-27
 
-CI Deep verify run 52179838806 failed two checks at 81dde6ca. The code for the first is changed; the proof runs follow this commit.
+CI Deep verify run 52179838806 failed two checks at 81dde6ca. Both pass on this laptop at 14460153, and so do all the
+briefed checks. Nothing was pushed, so CI has not run on this commit.
 
-- check:metronome-start G1: the gig title code moved from src/App.tsx to src/stage-bar.tsx (`useGigTitle`). App.tsx has 424 lines; the base has 433.
-- check:tabs-session-end: two local runs pending. No tabs or sign-out file is touched.
+| Failed in CI | Cause | What was done |
+|---|---|---|
+| check:metronome-start G1 | This branch had made src/App.tsx longer than the base. | The gig title code moved to src/stage-bar.tsx as `useGigTitle`: the key cut, the key and BPM line, and the under-390 px switch that only the title used. App.tsx has 424 lines; the base has 433. What the player sees is unchanged. |
+| check:tabs-session-end, "Inspected target navigated or closed" | Not found. It did not happen here. | Run twice, exit 0 both times. No tabs or sign-out file was touched. It could still come back in CI. |
+
+**Rule flips:** none. No check assertion was changed or re-pinned in this round.
+
+The rest of this report is from the retry before this round, with the evidence table updated to this round's logs.
 
 # gig-mode-sync-fixes: report, 2026-12-27 (corrective retry)
 
@@ -27,7 +34,7 @@ or deployed, so CI has not run on the new commits yet.
 | Failed in CI | Cause | Fix |
 |---|---|---|
 | check:gig-end-first-open, "ending twice" | A bug on this branch: every read of a gig carried `asks: []`, which the End reply does not have. | A read names `asks` only while a member is waiting (worker/room-gig.ts). |
-| check:gig-corners T2, H1, H4 | The branch put the title on its own line. That broke the Nov 29 ruling: one row beside the buttons, and the count alone below 390 px. | The title is back in its row. The key and BPM have their own line below it (src/App.tsx, src/gig-live.css). The check was not edited. |
+| check:gig-corners T2, H1, H4 | The branch put the title on its own line. That broke the Nov 29 ruling: one row beside the buttons, and the count alone below 390 px. | The title is back in its row. The key and BPM have their own line below it (now src/stage-bar.tsx, and src/gig-live.css). The check was not edited. |
 | check:gig-mode-sync-fixes S2, B1, L3 | A fault in this check, not the app. S2 saw "Synced" on the page and looked it up in the page's per-frame record before a slow frame had logged it. S2 then stopped with the phone still on Wi-Fi, so B1 and L3 failed after it. | S2 and the join timing wait for the record. S2 always puts the phone back on the server link. |
 
 Each was red first. The two older checks failed here as they did in CI. S2 did not fail here on its own, so the new case S0
@@ -58,7 +65,7 @@ Sync got stricter. A trace found that 8 pings taken around that freeze gave a cl
 
 - **From 390 to 599 px the title row can still end in an ellipsis**, such as "2 of 3 · F…" for a member at 390 px. check:gig-corners wants the full text in that row at 390 px, and it does not fit beside the buttons. The line below has the key and BPM whole.
 - A key over 18 characters is cut with an ellipsis, so the BPM keeps its room.
-- The main script is 271.96 KB gzipped against a cap of 272.2 KB in check:song-import. The next feature that adds to it will probably go over.
+- The main script is 271.99 KB gzipped against a cap of 272.2 KB in check:song-import. The next feature that adds to it will probably go over.
 - check:links case 1, check:mirror (3 cases) and check:song-import perf 2 were red on this laptop in the first attempt. All three checks passed in CI at 507e3f20, and the retry changed nothing in the sync code since then (src/links, src/band-time.ts, src/gig-live.tsx, src/gig-live-model.ts, worker/room.ts). They are not among the brief's checks, so they were not run again here.
 
 ## Limits
@@ -66,7 +73,7 @@ Sync got stricter. A trace found that 8 pings taken around that freeze gave a cl
 - Everything ran in desktop Chrome. No real phone was used.
 - A player let in mid-gig is not added to the live lineup that hand-off reads, so they probably can't be handed the lead that night. Not tested.
 - The gigs table has a new nullable column, `asks`. src/data-kinds.ts describes that table to players and does not mention it; the file is outside the brief.
-- `src/gig-view-screen.tsx` is new and not in the owned list. The gig view moved there and loads as its own script, because the main script would go over its size cap: 274.72 KB gzipped with the gig view in it, 271.96 KB as committed, cap 272.2 KB (logs 20261227-170426-201029-size-split.log and 20261227-170433-201058-size-folded-in.log). The owned src/gig-view.tsx loads it. Every other changed file is on the brief's list or is this cook's paperwork.
+- `src/gig-view-screen.tsx` is new and not in the owned list. The gig view moved there and loads as its own script, because the main script would go over its size cap: 274.72 KB gzipped with the gig view in it, 271.96 KB as committed, cap 272.2 KB (logs retry/20261227-170426-201029-size-split.log and retry/20261227-170433-201058-size-folded-in.log). The owned src/gig-view.tsx loads it. Every other changed file is on the brief's list or is this cook's paperwork.
 - The poteto-mode skill refused to load, since only a person can start it, so the work followed the brief without it.
 - package.json has no lint script. `tsc --noEmit` is clean.
 - The full `npm run verify` was not run, by the runner's rule. CI is the gate, and CI Deep verify has not run on the new commits, so it is unproven there.
@@ -75,25 +82,29 @@ Screenshots are in `screens/`: 360, 390 and 1280 px, day and stage, all taken ag
 
 ## EVIDENCE
 
-Logs are in C:/Users/guard/cooks/runs/My-Lead-Sheet_gig-mode-sync-fixes_20261227-162142/tool-logs/ unless a row names the first attempt's folder,
-C:/Users/guard/cooks/runs/My-Lead-Sheet_gig-mode-sync-fixes_20261227-125540/tool-logs/ ("first/").
+Logs are in C:/Users/guard/cooks/runs/My-Lead-Sheet_gig-mode-sync-fixes_20261227-175525/tool-logs/ unless a row names an earlier folder:
+"first/" is C:/Users/guard/cooks/runs/My-Lead-Sheet_gig-mode-sync-fixes_20261227-125540/tool-logs/ and
+"retry/" is C:/Users/guard/cooks/runs/My-Lead-Sheet_gig-mode-sync-fixes_20261227-162142/tool-logs/.
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| Dot follows the shared click | D1 to D4: on during Count in for leader and member, flashing together; off after Stop, after a song change, and with the indicator off. `screens/*-count-in-*` | PASS | 20261227-164917-200700-proof-gig-mode-sync-fixes.log |
-| Late member admitted | L0 to L5: asks, leader admits in one tap, enters; an admin admits a second; outsider refused. `screens/late-*`, `leader-lineup-ask-*` | PASS | 20261227-164917-200700-proof-gig-mode-sync-fixes.log |
-| Top bar readable | T360, T390, T768, T1024, T1280, leader and member, open and folded. `screens/*-gig-*` | PASS | 20261227-164917-200700-proof-gig-mode-sync-fixes.log |
-| Syncing under 3 s | S0 to S3; 12119 ms at the base | PASS | 20261227-164917-200700-proof-gig-mode-sync-fixes.log, first/20261227-132927-195696-base-red.log |
-| No song 1 flash | R1 (reload on song 3) and R2 (first open) | PASS | 20261227-164917-200700-proof-gig-mode-sync-fixes.log |
-| Live-gig and leader-drop text accurate | G1, G2, B1. `screens/member-live-page-*`, `member-dropped-*` | PASS | 20261227-164917-200700-proof-gig-mode-sync-fixes.log |
+| Dot follows the shared click | D1 to D4: on during Count in for leader and member, flashing together; off after Stop, after a song change, and with the indicator off. `screens/*-count-in-*` | PASS | 20261227-180205-201643-proof-gig-mode-sync-fixes.log |
+| Late member admitted | L0 to L5: asks, leader admits in one tap, enters; an admin admits a second; outsider refused. `screens/late-*`, `leader-lineup-ask-*` | PASS | 20261227-180205-201643-proof-gig-mode-sync-fixes.log |
+| Top bar readable | T360, T390, T768, T1024, T1280, leader and member, open and folded. `screens/*-gig-*` | PASS | 20261227-180205-201643-proof-gig-mode-sync-fixes.log |
+| Syncing under 3 s | S0 to S3; 12119 ms at the base | PASS | 20261227-180205-201643-proof-gig-mode-sync-fixes.log, first/20261227-132927-195696-base-red.log |
+| No song 1 flash | R1 (reload on song 3) and R2 (first open) | PASS | 20261227-180205-201643-proof-gig-mode-sync-fixes.log |
+| Live-gig and leader-drop text accurate | G1, G2, B1. `screens/member-live-page-*`, `member-dropped-*` | PASS | 20261227-180205-201643-proof-gig-mode-sync-fixes.log |
 | New check red at the base | 17 of the first 21 cases red; B1 and S3 red when run alone | PASS | first/20261227-132927-195696-base-red.log, first/20261227-133204-195779-base-b1.log, first/20261227-153256-199556-base-s3.log |
-| CI failures reproduced before the fix | S0, L0, L5, H1 and "ending twice" red; T2 and H4 red in the CI log of run 52169979834 | PASS | 20261227-162942-200255-red-s0-frames.log, 20261227-162504-200048-red-gig-mode-sync-fixes.log, 20261227-162717-200109-red-corners-h1.log, 20261227-162724-200140-red-end-first-open.log |
-| CI fix: check:gig-corners | exit 0, all cases | PASS | 20261227-165120-200730-proof-gig-corners.log |
-| CI fix: check:gig-end-first-open | exit 0 | PASS | 20261227-165522-200761-proof-gig-end-first-open.log |
-| npm run build | exit 0 | PASS | 20261227-164901-200672-proof-build.log |
-| check:gig | exit 0 | PASS | 20261227-165618-200791-proof-gig.log |
-| check:ux-gig-view | exit 0 | PASS | 20261227-165620-200821-proof-ux-gig-view.log |
-| check:gig-check-in | exit 0 | PASS | 20261227-165809-200851-proof-gig-check-in.log |
-| check:metronome | exit 0 | PASS | 20261227-170201-200883-proof-metronome.log |
-| check:ux-invite-links | exit 0 | PASS | 20261227-170206-200914-proof-ux-invite-links.log |
-| check:one-copy | exit 0 | PASS | 20261227-170319-200946-proof-one-copy.log |
+| CI failures reproduced before the fix | S0, L0, L5, H1 and "ending twice" red; T2 and H4 red in the CI log of run 52169979834 | PASS | retry/20261227-162942-200255-red-s0-frames.log, retry/20261227-162504-200048-red-gig-mode-sync-fixes.log, retry/20261227-162717-200109-red-corners-h1.log, retry/20261227-162724-200140-red-end-first-open.log |
+| CI fix: check:gig-corners | exit 0, all cases | PASS | 20261227-180559-201793-proof-gig-corners.log |
+| CI fix: check:gig-end-first-open | exit 0 | PASS | retry/20261227-165522-200761-proof-gig-end-first-open.log |
+| npm run build | exit 0 | PASS | 20261227-181450-202185-proof-build.log |
+| check:gig | exit 0 | PASS | 20261227-180958-201918-proof-gig.log |
+| check:ux-gig-view | exit 0 | PASS | 20261227-180411-201721-proof-ux-gig-view.log |
+| check:gig-check-in | exit 0 | PASS | 20261227-180959-201948-proof-gig-check-in.log |
+| check:metronome | exit 0 | PASS | 20261227-181338-202066-proof-metronome.log |
+| check:ux-invite-links | exit 0 | PASS | 20261227-181340-202098-proof-ux-invite-links.log |
+| check:one-copy | exit 0 | PASS | 20261227-181447-202155-proof-one-copy.log |
+| CI fix: check:metronome-start | exit 0, G1 included | PASS | 20261227-175901-201541-proof-metronome-start.log |
+| check:tabs-session-end not red here | exit 0, twice | PASS | 20261227-175745-201451-proof-tabs-session-end.log, 20261227-175826-201497-proof-tabs-session-end.log |
+| CI Deep verify on this commit | not pushed, so not run | UNPROVEN | none |

@@ -1,3 +1,17 @@
+gig-mode-sync-fixes: fix round, 2026-12-27. CI Deep verify run 52179838806 failed two checks at 81dde6ca.
+Logs are in C:/Users/guard/cooks/runs/My-Lead-Sheet_gig-mode-sync-fixes_20261227-175525/tool-logs/
+
+check:metronome-start G1
+   red    in CI: src/App.tsx 440 lines, base 434 (the check counts one more than wc)
+   green  424 lines by wc, base 433           20261227-175901-201541-proof-metronome-start.log
+check:tabs-session-end
+   red    in CI only: "Inspected target navigated or closed"
+   green  here, twice                         20261227-175745-201451-proof-tabs-session-end.log
+                                              20261227-175826-201497-proof-tabs-session-end.log
+check:gig-mode-sync-fixes, 24 of 24           20261227-180205-201643-proof-gig-mode-sync-fixes.log
+
+Below: the retry before this round.
+
 gig-mode-sync-fixes: corrective retry, 2026-12-27. CI Deep verify run 52169979834 failed three checks at 507e3f20.
 Logs are in C:/Users/guard/cooks/runs/My-Lead-Sheet_gig-mode-sync-fixes_20261227-162142/tool-logs/
 

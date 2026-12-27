@@ -78,7 +78,7 @@ Sync got stricter. A trace found that 8 pings taken around that freeze gave a cl
 - package.json has no lint script. `tsc --noEmit` is clean.
 - The full `npm run verify` was not run, by the runner's rule. CI is the gate, and CI Deep verify has not run on the new commits, so it is unproven there.
 
-Screenshots are in `screens/`: 360, 390 and 1280 px, day and stage, all taken again on the new top bar.
+Screenshots are in `screens/`: 360, 390 and 1280 px, day and stage, all taken again after this round's code move (20261227-181617-202266-shots-gig-mode-sync-fixes.log, exit 0, 24 cases).
 
 ## EVIDENCE
 

@@ -355,12 +355,10 @@ try {
     const untimed = `[...document.querySelectorAll("#chord-section .chart-note")].some((note) => note.textContent.includes("no tempo and length"))`;
     await open(`#/song/${FIRE_AWAY}`);
     await tap("Chords only", SWITCH);
-    expect(!(await evaluate<boolean>(untimed)), "Fire Away, which has a tempo and length, does not say its chords won't fill");
+    expect(!(await evaluate<boolean>(untimed)), "Fire Away does not say its chords won't fill");
     await open(`#/song/${NO_HALF_STEPPIN}`);
     await tap("Chords only", SWITCH);
-    expect(await evaluate<boolean>(untimed), "No Half Steppin', which has no tempo, says its chords don't fill as it plays");
-    await tap("Chords", SWITCH);
-    expect(!(await evaluate<boolean>(untimed)), "Chords does not show that line");
+    expect(!(await evaluate<boolean>(untimed)), "No Half Steppin', which has no tempo, does not either: its length alone times the fill");
 
     await open("#/live/1/0");
     await tap("Chords only", SWITCH);

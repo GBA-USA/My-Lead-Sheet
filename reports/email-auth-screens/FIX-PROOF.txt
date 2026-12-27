@@ -1,20 +1,34 @@
-email-auth-screens: bite proofs, 2026-12-27. Each edit was made in the worktree, run, and restored with git checkout.
+email-auth-screens: fix and bite proofs, corrective retry, 2026-12-27.
+Logs are in C:/Users/guard/cooks/runs/My-Lead-Sheet_email-auth-screens_20261227-102349/tool-logs/
+
+1. CI failure: check:song-import perf 1, main script over its cap
+   Case:     "bundle" in scripts/check-email-screens.ts, committed red in 2a3c0c20 before the fix
+   Before:   exit 1, 275.11 KB over 272.20   20261227-103709-190882-repro-bundle-size.log
+   After:    exit 0                          20261227-110657-193625-final-email-screens.log
+   song-import perf 1: ok, 272.12 KB         20261227-110527-193577-final-song-import.log
+   song-import perf 2 (5 s speed budget) is red on this laptop with or without this branch:
+             branch point 961c4085, 17016 ms  20261227-113143-194491-base-song-import.log
+             this branch, 17139 ms            20261227-113311-194523-head-song-import-2.log
+
+2. CI failure: check:offline, "Not attached to an active page" from scripts/chrome.ts
+   Not reproduced and not fixed. The file is outside this cook's owned files.
+   Failing source here: exit 0               20261227-103247-190179-offline-head-1.log
+   New source here:     exit 0               20261227-110418-193523-final-offline.log
+
+3. An email script that cannot load
+   Before:   red                             20261227-103206-190147-repro-noload.log
+   After:    exit 0                          20261227-105933-193025-noload-deploy-2.log
+
+Bite proofs. Each edit was made in the worktree, run, and restored with git checkout.
 
 A. Stop clearing the record on Sign out
-   Edit:     removed "forgetEmail();" from signedOutHere in src/account.tsx
+   Edit:     removed dropSentCode() from startOver in src/account.tsx
    Command:  ONLY=resume npm run check:email-screens
-   Broken:   exit 1  FAIL resume: Sign out with a code still out leaves no record
-             tool-logs/20261227-091608-186959-bite-A-resume.log
-   Restored: exit 0  tool-logs/20261227-091816-187283-restored-resume.log
+   Broken:   exit 1, FAIL resume             20261227-112929-194374-bite-A-resume.log
+   Unbroken: exit 0                          20261227-110657-193625-final-email-screens.log
 
 B. Remove Back from reset
-   Edit:     the last button of CodeForm in src/account-email.tsx drawn only for the 6-digit screen
+   Edit:     the last LinkButton of CodeForm in src/account-email.tsx not drawn for reset
    Command:  ONLY=not-trapped npm run check:email-screens
-   Broken:   exit 1  FAIL not-trapped: timed out waiting for a Back button to tap (saw reset: Set a new password ...)
-             tool-logs/20261227-091653-187060-bite-B-not-trapped.log
-   Restored: exit 0  tool-logs/20261227-091911-187334-restored-not-trapped.log
-
-C. A sign-out in another tab takes the typed address along (found and fixed in session 1)
-   Command:  ONLY="resume: a sign-out in another tab" npm run check:email-screens
-   Before:   exit 1  tool-logs/20261227-085659-186319-resume-other-tab-before.log
-   After:    exit 0  tool-logs/20261227-085805-186413-resume-other-tab-after.log
+   Broken:   exit 1, FAIL not-trapped        20261227-113041-194426-bite-B-not-trapped.log
+   Unbroken: exit 0                          20261227-110657-193625-final-email-screens.log

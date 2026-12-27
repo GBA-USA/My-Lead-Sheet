@@ -47,7 +47,7 @@ Nothing was pushed, merged or deployed.
    fetched only when the server's config says `email: true`. The main script is 272.12 KB.
 2. **`check:offline`: a crash in the test harness, not fixed here.** Chrome's debugging link answered
    `Not attached to an active page` (thrown at `scripts/chrome.ts:110`). The log has no FAIL line, so no assertion failed.
-   It passed locally on the same failing source. Among the failed Deep verify runs in the latest 60, no other failed on it.
+   It passed locally on the same failing source, and on the new one. Among the failed Deep verify runs in the latest 60, no other failed on it.
    I think it is a race: the check sends page commands while Chrome is swapping pages. That is my reading, not proven,
    and CI could hit it again. Both files are outside this cook's owned files, so neither was edited, and no
    reproducing case was added for it.
@@ -103,6 +103,7 @@ The first report's 372,954 and 376,230 were measured another way. Both numbers h
   `src/sign-in-methods.ts`. All 4 differed at the branch point. Reformatting them would touch lines the brief does not give this cook.
 - The committed screenshots are from before the split. A new set was compared with them: 31 of 40 are the same, and the other 9 differ in
   one small box each, at the "Backed up" line or the Send again countdown. I read those as the clock.
+- `check:song-import` still exits 1 on this laptop. Its only red case is a speed budget that the untouched branch point also misses here.
 - The full `npm run verify` was not run, as the runner rule says. CI Deep verify on Linux is still to come.
 - Real mail was never sent. Every mail went to the check's local mock server.
 
@@ -112,8 +113,29 @@ Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_email-auth-screens_20261227
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| CI failure: main script over its cap, red first | `bundle` case red on the old source, 275.11 KB over 272.20 | PASS | 20261227-103709-190882-repro-bundle-size.log |
-| Email script that cannot load, red first | red on the old source; exit 0 after | PASS | 20261227-103206-190147-repro-noload.log, 20261227-105933-193025-noload-deploy-2.log |
+| Each walk and state works in Chrome | `check:email-screens` exit 0, 19 cases: `sign-up-walk`, `sign-in-walk`, `forgot-walk`, `add-email-walk`, six `states` cases | PASS | 20261227-110657-193625-final-email-screens.log |
+| Unit: resume rule, wait words | the two `unit` cases, same run | PASS | 20261227-110657-193625-final-email-screens.log |
+| Mail off is today's sheet | `mail-off`, same run. The first round ran it against the branch point's own sheet too, with the same word list | PASS | 20261227-110657-193625-final-email-screens.log |
+| Never trapped, invite finishes | `not-trapped`, same run | PASS | 20261227-110657-193625-final-email-screens.log |
+| A reload resumes, a shared phone leaks nothing | the two `resume` cases, same run | PASS | 20261227-110657-193625-final-email-screens.log |
+| Fits five widths, two themes | `fits`, same run; 40 screenshots in `screens/` | PASS | 20261227-110657-193625-final-email-screens.log |
+| Operator's review of the screenshots | waits for a person, before merge | UNPROVEN | `reports/email-auth-screens/screens/` |
+| Bundle within 8 KB gzip | 371,232 before, 375,383 after | PASS | 20261227-102839-189923-build-base.log, 20261227-110309-193414-build-final2.log |
+| CI failure 1: main script over its cap | `bundle` case red on the old source (275.11 KB), and `check:song-import` perf 1 green now (272.12 KB, cap 272.2) | PASS | 20261227-103709-190882-repro-bundle-size.log, 20261227-110527-193577-final-song-import.log |
+| `check:song-import` as a whole | exit 1 on this laptop, for perf 2 only, a 5 s speed budget: 17.1 s here against 17.0 s on the untouched branch point, run back to back. CI passed perf 2 at 06553bae. Needs CI on the new head | UNPROVEN | 20261227-113311-194523-head-song-import-2.log, 20261227-113143-194491-base-song-import.log |
+| CI failure 2: `check:offline` | exit 0 here on the new source, and on the failing source too. The CI crash was never reproduced | PASS here, cause UNPROVEN | 20261227-110418-193523-final-offline.log, 20261227-103247-190179-offline-head-1.log |
+| Email script that cannot load | red on the old source, exit 0 after | PASS | 20261227-103206-190147-repro-noload.log, 20261227-105933-193025-noload-deploy-2.log |
 | Build | `npm run build` exit 0 on the final source | PASS | 20261227-110309-193414-build-final2.log |
-| Lint | ESLint 0 errors | PASS | 20261227-110333-193461-eslint-final2.log |
-| Every other row | being rerun on the final source | UNPROVEN |  |
+| Lint | ESLint 0 errors, 25 warnings | PASS | 20261227-110333-193461-eslint-final2.log |
+| Bite proof: record kept on Sign out | `resume` red, exit 1 | PASS | 20261227-112929-194374-bite-A-resume.log |
+| Bite proof: `reset` without Back | `not-trapped` red, exit 1 | PASS | 20261227-113041-194426-bite-B-not-trapped.log |
+| `check:password` | exit 0 | PASS | 20261227-111052-193701-final-password.log |
+| `check:ux-shell-settings` | exit 0 | PASS | 20261227-111228-193751-final-ux-shell-settings.log |
+| `check:account-signout-handles` | exit 0 | PASS | 20261227-111323-193791-final-account-signout-handles.log |
+| `check:ux-invite-links` | exit 0 | PASS | 20261227-111425-193846-final-ux-invite-links.log |
+| `check:signin-wall` | exit 0 | PASS | 20261227-111543-193892-final-signin-wall.log |
+| `check:privacy` | exit 0 | PASS | 20261227-111922-193967-final-privacy.log |
+| `check:one-copy` | exit 0 | PASS | 20261227-112022-194040-final-one-copy.log |
+| `check:a11y-basics` | exit 0 | PASS | 20261227-111943-194001-final-a11y-basics.log |
+| Other checks that bundle the sheet | `check:save-model`, `session-probe`, `session-recover`, `session-end`, `teach`, `stage`: exit 0 | PASS | 20261227-112025-194070-final-save-model.log, 20261227-112322-194140-final-session-probe.log, 20261227-112459-194190-final-session-recover.log, 20261227-112554-194230-final-session-end.log, 20261227-112722-194280-final-teach.log, 20261227-112726-194310-final-stage.log |
+| No deploy, no secret read | search of every tool call in this retry's sessions: no push, deploy or secret. Its 10 hits are read-only `gh` lookups of CI runs | PASS | 20261227-113458-194580-no-deploy-no-secret.log |

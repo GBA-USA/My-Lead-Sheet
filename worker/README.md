@@ -79,18 +79,22 @@ The Directory answers every `/api/auth/*` and `/api/me*` route. Besides the pass
 
 `key` is the phone's PBKDF2-SHA256 result (600,000 rounds, 32 bytes). The Directory stores only `HMAC-SHA256(PASSWORD_PEPPER, key)`. After 5 wrong tries on one typed name (an account's @name and its email address count apart) the next try waits 1, then 5, 15 and at most 60 minutes, and a right password resets it. 30 wrong tries from one address in 10 minutes make that address wait 15 minutes. `PASSWORD_MINUTE_MS` shortens a minute for checks only.
 
-### Sign-up by email
+### Sign-up, reset and adding an address by email
 
-On when the Worker has `RESEND_API_KEY`, `MAIL_FROM`, `MAIL_API_URL` and `PASSWORD_PEPPER`. With any one missing, `GET /api/auth/config` says `"email":false` and both routes answer `503 not-configured`. Setting `MAIL_FROM` empty turns it off again; accounts already made keep signing in by email.
+On when the Worker has `RESEND_API_KEY`, `MAIL_FROM`, `MAIL_API_URL` and `PASSWORD_PEPPER`. With any one missing, `GET /api/auth/config` says `"email":false` and every route here answers `503 not-configured` (the two under `/api/me` first refuse a phone that is not signed in). Setting `MAIL_FROM` empty turns it off again; accounts already made keep signing in by email.
 
 | Route | Answer |
 |---|---|
 | `POST /api/auth/email/sign-up` `{name, handle, email, salt, key}` | `{ticket}`, and a 6-digit code by mail. No account exists until the code is typed. An address already on an account gets a notice by mail and the same answer, so the reply never tells. Refusals: `bad-name`, `bad-handle`, `handle-reserved`, `409 handle-taken`, `bad-email`, `bad-request`, `429 wait` with `waitMs`. |
 | `POST /api/auth/email/confirm` `{ticket, code}` | Makes the account and signs in: `{account}`. A wrong, expired or used code, an unknown ticket, and an address taken meanwhile are all `401 wrong-code`. If the @name was taken meanwhile the account gets the next free numbered one. |
+| `POST /api/auth/email/forgot` `{email}` | `{ticket}`, and an 8-digit code by mail when the address is on an account. An address on none gets no mail and the same answer. Refusals: `bad-email`, `429 wait` with `waitMs`. |
+| `POST /api/auth/email/reset` `{ticket, code, salt, key}` | Sets the password and signs in: `{account}`. Every other phone is signed out and its room sockets close. The account's wrong-password waits and its other waiting codes end. Passkeys and Google stay, and an account with no password gains one. A wrong, expired or used code and an unknown ticket are all `401 wrong-code`. A missing or misshapen `salt` or `key` is `bad-request` and does not use a try. |
+| `POST /api/me/email` `{email, currentKey?}` | `{ticket}`, and a 6-digit code by mail to an address the signed-in account wants to add or change to. It takes the proof a password change takes: `currentKey`, or with no password a sign-in in the last 10 minutes. Refusals: `401 wrong-password`, `403 reauth-needed`, `bad-email`, `429 wait`. An address already on an account, the caller's own included, gets the notice and the same answer. |
+| `POST /api/me/email/confirm` `{ticket, code}` | Puts the address on the account in place of any earlier one: `{account}`. Only the account that asked can use the code; from another account it is `401 wrong-code` and is used up. The earlier address is free at once, and a reset code mailed to it stops working. |
 
-A code works for 15 minutes, once, and only with the ticket of its own request. The fifth wrong try ends it. The Directory stores the SHA-256 of the ticket and an HMAC of the code, never either one. One address can ask for mail once a minute, 5 times an hour and 10 times a day, and one network address 20 times an hour. A wrong code counts toward the 30 wrong tries a network address has. The reply does not wait for the mail service. A send that fails logs `mail-failed` and the status, nothing else. `EMAIL_MINUTE_MS` shortens a minute for checks only.
+A code works for 15 minutes, once, and only with the ticket of its own request. The fifth wrong try ends it. The Directory stores the SHA-256 of the ticket and an HMAC of the code, never either one. All these routes share one count of mails: one address can ask for mail once a minute, 5 times an hour and 10 times a day, and one network address 20 times an hour. A wrong code counts toward the 30 wrong tries a network address has. The reply does not wait for the mail service. A send that fails logs `mail-failed` and the status, nothing else. `EMAIL_MINUTE_MS` shortens a minute for checks only.
 
-`npm run check:email-auth` runs the real sender against `scripts/mock-resend.ts`, a local stand-in that never talks to Resend.
+`npm run check:email-auth` and `npm run check:email-reset` run the real sender against `scripts/mock-resend.ts`, a local stand-in that never talks to Resend.
 
 ### Google without Brian's client
 

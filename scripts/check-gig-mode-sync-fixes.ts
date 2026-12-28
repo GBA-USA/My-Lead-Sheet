@@ -734,6 +734,8 @@ await check("A5 an ask answered in the lineup editor goes from the leader's shee
 });
 
 await check("A6 an ask answered while the leader's line is down is gone once the line is back", async () => {
+  ok(await ned.call("/api/bands/join", { code }), "Ned is in the band");
+  await setOn(ned, false);
   await asks(ned);
   await asksShown(lead, ned, "Ned's ask on the leader's sheet");
   await lead.evaluate("window.__lineDown(true)");
@@ -788,7 +790,8 @@ async function firstChart(ms: number) {
   return Math.round(drawn.at - (await member.evaluate<number>("performance.timeOrigin")));
 }
 
-await check("H1 with the list of live gigs never answered, a chart shows after 2 s", async () => {
+await check("H1 with the list of live gigs never answered and the Room's line down, a chart shows after 2 s", async () => {
+  await member.evaluate("window.__lineDown(true)");
   await member.evaluate(`sessionStorage.setItem("noAnswer /api/bands/gig/live", "1")`);
   try {
     const at = await firstChart(9_000);
@@ -796,6 +799,7 @@ await check("H1 with the list of live gigs never answered, a chart shows after 2
     return `first chart ${at} ms after the load`;
   } finally {
     await member.evaluate(`sessionStorage.removeItem("noAnswer /api/bands/gig/live")`);
+    await member.evaluate("window.__lineDown(false)");
   }
 });
 

@@ -1,5 +1,5 @@
 import seedLibrary from "../data/library.json" with { type: "json" };
-import type { BandSetlist, BandSong } from "../src/band-library-model";
+import type { BandSetlist, BandSong, SetlistKeys } from "../src/band-library-model";
 import { chartStamp } from "../src/chart-key";
 import { chordProToSong, normalizeChordPro, songToChordPro, type SentSong, type SongContent } from "../src/chordpro";
 import type { ChartLine, ChartSection } from "../src/types";
@@ -8,6 +8,7 @@ import { liveCode } from "./codes";
 import { caller, signedIn, wantsChordPro, type Context, type Route, type User } from "./directory-http";
 import { dropHidden, fromRoom, Refused, roomRefused as refused } from "./refused";
 import { selfRoomId } from "./room-backup";
+import { addColumns } from "./room-chat";
 import { everAGuest, firstName, guestBandIdsOf } from "./room-guest";
 import { bandIdIn, bandIdsOf, inRoom, requireCreator, roomOf, shutOut, type RoomStore } from "./room-members";
 import { checkSend, lineage, type ShareChoice, type StoredShare } from "./share-guard";
@@ -15,7 +16,7 @@ import { copyStates } from "./shares";
 
 type Shared = { share_id: string; shared_by: string; local_id: number | null; shared_at: number; updated_by: string; updated_at: number; rev: number };
 type SongRow = Shared & { song_id: string; song: string; print: string; sent_id: string | null };
-type SetlistRow = Shared & { setlist_id: string; name: string; song_ids: string; tags: string };
+type SetlistRow = Shared & { setlist_id: string; name: string; song_ids: string; tags: string; song_keys: string | null };
 type ShareRow = { id: string; owner_id: string; parent_id: string | null; choice: ShareChoice };
 
 /** A chain from `lineage`: the copy the caller would send first, then each copy it came from, back to an original. */
@@ -35,6 +36,7 @@ export function createLibraryTables(sql: SqlStorage) {
     setlist_id TEXT PRIMARY KEY, share_id TEXT NOT NULL, name TEXT NOT NULL, song_ids TEXT NOT NULL, tags TEXT NOT NULL,
     shared_by TEXT NOT NULL, local_id INTEGER, shared_at INTEGER NOT NULL, updated_by TEXT NOT NULL, updated_at INTEGER NOT NULL, rev INTEGER NOT NULL
   )`);
+  addColumns(sql, "band_setlists", { song_keys: "TEXT" });
   sql.exec(`CREATE TABLE IF NOT EXISTS song_copies (copy_id TEXT PRIMARY KEY, print TEXT NOT NULL)`);
   sql.exec(`CREATE INDEX IF NOT EXISTS song_copies_by_print ON song_copies (print)`);
   sql.exec(`CREATE TABLE IF NOT EXISTS setlist_sends (share_id TEXT PRIMARY KEY, name TEXT NOT NULL, songs TEXT NOT NULL, created_at INTEGER NOT NULL)`);
@@ -84,7 +86,18 @@ function holding(sql: SqlStorage, row: Shared, userId: string): Chain {
   return userId === row.shared_by ? chain.slice(1) : nodeFor(chain, userId);
 }
 
-function sharedFields(sql: SqlStorage, row: Shared, userId: string, names: Map<string, string>) {
+/** Who asks, as the room knows them. `active` is false for a guest and for anyone who is not in the band now. */
+export type Caller = { userId: string; createdBy: string; active: boolean };
+
+/** A chart belongs to the member who shared it. Not even the band's creator changes it. */
+export const mayChangeSong = (sharedBy: string, caller: Caller) => caller.active && caller.userId === sharedBy;
+
+/** A setlist is changed or removed by the member who shared it or by the band's creator. Being an admin gives no right to it. */
+export const mayChangeSetlist = (sharedBy: string, caller: Caller) => caller.active && (caller.userId === sharedBy || caller.userId === caller.createdBy);
+
+const callerOf = ({ meta, me }: ReturnType<typeof inRoom>): Caller => ({ userId: me.user_id, createdBy: meta.created_by, active: me.role !== "guest" });
+
+function sharedFields(sql: SqlStorage, row: Shared, { userId }: Caller, names: Map<string, string>) {
   return {
     sharedBy: row.shared_by,
     sharedByName: names.get(row.shared_by) ?? "",
@@ -106,18 +119,23 @@ const memberNames = (sql: SqlStorage, guest = false) =>
       .map((row) => [row.user_id, guest ? firstName(row.display_name) : row.display_name]),
   );
 
-const songOf = (sql: SqlStorage, row: SongRow, userId: string, names = memberNames(sql)): StoredBandSong => ({
+const songOf = (sql: SqlStorage, row: SongRow, caller: Caller, names = memberNames(sql)): StoredBandSong => ({
   songId: row.song_id,
   song: row.song,
-  ...sharedFields(sql, row, userId, names),
+  ...sharedFields(sql, row, caller, names),
+  canEdit: mayChangeSong(row.shared_by, caller),
 });
 
-const setlistOf = (sql: SqlStorage, row: SetlistRow, userId: string, names = memberNames(sql)): BandSetlist => ({
+const storedKeys = (row: Pick<SetlistRow, "song_keys">): SetlistKeys => JSON.parse(row.song_keys ?? "{}");
+
+const setlistOf = (sql: SqlStorage, row: SetlistRow, caller: Caller, names = memberNames(sql)): StoredBandSetlist => ({
   setlistId: row.setlist_id,
   name: row.name,
   songIds: JSON.parse(row.song_ids),
   tags: JSON.parse(row.tags),
-  ...sharedFields(sql, row, userId, names),
+  keys: storedKeys(row),
+  ...sharedFields(sql, row, caller, names),
+  canEdit: mayChangeSetlist(row.shared_by, caller),
 });
 
 const songRow = (sql: SqlStorage, songId: string) => sql.exec<SongRow>(`SELECT * FROM band_songs WHERE song_id = ?`, songId).toArray()[0];
@@ -164,39 +182,64 @@ export function chartSongIds(sql: SqlStorage, songId: string): string[] {
   return rows.map((row) => row.song_id).filter((id) => survivorOf.get(id) === survivor);
 }
 
-/** Setlist ids follow the same collapse: the survivor once, in the order the setlist named the charts. */
-function shownSongIds(songIds: string[], survivorOf: Map<string, string>): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
+/** Each chart a setlist shows, in its order, with the first id the setlist named it by. */
+function firstNamed(songIds: string[], survivorOf: Map<string, string>): Map<string, string> {
+  const first = new Map<string, string>();
   for (const id of songIds) {
     const survivor = survivorOf.get(id) ?? id;
-    if (seen.has(survivor)) continue;
-    seen.add(survivor);
-    out.push(survivor);
+    if (!first.has(survivor)) first.set(survivor, id);
   }
-  return out;
+  return first;
 }
 
-/** The caller's own band item, or null when it is gone. Only the member who shared it may change or remove it, not even an admin. */
-function owned<T extends Shared>(band: RoomStore, userId: string, row: T | undefined): T | null {
-  inRoom(band.sql, userId);
+/** Setlist ids follow the same collapse: the survivor once, in the order the setlist named the charts. */
+const shownSongIds = (songIds: string[], survivorOf: Map<string, string>): string[] => [...firstNamed(songIds, survivorOf).keys()];
+
+/** The keys of the ids `keyOf` has one for. */
+function keysFor(songIds: Iterable<string>, keyOf: (id: string) => number | undefined): SetlistKeys {
+  const keys: SetlistKeys = {};
+  for (const id of songIds) {
+    const key = keyOf(id);
+    if (key !== undefined) keys[id] = key;
+  }
+  return keys;
+}
+
+/** Keys follow the collapse too: a shown chart has the key of the id the setlist first named it by. */
+function shownKeys(keys: SetlistKeys, songIds: string[], survivorOf: Map<string, string>): SetlistKeys {
+  const first = firstNamed(songIds, survivorOf);
+  return keysFor(first.keys(), (id) => keys[first.get(id)!]);
+}
+
+/** The stored keys for an edit that sends none. The phone may name a chart by the id it was shown, not the id stored here. */
+function keptKeys(sql: SqlStorage, row: SetlistRow, songIds: string[]): SetlistKeys {
+  const keys = storedKeys(row);
+  if (Object.keys(keys).length === 0) return {};
+  const { survivorOf } = shownSongs(sql.exec<SongRow>(`SELECT * FROM band_songs`).toArray());
+  const shown = shownKeys(keys, JSON.parse(row.song_ids), survivorOf);
+  return keysFor(songIds, (id) => keys[id] ?? shown[survivorOf.get(id) ?? id]);
+}
+
+/** The band item when `may` lets the caller change or remove it, or null when it is gone. */
+function changeable<T extends Shared>(caller: Caller, row: T | undefined, may: typeof mayChangeSong): T | null {
   if (!row) return null;
-  if (row.shared_by !== userId) throw refused("not-yours");
+  if (!may(row.shared_by, caller)) throw refused("not-yours");
   return row;
 }
 
-function editable<T extends Shared>(band: RoomStore, userId: string, row: T | undefined): T {
-  const mine = owned(band, userId, row);
-  if (!mine) throw refused("not-found");
-  return mine;
+function editable<T extends Shared>(caller: Caller, row: T | undefined, may: typeof mayChangeSong): T {
+  const found = changeable(caller, row, may);
+  if (!found) throw refused("not-found");
+  return found;
 }
 
-/** Takes a removed band song out of every band setlist, so a setlist only ever points at band songs. A gig keeps its own order. */
+/** Takes a removed band song and its key out of every band setlist, so a setlist only ever points at band songs. A gig keeps its own order. */
 function dropFromSetlists(sql: SqlStorage, songId: string, now: number) {
-  const holding = sql.exec<{ setlist_id: string; song_ids: string }>(`SELECT setlist_id, song_ids FROM band_setlists WHERE EXISTS (SELECT 1 FROM json_each(song_ids) WHERE value = ?)`, songId).toArray();
+  const holding = sql.exec<Pick<SetlistRow, "setlist_id" | "song_ids" | "song_keys">>(`SELECT setlist_id, song_ids, song_keys FROM band_setlists WHERE EXISTS (SELECT 1 FROM json_each(song_ids) WHERE value = ?)`, songId).toArray();
   for (const row of holding) {
     const kept = (JSON.parse(row.song_ids) as string[]).filter((id) => id !== songId);
-    sql.exec(`UPDATE band_setlists SET song_ids = ?, updated_at = ?, rev = rev + 1 WHERE setlist_id = ?`, JSON.stringify(kept), now, row.setlist_id);
+    const { [songId]: _gone, ...keys } = storedKeys(row);
+    sql.exec(`UPDATE band_setlists SET song_ids = ?, song_keys = ?, updated_at = ?, rev = rev + 1 WHERE setlist_id = ?`, JSON.stringify(kept), JSON.stringify(keys), now, row.setlist_id);
   }
 }
 
@@ -233,32 +276,36 @@ export function bandSongsOnly(sql: SqlStorage, songIds: string[]) {
 }
 
 /** A band song as the room returns it: `song` is the stored column (ChordPro text or legacy JSON), shaped on the way out. */
-export type StoredBandSong = Omit<BandSong, "song"> & { song: string };
-export type StoredBandLibrary = { songs: StoredBandSong[]; setlists: BandSetlist[]; aliases: Record<string, string> };
+export type StoredBandSong = Omit<BandSong, "song"> & { song: string; canEdit: boolean };
+export type StoredBandSetlist = BandSetlist & { canEdit: boolean; keys: SetlistKeys };
+export type StoredBandLibrary = { songs: StoredBandSong[]; setlists: StoredBandSetlist[]; aliases: Record<string, string> };
 
 /** `sentId` is the phone's own id for this share, so a retry after a lost reply gets the band song it already made. */
 export type SongShare = { song: SongContent; print: string; localId: number | null; choice: ShareChoice; sentId: string | null };
 export type SongChange = { song: SongContent; print: string };
-export type SetlistFields = { name: string; songIds: string[]; tags: string[] };
-export type SetlistShare = SetlistFields & { localId: number | null; choice: ShareChoice };
+/** `keys` is absent when the phone sent none, as an older app does. An edit then keeps the stored ones. */
+export type SetlistFields = { name: string; songIds: string[]; tags: string[]; keys?: SetlistKeys };
+/** `shareId` is the phone's own id for this share, so a retry after a lost reply gets the setlist it already made. */
+export type SetlistShare = SetlistFields & { localId: number | null; choice: ShareChoice; shareId?: string };
 
 /** Every user id here is trusted: only the Directory calls these, after it has checked the session and the share rule. */
 export const bandLibrary = {
   view(band: RoomStore, userId: string): StoredBandLibrary {
-    const { me } = inRoom(band.sql, userId, "setlists");
-    const names = memberNames(band.sql, me.role === "guest");
+    const room = inRoom(band.sql, userId, "setlists");
+    const caller = callerOf(room);
+    const names = memberNames(band.sql, room.me.role === "guest");
     const shown = shownSongs(band.sql.exec<SongRow>(`SELECT * FROM band_songs`).toArray());
     const aliases: Record<string, string> = {};
     for (const [id, survivor] of shown.survivorOf) if (id !== survivor) aliases[id] = survivor;
     return {
-      songs: shown.rows.map((row) => songOf(band.sql, row, userId, names)),
+      songs: shown.rows.map((row) => songOf(band.sql, row, caller, names)),
       aliases,
       setlists: band.sql
         .exec<SetlistRow>(`SELECT * FROM band_setlists ORDER BY shared_at, setlist_id`)
         .toArray()
         .map((row) => {
-          const setlist = setlistOf(band.sql, row, userId, names);
-          return { ...setlist, songIds: shownSongIds(setlist.songIds, shown.survivorOf) };
+          const setlist = setlistOf(band.sql, row, caller, names);
+          return { ...setlist, songIds: shownSongIds(setlist.songIds, shown.survivorOf), keys: shownKeys(setlist.keys, setlist.songIds, shown.survivorOf) };
         }),
     };
   },
@@ -268,9 +315,9 @@ export const bandLibrary = {
   },
 
   shareSong(band: RoomStore, userId: string, share: SongShare, from: Chain | null, now: number, matchPrint = false): StoredBandSong & { alreadyInBand?: true } {
-    inRoom(band.sql, userId);
+    const caller = callerOf(inRoom(band.sql, userId));
     const sent = band.sql.exec<SongRow>(`SELECT * FROM band_songs WHERE shared_by = ? AND sent_id = ?`, userId, share.sentId).toArray()[0];
-    if (sent) return songOf(band.sql, sent, userId);
+    if (sent) return songOf(band.sql, sent, caller);
     // Only the share-song route sets matchPrint. Import leaves it off and inserts each file song by sent id.
     // The title is part of the match: the print leaves it out, so a different name is a different song.
     if (matchPrint) {
@@ -278,7 +325,7 @@ export const bandLibrary = {
         .exec<SongRow>(`SELECT * FROM band_songs WHERE shared_by = ? AND print = ? ORDER BY shared_at, song_id`, userId, share.print)
         .toArray()
         .find((row) => storedSong(row.song).title === share.song.title);
-      if (held) return { ...songOf(band.sql, held, userId), alreadyInBand: true };
+      if (held) return { ...songOf(band.sql, held, caller), alreadyInBand: true };
     }
     const songId = newId("song");
     const shareId = adopt(band.sql, `${band.bandId}/${songId}`, userId, from, share.choice);
@@ -295,64 +342,81 @@ export const bandLibrary = {
       now,
       share.sentId,
     );
-    return songOf(band.sql, songRow(band.sql, songId), userId);
+    return songOf(band.sql, songRow(band.sql, songId), caller);
   },
 
-  shareSetlist(band: RoomStore, userId: string, fields: SetlistShare, now: number, from: Chain | null = null): BandSetlist {
-    inRoom(band.sql, userId);
+  /**
+   * A repeated `shareId` answers with the setlist it already made. The share row outlives the setlist, so a late retry
+   * for one since removed is `not-found` and never brings it back.
+   */
+  shareSetlist(band: RoomStore, userId: string, fields: SetlistShare, now: number, from: Chain | null = null): StoredBandSetlist {
+    const caller = callerOf(inRoom(band.sql, userId));
+    const setlistId = fields.shareId === undefined ? newId("setlist") : `setlist_${fields.shareId}`;
+    const made = storeOf(band.sql)(`${band.bandId}/${setlistId}`);
+    if (made) {
+      if (made.ownerId !== userId) throw refused("not-yours");
+      return setlistOf(band.sql, editable(caller, setlistRow(band.sql, setlistId), mayChangeSetlist), caller);
+    }
     bandSongsOnly(band.sql, fields.songIds);
-    const setlistId = newId("setlist");
     const shareId = adopt(band.sql, `${band.bandId}/${setlistId}`, userId, from, fields.choice);
     band.sql.exec(
-      `INSERT INTO band_setlists (setlist_id, share_id, name, song_ids, tags, shared_by, local_id, shared_at, updated_by, updated_at, rev) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      `INSERT INTO band_setlists (setlist_id, share_id, name, song_ids, tags, song_keys, shared_by, local_id, shared_at, updated_by, updated_at, rev) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       setlistId,
       shareId,
       fields.name,
       JSON.stringify(fields.songIds),
       JSON.stringify(fields.tags),
+      JSON.stringify(fields.keys ?? {}),
       userId,
       fields.localId,
       now,
       userId,
       now,
     );
-    return setlistOf(band.sql, setlistRow(band.sql, setlistId), userId);
+    return setlistOf(band.sql, setlistRow(band.sql, setlistId), caller);
   },
 
   /** `change` is null when the share rule refused the new chart. The base rev is still checked, so a stale edit always hears `changed`. */
   editSong(band: RoomStore, userId: string, songId: string, base: number, change: SongChange | null, now: number): Saved<StoredBandSong> {
-    const row = editable(band, userId, songRow(band.sql, songId));
-    if (row.rev !== base || !change) return { item: songOf(band.sql, row, userId), changed: row.rev !== base };
+    const caller = callerOf(inRoom(band.sql, userId));
+    const row = editable(caller, songRow(band.sql, songId), mayChangeSong);
+    if (row.rev !== base || !change) return { item: songOf(band.sql, row, caller), changed: row.rev !== base };
     band.sql.exec(`UPDATE band_songs SET song = ?, print = ?, updated_by = ?, updated_at = ?, rev = rev + 1 WHERE song_id = ?`, songText(change.song), change.print, userId, now, songId);
-    return { item: songOf(band.sql, songRow(band.sql, songId), userId), changed: false };
+    return { item: songOf(band.sql, songRow(band.sql, songId), caller), changed: false };
   },
 
-  editSetlist(band: RoomStore, userId: string, setlistId: string, base: number, fields: SetlistFields, now: number): Saved<BandSetlist> {
-    const row = editable(band, userId, setlistRow(band.sql, setlistId));
-    if (row.rev !== base) return { item: setlistOf(band.sql, row, userId), changed: true };
+  editSetlist(band: RoomStore, userId: string, setlistId: string, base: number, fields: SetlistFields, now: number): Saved<StoredBandSetlist> {
+    const caller = callerOf(inRoom(band.sql, userId));
+    const row = editable(caller, setlistRow(band.sql, setlistId), mayChangeSetlist);
+    if (row.rev !== base) return { item: setlistOf(band.sql, row, caller), changed: true };
     bandSongsOnly(band.sql, fields.songIds);
     band.sql.exec(
-      `UPDATE band_setlists SET name = ?, song_ids = ?, tags = ?, updated_by = ?, updated_at = ?, rev = rev + 1 WHERE setlist_id = ?`,
+      `UPDATE band_setlists SET name = ?, song_ids = ?, tags = ?, song_keys = ?, updated_by = ?, updated_at = ?, rev = rev + 1 WHERE setlist_id = ?`,
       fields.name,
       JSON.stringify(fields.songIds),
       JSON.stringify(fields.tags),
+      JSON.stringify(fields.keys ?? keptKeys(band.sql, row, fields.songIds)),
       userId,
       now,
       setlistId,
     );
-    return { item: setlistOf(band.sql, setlistRow(band.sql, setlistId), userId), changed: false };
+    return { item: setlistOf(band.sql, setlistRow(band.sql, setlistId), caller), changed: false };
   },
 
   /** The sharer takes their song out of the band. One already gone answers the same, so a retry is ok. Its share rows stay for lineage. */
   unshareSong(band: RoomStore, userId: string, songId: string, now: number) {
-    if (owned(band, userId, songRow(band.sql, songId))) removeSong(band.sql, userId, songId, now);
+    if (changeable(callerOf(inRoom(band.sql, userId)), songRow(band.sql, songId), mayChangeSong)) removeSong(band.sql, userId, songId, now);
   },
 
-  /** The sharer takes their setlist out of the band, with each of their own songs in it that no other band setlist uses. */
+  /**
+   * The sharer takes their setlist out of the band, with each of their own songs in it that no other band setlist uses.
+   * The creator may take out another member's setlist. Then only the setlist goes and every song stays.
+   */
   unshareSetlist(band: RoomStore, userId: string, setlistId: string, now: number) {
-    const row = owned(band, userId, setlistRow(band.sql, setlistId));
+    const row = changeable(callerOf(inRoom(band.sql, userId)), setlistRow(band.sql, setlistId), mayChangeSetlist);
     if (!row) return;
     band.sql.exec(`DELETE FROM band_setlists WHERE setlist_id = ?`, setlistId);
+    if (row.shared_by !== userId) return;
     const used = new Set(band.sql.exec<{ song_ids: string }>(`SELECT song_ids FROM band_setlists`).toArray().flatMap((other) => JSON.parse(other.song_ids) as string[]));
     for (const songId of new Set(JSON.parse(row.song_ids) as string[])) {
       const inUse = chartSongIds(band.sql, songId).some((id) => used.has(id));
@@ -686,6 +750,28 @@ export function setlistIn(body: Record<string, unknown>): SetlistFields {
   return { name: (name as string).trim(), songIds: songIds.map(idIn), tags: tags.map((tag: string) => tag.trim()) };
 }
 
+const MAX_KEY = 11;
+
+/** A setlist's shared keys as sent. One value that is not a whole number in range refuses them all. A song not on the list is dropped. */
+export function keysIn(value: unknown, songIds: string[]): SetlistKeys {
+  const keys = record(value);
+  if (!keys || !Object.values(keys).every((key) => Number.isInteger(key) && Math.abs(key as number) <= MAX_KEY)) throw new Refused("bad-request");
+  const listed = new Set(songIds);
+  return Object.fromEntries(Object.entries(keys as SetlistKeys).filter(([id]) => listed.has(id)));
+}
+
+/** The setlist a share or an edit sends, with its keys only when the phone sent them. */
+function keyedSetlistIn(body: Record<string, unknown>): SetlistFields {
+  const fields = setlistIn(body);
+  return body.keys === undefined ? fields : { ...fields, keys: keysIn(body.keys, fields.songIds) };
+}
+
+const SHARE_ID = /^[A-Za-z0-9_-]{16,43}$/;
+function shareIdIn(value: unknown): string {
+  if (typeof value !== "string" || !SHARE_ID.test(value)) throw new Refused("bad-request");
+  return value;
+}
+
 /** A one-way code of the chart as a sheet shows it, so changes that never show (spacing at line ends, empty lines) give the same code. */
 export async function printOf(song: SongContent): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(chartStamp(song)));
@@ -817,7 +903,8 @@ export const LIBRARY_ROUTES: Record<string, Route> = {
     const bandId = bandIdIn(c.body);
     const userId = signedIn(c).user_id;
     await requireCreator(c, bandId, userId);
-    const fields = { ...setlistIn(c.body), localId: localIdIn(c.body.localId), choice: choiceIn(c.body) };
+    const shareId = c.body.shareId === undefined ? undefined : shareIdIn(c.body.shareId);
+    const fields = { ...keyedSetlistIn(c.body), localId: localIdIn(c.body.localId), choice: choiceIn(c.body), shareId };
     return { body: await fromRoom(roomOf(c, bandId).shareSetlist(userId, fields, c.now)) };
   },
 
@@ -839,7 +926,7 @@ export const LIBRARY_ROUTES: Record<string, Route> = {
     const bandId = bandIdIn(c.body);
     const setlistId = idIn(c.body.setlistId);
     const base = baseIn(c.body.base);
-    const fields = setlistIn(c.body);
+    const fields = keyedSetlistIn(c.body);
     return saved(await fromRoom(roomOf(c, bandId).editBandSetlist(signedIn(c).user_id, setlistId, base, fields, c.now)));
   },
 

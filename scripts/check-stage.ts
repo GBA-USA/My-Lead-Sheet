@@ -582,14 +582,20 @@ async function run(site: Site, script: string, css: string) {
 
     await joinAs("ann", { follower: false });
     check(!(await has("[data-stage-bar]")), "the admin who isn't leading gets no stage bar");
-    await page(`document.querySelector('[data-stage="more"]')?.click()`);
-    await settle(evaluate, "[data-stage-menu]", { capMs: 100 });
-    const annItems = await page<string[]>(`[...document.querySelectorAll("[data-stage-menu] button")].map((b) => b.dataset.stage)`);
+    const menuItems = async (name: string) => {
+      await until(`${name}'s •••`, () => has('[data-stage="more"]'), Boolean);
+      await tap('[data-stage="more"]');
+      await until(`${name}'s menu`, () => has("[data-stage-menu]"), Boolean);
+      return page<string[]>(`[...document.querySelectorAll("[data-stage-menu] button")].map((b) => b.dataset.stage)`);
+    };
+    const annItems = await menuItems("Ann");
     check(!annItems.includes("hand-off") && annItems.includes("change-backup") && annItems.includes("take-lead"), `the admin's ••• has Change backup and Take the lead (${js(annItems)})`);
     await joinAs("sam", { follower: false });
-    check(!(await has('[data-stage="more"]')) && !(await has("[data-stage-bar]")), "a member gets no ••• and no stage bar");
+    const samItems = await menuItems("Sam");
+    check(js(samItems) === js(["leave", "cancel"]) && !(await has("[data-stage-bar]")), `a member's ••• has Leave and Close only, and no stage bar (${js(samItems)})`);
     await joinAs("mike", { follower: false });
-    check(!(await has('[data-stage="more"]')), "the backup gets no ••• while the leader is answering");
+    const mikeItems = await menuItems("Mike");
+    check(js(mikeItems) === js(["leave", "cancel"]), `the backup's ••• has no Take the lead while the leader is answering (${js(mikeItems)})`);
   });
 
   it("the admin's Change backup sends the backup they tap and closes, and Escape closes the ••• menu", async () => {

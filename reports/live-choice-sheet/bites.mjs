@@ -33,7 +33,7 @@ const BITES = {
 const unpack = (dir, commit, paths = []) => execFileSync("tar", ["-xf", "-"], { cwd: dir, input: execFileSync("git", ["archive", "--format=tar", commit, ...paths], { cwd: root, maxBuffer: 1e9 }) });
 function scratch(name) {
   const dir = mkdtempSync(join(tmpdir(), `lc-${name}-`));
-  unpack(dir, "HEAD", ["src", "worker", "scripts", "data", "public", "functions", "index.html", "package.json", "vite.config.ts", "tsconfig.json"]);
+  unpack(dir, "HEAD", ["src", "worker", "scripts", "data", "public", "functions", "index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json"]);
   symlinkSync(join(root, "node_modules"), join(dir, "node_modules"), "junction");
   return dir;
 }
@@ -64,6 +64,7 @@ async function bite(name) {
   const caught = code === 1 && (target ? red.some((line) => line.startsWith(`FAIL ${target}`)) : red.length > 0) && !red.some((line) => line.startsWith("FAIL setup"));
   console.log(`${caught ? "bites" : "MISSED"} ${name} | exit=${code} | ${red.length} red of ${lines.length}`);
   for (const line of red) console.log(`      ${line.slice(0, 200)}`);
+  if (lines.length === 0) console.log(out.trim().split("\n").slice(-12).join("\n").slice(0, 900));
   return caught;
 }
 

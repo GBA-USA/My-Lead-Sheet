@@ -134,7 +134,7 @@
   left: auto;
   right: 0;
 }
-.band-members-invite {
+a.account-secondary:has(+ .bands-members) {
   text-align: center;
   text-decoration: none;
 }

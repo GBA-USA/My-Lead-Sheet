@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BandInviteSheet } from "./band-invite";
-import { DotsIcon } from "./controls";
 import { BandLibraryTab } from "./band-library";
 import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
 import { BandSetlists } from "./band-setlists";
@@ -23,6 +22,8 @@ import { useShareView } from "./share-sync";
 import { ApiError, api } from "./sign-in-methods";
 import { read, READ_TIMEOUT_MS, within } from "./within";
 import "./friends.css";
+// Kept last: higher up, this import reorders the main chunk and costs 0.7 KB gzipped.
+import { DotsIcon } from "./controls";
 
 type PageView = { name: "band" } | { name: "settings" };
 
@@ -369,7 +370,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   const members = (shown: BandView) => (
     <>
       {shown.createdBy === me || shown.members.some((m) => m.userId === me && m.creator) ? (
-        <a className="account-secondary band-members-invite" href={bandMenuHref(bandId, "invite")}>
+        <a className="account-secondary" href={bandMenuHref(bandId, "invite")}>
           Invite
         </a>
       ) : null}

@@ -67,6 +67,9 @@ await check("sessions-model: live gigs only, the caller's own first, one setlist
   assert.deepEqual(liveSessions(null, "sam"), []);
 });
 
+const gigState = await build({ entryPoints: [fileURLToPath(new URL("../src/gig-state.ts", import.meta.url))], bundle: true, write: false, format: "esm", platform: "node", logLevel: "silent" });
+const { reduce } = (await import(`data:text/javascript;base64,${Buffer.from(gigState.outputFiles[0].text).toString("base64")}`)) as Pick<typeof import("../src/gig-state.ts"), "reduce">;
+
 let apiBase = "";
 const site = await openSite(root, "check-live-banner", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
@@ -111,7 +114,7 @@ try {
   const song = { title: "Harbor Lights", artist: "The Low Tides", key: "G", tempo: 100, chordpro: "{title: Harbor Lights}\n[G]Down to the [C]water" };
   const songId = (await did(terry, "/api/bands/library/share-song", { bandId, song, choice: "public", localId: null }, "Terry shares a song")).songId;
   const sets: Record<string, string> = {};
-  for (const name of ["Quiet", "Reads", "Asked", "Late", "Signal", "Wide", "Wider", "Refused", "Friday", "Switch", "Guest"]) {
+  for (const name of ["Quiet", "Reads", "Asked", "Late", "Signal", "Wide", "Wider", "Refused", "Friday", "Switch", "Guest", "Nearly", "Forgotten", "Forgotten too", "Stale offer"]) {
     sets[name] = (await did(terry, "/api/bands/library/share-setlist", { bandId, name, songIds: [songId], tags: [], choice: "public", localId: null }, `Terry shares ${name}`)).setlistId;
   }
   /** Mike goes live on a setlist from his own phone. */
@@ -339,6 +342,91 @@ try {
     await app.click("✕", STRIP);
     await settle(SOON - 1000);
     assert.equal(await site.evaluate<number>("window.__drawn"), drawn, "no banner for the ended session, not even for a moment");
+  });
+
+  /**
+   * Mike's phone in the session, whose last change was `hours` ago, as the room holds it. The socket stays closed after,
+   * so nobody leads on the air.
+   */
+  const leftIdle = async (gigId: string, hours: number) => {
+    const ws = new WebSocket(mike.socketUrl(bandId), { headers: { origin, cookie: mike.cookie } } as unknown as string[]);
+    const at = Date.now() - hours * 3_600_000;
+    try {
+      await new Promise<void>((done, fail) => {
+        const timer = setTimeout(() => fail(new Error(`the room never held ${gigId} as idle`)), 8000);
+        let sent = false;
+        ws.addEventListener("message", (event) => {
+          const message = JSON.parse(String(event.data));
+          if (message.kind === "gig-refused") fail(new Error(`Mike's change is refused: ${message.refused}`));
+          if (message.kind === "hello") for (const kind of ["join-gig", "gig-state"]) ws.send(js({ kind, gigId }));
+          if (message.kind !== "gig-state" || message.state?.gigId !== gigId) return;
+          if (message.state.changedAt === at) return void (clearTimeout(timer), done());
+          if (sent) return;
+          sent = true;
+          const now = Date.now() as never;
+          const out = reduce(message.state, { kind: "stop", opId: `op-${gigId}`, epoch: message.state.epoch }, { by: mike.userId, now, lead: 0 });
+          const state = out.ok ? out.state : { ...message.state, rev: message.state.rev + 1, recentOps: [`op-${gigId}`] };
+          ws.send(js({ kind: "gig-op", op: { kind: "stop", opId: `op-${gigId}`, epoch: message.state.epoch }, state: { ...state, changedAt: at }, at: now }));
+          ws.send(js({ kind: "gig-state", gigId }));
+        });
+      });
+    } finally {
+      ws.close();
+    }
+  };
+  const statusOf = async (gigId: string) => {
+    const list = (await did(terry, "/api/bands/gig/list", { bandId }, "the band's gigs")) as unknown as Record<"gigs" | "past", { gig: { gigId: string; status: string } }[]>;
+    return [...list.gigs, ...list.past].find((view) => view.gig.gigId === gigId)?.gig.status;
+  };
+
+  await check("nearly-idle: a session idle for just under 8 hours is still offered, and Join Live opens it", async () => {
+    const [playing, waiting] = [await goLive("Nearly", [samId]), await goLive("Wider")];
+    for (const gigId of [playing, waiting]) await leftIdle(gigId, 7.9);
+    await openSet("Wider", "shared");
+    await app.until(offers(waiting, ASK), "the ask", SOON);
+    await openSet("Nearly", "shared");
+    await app.until(offers(playing, "Join Live"), "Join Live", SOON);
+    await app.click("Join Live", BANNER);
+    await app.until(`location.hash.startsWith(${js(`#/gig/${bandId}/${playing}`)}) && ["waiting", "syncing", "synced", "quiet", "dropped"].includes(${STRIP}?.dataset.strip)`, "the session", 15000);
+    assert.equal(await statusOf(playing), "live");
+    for (const gigId of [playing, waiting]) await end(gigId);
+    await app.until(`${STRIP}?.dataset.strip === "ended"`, "the end", SOON);
+    await app.click("✕", STRIP);
+  });
+
+  await check("idle-not-offered: a session nobody touched for 9 hours is ended: no Join Live, no ask, and an ask sent anyway is refused", async () => {
+    await site.evaluate(`location.hash = "#/songs"`);
+    const [playing, waiting] = [await goLive("Forgotten", [samId]), await goLive("Forgotten too")];
+    for (const gigId of [playing, waiting]) await leftIdle(gigId, 9);
+    const drawn = await site.evaluate<number>("window.__drawn");
+    const from = await listReads();
+    await openBand();
+    await app.until(`window.__calls.filter((path) => path === "/api/bands/gig/list").length > ${from}`, "the page's gigs");
+    await settle(2000);
+    assert.equal(await site.evaluate<number>("window.__drawn"), drawn, `no banner is drawn: ${await bannerWords()}`);
+    assert.ok(!["getting", "waiting", "syncing", "synced", "quiet", "dropped"].includes(await site.evaluate<string>(`${STRIP}?.dataset.strip ?? ""`)), "and the phone is not taken in");
+    assert.deepEqual([await statusOf(playing), await statusOf(waiting)], ["ended", "ended"]);
+    const asked = await pageCall("/api/bands/gig/ask", { bandId, gigId: waiting });
+    assert.deepEqual([asked.status, asked.body], [409, { error: "gig-ended" }]);
+    if (shots) await app.shot(`${shots}/idle-not-offered.png`);
+  });
+
+  await check("idle-while-shown: Join Live on an offer read just before the session went idle says it ended, and opens no dead session", async () => {
+    const gigId = await goLive("Stale offer", [samId]);
+    await openSet("Stale offer", "shared");
+    await app.until(offers(gigId, "Join Live"), "Join Live", SOON);
+    await site.evaluate(`(() => {
+      window.__strips = [];
+      const note = () => { const key = ${STRIP}?.dataset.strip; if (key && window.__strips.at(-1) !== key) window.__strips.push(key); };
+      new MutationObserver(note).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-strip"] });
+    })()`);
+    await leftIdle(gigId, 9);
+    await app.click("Join Live", BANNER);
+    await app.until(`${STRIP}?.dataset.strip === "ended"`, "the strip says it ended", SOON);
+    await settle(1500);
+    const strips = await site.evaluate<string[]>("window.__strips");
+    assert.ok(!strips.some((key) => ["synced", "quiet", "dropped"].includes(key)), `never a leader who isn't there: ${js(strips)}`);
+    await app.click("✕", STRIP);
   });
 
   await check("account-switch: the next account on this phone sees its own state, not the last one's ask or place", async () => {

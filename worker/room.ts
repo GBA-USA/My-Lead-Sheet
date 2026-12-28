@@ -10,7 +10,7 @@ import { SYNC_ROOM } from "./codes";
 import { chatRoom, createChatTables, type Card, type Posted } from "./room-chat";
 import { exportBand, importBandFile } from "./room-export";
 import { bandLibrary, createLibraryTables, selfCopies, type SentSetlist, type SetlistFields, type SetlistSend, type SetlistShare, type SongChange, type SongShare } from "./room-library";
-import { createGigTables, gigRoom, type GigFields, type LineupAsk } from "./room-gig";
+import { createGigTables, gigRoom, type GigFields, type LineupAsk, type LiveFields } from "./room-gig";
 import { createGuestTables, guestAuthor, guestDayMs, guestRoom, liveGuestGigs, type PassFields } from "./room-guest";
 import { gigRelay } from "./room-relay";
 import { bandRoom, createMemberTables, hasMeta, readsChat, shutOut } from "./room-members";
@@ -298,6 +298,13 @@ export class Room extends DurableObject<Env> {
     return planned;
   }
 
+  /** A session the start ended for being idle ends on its phones too. */
+  gigGoLive(userId: string, fields: LiveFields, now: number) {
+    const started = gigRoom.goLive(this.band, userId, fields, now);
+    if ("ended" in started) for (const gigId of started.ended) this.endLive(gigId);
+    return started;
+  }
+
   gigList(userId: string) {
     return gigRoom.list(this.band, userId);
   }
@@ -325,20 +332,22 @@ export class Room extends DurableObject<Env> {
     return view;
   }
 
-  /** Letting one member in tells that member's phones to join, and every phone that saw the ask that it is answered. */
+  /**
+   * Letting one member in tells that member's phones to join, every phone in the gig, the leader's included, the live
+   * lineup they are now on, and every phone that saw the ask that it is answered.
+   */
   gigAdmit(userId: string, gigId: string, asker: string) {
     const view = gigRoom.admit(this.band, userId, gigId, asker);
     for (const ws of this.ctx.getWebSockets(userTag(asker))) if (attachment(ws).gigId !== gigId) send(ws, { kind: "on-lineup", gigId });
+    this.tellGig(gigId, gigRelay.letIn(this.ctx.storage.sql, gigId, asker));
     this.pushAsks(gigId);
     this.pushRoster(gigId);
     return view;
   }
 
-  /** The whole list of asks still waiting, to the sockets the roster goes to and no one else. */
+  /** The whole list of asks still waiting, to the sockets of whoever may let a member in and no one else. */
   private pushAsks(gigId: string) {
-    const to = gigRoom.roster(this.band, gigId)?.to;
-    if (!to) return;
-    const asks = gigRoom.asks(this.band, gigId);
+    const { asks, to } = gigRoom.asks(this.band, gigId);
     for (const ws of this.gigSockets(gigId)) if (to.has(this.userOf(ws))) send(ws, { kind: "lineup-asks", gigId, asks });
   }
 
@@ -357,9 +366,17 @@ export class Room extends DurableObject<Env> {
   /** Ending is checked first; only then does the live state end too, and every phone in the gig, the leader's included, is told at once. */
   gigEnd(userId: string, gigId: string, now: number) {
     const view = gigRoom.end(this.band, userId, gigId, now);
-    const copy = gigRelay.end(this.ctx.storage.sql, gigId);
-    if (copy) for (const ws of this.gigSockets(gigId)) send(ws, copy);
+    this.endLive(gigId);
     return view;
+  }
+
+  private endLive(gigId: string) {
+    this.tellGig(gigId, gigRelay.end(this.ctx.storage.sql, gigId));
+  }
+
+  /** A state the Room itself wrote, to every phone in the gig, or nothing when it wrote none. */
+  private tellGig(gigId: string, copy: GigCopy | null) {
+    if (copy) for (const ws of this.gigSockets(gigId)) send(ws, copy);
   }
 
   /** A pack download writes the player's receipt, which can turn them synced on the roster. */
@@ -625,7 +642,7 @@ export class Room extends DurableObject<Env> {
 
   /**
    * The roster of a live gig, built by the one rule in gig-check-in-model from the gig's open sockets and the pack
-   * receipts, and sent to the gig sockets of the player leading now and of the band's admins, and to no one else. A
+   * receipts, and sent to the gig sockets of the players `gigRoom.roster` names, and to no one else. A
    * socket is sent a roster only when it differs from the last one sent there, except to a socket that asked. `gone` is a
    * socket that is closing but still listed. Returns when the Room should look again, and sets the alarm for it unless
    * the alarm itself is asking. The alarm sends only for beats: in a gig where no socket has beaten, every change it
@@ -700,12 +717,15 @@ export class Room extends DurableObject<Env> {
     if (gigId) this.pushRoster(gigId, { gone: ws });
   }
 
-  /** The leader's new state: kept and forwarded to the rest of the gig's sockets only when this send stored it. */
+  /**
+   * The leader's new state: kept and forwarded to the rest of the gig's sockets only when this send stored it. The
+   * sender hears it back only when the Room kept it with a player it had let in meanwhile.
+   */
   private takeGig(ws: WebSocket, sent: GigSend) {
     if (shutOut(this.ctx.storage.sql, this.userOf(ws))) return send(ws, { kind: "gig-refused", opId: sent.kind === "gig-op" ? sent.op.opId : null, refused: "not-allowed" });
     const taken = gigRelay.take(this.ctx.storage.sql, attachment(ws).gigId ?? null, this.userOf(ws), sent, Date.now());
     if (!taken.stored) return send(ws, { kind: "gig-refused", opId: sent.kind === "gig-op" ? sent.op.opId : null, refused: taken.refused });
-    for (const other of this.gigSockets(taken.copy.state.gigId)) if (other !== ws) send(other, taken.copy);
+    for (const other of this.gigSockets(taken.copy.state.gigId)) if (other !== ws || taken.copy.state !== sent.state) send(other, taken.copy);
     // A start makes the gig live and a hand-off moves who receives the roster.
     this.pushRoster(taken.copy.state.gigId);
   }
@@ -736,7 +756,7 @@ export class Room extends DurableObject<Env> {
     if (inbound.kind === "roster-ask") {
       if (attachment(ws).gigId !== inbound.gigId) return;
       this.pushRoster(inbound.gigId, { asker: ws });
-      if (gigRoom.asks(this.band, inbound.gigId).length > 0) this.pushAsks(inbound.gigId);
+      if (gigRoom.asks(this.band, inbound.gigId).asks.length > 0) this.pushAsks(inbound.gigId);
       return;
     }
     const target = this.ctx.getWebSockets(inbound.to).find((ws) => this.socketId(ws) === inbound.to);

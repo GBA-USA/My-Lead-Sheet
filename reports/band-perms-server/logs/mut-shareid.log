@@ -1,0 +1,20 @@
+ok   unit may-change: a setlist by its sharer or the band's creator, a chart by its sharer alone, nobody who is out
+ok   unit keys: whole numbers from -11 to 11 for listed songs are kept, any other value is refused, an unlisted song is dropped
+ok   keys-old-room: a room whose table lacks song_keys reads keys as {} and then stores them
+ok   can-edit-flags: the creator, the sharer, an admin, a member and a guest each see the rights the Worker would grant
+ok   creator-edits-legacy: the creator renames and removes a member's older setlist, an admin and a member get not-yours
+ok   left-member-row: the creator removes the setlist of a member who left, who can't touch it
+ok   chart-sharer-only: the creator can't edit or remove a member's chart
+ok   removed-member: a removed member may change nothing
+FAIL create-once: the same shareId twice is one setlist, and with no shareId each call makes one: the id comes from the shareId + actual - expected  + 'setlist_Y16UMlFeL34yj6gwwJVi1w' - 'setlist_ceRHPvrf0K6tAGduxOaWwg'            ^ 
+FAIL create-once-other: the same shareId from another caller is refused and changes nothing: Dana's id is hers + actual - expected    [ +   200, +   undefined -   403, -   'not-yours'   ] 
+FAIL create-after-remove: a late retry doesn't bring a removed setlist back: the retry hears it is gone + actual - expected    [ +   200, +   undefined -   404, -   'not-found'   ] 
+ok   stale-base: an edit from an old rev is 409 changed with the current row
+ok   keys-roundtrip: the creator's keys reach a member's library read
+ok   keys-member-refused: a member who is neither sharer nor creator can't set a key
+ok   keys-kept: an edit with no keys field renames the setlist and keeps its keys
+ok   keys-pruned: a song taken off the list loses its key, and comes back as written
+ok   keys-bad: 12, 1.5 and "2" are bad-request, a key for a song off the list is dropped
+FAIL share-with-keys: a share with keys and a shareId, sent twice, is one row with those keys: the retry answers with the same row + actual - expected ... Skipped lines    {     canEdit: true,     canSendOn: true,     keys: {       song_8CUFMc2My5NTIlio1NH7Mg: -11, ...     rev: 1, +   setlistId: 'setlist_Z4HmDdbX7spGuKq_dsjoWA',
+ok   keys-duplicate-chart: when two rows become one chart, the setlist's key follows the row that is shown
+4 failed

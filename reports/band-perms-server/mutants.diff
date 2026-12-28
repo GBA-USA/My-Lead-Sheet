@@ -1,0 +1,79 @@
+=== mutant creator
+@@ -93,7 +93,7 @@
+ export const mayChangeSong = (sharedBy: string, caller: Caller) => caller.active && caller.userId === sharedBy;
+ 
+ /** A setlist is changed or removed by the member who shared it or by the band's creator. Being an admin gives no right to it. */
+-export const mayChangeSetlist = (sharedBy: string, caller: Caller) => caller.active && (caller.userId === sharedBy || caller.userId === caller.createdBy);
++export const mayChangeSetlist = (sharedBy: string, caller: Caller) => caller.active && caller.userId === sharedBy;
+ 
+ const callerOf = ({ meta, me }: ReturnType<typeof inRoom>): Caller => ({ userId: me.user_id, createdBy: meta.created_by, active: me.role !== "guest" });
+ 
+=== mutant shareid
+@@ -351,7 +351,7 @@
+    */
+   shareSetlist(band: RoomStore, userId: string, fields: SetlistShare, now: number, from: Chain | null = null): StoredBandSetlist {
+     const caller = callerOf(inRoom(band.sql, userId));
+-    const setlistId = fields.shareId === undefined ? newId("setlist") : `setlist_${fields.shareId}`;
++    const setlistId = newId("setlist");
+     const made = storeOf(band.sql)(`${band.bandId}/${setlistId}`);
+     if (made) {
+       if (made.ownerId !== userId) throw refused("not-yours");
+=== mutant keyswipe
+@@ -395,7 +395,7 @@
+       fields.name,
+       JSON.stringify(fields.songIds),
+       JSON.stringify(fields.tags),
+-      JSON.stringify(fields.keys ?? keptKeys(band.sql, row, fields.songIds)),
++      JSON.stringify(fields.keys ?? {}),
+       userId,
+       now,
+       setlistId,
+=== mutant guest
+@@ -95,7 +95,7 @@
+ /** A setlist is changed or removed by the member who shared it or by the band's creator. Being an admin gives no right to it. */
+ export const mayChangeSetlist = (sharedBy: string, caller: Caller) => caller.active && (caller.userId === sharedBy || caller.userId === caller.createdBy);
+ 
+-const callerOf = ({ meta, me }: ReturnType<typeof inRoom>): Caller => ({ userId: me.user_id, createdBy: meta.created_by, active: me.role !== "guest" });
++const callerOf = ({ meta, me }: ReturnType<typeof inRoom>): Caller => ({ userId: me.user_id, createdBy: meta.created_by, active: true });
+ 
+ function sharedFields(sql: SqlStorage, row: Shared, { userId }: Caller, names: Map<string, string>) {
+   return {
+=== mutant removesongs
+@@ -416,7 +416,6 @@
+     const row = changeable(callerOf(inRoom(band.sql, userId)), setlistRow(band.sql, setlistId), mayChangeSetlist);
+     if (!row) return;
+     band.sql.exec(`DELETE FROM band_setlists WHERE setlist_id = ?`, setlistId);
+-    if (row.shared_by !== userId) return;
+     const used = new Set(band.sql.exec<{ song_ids: string }>(`SELECT song_ids FROM band_setlists`).toArray().flatMap((other) => JSON.parse(other.song_ids) as string[]));
+     for (const songId of new Set(JSON.parse(row.song_ids) as string[])) {
+       const inUse = chartSongIds(band.sql, songId).some((id) => used.has(id));
+=== mutant shownkeys
+@@ -305,7 +305,7 @@
+         .toArray()
+         .map((row) => {
+           const setlist = setlistOf(band.sql, row, caller, names);
+-          return { ...setlist, songIds: shownSongIds(setlist.songIds, shown.survivorOf), keys: shownKeys(setlist.keys, setlist.songIds, shown.survivorOf) };
++          return { ...setlist, songIds: shownSongIds(setlist.songIds, shown.survivorOf) };
+         }),
+     };
+   },
+=== mutant dropkey
+@@ -238,7 +238,7 @@
+   const holding = sql.exec<Pick<SetlistRow, "setlist_id" | "song_ids" | "song_keys">>(`SELECT setlist_id, song_ids, song_keys FROM band_setlists WHERE EXISTS (SELECT 1 FROM json_each(song_ids) WHERE value = ?)`, songId).toArray();
+   for (const row of holding) {
+     const kept = (JSON.parse(row.song_ids) as string[]).filter((id) => id !== songId);
+-    const { [songId]: _gone, ...keys } = storedKeys(row);
++    const keys = storedKeys(row);
+     sql.exec(`UPDATE band_setlists SET song_ids = ?, song_keys = ?, updated_at = ?, rev = rev + 1 WHERE setlist_id = ?`, JSON.stringify(kept), JSON.stringify(keys), now, row.setlist_id);
+   }
+ }
+=== mutant resurrect
+@@ -353,7 +353,7 @@
+     const caller = callerOf(inRoom(band.sql, userId));
+     const setlistId = fields.shareId === undefined ? newId("setlist") : `setlist_${fields.shareId}`;
+     const made = storeOf(band.sql)(`${band.bandId}/${setlistId}`);
+-    if (made) {
++    if (made && setlistRow(band.sql, setlistId)) {
+       if (made.ownerId !== userId) throw refused("not-yours");
+       return setlistOf(band.sql, editable(caller, setlistRow(band.sql, setlistId), mayChangeSetlist), caller);
+     }

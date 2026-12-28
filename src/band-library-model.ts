@@ -36,12 +36,18 @@ export function songFromSent(song: WireSong): SongContent {
   return song as SongContent;
 }
 
-/** What every band item says about how it arrived. `canSendOn` is the server's answer for the caller, so the phone only hides buttons with it. */
-type Shared = { sharedBy: string; sharedByName: string; sharedAt: number; updatedAt: number; rev: number; sharedAs: ShareChoice; canSendOn: boolean; localId: number | null };
+/**
+ * What every band item says about how it arrived. `canSendOn` and `canEdit` are the server's answers for the caller, so
+ * the phone only hides buttons with them. A row this phone kept from before the server sent `canEdit` has none.
+ */
+type Shared = { sharedBy: string; sharedByName: string; sharedAt: number; updatedAt: number; rev: number; sharedAs: ShareChoice; canSendOn: boolean; canEdit?: boolean; localId: number | null };
+
+/** The band's shared key for each song in a setlist, in semitones from the chart as written (-11 to 11). A song not named here is as written. */
+export type SetlistKeys = Record<string, number>;
 
 export type BandSong = Shared & { songId: string; song: SongContent };
 export type WireBandSong = Shared & { songId: string; song: WireSong; alreadyInBand?: boolean };
-export type BandSetlist = Shared & { setlistId: string; name: string; songIds: string[]; tags: string[] };
+export type BandSetlist = Shared & { setlistId: string; name: string; songIds: string[]; tags: string[]; keys?: SetlistKeys };
 export type BandLibrary = { songs: BandSong[]; setlists: BandSetlist[]; aliases?: Record<string, string> };
 export type WireBandLibrary = { songs: WireBandSong[]; setlists: BandSetlist[]; aliases?: Record<string, string> };
 

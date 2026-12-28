@@ -1,0 +1,20 @@
+
+> lead-sheets@0.1.0 check:band-song-dupes
+> node --experimental-strip-types scripts/check-band-song-dupes.ts
+
+ok   sharing one chart private, public, public keeps one row and the Private choice
+ok   a second member sharing the same chart still gets their own row
+ok   an edit that makes two rows the same chart collapses them in the library and in the setlist
+ok   the same share id twice yields one row
+ok   a local song is marked already in the band only when its title and non-empty chart match
+ok   import keeps a second same-chart row, and a second import skips it
+ok   planning a gig, opening one, and packing one play the survivor once
+ok   a phone holding the old pack picks up the survivor-only pack
+ok   a collapsed pack rev keeps rising through setSongs, the collapse ending, and a lineup change
+ok   a collapsed id resolves to the survivor, and that row's notes show on the survivor
+ok   phone 360x780: one song, already-in-band notice, no overflow, no console errors
+ok   tablet 820x1180: one song, already-in-band notice, no overflow, no console errors
+ok   computer 1280x800: one song, already-in-band notice, no overflow, no console errors
+ok   the picker leaves a different title unmarked
+ok   a chat card for a collapsed id opens the survivor and shows that row's note
+check:band-song-dupes passed

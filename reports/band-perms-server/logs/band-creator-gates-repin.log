@@ -1,0 +1,16 @@
+
+> lead-sheets@0.1.0 check:band-creator-gates
+> tsc -p worker && node --experimental-strip-types scripts/check-band-creator-gates.ts
+
+ok   1. Invite: creator 200; admin, member, removed, stranger each refused not-creator
+ok   2. A creator demoted to member still mints; an admin never does
+ok   3. Reset link: creator only; it stops every live band link
+ok   4. Never-ending creator link previews and joins; after creator leaves it answers code-stopped
+ok   5. Legacy admin link (7-day life): joins while active admin, code-stopped once demoted, code-ended after own end
+ok   6. Assign: creator shares a setlist 200; admin and member not-creator
+ok   7. Member's setlist shared before the gate (seeded) still takes edit-setlist and unshare-setlist from sharer, edit-setlist from creator, and not-yours from an admin
+ok   8. No refusal body carries a band name, member name or setlist name
+ok   10. Builder: a member of bands who created none of them is told only a band's creator can share setlists, not that they have no band
+ok   9. Phone UI: admin/member band page words, no /api/codes call, creator-left words, Make admin words, builder band list, and UI proof
+
+check:band-creator-gates: all passed

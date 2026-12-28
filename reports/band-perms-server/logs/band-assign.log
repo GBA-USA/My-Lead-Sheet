@@ -1,0 +1,37 @@
+
+> lead-sheets@0.1.0 check:band-assign
+> tsc -p worker && node --experimental-strip-types scripts/check-band-assign.ts
+
+ok   A11 an empty band: the creator's words and button, a member's words alone
+ok   A2 with no own setlists the sheet says so under Create new
+ok   A1 the creator has the button; a member and an admin who is not the creator do not
+ok   A2 the sheet lists Create new, then own setlists with counts, and no saved link
+ok   A3 one tap adds: one share, the row here, and the row on the member's phone when it comes back
+ok   A8 Added and blocked rows are off and say why; a double tap sends one request
+ok   A4 Edit from the row menu opens the Mine copy, and its rename, added song and new order reach the band
+ok   A5 Remove from this band asks, takes the row off both phones and leaves Mine alone
+ok   A6 Create new: closing adds nothing; Save adds the new setlist
+ok   A7 one setlist in two bands; removing it from one leaves the other
+ok   A9 offline and refusals say so and change nothing; back online one tap makes one row, a lost reply too
+ok   A10 a member's direct share is refused not-creator and the page is unchanged
+ok   A12 a row shared before the creator rule names its sharer and has no menu; a band-only row never says it stays
+ok   A14 Shared with me and the builder's own Share with a band are as before
+ok   A15 a refused remove says why and keeps the row; Try again then removes that one row
+ok   A16 a refused add says so, an unclear one asks the band, and one that landed reads as Added
+ok   A17 the builder's code on its way or not loading says so, and leaving goes back to the sheet
+ok   A18 a row whose sharer left the band says so, still with no menu
+ok   A19 an add refused after its sheet closed says so under the button; opening the sheet again clears it
+ok   A20 the section's first band view read fails: no button, until the next library read brings it and the row menus
+ok   A21 the sheet takes the focus, keeps Tab inside, closes on its backdrop and hands the focus back; Edit closes the row menu
+ok   A22 the Added or Removed line goes when a setlist or the add sheet opens
+ok   A23 a remove whose reply never comes gives up with the offline words, and Try again finishes it
+ok   UI the sheet with 30 setlists scrolls inside itself
+ok   A24 a new setlist that gets a Private song while its add is on the way says why it can't be added
+ok   A25 Edit from the band page shows a band song by its title
+ok   A26 a setlist in the band that then gets a Private song says Added alone, not why it can't be added
+ok   A27 an add to a band Sam left on another phone is refused in words, though another band holds the setlist
+ok   A13 an account switch with the sheet open shows and adds nothing of the first player's
+ok   UI 360/390/768/1024/1280 px, light and dark: no sideways scroll, 44 px tap boxes
+ok   WORDS every line these two files can say was on a screen in this run
+ok   no page errors
+check:band-assign passed

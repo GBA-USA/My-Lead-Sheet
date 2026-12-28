@@ -20,7 +20,7 @@ import { bandPageReady, closeBandInvite, inviteShown, openBandInvite, RESET_LINK
  * 4. Never-ending creator link previews and joins; after the creator leaves the band it answers 410 code-stopped.
  * 5. Legacy admin link (seeded 7-day life, Q-A): joins while maker is active admin, code-stopped once demoted, code-ended after end.
  * 6. Assign: creator shares a setlist 200; admin, member, removed, stranger refused 403 not-creator; share-song stays open to members.
- * 7. Earlier member-shared setlist (seeded) still takes edit-setlist and unshare-setlist from its sharer, and not-yours from the creator.
+ * 7. Earlier member-shared setlist (seeded) takes edit-setlist from its sharer and the creator and unshare-setlist from its sharer, and not-yours from an admin.
  * 8. No refusal body carries a band name, member name, or setlist name.
  * 9. Phone UI: admin's & member's band page show creator's-name words on Invite and Show as QR with no /api/codes request;
  *    creator-left words; updated Make admin question; builder's band list shows only created bands;
@@ -396,9 +396,9 @@ try {
   });
 
   // --------------------------------------------------------------------------
-  // Case 7: Earlier member-shared setlist (seeded) keeps sharer's edit/unshare, creator gets not-yours
+  // Case 7: Earlier member-shared setlist (seeded) keeps sharer's edit/unshare, the creator may edit it, an admin gets not-yours
   // --------------------------------------------------------------------------
-  await check("7. Member's setlist shared before the gate (seeded) still takes edit-setlist and unshare-setlist from sharer, and not-yours from creator", async () => {
+  await check("7. Member's setlist shared before the gate (seeded) still takes edit-setlist and unshare-setlist from sharer, edit-setlist from creator, and not-yours from an admin", async () => {
     // Confirm the gate is active for new member setlists.
     assert.deepEqual(
       refusal(await member.call("/api/bands/library/share-setlist", { bandId, name: "Blocked New Set", songIds: [], tags: [], choice: "public", localId: null })),
@@ -429,24 +429,31 @@ try {
       `Room DB for ${bandName}`,
     );
 
-    // Creator gets not-yours on edit-setlist and unshare-setlist.
+    // An admin who neither shared it nor created the band gets not-yours on edit-setlist and unshare-setlist.
     assert.deepEqual(
-      refusal(await creator.call("/api/bands/library/edit-setlist", { bandId, setlistId: seededSetlistId, base: 1, name: "Hijacked", songIds: [], tags: [] })),
+      refusal(await admin.call("/api/bands/library/edit-setlist", { bandId, setlistId: seededSetlistId, base: 1, name: "Hijacked", songIds: [], tags: [] })),
       [403, "not-yours"],
-      "creator gets not-yours editing member's earlier setlist",
+      "admin gets not-yours editing member's earlier setlist",
     );
     assert.deepEqual(
-      refusal(await creator.call("/api/bands/library/unshare-setlist", { bandId, setlistId: seededSetlistId })),
+      refusal(await admin.call("/api/bands/library/unshare-setlist", { bandId, setlistId: seededSetlistId })),
       [403, "not-yours"],
-      "creator gets not-yours unsharing member's earlier setlist",
+      "admin gets not-yours unsharing member's earlier setlist",
     );
+
+    // The creator may edit it (check:band-db-truth covers the creator removing one).
+    const byCreator = ok(
+      await creator.call("/api/bands/library/edit-setlist", { bandId, setlistId: seededSetlistId, base: 1, name: "Earlier Member Set, Fixed", songIds: [], tags: [] }),
+      "creator edits member's earlier setlist",
+    );
+    assert.deepEqual([byCreator.name, byCreator.rev, byCreator.sharedBy], ["Earlier Member Set, Fixed", 2, member.userId], "creator's edit saved with rev 2, still the member's share");
 
     // Original sharer (member) can still edit and unshare it.
     const edited = ok(
-      await member.call("/api/bands/library/edit-setlist", { bandId, setlistId: seededSetlistId, base: 1, name: "Earlier Member Set Revised", songIds: [], tags: ["Acoustic"] }),
+      await member.call("/api/bands/library/edit-setlist", { bandId, setlistId: seededSetlistId, base: 2, name: "Earlier Member Set Revised", songIds: [], tags: ["Acoustic"] }),
       "sharer edits earlier member setlist",
     );
-    assert.deepEqual([edited.name, edited.rev], ["Earlier Member Set Revised", 2], "edit saved with rev 2");
+    assert.deepEqual([edited.name, edited.rev], ["Earlier Member Set Revised", 3], "edit saved with rev 3");
 
     ok(await member.call("/api/bands/library/unshare-setlist", { bandId, setlistId: seededSetlistId }), "sharer unshares earlier member setlist");
     const lib = ok(await creator.call("/api/bands/library", { bandId }), "read band library");

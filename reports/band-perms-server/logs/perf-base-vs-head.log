@@ -1,0 +1,78 @@
+round 1 base rc=0      perf library read: median 58.84 ms, p10 54.94, p90 66.06, 306327 chars
+round 1 head rc=0      perf library read: median 60.14 ms, p10 55.52, p90 70.73, 329867 chars
+round 2 head rc=0      perf library read: median 59.08 ms, p10 55.36, p90 70.43, 329867 chars
+round 2 base rc=0      perf library read: median 64.70 ms, p10 57.39, p90 100.20, 306327 chars
+round 3 base rc=0      perf library read: median 58.16 ms, p10 55.09, p90 69.01, 306327 chars
+round 3 head rc=0      perf library read: median 60.33 ms, p10 56.41, p90 71.70, 329867 chars
+round 4 head rc=0      perf library read: median 59.83 ms, p10 55.39, p90 70.29, 329867 chars
+round 4 base rc=0      perf library read: median 58.49 ms, p10 54.30, p90 69.04, 306327 chars
+base median of medians 58.665 ms, head 59.985 ms, ratio 1.023
+ok   unit may-change: a setlist by its sharer or the band's creator, a chart by its sharer alone, nobody who is out
+ok   unit keys: whole numbers from -11 to 11 for listed songs are kept, any other value is refused, an unlisted song is dropped
+ok   keys-old-room: a room whose table lacks song_keys reads keys as {} and then stores them
+ok   can-edit-flags: the creator, the sharer, an admin, a member and a guest each see the rights the Worker would grant
+ok   creator-edits-legacy: the creator renames and removes a member's older setlist, an admin and a member get not-yours
+ok   left-member-row: the creator removes the setlist of a member who left, who can't touch it
+ok   chart-sharer-only: the creator can't edit or remove a member's chart
+ok   removed-member: a removed member may change nothing
+ok   create-once: the same shareId twice is one setlist, and with no shareId each call makes one
+ok   create-once-other: the same shareId from another caller is refused and changes nothing
+ok   create-after-remove: a late retry doesn't bring a removed setlist back
+ok   stale-base: an edit from an old rev is 409 changed with the current row
+ok   keys-roundtrip: the creator's keys reach a member's library read
+ok   keys-member-refused: a member who is neither sharer nor creator can't set a key
+ok   keys-kept: an edit with no keys field renames the setlist and keeps its keys
+ok   keys-pruned: a song taken off the list loses its key, and comes back as written
+ok   keys-bad: 12, 1.5 and "2" are bad-request, a key for a song off the list is dropped
+ok   share-with-keys: a share with keys and a shareId, sent twice, is one row with those keys
+ok   keys-duplicate-chart: when two rows become one chart, the setlist's key follows the row that is shown
+     perf library read: median 59.36 ms, p10 55.82, p90 68.31, 329867 chars, base 58.665 ms, 1.01x
+ok   perf: the median of 50 library reads, 30 setlists and 200 songs
+all passed
+full head run 1 rc=0
+ok   unit may-change: a setlist by its sharer or the band's creator, a chart by its sharer alone, nobody who is out
+ok   unit keys: whole numbers from -11 to 11 for listed songs are kept, any other value is refused, an unlisted song is dropped
+ok   keys-old-room: a room whose table lacks song_keys reads keys as {} and then stores them
+ok   can-edit-flags: the creator, the sharer, an admin, a member and a guest each see the rights the Worker would grant
+ok   creator-edits-legacy: the creator renames and removes a member's older setlist, an admin and a member get not-yours
+ok   left-member-row: the creator removes the setlist of a member who left, who can't touch it
+ok   chart-sharer-only: the creator can't edit or remove a member's chart
+ok   removed-member: a removed member may change nothing
+ok   create-once: the same shareId twice is one setlist, and with no shareId each call makes one
+ok   create-once-other: the same shareId from another caller is refused and changes nothing
+ok   create-after-remove: a late retry doesn't bring a removed setlist back
+ok   stale-base: an edit from an old rev is 409 changed with the current row
+ok   keys-roundtrip: the creator's keys reach a member's library read
+ok   keys-member-refused: a member who is neither sharer nor creator can't set a key
+ok   keys-kept: an edit with no keys field renames the setlist and keeps its keys
+ok   keys-pruned: a song taken off the list loses its key, and comes back as written
+ok   keys-bad: 12, 1.5 and "2" are bad-request, a key for a song off the list is dropped
+ok   share-with-keys: a share with keys and a shareId, sent twice, is one row with those keys
+ok   keys-duplicate-chart: when two rows become one chart, the setlist's key follows the row that is shown
+     perf library read: median 61.41 ms, p10 56.76, p90 72.25, 329867 chars, base 58.665 ms, 1.05x
+ok   perf: the median of 50 library reads, 30 setlists and 200 songs
+all passed
+full head run 2 rc=0
+ok   unit may-change: a setlist by its sharer or the band's creator, a chart by its sharer alone, nobody who is out
+ok   unit keys: whole numbers from -11 to 11 for listed songs are kept, any other value is refused, an unlisted song is dropped
+ok   keys-old-room: a room whose table lacks song_keys reads keys as {} and then stores them
+ok   can-edit-flags: the creator, the sharer, an admin, a member and a guest each see the rights the Worker would grant
+ok   creator-edits-legacy: the creator renames and removes a member's older setlist, an admin and a member get not-yours
+ok   left-member-row: the creator removes the setlist of a member who left, who can't touch it
+ok   chart-sharer-only: the creator can't edit or remove a member's chart
+ok   removed-member: a removed member may change nothing
+ok   create-once: the same shareId twice is one setlist, and with no shareId each call makes one
+ok   create-once-other: the same shareId from another caller is refused and changes nothing
+ok   create-after-remove: a late retry doesn't bring a removed setlist back
+ok   stale-base: an edit from an old rev is 409 changed with the current row
+ok   keys-roundtrip: the creator's keys reach a member's library read
+ok   keys-member-refused: a member who is neither sharer nor creator can't set a key
+ok   keys-kept: an edit with no keys field renames the setlist and keeps its keys
+ok   keys-pruned: a song taken off the list loses its key, and comes back as written
+ok   keys-bad: 12, 1.5 and "2" are bad-request, a key for a song off the list is dropped
+ok   share-with-keys: a share with keys and a shareId, sent twice, is one row with those keys
+ok   keys-duplicate-chart: when two rows become one chart, the setlist's key follows the row that is shown
+     perf library read: median 60.72 ms, p10 56.20, p90 72.96, 329867 chars, base 58.665 ms, 1.03x
+ok   perf: the median of 50 library reads, 30 setlists and 200 songs
+all passed
+full head run 3 rc=0

@@ -509,14 +509,35 @@ await check("12g. blank lines inside an intro keep its instructions as notes on 
   }
 });
 
-await check("12h. a typed chart with a lone chord over a line and no chord over the next stays as pasted", () => {
-  for (const typed of [
-    ["VERSE 1", "G", "Amazing grace", "how sweet the sound"],
-    ["VERSE 1", "G", "Hello my friend", "Nice to see you", "", "C", "Goodbye my friend", "See you soon"],
-  ]) {
+/**
+ * A typed chart's sections as a paste keeps them: once the chart names a part, a stanza with no name of its own stays in
+ * that part, with every line and column as typed. Headings are in capitals.
+ */
+function kept(chart: string): Section[] {
+  // Each heading the chart writes is tagged, so a Verse 2 the reader makes up is not taken for the chart's own.
+  const tagged = chart.split("\n").map((line) => {
+    const [only] = sections(line);
+    return only?.lines.length === 0 ? `[= ${only.heading.toUpperCase()}]` : line;
+  });
+  const parts: (Section & { named: boolean })[] = [];
+  for (const { heading, lines } of sections(tagged.join("\n"))) {
+    const named = heading.startsWith("= ");
+    const last = parts[parts.length - 1];
+    if (!named && last?.named) last.lines.push(...lines);
+    else parts.push({ heading: heading.replace("= ", "").toUpperCase(), lines: [...lines], named });
+  }
+  return parts.map(({ heading, lines }) => ({ heading, lines }));
+}
+const capitals = (all: Section[]) => all.map((section) => ({ ...section, heading: section.heading.toUpperCase() }));
+
+await check("12h. a typed chart with a lone chord over a line and no chord over the next stays as pasted, but for a blank line inside a named part", () => {
+  const two = ["G", "Hello my friend", "Nice to see you", "", "C", "Goodbye my friend", "See you soon"];
+  for (const typed of [["VERSE 1", "G", "Amazing grace", "how sweet the sound"], two]) {
     const chart = typed.join("\n");
     assert.equal(read(chart).chart, chart, `stays as pasted (${js(read(chart).chart)})`);
   }
+  const named = ["VERSE 1", ...two].join("\n");
+  assert.equal(read(named).chart, named.replace("\n\n", "\n"), "the blank line in the verse goes and every other line stays");
   const copy = read(["G", "Lanterns", "", "C", "over the", "water"].join("\n")).chart;
   assert.deepEqual(sections(copy).map((section) => sung(section).map((line) => line.lyrics?.replace(/\s+/g, " "))), [["Lanterns over the water"]], `a page copy's one-chord block that starts mid-line still joins its line (${js(copy)})`);
   assert.deepEqual(places(pairs(copy)), places([{ chords: chordRow([["G", 0], ["C", 9]]), lyrics: "Lanterns over the water" }]), "with each chord over its word");
@@ -735,8 +756,8 @@ await check("12p. a typed chart whose stanzas end on a lone chord over a line of
   ] as const;
   for (const [form, typed] of charts) {
     const chart = typed.join("\n");
-    const stanzas = (text: string) => sections(text).map((section) => section.lines);
-    assert.deepEqual(stanzas(read(chart).chart), stanzas(chart),`${form}: every section keeps its lines and each chord its column (${js(read(chart).chart)})`);
+    const stanzas = (all: Section[]) => all.map((section) => section.lines);
+    assert.deepEqual(stanzas(sections(read(chart).chart)), stanzas(kept(chart)),`${form}: every section keeps its lines and each chord its column (${js(read(chart).chart)})`);
   }
 });
 
@@ -755,7 +776,8 @@ await check("12q. a typed chart whose lone chord over a line of spaces leads to 
   ] as const;
   for (const [form, typed] of charts) {
     const chart = typed.join("\n");
-    assert.deepEqual(stanzasOf(read(chart).chart), stanzasOf(chart), `${form}: every section keeps its name, its lines and each chord its column (${js(read(chart).chart)})`);
+    // The chart box reads a bare Post-Chorus as words. A paste reads it as the heading it is.
+    assert.deepEqual(capitals(sections(read(chart).chart)), kept(chart.replace("\nPost-Chorus\n", "\nPost-Chorus:\n")), `${form}: every section keeps its name, its lines and each chord its column (${js(read(chart).chart)})`);
   }
 });
 
@@ -956,7 +978,7 @@ await check("R5. a typed chart of one chord over each short line (the 12f and 12
     const chart = typed.join("\n");
     const got = livePaste(chart);
     const upper = (all: ReturnType<typeof reading>) => all.map((section) => ({ ...section, heading: section.heading.toUpperCase() }));
-    const want = upper(reading(sections(chart)));
+    const want = upper(reading(kept(chart)));
     assert.deepEqual(upper(reading(got.shown)), want, `${js(typed.slice(0, 3))}: the preview keeps every line and chord as typed (${js(got.box)})`);
     assert.deepEqual(upper(reading(got.reloaded)), want, `${js(typed.slice(0, 3))}: and so does the song after Save and a reload`);
   }
@@ -1156,7 +1178,7 @@ const chordSet = new Set(PROPERTY_CHORDS);
 const wordsIn = (chart: string) => chart.split(/\s+/).filter((token) => vocab.has(token.replace(/,$/, "").toLowerCase()));
 const chordsIn = (chart: string) => chart.split(/\s+/).filter((token) => chordSet.has(token));
 
-await check(`R17. property: ${PROPERTY_RUNS} seeded app copies (seed ${PROPERTY_SEED}) of a chord or one to four words a line, with labels, split VERSE 2: labels and a plain, Title: or Chords by title line, each read with readPaste keep every pasted word and chord in order in the chart and in Use it as pasted, one section per stanza holding that stanza's words, the title line as the title and artist and no sung line, the same chart for CRLF, no-break spaces and tabs, and a chart that reads back as itself`, () => {
+await check(`R17. property: ${PROPERTY_RUNS} seeded app copies (seed ${PROPERTY_SEED}) of a chord or one to four words a line, with labels, split VERSE 2: labels and a plain, Title: or Chords by title line, each read with readPaste keep every pasted word and chord in order in the chart and in Use it as pasted, one section per labeled part or bare stanza holding its words, the title line as the title and artist and no sung line, the same chart for CRLF, no-break spaces and tabs, and a chart that reads back as itself`, () => {
   const next = seeded(PROPERTY_SEED);
   let checked = 0;
   // How many inputs hold each shape the reader guesses at, so the loop cannot go quiet on one.
@@ -1182,8 +1204,15 @@ await check(`R17. property: ${PROPERTY_RUNS} seeded app copies (seed ${PROPERTY_
     assert.equal(got.facts.title, input.title?.title, `${where}: the title (${js(got.facts)})`);
     assert.equal(got.facts.artist, input.title?.artist, `${where}: the artist (${js(got.facts)})`);
     const drawn = sections(got.chart);
-    assert.equal(drawn.length, input.stanzas.length, `${where}: one section per stanza (${js(stanzasOf(got.chart))})`);
-    for (const [s, stanza] of input.stanzas.entries()) {
+    // A stanza with no label under a labeled one is that part going on.
+    const parts: PropertyStanza[] = [];
+    for (const stanza of input.stanzas) {
+      const last = parts[parts.length - 1];
+      if (stanza.label.length === 0 && last?.label.length > 0) last.cells = [...last.cells, ...stanza.cells];
+      else parts.push({ ...stanza });
+    }
+    assert.equal(drawn.length, parts.length, `${where}: one section per part (${js(stanzasOf(got.chart))})`);
+    for (const [s, stanza] of parts.entries()) {
       assert.deepEqual(wordsIn(said(drawn[s]).join(" ")), stanzaWords(stanza.cells), `${where}: section ${s + 1} holds its stanza's words (${js(said(drawn[s]))})`);
     }
     for (const [what, text] of variants(raw)) assert.equal(paste().readPaste(text).chart, got.chart, `${where}: ${what} gives the same chart`);

@@ -15,8 +15,9 @@ import { BpmField, SongDataEditor } from "./song-timing-form";
 import { LoadNote } from "./song-editor-loader";
 import { chordsSearchUrl, lengthText, pasteLookup, type CatalogSong, type Lookup } from "./song-search-model";
 import { browserSearcher, SongSearch, WebSearchLink } from "./song-search";
+import { leftOutParts } from "./import-safety";
 import type { Draft } from "./song-import-model";
-import { CAPO_VIEW, capoNote, readPaste, type CapoView, type LeftOut, type Pasted } from "./song-paste";
+import { CAPO_VIEW, capoNote, readPaste, type CapoView, type Pasted } from "./song-paste";
 import { KEY_ROOTS, ownSong, parseSheet, sectionsToText, sheetProblem, type SongFacts, type SongMeta } from "./song-text";
 import { hasChart } from "./song-version";
 import { addOwnSong, loadLibrary, removeOwnSong, replaceOwnSong, saveSongData, songByRef, withSongData } from "./storage";
@@ -117,7 +118,6 @@ type Paste = { raw: string; before: string; view: CapoView | "raw"; pasted: Past
 const NOTHING = "Nothing here looks like a chart. It is in the box as pasted.";
 /** A key note a capo paste wrote, in either view. */
 const CAPO_NOTE = /^Capo \d+/;
-const LEFT_OUT: Record<LeftOut["what"], string> = { "tab lines": "tab line", "lines above the first section": "line above the first section", directives: "directive", "site lines": "site line" };
 
 const after = (before: string, text: string) => (before.trim() ? `${before.trimEnd()}\n\n${text}` : text);
 /** "Use it as pasted" shows the paste's own lines, with an app copy's breaks undone so a label is no heading of its own. A paste keeps at most 12000 characters, as the box and the server do. */
@@ -178,7 +178,7 @@ function pasteStatus({ view, pasted }: Paste, wordsBelow = false): string {
     ...(facts.timeSignature ? [`${facts.timeSignature} time`] : []),
     ...(facts.capo ? [`capo ${facts.capo}`] : []),
   ];
-  const left = leftOut.map(({ count, what }) => `${count} ${count === 1 ? LEFT_OUT[what] : what}`);
+  const left = leftOutParts(leftOut);
   const lead = wordsBelow ? "Taken as words. Words go below the chart so the chords stay." : found.length ? `Found ${found.join(", ")}.` : "Taken as words.";
   const words = [lead, ...(left.length ? [`Left out ${list(left)}.`] : [])];
   return words.join(" ");

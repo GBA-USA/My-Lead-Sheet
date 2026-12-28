@@ -28,6 +28,7 @@ const MUTANTS = [
   ["the tab note: only for tab", PASTE, 'some((read) => read.kind === "counted" && read.what === "tab lines")', "length >= 0"],
   ["the tab note: not beside chords on the heading", PASTE, "heading.notes.length === 0 && !heading.rest && ", ""],
   ["the double-spaced rule", PASTE, "if (doubleSpaced(lines, reads, partAt)) return", "if (false) return"],
+  ["the double-spaced rule: line ends", PASTE, "?.kind === \"blank\").map((line) => line.trimEnd())", "?.kind === \"blank\")"],
   ["no two lines touch", PASTE, 'if (reads.some((read, i) => read.kind !== "blank" && i > 0 && reads[i - 1].kind !== "blank")) return false;', ""],
   ["an empty line typed between stanzas stays", PASTE, 'reads[i].kind !== "blank" || reads[i - 1]?.kind === "blank"', 'reads[i].kind !== "blank"'],
   ["two rows over words", PASTE, "if (over.length < 2) return false;", ""],

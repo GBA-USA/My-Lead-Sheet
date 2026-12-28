@@ -669,7 +669,7 @@ function rejoin(lines: string[]): string[] {
     }
     return "";
   };
-  if (doubleSpaced(lines, reads, partAt)) return lines.filter((_, i) => reads[i].kind !== "blank" || reads[i - 1]?.kind === "blank");
+  if (doubleSpaced(lines, reads, partAt)) return lines.filter((_, i) => reads[i].kind !== "blank" || reads[i - 1]?.kind === "blank").map((line) => line.trimEnd());
   const skip = new Set<number>();
   const put = new Map<number, string[]>();
   const runOf = (run: Block[]) => {

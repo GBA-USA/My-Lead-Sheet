@@ -131,6 +131,7 @@ check("4b. a double-spaced paste reads as the same paste single-spaced, whatever
     const want = read(lines.join("\n"));
     assert.ok(want.some((section) => section.lines.some((line) => line.chords && line.lyrics)), `${what}: has a pair`);
     for (const blank of ["", " ", "\u00a0", "\t"]) assert.deepEqual(read(doubled(lines, blank)), want, `${what}, blank ${js(blank)}`);
+    for (const end of [" ", "\u00a0", "\t"]) assert.equal(readPaste(doubled(lines.map((line) => line + end))).chart, readPaste(doubled(lines)).chart, `${what}, each line ending in ${js(end)}`);
   }
   const stanzas = ["G  D", "Rain on the roof", "", "C  G", "Carry me home"];
   assert.deepEqual(read(doubled(stanzas)), read(stanzas.join("\n")), "an empty line typed between two stanzas still parts them");

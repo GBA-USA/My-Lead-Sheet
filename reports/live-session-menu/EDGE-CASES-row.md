@@ -1,0 +1,3 @@
+Row for `cooks/EDGE-CASES.md`, which this cook may not write. EC-264 is the highest id in the table and in the pending row files on this laptop on 2026-12-28. Check again before pasting.
+
+| EC-265 | The lead moves while a player waits to be let in. The Room sends the list of asks only when the list changes, so the new leader sees nobody waiting, and the old leader keeps a list they may no longer act on. The new leader's phone must ask for the list, and the old leader's phone must drop it unless that player is an admin. | live-session-menu, handing off to a player just let in. | check:live-session-menu `hand-off-to-admitted`, with the mutants `new-leader-not-told` and `old-leader-keeps-asks`. | any cook that moves the lead, or shows a list the Room sends by role |

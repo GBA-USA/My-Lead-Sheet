@@ -347,12 +347,13 @@ try {
     await leePhone.hold(control("end"), "End", 150);
     await pause(700);
     assert.equal((await status(gig)).status, "live", "a tap ends nothing");
-    await leePhone.hold(control("end"), "End");
     const from = Date.now();
+    await leePhone.hold(control("end"), "End");
     await Promise.all([leePhone, moPhone, adaPhone, gusPhone].map((phone) => waitFor(`${phone.name}'s phone to say the gig ended`, ENDED_WITHIN_MS, async () => (await phone.strip()) === "ended")));
     const took = Date.now() - from;
+    assert.ok(took < ENDED_WITHIN_MS, `every phone says so within 5 s of the press (${took} ms)`);
     assert.equal((await status(gig)).status, "ended", "and it is over on the server");
-    return `${took} ms on the slowest phone`;
+    return `${took} ms from the press, the half-second hold included, on the slowest phone`;
   });
 
   await check("offline: with no signal, let in and End say so and offer a retry that works, and a player can still leave", async () => {

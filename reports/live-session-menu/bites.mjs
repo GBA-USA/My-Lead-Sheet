@@ -1,6 +1,7 @@
-// Runs check:live-session-menu on the base's src, and one-edit mutants of HEAD on the case each must turn red, 2 at a time in
-// scratch copies (each run starts five Chromes). `why` is in the red line, so a mutant caught by a slow machine is not counted.
-// node reports/live-session-menu/bites.mjs <base commit> [name,name]
+// Runs check:live-session-menu on HEAD unedited, on the base's src, and on one-edit mutants of HEAD, one scratch copy at a time.
+// Signing five phones in takes over a minute, so mutants aimed at different cases share a copy (GROUPS). Each must still turn its
+// own case red with its own words, `why`, so a red from a slow machine or from another mutant is not counted.
+// node reports/live-session-menu/bites.mjs <base commit> [group,group]
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,7 +25,7 @@ const BITES = {
   "end-fails-silently": ["offline", "End's words", [MENU, "setProblem(endProblem(caught))", "void endProblem(caught)"]],
   "no-signal-line": ["offline", "the no-signal line", [MENU, "{!online && (", "{false && ("]],
   "focus-lost": ["keys", "focus on •••", [BAR, "    more.current?.focus({ preventScroll: true });\n", ""]],
-  "escape-shuts-drawer": ["keys", "", [BAR, "    if (inMenu) return closeMenu();\n", ""]],
+  "escape-shuts-drawer": ["keys", "focus on •••", [BAR, "    if (inMenu) return closeMenu();\n", ""]],
   "load-never-retried": ["menu-not-loaded", "the menu", [BAR, "    if (!Menu) void loadMenu().then(redraw);\n", ""]],
   "menu-too-wide": ["screens", "runs off the side", ["src/stage.css", ".stage-panel > .lineup-ask,\n.session-roster {\n  flex: 1 0 100%;", ".stage-panel > .lineup-ask,\n.session-roster {\n  flex: 1 0 130%;"]],
 };
@@ -41,17 +42,29 @@ function edit(dir, [file, from, to]) {
   if (text.split(from).length !== 2) throw new Error(`${file}: "${from.slice(0, 50)}" is not there exactly once`);
   writeFileSync(join(dir, file), text.replace(from, () => to));
 }
-async function bite(name) {
-  const dir = scratch(name);
-  const [target, why, ...edits] = BITES[name] ?? ["", ""];
-  if (name === "base") {
+/** No two in a group aim at the same case, and none changes what another's case does before its `why`. */
+const GROUPS = {
+  control: [],
+  base: [],
+  "roster-1": ["no-roster"],
+  "roster-2": ["guest-sees-roster"],
+  a: ["asks-leader-only", "new-leader-not-told", "leave-rejoins", "leader-can-leave", "end-is-only-leave", "no-signal-line", "focus-lost"],
+  b: ["old-leader-keeps-asks", "leave-hides-the-gig", "end-fails-silently", "escape-shuts-drawer", "load-never-retried", "menu-too-wide"],
+  c: ["end-for-anyone"],
+};
+
+async function run(group) {
+  const dir = scratch(group);
+  const names = GROUPS[group];
+  if (group === "base") {
     rmSync(join(dir, "src"), { recursive: true });
     unpack(dir, base, ["src"]);
   }
-  edits.forEach((change) => edit(dir, change));
+  for (const name of names) BITES[name].slice(2).forEach((change) => edit(dir, change));
+  const cases = names.map((name) => BITES[name][0]).join();
   const { code, out } = await new Promise((done) => {
     let out = "";
-    const child = spawn(process.execPath, ["--experimental-strip-types", "scripts/check-live-session-menu.ts"], { cwd: dir, env: { ...process.env, ...(target ? { ONLY: target } : {}) } });
+    const child = spawn(process.execPath, ["--experimental-strip-types", "scripts/check-live-session-menu.ts"], { cwd: dir, env: { ...process.env, ...(cases ? { ONLY: cases } : {}) } });
     for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => (out += chunk));
     child.on("close", (code) => done({ code, out }));
   });
@@ -60,21 +73,26 @@ async function bite(name) {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   const lines = out.split("\n").filter((line) => /^(ok {3}|FAIL )/.test(line));
   const red = lines.filter((line) => line.startsWith("FAIL"));
-  // The control is HEAD unedited in the same scratch copy, and must pass.
-  if (name === "control") {
-    console.log(`${code === 0 ? "passes" : "BROKEN"} control | exit=${code} | ${red.length} red of ${lines.length}`);
-    return code === 0;
+  const clean = lines.length > 0 && !red.some((line) => line.startsWith("FAIL setup"));
+  console.log(`${group} | exit=${code} | ${red.length} red of ${lines.length}`);
+  if (!clean) console.log(out.trim().split("\n").slice(-12).join("\n").slice(0, 900));
+  if (names.length === 0) {
+    const good = clean && (group === "control" ? code === 0 : code === 1);
+    console.log(`  ${good ? "as wanted" : "WRONG"}`);
+    for (const line of red) console.log(`      ${line.slice(0, 420)}`);
+    return good ? 0 : 1;
   }
-  const caught = code === 1 && (target ? red.some((line) => line.startsWith(`FAIL ${target}`) && line.slice(line.indexOf(": ", line.indexOf(": ") + 2)).includes(why)) : red.length > 0) && !red.some((line) => line.startsWith("FAIL setup"));
-  console.log(`${caught ? "bites" : "MISSED"} ${name} | exit=${code} | ${red.length} red of ${lines.length}`);
-  for (const line of red) console.log(`      ${line.slice(0, 420)}`);
-  if (lines.length === 0) console.log(out.trim().split("\n").slice(-12).join("\n").slice(0, 900));
-  return caught;
+  let missed = 0;
+  for (const name of names) {
+    const [target, why] = BITES[name];
+    const line = red.find((each) => each.startsWith(`FAIL ${target}`));
+    const caught = clean && code === 1 && !!line && line.slice(line.indexOf(": ", line.indexOf(": ") + 2)).includes(why);
+    if (!caught) missed += 1;
+    console.log(`  ${caught ? "bites" : "MISSED"} ${name}\n      ${line?.slice(0, 420) ?? `${target} is green`}`);
+  }
+  return missed;
 }
 
-const queue = ["control", "base", ...Object.keys(BITES)].filter((name) => !only || only.split(",").includes(name));
 let missed = 0;
-await Promise.all(Array.from({ length: 2 }, async () => {
-  for (let name = queue.shift(); name; name = queue.shift()) if (!(await bite(name))) missed += 1;
-}));
+for (const group of Object.keys(GROUPS)) if (!only || only.split(",").includes(group)) missed += await run(group);
 if (missed) process.exit(1);

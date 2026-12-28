@@ -64,6 +64,22 @@ export function lazySheet<P extends { onClose: () => void }>(load: () => Promise
   };
 }
 
+export function lazyPart<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+  const Part = lazy(async () => {
+    for (;;) {
+      try {
+        return { default: await load() };
+      } catch {
+        if ((await reloadOntoPublished(new AbortController().signal)) === "reloading") await new Promise<never>(() => {});
+        await new Promise((done) => setTimeout(done, 5_000));
+      }
+    }
+  });
+  return function LazyPart(props: P) {
+    return <Suspense fallback={null}><Part {...props} /></Suspense>;
+  };
+}
+
 /**
  * Counts, in the test build only, a mounted loader still waiting on its script, so the test driver's idle() waits too.
  * Checks that bundle src with esbuild have no import.meta.env, so it is guarded and read only inside the effect.

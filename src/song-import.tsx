@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useReducer, useRef, useState, type React
 import { content } from "./band-library";
 import { useEscape } from "./hooks";
 import { pickedFile, readFiles, type ReadEvent } from "./import-read";
+import { headerDoubts, inWords, leftOutLine } from "./import-safety";
 import { useMetronome } from "./metronome-view";
 import { LeadSheet } from "./sheet";
 import {
@@ -43,6 +44,12 @@ export const CHECK_MESSAGES: Record<Exclude<CheckReason, "duplicate">, (draft: D
   "no-title": () => "Add a title.",
   "no-chords": () => "No chords were found. It will be saved as words.",
   warnings: (draft) => (warningCount(draft) === 1 ? "1 line may have a chord in the wrong place." : `${warningCount(draft)} lines may have a chord in the wrong place.`),
+  brackets: () => "Something in [brackets] is not a chord, or a bracket never closes.",
+  headings: () => "A heading looks wrong, or a section is empty.",
+  sections: () => "The song may be split into sections in the wrong places.",
+  "lost-chords": () => "Some chords in the file are missing from the chart, or a word was read as a chord.",
+  "page-marks": () => "Chord diagrams, page marks or two columns may be mixed into the chart.",
+  header: (draft) => `Check the ${inWords(headerDoubts(draft))} against the top of the file.`,
   fonts: () => "Chords may sit over the wrong word. A PDF of this document keeps them in place.",
   "two-readings": () => "This page can be read two ways.",
   "many-pages": () => "This file has many pages. It may hold more than one song.",
@@ -117,6 +124,7 @@ function ReadyRow({ id, titleId, state, actions }: { id: string; titleId: string
   const { draft, duplicate } = state;
   const untitled = !draft.title.trim();
   const choosing = duplicate && !duplicate.keep;
+  const left = leftOutLine(draft.leftOut);
   const lines = state.reasons.flatMap((reason) => (reason === "duplicate" || reason === "no-title" ? [] : [CHECK_MESSAGES[reason](draft)]));
   return (
     <>
@@ -133,6 +141,7 @@ function ReadyRow({ id, titleId, state, actions }: { id: string; titleId: string
           ))}
         </ul>
       ) : null}
+      {left ? <p className="song-import-left">{left}</p> : null}
       {duplicate ? <p className="song-import-same">{duplicate.keep ? `${SAME[duplicate.by](duplicate)} It will be saved as a second song.` : SAME[duplicate.by](duplicate)}</p> : null}
       <div className="song-import-actions">
         {choosing ? (
@@ -334,7 +343,7 @@ export function SongImport({
         <h2 id={headingId}>Import files</h2>
         {pile.rows.length === 0 && !reading ? (
           <>
-            <p className="song-import-hint">Pick text files, ChordPro files, web pages, RTF or Word documents, or a .zip of them. Each one is read on this phone, and you check it before it is saved.</p>
+            <p className="song-import-hint">Pick text files, ChordPro files, web pages, PDFs, RTF or Word documents, or a .zip of them. Each one is read on this phone, and you check it before it is saved.</p>
             <button type="button" className="song-import-choose" onClick={() => input.current?.click()}>
               Choose files
             </button>

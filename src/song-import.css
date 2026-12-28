@@ -67,6 +67,7 @@
 .song-import-hint,
 .song-import-note,
 .song-import-artist,
+.song-import-left,
 .song-import-why {
   color: var(--text-dim);
   font-size: 14px;

@@ -1,0 +1,25 @@
+{title: Riverbend Road}
+{subtitle: Clara June}
+{artist: Clara June}
+{key: D}
+{tempo: 96}
+{time: 3/4}
+{capo: 2}
+{define: Dsus4 base-fret 1 frets x x 0 2 3 3}
+
+{comment: Slowly}
+
+{start_of_verse: Verse 1}
+[D]Down by the [A/C#]river where the [Bm7]willows [G]bend
+[D]I left my [A]heart on [E7sus4]Riverbend [D]Road
+{end_of_verse}
+
+{soc}
+[G]Take me [D/F#]home, take me [Em7]home
+[A5]Down the [D]road
+{eoc}
+
+{start_of_bridge}
+[Bm7]Oh, the [F#m7b5]years go [Gmaj7]by
+[Bb(add9)]And the [A7]river runs [D]dry [G*]
+{comment_italic: Repeat chorus}

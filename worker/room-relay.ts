@@ -44,6 +44,21 @@ export function judge(held: GigState | null, sent: GigSend, by: UserId, plan: Pl
   return order === "duplicate" || order === "old" ? "repeat" : "stale-epoch";
 }
 
+/**
+ * A leader's op as the room keeps it. When the room let a player in and this op was made before that copy reached its
+ * phone, the op's state has neither the player nor a rev past the room's, so it is kept with the player, one rev past
+ * both, and goes back to its sender too. Only an op made on top of the last one the room holds, or in a newer epoch, is
+ * carried over. Any other is judged as it came.
+ */
+function withLetIn(held: GigState | null, sent: GigSend): GigState {
+  const { state } = sent;
+  if (!held || sent.kind !== "gig-op" || sent.op.kind === "setLineup" || held.recentOps.includes(sent.op.opId)) return state;
+  const missed = held.lineup.filter((id) => !state.lineup.includes(id));
+  const last = held.recentOps.at(-1);
+  if (missed.length === 0 || !(state.epoch > held.epoch || last === undefined || state.recentOps.includes(last))) return state;
+  return { ...state, lineup: [...state.lineup, ...missed], rev: Math.max(state.rev, held.rev) + 1 };
+}
+
 export type Taken = { stored: true; copy: Extract<GigCopy, { state: GigState }> } | { stored: false; refused: RoomRefusal };
 
 const rowOf = (sql: SqlStorage, gigId: string) => sql.exec<GigRow>(`SELECT leader, lineup, status, state FROM gigs WHERE gig_id = ?`, gigId).toArray()[0];
@@ -78,6 +93,18 @@ export const gigRelay = {
   },
 
   /**
+   * The let-in half of the live state: the player joins its lineup, one rev on, so the leader can hand off to them. The
+   * copy goes to every gig socket, the leader's included. A player already there, or a gig with no live state, sends nothing.
+   */
+  letIn(sql: SqlStorage, gigId: string, userId: UserId): GigCopy | null {
+    const held = heldOf(rowOf(sql, gigId));
+    if (!held || held.status === "ended" || held.lineup.includes(userId)) return null;
+    const state: GigState = { ...held, lineup: [...held.lineup, userId], rev: held.rev + 1 };
+    sql.exec(`UPDATE gigs SET state = ? WHERE gig_id = ?`, JSON.stringify(state), gigId);
+    return { kind: "gig-state", state, at: state.changedAt };
+  },
+
+  /**
    * Stores the op id before the state, like `chatRoom.post` stores a message id. Only a send this call stored is kept as
    * the gig's state and comes back as the copy to forward, so the same op on two routes, or a retry after a drop, goes
    * out once. `at` in `gig_ops` is the room's own clock, for the record; the band time is in the state.
@@ -86,14 +113,16 @@ export const gigRelay = {
     const row = gigId === sent.state.gigId ? rowOf(sql, gigId) : undefined;
     if (!row) return { stored: false, refused: "not-on-lineup" };
     const plan: Planned = { leader: row.leader, lineup: JSON.parse(row.lineup), ended: row.status === "ended", isAdmin: (userId) => isAdmin(sql, userId) };
-    const refused = judge(heldOf(row), sent, by, plan);
+    const held = heldOf(row);
+    const state = withLetIn(held, sent);
+    const refused = judge(held, { ...sent, state }, by, plan);
     if (refused) return { stored: false, refused };
     if (sent.kind === "gig-op") {
       if (sql.exec(`SELECT 1 FROM gig_ops WHERE gig_id = ? AND op_id = ?`, gigId, sent.op.opId).toArray().length) return { stored: false, refused: "repeat" };
-      sql.exec(`INSERT INTO gig_ops (gig_id, op_id, rev, at) VALUES (?, ?, ?, ?)`, gigId, sent.op.opId, sent.state.rev, now);
+      sql.exec(`INSERT INTO gig_ops (gig_id, op_id, rev, at) VALUES (?, ?, ?, ?)`, gigId, sent.op.opId, state.rev, now);
       sql.exec(`DELETE FROM gig_ops WHERE gig_id = ? AND rowid NOT IN (SELECT rowid FROM gig_ops WHERE gig_id = ? ORDER BY rowid DESC LIMIT ?)`, gigId, gigId, OPS_KEPT);
     }
-    sql.exec(`UPDATE gigs SET state = ?, epoch = ? WHERE gig_id = ?`, JSON.stringify(sent.state), sent.state.epoch, gigId);
-    return { stored: true, copy: { kind: "gig-state", state: sent.state, at: sent.at } };
+    sql.exec(`UPDATE gigs SET state = ?, epoch = ? WHERE gig_id = ?`, JSON.stringify(state), state.epoch, gigId);
+    return { stored: true, copy: { kind: "gig-state", state, at: sent.at } };
   },
 };

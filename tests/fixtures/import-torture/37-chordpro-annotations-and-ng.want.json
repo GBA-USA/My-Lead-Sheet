@@ -1,0 +1,27 @@
+{
+  "title": "Paper Moon",
+  "artist": "Ella Hart",
+  "key": "F major",
+  "bpm": 120,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 17,
+  "absent": [
+    "{t: Paper Moon}",
+    "{st: Ella Hart}",
+    "{key: F}",
+    "{tempo: 120}",
+    "{sov: Verse 1}",
+    "{eov}",
+    "{soc}",
+    "{eoc}",
+    "{start_of_tab}",
+    "e|--1--0--|",
+    "B|--1--1--|",
+    "{end_of_tab}",
+    "{c:rit.}"
+  ],
+  "red": ["sections"]
+}

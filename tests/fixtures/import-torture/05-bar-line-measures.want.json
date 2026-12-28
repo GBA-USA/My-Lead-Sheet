@@ -1,0 +1,18 @@
+{
+  "title": "Midnight Drive",
+  "artist": "The Satellites",
+  "key": "A major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["INTRO", "VERSE 1", "CHORUS", "SOLO - 12 bars", "OUTRO"],
+  "chords": 31,
+  "absent": [
+    "Midnight Drive - The Satellites",
+    "(4 bars)",
+    "[8 M]",
+    "(16 bars)"
+  ],
+  "red": ["title", "artist", "sections", "chords", "brackets", "junk"]
+}

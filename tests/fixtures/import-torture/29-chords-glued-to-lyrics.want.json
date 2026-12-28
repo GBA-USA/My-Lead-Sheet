@@ -1,0 +1,16 @@
+{
+  "title": "Amazing Grace",
+  "artist": "John Newton",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["Verse 1"],
+  "chords": 14,
+  "absent": [
+    "Amazing Grace",
+    "John Newton"
+  ],
+  "red": ["artist"]
+}

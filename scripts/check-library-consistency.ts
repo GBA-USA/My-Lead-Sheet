@@ -19,6 +19,9 @@ const js = (value: unknown) => JSON.stringify(value);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as LibraryFile;
 const CATALOG = seed.songs.map((song) => song.title);
+/** My Songs draws titles A to Z; stored library order stays `CATALOG`. */
+const az = (titles: string[]) => [...titles].sort((a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "accent" }));
+const CATALOG_AZ = az(CATALOG);
 
 let failed = 0;
 async function check(name: string, run: () => Promise<void> | void) {
@@ -378,7 +381,7 @@ async function onScreen() {
     await check("switch on, condition 4: My Songs shows the same songs on three reloads and in a second tab while A is signed in", async () => {
       const loads = [await reload(), await reload(), await reload(), await secondTab()];
       assert.ok(loads.every((titles) => js(titles) === js(loads[0])), `the same list each time (${loads.map((titles) => titles.length).join(", ")})`);
-      assert.deepEqual(loads[0], [...CATALOG, "Night Owl", "Owl From Kim"], "the catalog, A's own song and A's friend copy");
+      assert.deepEqual(loads[0], az([...CATALOG, "Night Owl", "Owl From Kim"]), "the catalog, A's own song and A's friend copy");
     });
 
     const bandId = await site.evaluate<string>(
@@ -437,7 +440,7 @@ async function onScreen() {
     await check("switch on, conditions 2 and 4: after A signs out and B signs in on the same browser, B's My Songs has none of A's songs on three reloads and in a second tab", async () => {
       const loads = [await reload(), await reload(), await reload(), await secondTab()];
       assert.ok(loads.every((titles) => js(titles) === js(loads[0])), `the same list each time (${loads.map((titles) => titles.length).join(", ")})`);
-      assert.deepEqual(loads[0], CATALOG, js(loads[0].filter((title) => !CATALOG.includes(title))));
+      assert.deepEqual(loads[0], CATALOG_AZ, js(loads[0].filter((title) => !CATALOG.includes(title))));
     });
 
     await check("the screens raised no errors", async () => {

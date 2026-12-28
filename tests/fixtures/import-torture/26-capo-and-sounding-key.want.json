@@ -1,0 +1,18 @@
+{
+  "title": "Open Road",
+  "artist": "The Wanderers",
+  "key": "A major",
+  "bpm": null,
+  "time": null,
+  "capo": 2,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 8,
+  "absent": [
+    "Open Road",
+    "by The Wanderers",
+    "Capo 2",
+    "Key: A"
+  ],
+  "red": ["artist"]
+}

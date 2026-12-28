@@ -1,0 +1,16 @@
+{
+  "title": "County Fair",
+  "artist": "The Bluegrass Boys",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS", "PRE-CHORUS 2", "BRIDGE (quiet)", "OUTRO - fade"],
+  "chords": 15,
+  "absent": [
+    "County Fair",
+    "by The Bluegrass Boys"
+  ],
+  "red": ["artist", "sections"]
+}

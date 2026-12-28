@@ -1,0 +1,16 @@
+{
+  "title": "Long Goodbye",
+  "artist": "Maren Holt",
+  "key": "C major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "OUTRO"],
+  "chords": 12,
+  "absent": [
+    "Long Goodbye",
+    "by Maren Holt"
+  ],
+  "red": ["artist", "chords"]
+}

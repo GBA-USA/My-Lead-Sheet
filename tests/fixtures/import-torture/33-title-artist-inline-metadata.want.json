@@ -1,0 +1,15 @@
+{
+  "title": "Copper Kettle",
+  "artist": "The Ridge Runners",
+  "key": "G major",
+  "bpm": 110,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 8,
+  "absent": [
+    "Copper Kettle - The Ridge Runners (Key of G, 110 BPM)"
+  ],
+  "red": ["title", "artist", "bpm"]
+}

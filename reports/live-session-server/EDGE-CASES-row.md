@@ -1,0 +1,3 @@
+Row for `cooks/EDGE-CASES.md`, which this cook may not write. EC-262 is the highest id in the table and in the pending row files on this laptop on 2026-12-28. Check again before pasting.
+
+| EC-263 | A live gig holds its lineup twice, in the row and in the live state. A server write that adds a player to the row only lets them join, but the lead cannot be handed to them. Writing the live state too can lose a song change the leader made before that copy reached their phone. | live-session-server, plan 2.1 rule 1 and the relay judge. `gig/lineup` on a live gig still writes the row only. | check:live-session-server `admitted-can-lead` and `let-in-keeps-taps`. | any cook that has the Room write a gig's live state, or changes who is on a live lineup |

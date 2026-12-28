@@ -1,0 +1,9 @@
+CHECK=check:import-torture
+CLASS=new check
+WHY=This cook adds a check and fixes no bug, so there is no failing run on the base. The two bites below show that the check fails when a red list is wrong.
+
+Bite 1: take artist out of red on chart 07 | exit=1 | final-bite-regress.log
+    FAIL ratchet-regress 07-tabs-between-chords artist: got "", want "Eli Turner"
+Bite 2: add title to red on chart 38 | exit=1 | final-bite-stale.log
+    FAIL ratchet-stale 38-onsong-caps-headings title: it is right now, so take it out of red
+Restored, three runs in a row | exit=0 | clean 2/40 | final-run1.log final-run2.log final-run3.log

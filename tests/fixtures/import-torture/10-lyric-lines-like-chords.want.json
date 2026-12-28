@@ -1,0 +1,16 @@
+{
+  "title": "Cab Song",
+  "artist": "The Ramblers",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 12,
+  "absent": [
+    "Cab Song",
+    "by The Ramblers"
+  ],
+  "red": ["artist", "chords"]
+}

@@ -16,7 +16,7 @@ import { openSite } from "./chrome.ts";
  * The contract these cases fix:
  * - Phone to Room: `{ kind: "roster-ask", gigId }`, and the heartbeat, the fixed text frame `beat`.
  * - Room to phone: `{ kind: "roster", gigId, packRev, rows: { userId, connected, packRev }[] }`, one row per lineup
- *   player, only to the sockets of the player leading now and of the band's admins.
+ *   player, only to the sockets of the lineup's band members, the player leading now and the band's admins, never a guest.
  * - `src/gig-check-in-model.ts` exports `rosterRows(lineup, sockets, receipts, now)` with a socket
  *   `{ userId, lastBeat: number | null }` and a receipt `{ userId, packRev, at }`, `checkInOf(row, packRev)` and
  *   `notReady(rows, packRev, except)`.
@@ -669,19 +669,20 @@ try {
     assert.deepEqual(Object.keys(shape).sort(), ["gigId", "heardAt", "kind", "packRev", "rows"], "the roster carries the gig, its pack rev and the rows, nothing else");
     for (const row of shape.rows) assert.deepEqual(Object.keys(row).sort(), ["builds", "connected", "packRev", "userId"], "a row is a user id, connected, a pack rev and its phones' version ids: no name, handle or socket id");
     await pause(Math.max(0, joinedAt + 3000 - Date.now()));
-    for (const sock of [member, backup, removed, guest]) assert.equal(sock.rosters(gigId).length, 0, `${sock.who.name}'s socket receives no roster in the 3 s after Ada joins`);
-    for (const sock of [member, backup, guest]) sock.send({ kind: "roster-ask", gigId });
+    for (const sock of [member, backup, removed]) assert.ok(sock.rosters(gigId).length > 0, `${sock.who.name}, a joined lineup member, receives the roster in the 3 s after Ada joins`);
+    assert.equal(guest.rosters(gigId).length, 0, "Gus's socket receives no roster in the 3 s after Ada joins");
+    guest.send({ kind: "roster-ask", gigId });
+    await askRoster(member, gigId, "Mo, a plain lineup member, is answered when he asks");
+    await askRoster(backup, gigId, "Bo, the backup, is answered while Lee leads");
     await askRoster(leader, gigId, "Lee's own ask answered after the others asked");
     const askedAt = Date.now();
     await pause(Math.max(0, askedAt + 2000 - Date.now()));
-    assert.equal(member.rosters(gigId).length, 0, "Mo, a plain lineup member, is not answered when he asks");
-    assert.equal(backup.rosters(gigId).length, 0, "Bo, the backup, is not answered while Lee leads");
     assert.equal(guest.rosters(gigId).length, 0, "Gus, a guest with a pass, is not answered");
 
     ok(await ada.call("/api/bands/remove", { bandId: band.bandId, userId: rex.userId }), "Ada removes Rex from the band");
     await waitFor("Rex's socket closed by the Room", 5000, () => removed.closeCode !== null);
-    assert.equal(removed.rosters(gigId).length, 0, "Rex, removed, received no roster");
     await waitFor("Lee's roster drops Rex's row", 5000, () => leader.latest(gigId) && !leader.latest(gigId)!.rows.some((row) => row.userId === rex.userId));
+    assert.ok(removed.rosters(gigId).every((roster) => roster.rows.some((row) => row.userId === rex.userId)), "Rex, removed, received no roster made after his removal");
 
     const refused = await mo.call("/api/bands/gig/lineup", { bandId: band.bandId, gigId, lineup: [ada.userId, lee.userId, mo.userId] });
     assert.deepEqual([refused.status, refused.body.error], [403, "not-allowed"], "Mo's lineup request is refused not-allowed");

@@ -1,0 +1,18 @@
+CHECK=check:live-session-server
+CLASS=feature
+WHY=New route. The script does not exist at the base b155ab9b, so npm exits 1 there with "Missing script". Run against the base Worker with reports/live-session-server/bites.mjs, the check exits 1 with 11 of 12 cases red by name. At this commit it exits 0, 3 runs in a row.
+
+RE-PIN: check:gig-check-in K8. The new K8 exits 1 on the base Worker ("Mo Diaz, a joined lineup member, receives the roster in the 3 s after Ada joins") and 0 here.
+
+Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_live-session-server_20261228-022445\tool-logs\ (bites, live-final1 to live-final3, k8-on-base, gig-check-in-a)
+
+BITES (one edit each, node reports/live-session-server/bites.mjs b155ab9b)
+lineup-defaults-to-everyone | exit=1 | red: lineup-required
+end-reads-planned-leader | exit=1 | red: new-leader-ends, who-may
+leader-from-body-lineup | exit=1 | red: member-starts, let-in-keeps-taps, new-leader-ends, roster-to-lineup
+no-idle-end | exit=1 | red: stale-session
+let-in-skips-live-lineup | exit=1 | red: admitted-can-lead, let-in-keeps-taps
+tap-not-carried-over | exit=1 | red: let-in-keeps-taps
+roster-to-leader-only | exit=1 | red: roster-to-lineup
+asks-to-whole-lineup | exit=1 | red: roster-to-lineup
+members-may-plan | exit=1 | red: planned-gig-unchanged

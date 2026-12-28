@@ -1,0 +1,19 @@
+{
+  "title": "Fading Lights",
+  "artist": "The Lanterns",
+  "key": "C major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["INTRO", "VERSE 1", "CHORUS", "INTRO (4x)"],
+  "chords": 16,
+  "absent": [
+    "Fading Lights",
+    "by The Lanterns",
+    "[4 M]",
+    "[8 bars]",
+    "(16 bars)"
+  ],
+  "red": ["artist", "sections", "junk"]
+}

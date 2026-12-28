@@ -1,0 +1,22 @@
+{t: Paper Moon}
+{st: Ella Hart}
+{key: F}
+{tempo: 120}
+
+{sov: Verse 1}
+[F]Say it's [Dm7]only a [Gm7]paper [C7]moon
+[F]Sailing [Dm7]over a [Gm7]cardboard [C7]sea
+{eov}
+
+{soc}
+[Bb]But it [F]wouldn't be [D7]make be[Gm7]lieve
+[C7]If you be[F]lieved in me
+{eoc}
+
+{start_of_tab}
+e|--1--0--|
+B|--1--1--|
+{end_of_tab}
+
+{c:rit.}
+[C7]If you be[F]lieved in me [Fmaj7#11]

@@ -1,0 +1,43 @@
+.live-banner {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.band-page > .live-banner {
+  margin-bottom: 0;
+}
+
+.live-banner p {
+  margin: 0;
+}
+
+.live-banner-session {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.live-banner-session + .live-banner-session {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.live-banner-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.live-banner .gig-late {
+  justify-content: flex-end;
+  padding: 0;
+  background: none;
+}

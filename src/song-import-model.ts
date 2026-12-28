@@ -1,7 +1,8 @@
+import { headerDoubts, readingOf, safetyFlags, unreadHeader, type HeaderField, type SafetyFlag, type SafetyReason } from "./import-safety";
 import { fold, songYouHave } from "./search";
 import { parseBpm } from "./song-data-editor";
-import { capoNote, readPaste } from "./song-paste";
-import { isChord, ownSong, parseSheet } from "./song-text";
+import { capoNote, readPaste, type LeftOut } from "./song-paste";
+import { isChord, ownSong, parseSheet, type ParsedSheet } from "./song-text";
 import { madeHere } from "./storage";
 import type { KeyMode, Song } from "./types";
 
@@ -21,7 +22,7 @@ export type Doubt = "fonts" | "two-readings" | "photo" | "many-pages";
 /** Why no sheet came out of a file. Each has its words in `MESSAGES` in `src/song-import.tsx`. */
 export type UnreadReason = "unsupported" | "old-word" | "empty" | "no-text" | "damaged" | "locked" | "scan" | "no-reader" | "too-big" | "too-many" | "slow";
 /** Why a row that can be saved wants a look first. */
-export type CheckReason = "no-title" | "no-chords" | "warnings" | "fonts" | "two-readings" | "many-pages" | "photo" | "duplicate";
+export type CheckReason = "no-title" | "no-chords" | "warnings" | SafetyReason | "fonts" | "two-readings" | "many-pages" | "photo" | "duplicate";
 
 /** One reader for each kind. A reader throws `Unread` with a reason. A kind with no reader yet is `null`. */
 export type Reader = (bytes: Uint8Array, name: string) => Promise<Extracted[]>;
@@ -33,9 +34,11 @@ export class Unread extends Error {
 
 /**
  * The song a row would save. The same fields as the editor's form. An empty `keyRoot` or `timeSignature` is a file that
- * names none, so Replace keeps the player's.
+ * names none, so Replace keeps the player's. `leftOut` counts the lines the reading left out, and `lengthSec` is the
+ * runtime the file names. `flags` and `unread` are what the checks in `src/import-safety.ts` found, once, from the
+ * file's own text.
  */
-export type Draft = { title: string; artist: string; keyRoot: string; keyMode: KeyMode; bpm: string; timeSignature: string; chart: string; keyNote: string };
+export type Draft = { title: string; artist: string; keyRoot: string; keyMode: KeyMode; bpm: string; timeSignature: string; chart: string; keyNote: string; leftOut: LeftOut[]; lengthSec: number | null; flags: SafetyFlag[]; unread: HeaderField[] };
 
 /**
  * A row that matches a song the player has, a song earlier in the pile, or the bytes of an earlier file. A hint about
@@ -207,25 +210,31 @@ const bpmText = (tempo: number | undefined) => (tempo != null && parseBpm(String
  */
 export function draftOf(extracted: Pick<Extracted, "text" | "title">, name: string): Draft {
   const { facts, chart } = readPaste(extracted.text);
-  return {
+  const { leftOut } = readPaste(extracted.text);
+  const made = {
     title: (facts.title?.trim() || extracted.title?.trim() || titleFromName(name)).slice(0, 200),
     artist: facts.artist?.trim() ?? "",
     keyRoot: facts.keyRoot ?? "",
-    keyMode: facts.keyMode ?? "major",
+    keyMode: facts.keyMode ?? ("major" as const),
     bpm: bpmText(facts.tempo),
     timeSignature: facts.timeSignature ?? "",
     chart,
     keyNote: facts.capo ? capoNote(facts.capo) : "",
+    leftOut,
+    lengthSec: facts.lengthSec ?? null,
   };
+  const reading = readingOf(extracted.text, made, chordCount(chart));
+  return { ...made, flags: safetyFlags(reading), unread: unreadHeader(reading) };
 }
 
 /** True when the draft has a sheet: at least one section with a line in it. */
 export const hasSheet = (draft: Draft) => parseSheet(draft.chart).sections.some((section) => section.lines.length > 0);
 
 /** The chords a chart holds, over words and in bar rows. */
-export function chordCount(chart: string): number {
-  return parseSheet(chart)
-    .sections.flatMap((section) => section.lines.flatMap((line) => `${line.chords ?? ""} ${line.bars ?? ""}`.split(/[\s|]+/)))
+export const chordCount = (chart: string): number => chordsOf(parseSheet(chart));
+function chordsOf({ sections }: ParsedSheet): number {
+  return sections
+    .flatMap((section) => section.lines.flatMap((line) => `${line.chords ?? ""} ${line.bars ?? ""}`.split(/[\s|]+/)))
     .filter(isChord).length;
 }
 
@@ -235,7 +244,7 @@ export const warningCount = (draft: Draft) => parseSheet(draft.chart).warnings.l
 /**
  * The song a draft saves, as the editor stores a new song. With `before`, the song it replaces: the chart, key and
  * time come from the file, and the title, artist, length and notes stay, the tempo, key and time too when the file gives
- * none. A new song with no key or time is C major in 4/4.
+ * none. A new song with no key or time is C major in 4/4, and takes the runtime the file names.
  */
 export function songOf(draft: Draft, before?: Omit<Song, "ref" | "id">): Omit<Song, "ref" | "id"> {
   const key = draft.keyRoot ? draft : (before ?? { keyRoot: "C", keyMode: "major" as const });
@@ -247,7 +256,8 @@ export function songOf(draft: Draft, before?: Omit<Song, "ref" | "id">): Omit<So
     tempo: parseBpm(draft.bpm) ?? before?.tempo ?? null,
     timeSignature: draft.timeSignature || (before?.timeSignature ?? ""),
   };
-  return { ...ownSong(meta, parseSheet(draft.chart).sections, before), keyNote: draft.keyNote || (before?.keyNote ?? "") };
+  const song = ownSong(meta, parseSheet(draft.chart).sections, before);
+  return { ...song, keyNote: draft.keyNote || (before?.keyNote ?? ""), officialRuntimeSec: before ? before.officialRuntimeSec : draft.lengthSec };
 }
 
 /**
@@ -259,12 +269,17 @@ export function judge(draft: Draft, extracted: Pick<Extracted, "doubts">, songs:
   const reasons: CheckReason[] = [];
   const titled = draft.title.trim() !== "";
   if (!titled) reasons.push("no-title");
-  if (chordCount(draft.chart) === 0) reasons.push("no-chords");
-  if (warningCount(draft) > 0) reasons.push("warnings");
+  // One parse for both: a pile judges every row again after each file.
+  const sheet = parseSheet(draft.chart);
+  if (chordsOf(sheet) === 0) reasons.push("no-chords");
+  if (sheet.warnings.length > 0) reasons.push("warnings");
+  reasons.push(...draft.flags);
+  if (headerDoubts(draft).length > 0) reasons.push("header");
   for (const doubt of extracted.doubts) if (!reasons.includes(doubt)) reasons.push(doubt);
   const have = titled ? songYouHave(songs, draft) : undefined;
+  const [title, artist] = [fold(draft.title), fold(draft.artist)];
   const earlier = titled
-    ? rows.find(({ state }) => state.is === "ready" && !state.skipped && fold(state.draft.title) === fold(draft.title) && fold(state.draft.artist) === fold(draft.artist))
+    ? rows.find(({ state }) => state.is === "ready" && !state.skipped && fold(state.draft.title) === title && fold(state.draft.artist) === artist)
     : undefined;
   const duplicate: Duplicate | undefined = have
     ? { by: "library", songId: have.id, title: have.title, canReplace: madeHere(have) }

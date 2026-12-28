@@ -16,5 +16,5 @@
     "--- Bridge ---",
     "=== Solo ==="
   ],
-  "red": ["title", "artist", "sections", "junk"]
+  "red": ["sections", "junk"]
 }

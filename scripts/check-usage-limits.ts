@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -476,10 +476,9 @@ async function busyScreen() {
     await page.clock.install();
     await page.goto(`${proxy.origin}/busy.html`);
     await page.waitForFunction((words) => document.querySelector("#line")?.textContent === words, BUSY_WORDS);
-    mkdirSync("artifacts", { recursive: true });
-    mkdirSync("/opt/cursor/artifacts", { recursive: true });
-    await page.screenshot({ path: "/opt/cursor/artifacts/busy-390.png" });
-    writeFileSync("artifacts/busy-390.png", readFileSync("/opt/cursor/artifacts/busy-390.png"));
+    const artifactDir = process.env.ARTIFACT_DIR || pathJoin(tmpdir(), "check-usage-limits-artifacts");
+    mkdirSync(artifactDir, { recursive: true });
+    await page.screenshot({ path: pathJoin(artifactDir, "busy-390.png") });
     assert.equal(proxy.upgrades.n, 1, "the paused room has been asked once");
     await page.clock.fastForward(29_000);
     await page.waitForTimeout(300);

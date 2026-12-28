@@ -293,7 +293,7 @@ async function screenProof() {
   let apiBase = "";
   const site = await openSite(root, "check-account-delete", () => apiBase);
   const origin = site.origin.replace("127.0.0.1", "localhost");
-  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost" });
+  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", ACCOUNT_REQUIRED: "" });
   apiBase = base;
   const js = JSON.stringify;
   const until = async (expression: string, what: string, ms = 15000) => {
@@ -333,10 +333,9 @@ async function screenProof() {
     await site.send("Input.insertText", { text: "DELETE" });
     await until(`!document.querySelector(".account-sheet button.account-primary")?.disabled`, "Delete enables");
     const shot = Buffer.from((await site.send("Page.captureScreenshot", { format: "png" })).data, "base64");
-    mkdirSync(join(root, "artifacts"), { recursive: true });
-    mkdirSync("/opt/cursor/artifacts", { recursive: true });
-    writeFileSync(join(root, "artifacts/delete-confirm-390.png"), shot);
-    writeFileSync("/opt/cursor/artifacts/delete-confirm-390.png", shot);
+    const artifactDir = process.env.ARTIFACT_DIR || join(tmpdir(), "check-account-delete-artifacts");
+    mkdirSync(artifactDir, { recursive: true });
+    writeFileSync(join(artifactDir, "delete-confirm-390.png"), shot);
     const box = await site.evaluate<{ width: number; height: number }>(`({ width: innerWidth, height: innerHeight })`);
     assert.deepEqual(box, { width: 390, height: 844 }, `viewport (${box.width}x${box.height})`);
     assert.equal(await click("Delete"), true, "Delete");

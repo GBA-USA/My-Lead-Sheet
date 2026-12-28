@@ -379,11 +379,12 @@ await check("C5. two columns are read one after the other, and a single column w
 // ---------------------------------------------------------------------------------------------------------------
 // Part B: Build sizes + sw.js precache list (Case 8a / Perf 1).
 
-const MAIN_CAP_KB = 272.2;
+// Matches the baseline re-pinned in PR #332 to mls-int-20261113 at 204920d6: 272.2 KB gzipped plus the 15 KB budget = 287.2 KB cap.
+const MAIN_CAP_KB = 287.2;
 let pdfChunkName = "";
 let pdfWorkerName = "";
 
-await check("P10a. built sw.js does not list the PDF library files, main script stays within 272.2 KB, and PDF chunks are separate", async () => {
+await check(`P10a. built sw.js does not list the PDF library files, main script stays within ${MAIN_CAP_KB} KB, and PDF chunks are separate`, async () => {
   const out = mkdtempSync(join(tmpdir(), "check-pdf-build-"));
   try {
     await viteBuild({ root, logLevel: "silent", build: { outDir: out, emptyOutDir: true } });

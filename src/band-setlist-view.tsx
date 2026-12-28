@@ -1,8 +1,7 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { plural, titleOf } from "./band-library";
 import { bandSongRef, songFromSent, type BandLibrary, type BandSetlist, type BandSong } from "./band-library-model";
-import type { GigPack } from "./gig-pack";
-import type { GigView } from "./gig-plan-model";
+import type { LiveBannerProps } from "./live-banner";
 import { getFromPhone, heldFor, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone } from "./phone-db";
 import type { Route } from "./route";
 import { NO_LENGTH, NO_LENGTH_LABEL, setlistRuntimeLabel, songLengthText } from "./setlist-builder-model";
@@ -10,6 +9,15 @@ import { BandSetlistCode, CodeOfferButton } from "./setlist-code";
 import { codeOffer } from "./setlist-code-model";
 import { SongRowText } from "./song-row";
 import type { Song } from "./types";
+
+const loadBanner = (): Promise<typeof import("./live-banner")> => import("./live-banner").catch(() => new Promise((done) => setTimeout(done, 5_000)).then(loadBanner));
+const Banner = lazy(loadBanner);
+/** The Join Live banner. It loads as its own script, so the main script keeps its size, and a load that fails is tried again. */
+export const LiveBanner = (props: LiveBannerProps) => (
+  <Suspense>
+    <Banner {...props} />
+  </Suspense>
+);
 
 type HeldSetlist = { name: string; songIds: string[] };
 
@@ -126,50 +134,40 @@ export function SetlistSongLine({ song, missing = titleOf(undefined) }: { song?:
 }
 
 /**
- * A band setlist as a member reads it: who shared it, the band-only line, its songs with Downloaded ✓ where a gig pack
- * on this phone holds them, Show code, Live, and Edit for an admin or the sharer and Plan a gig for an admin. When a gig
- * is planned from it, a song not on this phone offers Download and the foot offers Download all: both fetch that gig's
- * one pack, since the pack is per gig.
+ * A band setlist as a member reads it: its live session if there is one, who shared it, the band-only line, its songs,
+ * Show code, Live, and Edit for the sharer.
  */
 export function BandSetlistView({
+  me,
   bandId,
   bandName,
   setlist,
   songs,
-  packs,
-  gig,
-  busy,
-  onDownload,
   onLive,
   onBack,
   onEdit,
-  onPlan,
   onCodeError,
 }: {
+  me: string;
   bandId: string;
   bandName: string;
   setlist: BandSetlist;
   songs: Pick<BandSong, "songId" | "song">[];
-  packs: Record<string, GigPack>;
-  gig: GigView | undefined;
-  busy: boolean;
-  onDownload: (gig: GigView) => void;
   /** Opens the Live sheet; `from` is the button focus goes back to. */
   onLive: (from: HTMLElement) => void;
   onBack: () => void;
   onEdit?: () => void;
-  onPlan?: () => void;
   onCodeError: (error: unknown) => void;
 }) {
   const [showing, setShowing] = useState(false);
   if (showing) return <BandSetlistCode bandId={bandId} bandName={bandName} setlist={setlist} onBack={() => setShowing(false)} onError={onCodeError} />;
 
   const byId = new Map(songs.map((item) => [item.songId, item]));
-  const onPhone = new Set(Object.values(packs).flatMap((pack) => (pack.gig.bandId === bandId ? pack.songs.map((item) => item.songId) : [])));
   const count = setlist.songIds.length;
   const runtimeLabel = setlistRuntimeLabel(setlist.songIds, (songId) => byId.get(songId)?.song.officialRuntimeSec);
   return (
     <div className="band-setlist-view">
+      <LiveBanner me={me} bandId={bandId} setlistId={setlist.setlistId} />
       <div className="band-setlist-top">
         <h3>{setlist.name}</h3>
         <CodeOfferButton offer={codeOffer(count, setlist.canSendOn)} onShow={() => setShowing(true)} />
@@ -189,40 +187,20 @@ export function BandSetlistView({
         <p className="account-note">No songs in this setlist yet.</p>
       ) : (
         <ol className="band-setlist-songs">
-          {setlist.songIds.map((songId) => {
-            const song = byId.get(songId);
-            return (
-              <li key={songId}>
-                <SetlistSongLine song={song} />
-                {onPhone.has(songId) ? (
-                  <small>Downloaded ✓</small>
-                ) : gig ? (
-                  <button type="button" className="account-secondary" disabled={busy} onClick={() => onDownload(gig)}>
-                    Download
-                  </button>
-                ) : null}
-              </li>
-            );
-          })}
+          {setlist.songIds.map((songId) => (
+            <li key={songId}>
+              <SetlistSongLine song={byId.get(songId)} />
+            </li>
+          ))}
         </ol>
       )}
       <div className="account-row">
         <button type="button" className="account-primary" disabled={count === 0} onClick={(event) => onLive(event.currentTarget)}>
           Live
         </button>
-        {gig && count > 0 ? (
-          <button type="button" className="account-secondary" disabled={busy} onClick={() => onDownload(gig)}>
-            Download all
-          </button>
-        ) : null}
         {onEdit ? (
           <button type="button" className="account-secondary" onClick={onEdit}>
             Edit
-          </button>
-        ) : null}
-        {onPlan ? (
-          <button type="button" className="account-secondary" onClick={onPlan}>
-            Plan a gig
           </button>
         ) : null}
         <button type="button" className="account-link" onClick={onBack}>

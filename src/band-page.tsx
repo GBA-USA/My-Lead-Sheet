@@ -3,7 +3,7 @@ import { BandInviteSheet } from "./band-invite";
 import { BandLibraryTab } from "./band-library";
 import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
 import { BandSetlists } from "./band-setlists";
-import { dropSetlists, holdSetlists } from "./band-setlist-view";
+import { dropSetlists, holdSetlists, LiveBanner } from "./band-setlist-view";
 import { BandSettings } from "./band-settings";
 import { OFFLINE, type BandView, type Member } from "./bands-model";
 import { message, MESSAGES, SignInToBands, Status, unreachable, type BandLanding } from "./bands-sheet";
@@ -562,6 +562,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     band: () => (
       <>
         <div className="band-status-slot" />
+        <LiveBanner me={me} bandId={bandId} gigs={gigs} reload={loadGigs} />
         <h3 className="band-section-head">{SECTION_LABELS[shownSection]}</h3>
         {sections[shownSection]()}
         {band ? null : tryAgain}

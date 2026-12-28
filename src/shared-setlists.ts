@@ -439,14 +439,11 @@ function BandOpen({ row, userId, onBack, onChanged }: { row: SharedSetlist; user
     "div",
     { className: "shared-setlist-open", "data-key": sharedKey(row) },
     h(BandSetlistView, {
+      me: userId,
       bandId: row.bandId,
       bandName: row.bandName,
       setlist,
       songs: held,
-      packs: {},
-      gig: undefined,
-      busy: false,
-      onDownload: () => {},
       onLive: setLiveFrom,
       onBack,
       onEdit: editable

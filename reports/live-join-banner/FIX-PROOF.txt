@@ -1,0 +1,22 @@
+CHECK=check:live-banner
+CLASS=feature
+WHY=New banner. The script does not exist at the base a6b5bde6, so npm exits 1 there with "Missing script". Run against the base's src with reports/live-join-banner/bites.mjs, the check exits 1 with 12 of 14 cases red by name. The two green ones are guest-sees-nothing, which pins today's refusals, and "no page errors". At 1f028b62 it exits 0, 3 whole runs of 3 through npm.
+
+Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_live-join-banner_20261228-043712\tool-logs\ (final-r1 to final-r3, bites-final.log)
+
+BITES (one edit each, node reports/live-join-banner/bites.mjs a6b5bde6). Each runs its own case, and that case goes red.
+no-page-mount | exit=1 | red: ticked-sees-join
+no-setlist-mount | exit=1 | red: ticked-sees-join
+every-setlist | exit=1 | red: ticked-sees-join
+join-does-nothing | exit=1 | red: ticked-sees-join
+ended-too | exit=1 | red: sessions-model
+second-poll | exit=1 | red: four-reads (on its one-banner assert, before the count)
+ask-forgotten | exit=1 | red: unticked-sees-ask
+ask-fails-silently | exit=1 | red: unticked-sees-ask
+everyone-asks | exit=1 | red: ask-then-admitted
+late-ask-stays | exit=1 | red: ask-too-late
+offline-unsaid | exit=1 | red: offline
+bars-are-enough | exit=1 | red: offline
+refused-stays | exit=1 | red: setlist-refused
+shown-while-joined | exit=1 | red: ended-clears
+back-after-end | exit=1 | red: ended-clears

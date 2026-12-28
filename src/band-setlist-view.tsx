@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { plural, titleOf } from "./band-library";
 import { bandSongRef, songFromSent, type BandLibrary, type BandSetlist, type BandSong } from "./band-library-model";
 import type { LiveBannerProps } from "./live-banner";
+import { lazyPart } from "./lazy-sheet";
 import { getFromPhone, heldFor, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone } from "./phone-db";
 import type { Route } from "./route";
 import { NO_LENGTH, NO_LENGTH_LABEL, setlistRuntimeLabel, songLengthText } from "./setlist-builder-model";
@@ -10,14 +11,8 @@ import { codeOffer } from "./setlist-code-model";
 import { SongRowText } from "./song-row";
 import type { Song } from "./types";
 
-const loadBanner = (): Promise<typeof import("./live-banner")> => import("./live-banner").catch(() => new Promise((done) => setTimeout(done, 5_000)).then(loadBanner));
-const Banner = lazy(loadBanner);
 /** The Join Live banner. It loads as its own script, so the main script keeps its size, and a load that fails is tried again. */
-export const LiveBanner = (props: LiveBannerProps) => (
-  <Suspense>
-    <Banner {...props} />
-  </Suspense>
-);
+export const LiveBanner = lazyPart<LiveBannerProps>(() => import("./live-banner").then((module) => module.default));
 
 type HeldSetlist = { name: string; songIds: string[] };
 

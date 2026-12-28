@@ -9,21 +9,32 @@ import { gigHref } from "./route";
 
 const NOT_ON_PHONE = "This song isn't on this phone.";
 const LOADING = "Loading…";
-const NOT_LOADED = "This page couldn't load. Check your connection. Trying again…";
+const NOT_LOADED = "This page couldn't load. Check your connection.";
 
-let packRound = 0;
-const packListeners = new Set<() => void>();
-const packRoundNow = () => packRound;
-const onPackRound = (listener: () => void) => {
-  packListeners.add(listener);
-  return () => void packListeners.delete(listener);
-};
+/** A value every screen reads the same: `set` changes it and draws again each screen that `use`s it. */
+function shared<T>(value: T) {
+  const listeners = new Set<() => void>();
+  const now = () => value;
+  const watch = (listener: () => void) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  };
+  return {
+    now,
+    set(next: T) {
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    use: () => useSyncExternalStore(watch, now, now),
+  };
+}
+
+const packRound = shared(0);
 
 /** Downloads the pack and tells every screen holding one to read it again, since a plain put on the phone says nothing. */
 export async function fetchPack(me: string, bandId: string, gigId: string) {
   await downloadPack(me, bandId, gigId);
-  packRound += 1;
-  for (const listener of packListeners) listener();
+  packRound.set(packRound.now() + 1);
 }
 
 /** A member asking to join tonight's lineup, as the Room names them to whoever may let them in, and to themselves. */
@@ -31,57 +42,56 @@ export type LineupAsk = { userId: string; name: string };
 export const asLineupAsks = (value: unknown): LineupAsk[] =>
   Array.isArray(value) ? value.filter((ask): ask is LineupAsk => typeof ask?.userId === "string" && typeof ask?.name === "string") : [];
 
-let admittedCount = 0;
-const admittedListeners = new Set<() => void>();
-const admittedNow = () => admittedCount;
-const onAdmitted = (listener: () => void) => {
-  admittedListeners.add(listener);
-  return () => void admittedListeners.delete(listener);
-};
+const admitted = shared(0);
 /** This phone's player was just let into a live gig. */
-export function letIn() {
-  admittedCount += 1;
-  for (const listener of admittedListeners) listener();
-}
+export const letIn = () => admitted.set(admitted.now() + 1);
 /** Goes up each time this phone's player is let into a live gig, so the live gig looks for it now and not at its next poll. */
-export const useAdmitted = () => useSyncExternalStore(onAdmitted, admittedNow, admittedNow);
+export const useAdmitted = admitted.use;
 
 type Screens = typeof import("./gig-view-screen");
-let loaded: Screens | null = null;
-const LOAD_AGAIN_MS = 5_000;
+const loaded = shared<Screens | null>(null);
+/** The waits between tries at a script that can't load. After the last one it is tried only on a signal. */
+const LOAD_AGAIN_MS = [5_000, 10_000, 20_000, 40_000, 60_000];
 /**
  * The gig view and the late-join lines (gig-view-screen.tsx) load as their own script, so the main script keeps its size.
- * A gig on stage asks for it too, so the way back to the gig opens with no signal. A load that fails is tried again; only
- * the gig view, never a chart being played, reloads the page first when a deploy replaced this page's files.
+ * A gig on stage asks for it too, so the way back to the gig opens with no signal. A load that fails is tried again
+ * a few times, and from the start once the phone is back online, its page is shown again, or the player taps Try again.
+ * Only the gig view, never a chart being played, reloads the page first when a deploy replaced this page's files.
  */
-export function useGigScreens(wanted: boolean, mayReload = false): { screens: Screens | null; failed: boolean } {
-  const [screens, setScreens] = useState(loaded);
+export function useGigScreens(wanted: boolean, mayReload = false) {
+  const screens = loaded.use();
   const [failed, setFailed] = useState(false);
+  const [round, startOver] = useReducer((n: number) => n + 1, 0);
   useChunkWait(wanted && !screens && !failed);
   useEffect(() => {
     if (!wanted || screens) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let tries = 0;
     const stop = new AbortController();
+    const { signal } = stop;
     const load = () =>
       void import("./gig-view-screen").then(
-        (module) => {
-          loaded = module;
-          if (!stop.signal.aborted) setScreens(module);
-        },
+        loaded.set,
         async () => {
-          if (mayReload && (await reloadOntoPublished(stop.signal)) === "reloading") return;
-          if (stop.signal.aborted) return;
+          if (mayReload && (await reloadOntoPublished(signal)) === "reloading") return;
+          if (signal.aborted) return;
           setFailed(true);
-          timer = setTimeout(load, LOAD_AGAIN_MS);
+          if (tries < LOAD_AGAIN_MS.length) timer = setTimeout(load, LOAD_AGAIN_MS[tries++]);
         },
       );
     load();
+    window.addEventListener("online", startOver, { signal });
+    document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && startOver(), { signal });
     return () => {
       stop.abort();
       clearTimeout(timer);
     };
-  }, [wanted, screens]);
-  return { screens, failed };
+  }, [wanted, screens, round]);
+  const tryAgain = () => {
+    setFailed(false);
+    startOver();
+  };
+  return { screens, failed, tryAgain };
 }
 
 /**
@@ -172,7 +182,7 @@ export function useGigPack(me: string | null, bandId: string, gigId: string): Gi
   useGigReminderBar(me, bandId, gigId);
   useGigScreens(gigId !== "");
   const generation = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
-  const round = useSyncExternalStore(onPackRound, packRoundNow, packRoundNow);
+  const round = packRound.use();
   const [ends, readAgain] = useReducer((n: number) => n + 1, 0);
   const key = `${me}/${bandId}/${gigId}`;
   const [found, setFound] = useState<{ key: string; pack: GigPack | null } | null>(null);
@@ -219,13 +229,18 @@ export function GigSongMissing({ bandId, gigId, pack }: { bandId: string; gigId:
 
 /** The gig view, once its script is on the phone. */
 export function GigViewScreen(props: GigViewProps) {
-  const { screens, failed } = useGigScreens(true, true);
+  const { screens, failed, tryAgain } = useGigScreens(true, true);
   if (screens) return <screens.GigView {...props} />;
   return (
     <section className="gig-view" data-gig={props.gigId}>
       <p className="account-note" role={failed ? "alert" : undefined}>
         {failed ? NOT_LOADED : LOADING}
       </p>
+      {failed ? (
+        <button type="button" className="account-primary" onClick={tryAgain}>
+          Try again
+        </button>
+      ) : null}
     </section>
   );
 }

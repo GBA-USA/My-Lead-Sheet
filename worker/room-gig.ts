@@ -244,8 +244,9 @@ function save(band: RoomStore, row: GigRow, changes: Changes): GigView {
   const route = changes.route ?? row.route;
   if (!lineupChanged && leader === row.leader && backup === row.backup && route === row.route) return viewOf(band, row);
   band.sql.exec(
-    `UPDATE gigs SET lineup = ?, leader = ?, backup = ?, route = ?, rev = rev + 1, secret_rev = secret_rev + ?, pack_rev = COALESCE(pack_rev, rev) + 1 WHERE gig_id = ?`,
+    `UPDATE gigs SET lineup = ?, asks = ?, leader = ?, backup = ?, route = ?, rev = rev + 1, secret_rev = secret_rev + ?, pack_rev = COALESCE(pack_rev, rev) + 1 WHERE gig_id = ?`,
     JSON.stringify(lineup),
+    row.asks && JSON.stringify((JSON.parse(row.asks) as string[]).filter((id) => !lineup.includes(id))),
     leader,
     backup,
     route,

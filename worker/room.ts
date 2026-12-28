@@ -56,7 +56,7 @@ type Outbound =
  * lineup to update, so a phone that joins later on another version is asked too; `told` marks a socket already sent that
  * ask, so the same socket joining again is not asked twice. Neither is ever stored in a table.
  */
-type Attachment = { version: number; sid?: string; gigId?: string; openedAt?: number; joinedAt?: number; rosterKey?: string; build?: string | null; asked?: boolean; told?: boolean };
+type Attachment = { version: number; sid?: string; gigId?: string; openedAt?: number; joinedAt?: number; rosterKey?: string; build?: string | null; asked?: boolean; told?: boolean; showsAsks?: boolean };
 
 function parseInbound(message: string | ArrayBuffer): Inbound | null {
   if (typeof message !== "string") return null;
@@ -197,11 +197,15 @@ export class Room extends DurableObject<Env> {
   }
 
   makeAdmin(adminId: string, userId: string) {
-    return bandRoom.makeAdmin(this.band, adminId, userId);
+    const band = bandRoom.makeAdmin(this.band, adminId, userId);
+    this.pushEveryRoster();
+    return band;
   }
 
   removeAdmin(adminId: string, userId: string) {
-    return bandRoom.removeAdmin(this.band, adminId, userId);
+    const band = bandRoom.removeAdmin(this.band, adminId, userId);
+    this.pushEveryRoster();
+    return band;
   }
 
   removeMember(adminId: string, userId: string, now: number) {
@@ -321,7 +325,7 @@ export class Room extends DurableObject<Env> {
   /** A member's ask reaches the player leading now and the band's admins at once. */
   gigAsk(userId: string, gigId: string) {
     const view = gigRoom.ask(this.band, userId, gigId);
-    this.pushAsks(gigId);
+    this.pushRoster(gigId);
     return view;
   }
 
@@ -329,17 +333,8 @@ export class Room extends DurableObject<Env> {
   gigAdmit(userId: string, gigId: string, asker: string) {
     const view = gigRoom.admit(this.band, userId, gigId, asker);
     for (const ws of this.ctx.getWebSockets(userTag(asker))) if (attachment(ws).gigId !== gigId) send(ws, { kind: "on-lineup", gigId });
-    this.pushAsks(gigId);
     this.pushRoster(gigId);
     return view;
-  }
-
-  /** The whole list of asks still waiting, to the sockets the roster goes to and no one else. */
-  private pushAsks(gigId: string) {
-    const to = gigRoom.roster(this.band, gigId)?.to;
-    if (!to) return;
-    const asks = gigRoom.asks(this.band, gigId);
-    for (const ws of this.gigSockets(gigId)) if (to.has(this.userOf(ws))) send(ws, { kind: "lineup-asks", gigId, asks });
   }
 
   gigBackup(userId: string, gigId: string, backup: string | null) {
@@ -586,7 +581,7 @@ export class Room extends DurableObject<Env> {
   /** A socket's attachment as it moves into `gigId`: what it was asked or told about another gig does not come along. */
   private inGig(ws: WebSocket, gigId: string): Attachment {
     const now = attachment(ws);
-    return now.gigId === gigId ? now : { ...now, asked: undefined, told: undefined };
+    return now.gigId === gigId ? now : { ...now, asked: undefined, told: undefined, showsAsks: undefined };
   }
 
   /**
@@ -630,11 +625,22 @@ export class Room extends DurableObject<Env> {
    * socket that is closing but still listed. Returns when the Room should look again, and sets the alarm for it unless
    * the alarm itself is asking. The alarm sends only for beats: in a gig where no socket has beaten, every change it
    * could see (a join, a close, a receipt) has already sent its own roster.
+   *
+   * The lineup asks go out with it, so nothing that moves who may answer one, or answers one, can leave a phone with an
+   * old list: those players' sockets get every ask still waiting, and a socket still showing asks it may no longer
+   * answer, or that are all answered, gets an empty list. A socket that asked is always told, even that no one waits.
    */
   private pushRoster(gigId: string, { gone = null, asker = null, timer = false }: { gone?: WebSocket | null; asker?: WebSocket | null; timer?: boolean } = {}): number | null {
     const source = gigRoom.roster(this.band, gigId);
     if (!source) return null;
     const open = this.gigSockets(gigId, gone).filter((ws) => ws.readyState === WebSocket.READY_STATE_OPEN);
+    const waiting = timer ? [] : gigRoom.asks(this.band, gigId);
+    for (const ws of timer ? [] : open) {
+      const asks = source.to.has(this.userOf(ws)) ? waiting : [];
+      if (ws !== asker && asks.length === 0 && !attachment(ws).showsAsks) continue;
+      ws.serializeAttachment({ ...attachment(ws), showsAsks: asks.length > 0 });
+      send(ws, { kind: "lineup-asks", gigId, asks });
+    }
     const now = Date.now();
     const sockets = open.map((ws) => ({
       userId: this.userOf(ws),
@@ -732,11 +738,10 @@ export class Room extends DurableObject<Env> {
     if (inbound.kind === "gig-state") return this.askGig(ws, inbound.gigId, inbound.build);
     if (inbound.kind === "update-now") return this.askUpdate(ws, inbound.gigId);
     if (inbound.kind === "gig-op" || inbound.kind === "gig-start") return this.takeGig(ws, inbound);
-    // Answered only on a socket in that gig whose player the Room sends the roster to; anyone else hears nothing.
+    // Answered only on a socket in that gig. A player the Room does not send the roster to hears only that no ask waits for them.
     if (inbound.kind === "roster-ask") {
       if (attachment(ws).gigId !== inbound.gigId) return;
       this.pushRoster(inbound.gigId, { asker: ws });
-      if (gigRoom.asks(this.band, inbound.gigId).length > 0) this.pushAsks(inbound.gigId);
       return;
     }
     const target = this.ctx.getWebSockets(inbound.to).find((ws) => this.socketId(ws) === inbound.to);

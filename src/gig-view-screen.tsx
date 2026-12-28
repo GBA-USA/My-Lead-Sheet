@@ -79,38 +79,42 @@ export function LateAsk({ asked, off, onAsk }: { asked: boolean; off: boolean; o
   );
 }
 
-/** One line per member asking to join tonight's lineup, with the one tap that lets that member in. Not now hides the line on this phone. */
-export function LineupAsks({ bandId, gigId, asks, onAdmitted, style, button }: { bandId: string; gigId: string; asks: readonly LineupAsk[]; onAdmitted?: () => void; style?: CSSProperties; button?: CSSProperties }) {
-  const [done, setDone] = useState<string[]>([]);
-  const [busy, setBusy] = useState("");
-  const [failed, setFailed] = useState("");
-  const admit = (userId: string) => {
-    setBusy(userId);
-    setFailed("");
-    api("/api/bands/gig/admit", { bandId, gigId, userId })
+type AsksProps = { bandId: string; gigId: string; onAnswered?: () => void; style?: CSSProperties; button?: CSSProperties };
+
+/**
+ * One line per member asking to join tonight's lineup, with the one tap that lets that member in. Not now hides the line
+ * on this phone. The server's list alone says who still waits: a line's own state goes when its ask leaves that list, so
+ * the same member asking again gets a new line.
+ */
+export function LineupAsks({ asks, ...props }: AsksProps & { asks: readonly LineupAsk[] }) {
+  return asks.map((ask) => <LineupAskLine key={ask.userId} ask={ask} {...props} />);
+}
+
+function LineupAskLine({ ask, bandId, gigId, onAnswered, style, button }: AsksProps & { ask: LineupAsk }) {
+  const [line, setLine] = useState<"open" | "busy" | "failed" | "hidden">("open");
+  if (line === "hidden") return null;
+  const admit = () => {
+    setLine("busy");
+    api("/api/bands/gig/admit", { bandId, gigId, userId: ask.userId })
       .then(
-        () => {
-          setDone((list) => [...list, userId]);
-          onAdmitted?.();
-        },
-        () => setFailed(userId),
+        // The answered ask leaves the server's list, and this line with it. A Not now tapped meanwhile stays hidden.
+        () => setLine((now) => (now === "busy" ? "open" : now)),
+        () => setLine("failed"),
       )
-      .finally(() => setBusy(""));
+      .finally(onAnswered);
   };
-  return asks
-    .filter((ask) => !done.includes(ask.userId))
-    .map((ask) => (
-      <div key={ask.userId} className="lineup-ask" role="group" aria-label={`${ask.name} asks to join tonight's lineup`} data-ask={ask.userId} style={style}>
-        <span>{ask.name} asks to join tonight's lineup</span>
-        <button type="button" className={button ? undefined : "account-primary"} style={button} disabled={busy !== ""} onClick={() => admit(ask.userId)}>
-          Let in
-        </button>
-        <button type="button" className={button ? undefined : "account-secondary"} style={button} onClick={() => setDone((list) => [...list, ask.userId])}>
-          Not now
-        </button>
-        {failed === ask.userId ? <span role="alert">{NOT_LET_IN}</span> : null}
-      </div>
-    ));
+  return (
+    <div className="lineup-ask" role="group" aria-label={`${ask.name} asks to join tonight's lineup`} data-ask={ask.userId} style={style}>
+      <span>{ask.name} asks to join tonight's lineup</span>
+      <button type="button" className={button ? undefined : "account-primary"} style={button} disabled={line === "busy"} onClick={admit}>
+        Let in
+      </button>
+      <button type="button" className={button ? undefined : "account-secondary"} style={button} onClick={() => setLine("hidden")}>
+        Not now
+      </button>
+      {line === "failed" ? <span role="alert">{NOT_LET_IN}</span> : null}
+    </div>
+  );
 }
 
 /**
@@ -304,7 +308,7 @@ export function GigView({ me, bandId, gigId, pack, position, onSignIn, onSignedO
         <LateAsk asked={asked} off={busy || !online} onAsk={() => run(async () => take(await api<Opened>("/api/bands/gig/ask", { bandId, gigId })))} />
       ) : null}
       {/* Once this phone is in the gig its strip shows the asks, on every screen. */}
-      {waitingAsks.length ? <LineupAsks bandId={bandId} gigId={gigId} asks={waitingAsks} onAdmitted={askAgain} /> : null}
+      {waitingAsks.length ? <LineupAsks bandId={bandId} gigId={gigId} asks={waitingAsks} onAnswered={askAgain} /> : null}
       {pack === null && checked && !isLate ? (
         <>
           <p className="account-note">{GETTING_READY}</p>

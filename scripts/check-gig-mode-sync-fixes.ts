@@ -736,7 +736,9 @@ await check("A5 an ask answered in the lineup editor goes from the leader's shee
 await check("A6 an ask answered while the leader's line is down is gone once the line is back", async () => {
   ok(await ned.call("/api/bands/join", { code }), "Ned is in the band");
   await setOn(ned, false);
+  for (const userId of await waitingFor(ada)) ok(await ada.call("/api/bands/gig/admit", { ...gig, userId }), "Ada lets in whoever else waits");
   await asks(ned);
+  assert.deepEqual(await waitingFor(ada), [ned.userId], "Ned alone waits, so the answer leaves no one waiting");
   await asksShown(lead, ned, "Ned's ask on the leader's sheet");
   await lead.evaluate("window.__lineDown(true)");
   try {

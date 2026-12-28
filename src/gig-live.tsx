@@ -396,9 +396,10 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
     const { room, gig } = joined;
     return room.listen((message) => {
       if (message.kind !== "lineup-asks" || message.gigId !== gig.gigId) return;
-      setLineupAsks(asLineupAsks(message.asks));
+      const asks = asLineupAsks(message.asks);
+      setLineupAsks(asks);
       // Whoever asks may be newer to the band than the names this phone read on joining.
-      use.names(gig).then(setNames, () => {});
+      if (asks.length) use.names(gig).then(setNames, () => {});
     });
   }, [joined, use]);
 

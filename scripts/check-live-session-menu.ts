@@ -182,7 +182,7 @@ try {
   for (const who of players.slice(1)) await who.post("/api/bands/join", { code });
   const songIds: string[] = [];
   for (const title of ["Porch Light Waltz", "Harbor Bell"]) {
-    const chordpro = [`{title: ${title}}`, "{artist: The Late Shift}", "{key: G}", "{tempo: 92}", "{time: 4/4}", ...Array.from({ length: 24 }, () => "[G]amber [D]bicycle [C]canvas")].join("\n");
+    const chordpro = [`{title: ${title}}`, "{artist: The Late Shift}", "{key: G}", "{tempo: 92}", "{time: 4/4}", "{start_of_verse: Verse}", ...Array.from({ length: 24 }, () => "[G]amber [D]bicycle [C]canvas"), "{end_of_verse}"].join("\n");
     songIds.push((await ada.post("/api/bands/library/share-song", { bandId, song: { chordpro }, choice: "public", localId: null })).songId);
   }
   const setlistId = (await ada.post("/api/bands/library/share-setlist", { bandId, name: "Tonight", songIds, tags: [], choice: "public", localId: null })).setlistId as string;

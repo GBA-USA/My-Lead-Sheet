@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { Route } from "./route";
 import { sheetTapIsQuiet, sheetTapQuietLeft, watchQuietFold } from "./sheet-tap";
 
 export const FOLDS: Partial<Record<Route["name"], "song" | "list">> = { song: "song", "band-song": "song", setlists: "list", band: "list" };
 
 const TRAVEL = 24;
+const scroller = () => document.getElementById("sheet-scroll");
 
 /** Whether the song chrome is folded, and where the sheet's current run of scrolling began: the lowest point while open, the highest while folded. */
 type Fold = { folded: boolean; mark: number };
@@ -17,6 +18,10 @@ function foldAfterScroll(fold: Fold, top: number, room: number): Fold {
   }
   if (top < fold.mark) return { folded: false, mark: top };
   return top - fold.mark >= TRAVEL && top >= room ? { folded: true, mark: top } : fold;
+}
+
+export function unlockScrollTop(scrollTop: number, spacer: number, room: number): number {
+  return scrollTop - spacer < room ? 0 : scrollTop;
 }
 
 /**
@@ -34,22 +39,27 @@ export function useSongChrome(page: string | null, scrolling: boolean, holdOpen:
   const latest = useRef({ room, holdOpen, onFold });
   latest.current = { room, holdOpen, onFold };
   const over = page != null && (folded || scrolling);
+  const spacer = over ? room : 0;
   const wasOver = useRef(over);
   const keepTop = useRef<number | null>(null);
   if (over !== wasOver.current) {
     wasOver.current = over;
     // Read before the room moves: once it has, Chrome's scroll anchoring shifts scrollTop to follow the sheet.
-    keepTop.current = document.getElementById("sheet-scroll")?.scrollTop ?? null;
+    keepTop.current = scroller()?.scrollTop ?? null;
   }
 
   useLayoutEffect(() => {
-    const el = document.getElementById("sheet-scroll");
+    const el = scroller();
     if (el && keepTop.current != null) el.scrollTop = keepTop.current;
     keepTop.current = null;
   }, [over]);
 
   const open = () => {
-    fold.current = { folded: false, mark: document.getElementById("sheet-scroll")?.scrollTop ?? 0 };
+    const el = scroller();
+    const top = el?.scrollTop ?? 0;
+    const next = fold.current.folded && !scrolling ? unlockScrollTop(top, spacer, room) : top;
+    fold.current = { folded: false, mark: next };
+    if (el && next !== top) el.scrollTop = next;
     setFolded(false);
   };
 
@@ -70,7 +80,7 @@ export function useSongChrome(page: string | null, scrolling: boolean, holdOpen:
 
   useLayoutEffect(() => {
     open();
-    const el = document.getElementById("sheet-scroll");
+    const el = scroller();
     if (!page || !el) return;
     let heldFold = 0;
     const commit = (held: Fold) => {
@@ -115,8 +125,10 @@ export function useSongChrome(page: string | null, scrolling: boolean, holdOpen:
     };
   }, [page]);
 
-  const onBarClick = (event: MouseEvent) => {
-    if (fold.current.folded && !(event.target as Element).closest("button, a, input")) open();
+  const onBar = (event: MouseEvent | KeyboardEvent) => {
+    if (!fold.current.folded || (event.target as Element).closest("button, a, input")) return;
+    if ("key" in event && event.key !== "Enter") return;
+    open();
   };
 
   return {
@@ -124,9 +136,9 @@ export function useSongChrome(page: string | null, scrolling: boolean, holdOpen:
     bar,
     slot,
     folded,
-    onBarClick,
+    onBar,
     slotStyle: over ? undefined : { marginBottom: room },
-    spacer: over ? room : 0,
+    spacer,
     sheetStyle: page ? ({ "--chrome-over": `${over && !folded ? room : 0}px`, scrollPaddingTop: over ? room : 0 } as CSSProperties) : undefined,
   };
 }
@@ -140,7 +152,7 @@ type SongChrome = ReturnType<typeof useSongChrome>;
 export function SongChromeSlot({ chrome, list, children }: { chrome: SongChrome; list: boolean; children: ReactNode }) {
   return (
     <div className={!chrome.page ? "song-chrome is-off" : list ? "song-chrome is-list" : "song-chrome"} ref={chrome.slot} style={chrome.slotStyle}>
-      <div className="song-chrome-bar" ref={chrome.bar} data-folded={chrome.folded ? (list ? "list" : "song") : undefined} onClick={chrome.onBarClick}>
+      <div className="song-chrome-bar" ref={chrome.bar} data-folded={chrome.folded ? (list ? "list" : "song") : undefined} tabIndex={chrome.folded ? 0 : undefined} onClick={chrome.onBar} onKeyDown={chrome.onBar}>
         {children}
       </div>
     </div>

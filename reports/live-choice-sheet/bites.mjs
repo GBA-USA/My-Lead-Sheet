@@ -22,6 +22,7 @@ const BITES = {
   "escape-closes-view": ["escape", [LIST, "useEscape(liveFrom ? stay : onBack)", "useEscape(onBack)"]],
   "focus-lost": ["escape", [LIST, "          liveFrom.focus({ preventScroll: true });\n", ""]],
   "friend-gets-sheet": ["friend-setlist-unchanged", [LIST, "return openHash(live);", "return setChoosing(true);"]],
+  "note-solo-dead": ["sheet-not-loaded", [LIST, `className: "account-primary", onClick: onSolo }`, `className: "account-primary", onClick: onClose }`]],
   "ticks-outlive-account": [
     "account-switch",
     [MODEL, "const picking = (", "const kept = new Set<string>();\nconst picking = ("],

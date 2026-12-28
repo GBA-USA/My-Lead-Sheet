@@ -470,6 +470,36 @@ try {
     }
   });
 
+  await check("sheet-not-loaded: when the sheet's code can't load, Play Solo and Close still work, and the next tap loads it", async () => {
+    const NOTE = `document.querySelector("[role=dialog]")`;
+    const openNote = async () => {
+      await app.click("Live", VIEW);
+      await app.until(`${NOTE}?.querySelector("[role=alert]")?.textContent === "Go Live with Band couldn't load. Play Solo still works."`, "the couldn't-load note", 20000);
+    };
+    await site.send("Network.setBypassServiceWorker", { bypass: true });
+    await site.send("Network.setBlockedURLs", { urls: ["*/assets/live-choice-*"] });
+    try {
+      await site.evaluate(`window.__beforeReload = true; location.reload()`);
+      await app.until(`!window.__beforeReload && document.readyState === "complete" && !!document.querySelector(".shell-header")`, "the app with the sheet's code blocked", 20000);
+      await openSet("Solo");
+      await openNote();
+      await app.click("Close", NOTE);
+      await app.until(`!${NOTE} && !!${VIEW}`, "Close goes back to the setlist");
+      await openNote();
+      await key("Escape");
+      await app.until(`!${NOTE} && !!${VIEW}`, "Escape goes back to the setlist");
+      await openNote();
+      await app.click("Play Solo", NOTE);
+      await app.until(`location.hash === ${js(`#/live/band/${bandId}/${sets.Solo}/0`)} && document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Harbor Lights"`, "song 1");
+      await site.send("Network.setBlockedURLs", { urls: [] });
+      await openLive("Solo");
+      await key("Escape");
+    } finally {
+      await site.send("Network.setBlockedURLs", { urls: [] });
+      await site.send("Network.setBypassServiceWorker", { bypass: false });
+    }
+  });
+
   await check("account-switch: the next account on this phone sees no ticks from the first", async () => {
     await openPicker("Switch");
     await tick("Mike Keys");

@@ -200,7 +200,7 @@ check("6c. chart 24: a chord on a line of its own goes with the words after it, 
   const { sections, flags } = chartOf("24-double-spaced-word-paste");
   assert.deepEqual(headings(sections), ["VERSE 1", "CHORUS"]);
   const held = sections.flatMap((section) => section.lines.flatMap((line) => `${line.chords ?? ""} ${line.bars ?? ""}`.trim().split(/\s+/).filter(Boolean).map((chord) => [chord, line.lyrics])));
-  assert.deepEqual(held.filter(([, sung]) => sung), [["D", "Coffee on the stove"], ["C", "Stay a little longer"], ["G", "Stay a little more"], ["D", "Morning's just begun"]]);
+  assert.deepEqual(held.filter(([, sung]) => sung), [["G", "Morning sun through the kitchen window"], ["D", "Coffee on the stove"], ["Em", "Radio playing soft and low"], ["C", "Nowhere else I'd rather go"], ["C", "Stay a little longer"], ["G", "Stay a little more"], ["D", "Morning's just begun"], ["G", "Don't walk out that door"]]);
   assert.deepEqual(held.map(([chord]) => chord), ["G", "D", "Em", "C", "C", "G", "D", "G"], "every chord, in the order it is played");
   assert.deepEqual(flags, []);
 });
@@ -212,7 +212,7 @@ check("7. a stage cue, a strumming line and a bar count are notes and split noth
     assert.deepEqual(outline(`[Verse 1]\n${PAIR}\n\n${line}\nChorus\n${PAIR}`), [["VERSE 1", note], ["CHORUS"]], `${line} right above a heading`);
   }
   const { sections } = chartOf("21-tablature-and-stage-cues");
-  assert.deepEqual(sections.map((section) => [section.heading, ...notes(section)]), [["INTRO"], ["VERSE 1", "Softly", "Drums enter"], ["CHORUS", "Strumming: D DU UDU"], ["BRIDGE", "A capella"]]);
+  assert.deepEqual(sections.map((section) => [section.heading, ...notes(section)]), [["INTRO", "Tab left out"], ["VERSE 1", "Softly", "Drums enter"], ["CHORUS", "Strumming: D DU UDU"], ["BRIDGE", "A capella"]]);
 });
 
 check("7b. words in round brackets that are sung stay sung", () => {

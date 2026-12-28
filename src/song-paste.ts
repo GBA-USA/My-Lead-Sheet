@@ -272,6 +272,7 @@ const SITE_LINES = [
   /\bsongbook\b/i,
   /^(?:tabbed|transcribed|submitted|arranged|uploaded|corrected)\s+by\b/i,
   /^(?:last\s+(?:edit(?:ed)?|updated?)|author|contributors?)\b/i,
+  /^page\s+\d+\s*(?:of|\/)\s*\d+$/i,
   /^(?:advertisement|sponsored|print|share|embed|transpose|autoscroll|report (?:bad )?(?:tab|chords|this)|rate this(?: tab| song)?|download (?:pdf|tab))$/i,
 ];
 /** A note or a bar row as the chart itself writes one. */
@@ -284,6 +285,13 @@ const PICKUP = /^\s*(?:\[[^[\]]+\]\s*){2,}[^[\]]*$/;
 const DIVIDER = /^[-–—=*~]{3,}$/;
 /** A fretboard shape such as 032010 or xx2010. */
 const FRETS = /(?<![\w-])[xX\d]{6}(?![\w-])/;
+/**
+ * A chord name and its six fret marks: G 320003, Cadd9: x32033, or C x 3 2 0 1 0. Marks set apart need an open or a
+ * muted string among them, so a count of six beats is none.
+ */
+const FINGERING = /(?<!\S)([A-G][^\s:=]*)(?:\s*[:=]\s*|\s+(?:[-–]\s+)?)\(?(?:[xX\d]{6}|(?=[\d -]*[xX0])(?:[xX]|\d{1,2})(?:[ -](?:[xX]|\d{1,2})){5})\)?/g;
+/** A line of a fingering grid: one chord's fingering or more, and nothing else. */
+const isGrid = (text: string) => text.replace(FINGERING, (whole, name: string) => (storedChord(name) ? "" : whole)).trim() === "";
 /** Words to the player, not sung: they name a fretboard shape, or a chord by more than its letter, such as C/E or G#dim. */
 const toPlayer = (text: string) =>
   FRETS.test(text) ||
@@ -351,6 +359,7 @@ function readLine(line: string, found: Found, state: { tab: boolean }): Read {
     return { kind: "gone" };
   }
   if (TAB_LINE.test(text) && text.includes("--")) return { kind: "counted", what: "tab lines" };
+  if (isGrid(text)) return { kind: "counted", what: "tab lines" };
   if (DIVIDER.test(text)) return { kind: "gone" };
   if (COUNT_FIRST.test(text)) return { kind: "note", ...afterName(text) };
   const bars = barRowOf(line);
@@ -363,6 +372,15 @@ function readLine(line: string, found: Found, state: { tab: boolean }): Read {
   // A heading the chart already reads only takes the library's style.
   if (heading) return { kind: "heading", heading, made: heading.rest !== "" || heading.notes.length > 0 || headingRead(line) !== heading.name };
   return row ? { kind: "chords", row } : { kind: "text" };
+}
+
+/** The first line after `at` that the chart keeps, or -1. */
+const nextKept = (reads: Read[], at: number) => reads.findIndex((read, i) => i > at && !["blank", "end", "gone", "counted", "site"].includes(read.kind));
+/** Whether the part named at `at` holds tab and nothing the chart keeps. */
+function onlyTab(reads: Read[], at: number): boolean {
+  const next = nextKept(reads, at);
+  if (next >= 0 && reads[next].kind !== "heading") return false;
+  return reads.slice(at + 1, next < 0 ? undefined : next).some((read) => read.kind === "counted" && read.what === "tab lines");
 }
 
 const STRUMMING = /^(?:strum(?:ming)?|picking)(?:\s+pattern)?\s*:/i;
@@ -435,7 +453,7 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
     if (read.kind === "blank" || read.kind === "end") {
       // Once the page has named a part, a blank ends it only before the next heading. The one exception is a part nobody
       // sings, such as an intro: it ends where the singing starts, and keeps its playing and its words to the player.
-      const next = reads.findIndex((each, k) => k > i && !["blank", "end", "gone", "counted", "site"].includes(each.kind));
+      const next = nextKept(reads, i);
       const words = next >= 0 && reads[next].kind === "text";
       const heads = next < 0 || reads[next].kind === "heading" || (words && headingRead(lines[next]) !== null);
       const sings = !heads && ((words && !instructed) || (reads[next].kind === "chords" && reads[next + 1]?.kind === "text") || (reads[next].kind === "bracket" && !PICKUP.test(lines[next])));
@@ -495,6 +513,7 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
       out.push(sectionName(name) ? headingLine(styled(name)) : `[${styled(name)}]`);
       out.push(...heading.notes.map((note) => `Note: ${note}`));
       played(heading.rest);
+      if (heading.notes.length === 0 && !heading.rest && onlyTab(reads, i)) out.push("Note: Tab left out");
       if (read.made || name !== heading.name) changed = true;
       continue;
     } else if (read.kind === "chords") {
@@ -610,10 +629,26 @@ function labels(lines: string[]): string[] {
 }
 
 /**
+ * Whether a blank line after every line is only the paste's spacing, as in a double-spaced Word file. No two lines of
+ * the whole paste touch, and two chord rows or more have words as the next line. An app's copy has blank lines like
+ * that too, but it breaks a lyric line at each chord. So it has one chord to a line, and somewhere a few words that go on
+ * in lower case or a chord right under a chord.
+ */
+function doubleSpaced(lines: string[], reads: Read[], partAt: (at: number) => string): boolean {
+  if (reads.some((read, i) => read.kind !== "blank" && i > 0 && reads[i - 1].kind !== "blank")) return false;
+  const start = firstSection(reads);
+  const over = reads.flatMap((read, i) => (read.kind === "chords" && reads[i + 2]?.kind === "text" && !PLAYED.test(partAt(i)) ? [read.row.chords.length] : []));
+  if (over.length < 2) return false;
+  const goesOn = (line: string) => /^\p{Ll}/u.test(line) && line.split(/\s+/).length <= 4;
+  const broken = reads.some((read, i) => i > start && (read.kind === "text" ? goesOn(lines[i].trim()) : read.kind === "chords" && reads[i + 2]?.kind === "chords"));
+  return !broken || over.some((chords) => chords > 1);
+}
+
+/**
  * The lines of a page copy put back together as the page showed them: each run of pieces becomes a chord row over its
  * lyric line, and the blank lines inside a run go. A run takes a block that goes on in lower case into the line
  * before it. In a part of single lines of words with a blank after each, one blank is a line break and two end a
- * stanza. Anything else stays as pasted.
+ * stanza. A double-spaced paste loses its spacing. Anything else stays as pasted.
  */
 function rejoin(lines: string[]): string[] {
   const scratch: Found = { facts: {}, credit: {} };
@@ -625,6 +660,16 @@ function rejoin(lines: string[]): string[] {
     if (read.kind === "chords" && read.row.chords.length === 1 && read.row.notes.length === 0 && read.row.chords[0].at === 0) return "chord";
     return read.kind === "text" ? "words" : read.kind === "site" ? "site" : "other";
   });
+  /** The part a line is in: the name of the last heading above it. */
+  const partAt = (at: number) => {
+    for (let i = at; i >= 0; i -= 1) {
+      const read = reads[i];
+      if (read.kind === "heading") return read.heading.name;
+      if (read.kind === "end") return "";
+    }
+    return "";
+  };
+  if (doubleSpaced(lines, reads, partAt)) return lines.filter((_, i) => reads[i].kind !== "blank" || reads[i - 1]?.kind === "blank").map((line) => line.trimEnd());
   const skip = new Set<number>();
   const put = new Map<number, string[]>();
   const runOf = (run: Block[]) => {
@@ -670,15 +715,6 @@ function rejoin(lines: string[]): string[] {
     // A lyric line with no chord of its own goes alone: an empty chord row over it would read as a blank and end the stanza.
     const rowLines = (row: Piece[]) => (row.length === 0 ? [] : row.some((piece) => "chord" in piece) ? pieceRow(row) : pieceRow(row).slice(-1));
     put.set(from, rows.flatMap(rowLines));
-  };
-  /** The part a line is in: the name of the last heading above it. */
-  const partAt = (at: number) => {
-    for (let i = at; i >= 0; i -= 1) {
-      const read = reads[i];
-      if (read.kind === "heading") return read.heading.name;
-      if (read.kind === "end") return "";
-    }
-    return "";
   };
   /** The paste's first line, when it is a title line with a blank under it: `headerFacts` reads it, so it is no piece. */
   const top = lines.findIndex((line) => line.trim() !== "");

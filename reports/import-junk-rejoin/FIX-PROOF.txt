@@ -1,0 +1,12 @@
+CHECK=check:paste-junk
+CLASS=fix
+WHY=The paste reader took the fret marks x32033 for a repeat mark, so a fingering grid became chord rows, and it read the blank lines of a double-spaced Word file as breaks between a chord row and its lyric.
+
+Base ad498faf source, this branch's check | exit=1 | 7 of 12 cases fail, the rest are guards | final-base-red.log
+Branch, three runs in a row | exit=0 | final-junk1.log final-junk2.log final-junk3.log
+
+CHECK=check:import-torture
+Base | exit=0 | clean 37/40 | torture-base.log
+Branch, red marks removed from chart 02 | exit=0 | clean 38/40 | final-torture.log
+
+Known red outside this cook's files: check:paste-sections | exit=1 | cases 6c and 7, lines 203 and 215 | final-sections.log

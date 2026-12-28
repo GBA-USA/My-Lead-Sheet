@@ -33,6 +33,7 @@ import type { SongEdit } from "./song-editor-loader";
 import { SetlistPicker } from "./setlist-picker";
 import { SongSearch } from "./song-search";
 import { SongStartPanel } from "./song-start";
+import { songsInOrder } from "./song-order";
 import { CopyNote, SongRowText } from "./song-row";
 import { hasTiming } from "./song-version";
 import { isBuiltInSetlist, isSavedLink, madeHere, removeOwnSetlist, removeOwnSong, removeSavedLinks, songByRef } from "./storage";
@@ -182,7 +183,7 @@ export function SongList({ songs, userId, onEdit, onSend, onImport, onSignIn }: 
       </p>
       <HoldTip rows={searching ? groups.length : songs.length} />
       {!searching ? (
-        <ul className="song-list">{songs.map(row)}</ul>
+        <ul className="song-list">{songsInOrder(songs).map(row)}</ul>
       ) : groups.length === 0 ? (
         <>
           <p className="search-empty" role="status">

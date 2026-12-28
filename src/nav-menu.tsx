@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Inbox } from "./chat";
 import { APP_NAME } from "./data-kinds";
 import { focusable, trapTab, useEscape } from "./hooks";
+import { BandHeaderMenu } from "./band-header-menu";
 import { NavBandsRow } from "./nav-bands";
 import { publishBandName, useBandName } from "./nav-title";
 import { backHref, bandHref, gigHref, messagesHref, navSection, type Route, type TabName } from "./route";
@@ -161,6 +162,7 @@ export function NavMenu({ route, me, kept, inbox, guest, song }: { route: Route;
         </nav>
       </div>
       {song !== null ? <p className="shell-title">{song}</p> : <h1 className="shell-title nav-title" title={title}>{title}</h1>}
+      <BandHeaderMenu route={route} me={me} guest={guest} />
     </>
   );
 }

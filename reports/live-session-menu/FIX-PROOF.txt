@@ -1,0 +1,30 @@
+CHECK=check:live-session-menu
+CLASS=feature
+WHY=New menu. The script does not exist at the base a6b5bde6, so npm exits 1 there with "Missing script". Run against the base's src with reports/live-session-menu/bites.mjs, the check exits 1 with 10 of 11 cases red by name. The green one is "no page errors". In that run roster-shows stopped on a slow socket, so it ran again alone on the base and went red for the missing roster (base-roster). At c712c626 it exits 0, 3 runs in a row through npm, 11 of 11 each.
+
+Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_live-session-menu_20261228-043738\tool-logs\ (head-row1 to head-row3, bites, bites-abc, bites-d, base-roster)
+
+BITES (one edit each). Each mutant must turn its own case red with its own words. Mutants aimed at different cases share a scratch copy.
+no-roster | red: roster-shows | bites
+guest-sees-roster | red: roster-shows | bites
+asks-leader-only | red: let-in | bites-abc
+leave-rejoins | red: player-leaves | bites-abc
+leader-can-leave | red: leader-must-hand-off | bites-abc
+end-is-only-leave | red: end-for-all | bites-abc
+no-signal-line | red: offline | bites-abc
+focus-lost | red: keys | bites-abc
+old-leader-keeps-asks | red: hand-off-to-admitted | bites-abc
+leave-hides-the-gig | red: player-leaves | bites-abc
+end-fails-silently | red: offline | bites-abc
+escape-shuts-drawer | red: keys | bites-abc
+load-never-retried | red: menu-not-loaded | bites-abc
+end-for-anyone | red: hand-off-to-admitted | bites-abc
+new-leader-not-told | red: hand-off-to-admitted | bites-d
+menu-too-wide | red: screens | bites-d
+
+Three MISSED lines are in those logs. None is a gap in the check.
+asks-leader-only in bites: the phones did not load within 20 s with two runs side by side. It bites in bites-abc, one run at a time.
+new-leader-not-told in bites-abc: leader-can-leave, in the same copy, turned the case red first. It bites in bites-d without it.
+menu-too-wide in bites-abc: the case went red, but its message did not say why. The message now does, and it bites in bites-d.
+
+bites ran at 3f95d3b5 and was stopped after its first five results. bites-abc ran at 720854c3 and bites-d at c712c626. Between them src changed by one word, the background of the Let in and Not now buttons.

@@ -1,0 +1,11 @@
+CHECK=check:paste-chords
+CLASS=fix
+WHY=The paste reader took a bracket for a chord only when it held one bare chord name, and a line for a row only when every token was a chord it could spell, so any other chord stayed in the words, became a heading or was dropped.
+
+Base 869b1da7 source, this branch's check | exit=1 | 11 of 13 cases fail, 5b and 9 are guards | done-base.log
+    FAIL 1. B1: a line of bar-marked chords and no words is one bar row, with each chord, bar line and held bar in place
+Branch, three runs in a row | exit=0 | done-pc1.log done-pc2.log done-pc3.log
+
+CHECK=check:import-torture
+Base | exit=0 | clean 19/40 | base-torture.log
+Branch, 14 marks removed | exit=0 | clean 24/40 | done-torture.log

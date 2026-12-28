@@ -103,7 +103,7 @@ export function SessionMenu({ live, state, roles, panel, show, hold, send, act, 
         </button>
       ) : null}
       {roles.takeLead ? <button {...hold("take-lead", () => send({ kind: "takeOver" }) && close(), { "data-stage": "take-lead" })}>Hold to take the lead</button> : null}
-      <Out live={live} leads={roles.handOff} hold={hold} />
+      <LiveMenuExit live={live} leads={roles.handOff} hold={hold} />
       {closeButton}
     </div>
   );
@@ -187,7 +187,7 @@ function Roster({ live, leader, nameOf }: { live: StageLive; leader: UserId; nam
 }
 
 /** The ways out: End for everyone, on a hold and only for whoever leads, and Leave for this phone alone. */
-function Out({ live, leads, hold }: { live: StageLive; leads: boolean; hold: Hold }) {
+function LiveMenuExit({ live, leads, hold }: { live: StageLive; leads: boolean; hold: Hold }) {
   const why = useId();
   const [ending, setEnding] = useState(false);
   const [problem, setProblem] = useState("");

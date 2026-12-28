@@ -98,6 +98,48 @@
   white-space: nowrap;
 }
 
+.gig-key-line {
+  display: none;
+  margin: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Beside the buttons a phone has 86 px or less for the title, which cut the key and BPM off it, so they have a line of their own below. */
+@media (max-width: 599px) {
+  .gig-stage .song-chrome-bar:not([data-folded]) > .gig-key-line {
+    display: block;
+    padding: 0 12px 4px;
+    text-align: center;
+    font-size: 15px;
+    line-height: 20px;
+  }
+}
+
+/* Folded, the bar is one 48 px row. A title too long for it takes a second line there, and the count alone has the key and BPM below it. */
+.gig-stage .song-chrome-bar[data-folded] .shell-title {
+  font-size: 14px;
+  line-height: 18px;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+@media (max-width: 389px) {
+  .gig-stage .song-chrome-bar[data-folded] .shell-title {
+    align-self: start;
+    padding-top: 6px;
+  }
+
+  .gig-stage .song-chrome-bar[data-folded] > .gig-key-line {
+    display: block;
+    grid-area: title;
+    align-self: end;
+    padding-bottom: 6px;
+    font-size: 14px;
+    line-height: 18px;
+  }
+}
+
 .app:has([data-stage-corners]) .shell-header .text-size {
   display: none;
 }
@@ -141,6 +183,22 @@
 .gig-ask p {
   margin: 0;
   font-weight: 700;
+}
+
+.gig-late,
+.lineup-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.gig-late p {
+  flex: 1 1 100%;
+  margin: 0;
 }
 
 .gig-count {

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Grid } from "./band-time";
 import type { Battery } from "./battery";
 import {
   highLatencyOutput,
@@ -234,6 +235,51 @@ function onShared(listener: () => void) {
 const sharedNow = () => shared;
 export const useSharedMetronome = () => useSyncExternalStore(onShared, sharedNow, sharedNow);
 
+/** The shared click of the live gig on screen: the grid it runs on at a band time, null while it is stopped, and band time now. */
+export type BandClick = { grid(t: number): Grid | null; now(): number | null };
+let bandClick: BandClick | null = null;
+const bandClickListeners = new Set<() => void>();
+/** The live gig hands its click over while this phone follows it on its screen, and null when it leaves. */
+export function shareBandClick(next: BandClick | null) {
+  bandClick = next;
+  for (const listener of bandClickListeners) listener();
+}
+function onBandClick(listener: () => void) {
+  bandClickListeners.add(listener);
+  return () => void bandClickListeners.delete(listener);
+}
+const bandClickNow = () => bandClick;
+
+const gridNow = (band: BandClick) => {
+  const t = band.now();
+  return t === null ? null : band.grid(t);
+};
+
+/** Seconds since the band's last beat, read off band time alone, so the dot is right on a phone whose sound is off or still locked. */
+function secondsSinceBandBeat(band: BandClick, offsetMs: number): number | null {
+  const t = band.now();
+  const grid = t === null ? null : band.grid(t);
+  if (!grid || t === null || t - offsetMs < grid.startAt) return null;
+  return ((t - offsetMs - grid.startAt) % (60_000 / grid.bpm)) / 1000;
+}
+
+/** The shared click, and whether it runs now. Each frame looks, since a Stop or a song change lands at a band time and not at a message. */
+export function useBandClick(): { band: BandClick | null; runs: boolean } {
+  const band = useSyncExternalStore(onBandClick, bandClickNow, bandClickNow);
+  const [runs, setRuns] = useState(false);
+  useEffect(() => {
+    if (!band) return setRuns(false);
+    let frame = 0;
+    const look = () => {
+      setRuns(gridNow(band) !== null);
+      frame = requestAnimationFrame(look);
+    };
+    look();
+    return () => cancelAnimationFrame(frame);
+  }, [band]);
+  return { band, runs };
+}
+
 /** #sheet-scroll pauses auto-scroll on pointerdown. React's listener runs too late to stop that, so block the native event. */
 function useKeepsScrolling<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -255,39 +301,39 @@ export const MODE_NAMES: Record<MetronomeMode, string> = {
 };
 
 /**
- * Mount only while the metronome plays: the pill in the card's top-right corner. A tap on it steps sound only, sound and
+ * Mount only while the metronome plays, or in a live gig while the shared click runs (`band`): the pill in the card's top-right corner. A tap on it steps sound only, sound and
  * beat dot, beat dot only, round again, and never to off; the metronome icon turns it on or off. With the beat dot on it
  * holds the dot, in the battery's color where the phone reports one.
  */
-export function BeatDot({ metronome, battery }: { metronome: MetronomeState; battery: Battery }) {
+export function BeatDot({ metronome, battery, band = null }: { metronome: MetronomeState; battery: Battery; band?: BandClick | null }) {
   const mode = metronome.mode ?? modeOf(metronome.prefs);
   const click = metronome.click ?? metronome.prefs;
   const ref = useKeepsScrolling<HTMLButtonElement>();
   return (
     <div className="beat-rail">
       <button ref={ref} type="button" className="beat-pill" aria-label={MODE_NAMES[mode]} onClick={() => (metronome.step ? metronome.step() : stageStep(metronome))}>
-        {click.indicator ? <Flash offsetMs={metronome.prefs.syncOffsetMs} battery={battery} /> : null}
+        {click.indicator ? <Flash offsetMs={metronome.prefs.syncOffsetMs} battery={battery} band={band} /> : null}
         <SpeakerIcon on={click.sound} />
       </button>
     </div>
   );
 }
 
-/** Each frame reads the audio clock, so the dot never re-renders React. */
-function Flash({ offsetMs, battery }: { offsetMs: number; battery: Battery }) {
+/** Each frame reads the audio clock, or band time for the shared click, so the dot never re-renders React. */
+function Flash({ offsetMs, battery, band }: { offsetMs: number; battery: Battery; band: BandClick | null }) {
   const ref = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     let frame = 0;
     const draw = () => {
       const el = ref.current;
-      const state = beatDotState(secondsSinceHeardClick(offsetMs / 1000));
+      const state = beatDotState(band ? secondsSinceBandBeat(band, offsetMs) : secondsSinceHeardClick(offsetMs / 1000));
       if (el && el.dataset.beat !== state) el.dataset.beat = state;
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [offsetMs]);
+  }, [offsetMs, band]);
 
   return (
     <>

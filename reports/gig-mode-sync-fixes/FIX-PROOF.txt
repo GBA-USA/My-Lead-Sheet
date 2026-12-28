@@ -1,0 +1,55 @@
+gig-mode-sync-fixes: fix round, 2026-12-27. CI Deep verify run 52179838806 failed two checks at 81dde6ca.
+Logs are in C:/Users/guard/cooks/runs/My-Lead-Sheet_gig-mode-sync-fixes_20261227-175525/tool-logs/
+
+check:metronome-start G1
+   red    in CI: src/App.tsx 440 lines, base 434 (the check counts one more than wc)
+   green  424 lines by wc, base 433           20261227-175901-201541-proof-metronome-start.log
+check:tabs-session-end
+   red    in CI only: "Inspected target navigated or closed"
+   green  here, twice                         20261227-175745-201451-proof-tabs-session-end.log
+                                              20261227-175826-201497-proof-tabs-session-end.log
+check:gig-mode-sync-fixes, 24 of 24           20261227-180205-201643-proof-gig-mode-sync-fixes.log
+
+Below: the retry before this round.
+
+gig-mode-sync-fixes: corrective retry, 2026-12-27. CI Deep verify run 52169979834 failed three checks at 507e3f20.
+Logs are in C:/Users/guard/cooks/runs/My-Lead-Sheet_gig-mode-sync-fixes_20261227-162142/tool-logs/
+
+check:gig-mode-sync-fixes S2, B1, L3
+   red    S0 with frames 400 ms late: "Cannot read properties of undefined (reading 'at')", CI's words
+                                              20261227-162942-200255-red-s0-frames.log
+   green  20261227-164917-200700-proof-gig-mode-sync-fixes.log
+check:gig-end-first-open "ending twice"
+   red    asks: [] in the read                20261227-162724-200140-red-end-first-open.log
+          and in this check, L0 and L5        20261227-162504-200048-red-gig-mode-sync-fixes.log
+   green  20261227-165522-200761-proof-gig-end-first-open.log
+check:gig-corners T2, H1, H4
+   red    H1, 336 against 336 px              20261227-162717-200109-red-corners-h1.log
+          T2 and H4 in the CI log (ran whole there)
+   green  20261227-165120-200730-proof-gig-corners.log
+
+Below: the first attempt's proofs. Its T360 and T390 lines were for the title on its own line, which this retry replaced.
+
+gig-mode-sync-fixes: fix proofs, 2026-12-27.
+Logs are in C:/Users/guard/cooks/runs/My-Lead-Sheet_gig-mode-sync-fixes_20261227-125540/tool-logs/
+"Before" is the new check on the unchanged base, b310b30e, in a scratch worktree. "After" is this branch.
+After, all cases: exit 0, 22 of 22    20261227-151934-198947-fin2-gig-mode-sync-fixes.log
+Before, 21 cases: exit 1, 17 red      20261227-132927-195696-base-red.log
+
+1. Beat dot        D1 D2 D3 D4 red before (no dot within 6 s), green after
+2. Late join       L1 to L5 red before (no ask button, routes 404), green after
+3. Top bar         T360 red before ("2/3"), T390 red before (cut), green after
+   Syncing         S1 12119 ms before, 1132 ms after
+   Clock quality   S3 red before     20261227-153256-199556-base-s3.log
+                   trace with the 245 ms error, first draft of this branch   20261227-144338-197904-dbgm-branch.log
+                   trace after the fix                                       20261227-144930-198136-dbgm-branch.log
+   Song 1 flash    R1 R2 red before (Porch Light Waltz drawn first), green after
+4. Status text     G2 red before, green after
+                   B1 red before, run with S1 alone   20261227-133204-195779-base-b1.log
+                   (in the full base run B1 failed in its set-up, so that run does not count for it)
+
+Links case 1, time to the first Wi-Fi link on this laptop (limit 5000 ms), alternating runs:
+   base            4971, 5013, 6201 ms     20261227-150703, 150748, 150832 -dbgl.log
+   branch          4550, 6726, 6925 ms     20261227-150646, 150724, 150809 -dbgl.log
+   branch, steps   7898, 7114, 7609 ms     20261227-154134, 154159, 154225 -dbgl.log
+                   each: about 1 to 1.6 s waiting for the clock, then a 3 s freeze in each of the two pages

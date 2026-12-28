@@ -165,7 +165,8 @@ export type Strip = {
 
 const barsOf = (spread: number) => (spread <= 2 ? 4 : spread <= 5 ? 3 : spread <= 8 ? 2 : 1);
 
-function gridAt(click: Timeline<Grid | null>, t: number): Grid | null {
+/** The grid the click runs on at `t`, or null while it is stopped. */
+export function gridAt(click: Timeline<Grid | null>, t: number): Grid | null {
   let grid: Grid | null = null;
   for (const step of click) if (step.at <= t) grid = step.value;
   return grid;
@@ -256,7 +257,7 @@ export type LiveView = {
   spread: number;
   route: LinkRoute | null;
   heard: LeaderHeard;
-  /** When the leader last answered a ping, on this phone's clock. */
+  /** When the leader last answered a ping or moved the gig, on this phone's clock. */
   heardAt: LocalMs | null;
   signal: boolean;
   offLineup: boolean;
@@ -300,6 +301,8 @@ export interface LiveGig {
 }
 
 const ASK_TO_LEAD = "ask-to-lead";
+/** The slowest route pings every 5 s, so an answer older than this means the last ping got none. */
+const PING_OVERDUE_MS = 6_000;
 /** A page hidden this long comes back through Syncing. */
 const WAKE_AFTER_MS = 2_000;
 
@@ -324,6 +327,7 @@ export function liveGig(options: LiveGigOptions): LiveGig {
   let handoffAt: BandMs | null = null;
   let lastRefusal: unknown = null;
   let refused: string | null = null;
+  let lastMove: string | null = null;
   let offLineup = false;
   let ops = 0;
   const asks = new Set<UserId>();
@@ -353,8 +357,8 @@ export function liveGig(options: LiveGigOptions): LiveGig {
   const myLinks = (): readonly Link[] => {
     if (!links) return [];
     if (links.leading()) return links.followers();
-    const chosen = links.attempt().chosen;
-    return chosen ? [chosen] : [];
+    const link = links.carrying();
+    return link ? [link] : [];
   };
 
   function hearAsks() {
@@ -390,6 +394,15 @@ export function liveGig(options: LiveGigOptions): LiveGig {
     if (last !== null && last !== lastPoint) {
       lastPoint = last;
       heardAt = localNow();
+    }
+    // A change only the leader's phone makes is that phone heard from too, by whichever route it came, once a ping is overdue.
+    // It counts from when the leader made it, so an old copy from the room does not hide a dropped leader.
+    const move = state && JSON.stringify([state.epoch, state.current, state.section, state.click, state.scroll, state.order, state.handoff]);
+    if (state && move !== lastMove) {
+      lastMove = move;
+      const now = localNow();
+      const t = bandAt(now);
+      if (now - heardAt > PING_OVERDUE_MS) heardAt = Math.max(heardAt, now - (t === null ? 0 : Math.max(0, t - state.changedAt))) as LocalMs;
     }
     const leadingNow = isLeader();
     if (wasLeading && !leadingNow) heardAt = localNow();
@@ -464,16 +477,16 @@ export function liveGig(options: LiveGigOptions): LiveGig {
     view() {
       const state = sync.state();
       const leading = isLeader();
-      const chosen = links.attempt().chosen;
+      const link = links.carrying();
       return {
         state,
         leading,
         confidence: confidenceNow(),
         spread: links.clock().spread,
-        route: !leading && chosen?.state === "open" ? chosen.route : null,
+        route: !leading && link?.state === "open" ? link.route : null,
         heard: leading ? "answering" : leaderHeard(localNow() - heardAt),
         heardAt: leading ? null : heardAt,
-        signal: room.state === "open" || chosen?.state === "open",
+        signal: room.state === "open" || link?.state === "open",
         offLineup,
         steppedDown: led && !!state && state.leader !== me,
         refused,
@@ -505,7 +518,7 @@ export function liveGig(options: LiveGigOptions): LiveGig {
       return out;
     },
     askToLead() {
-      links.attempt().chosen?.send({ kind: ASK_TO_LEAD, from: me });
+      links.carrying()?.send({ kind: ASK_TO_LEAD, from: me });
     },
     wake,
     close() {

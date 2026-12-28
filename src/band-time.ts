@@ -16,6 +16,10 @@ const MAX_SLEW = 0.001;
 const STEP_OVER_MS = 50;
 const SPREAD_OK_MS = 8;
 const OUT_OF_SYNC_AFTER_MS = 10_000;
+/** Pings further apart than this do not agree on a clock. */
+const SETTLED_MS = 20;
+/** A route whose pings never agree is taken as it is after this many. */
+const SETTLE_BY = 24;
 
 export interface Line {
   at: LocalMs;
@@ -136,7 +140,7 @@ export function addPing(clock: Clock, ping: Ping, grid: Grid | null): Clock {
   const now = ping.t1;
   const spreadHighSince = full && spread > SPREAD_OK_MS ? (clock.spreadHighSince ?? now) : null;
   const next = { ...clock, points, marks, skew, skewSpan, spread, spreadHighSince };
-  if (!full) return next;
+  if (!settled(next)) return next;
 
   const current = servedLine(clock, now);
   if (!current) return { ...next, served: { from: target, to: target, since: now }, step: null };
@@ -148,6 +152,15 @@ export function addPing(clock: Clock, ping: Ping, grid: Grid | null): Clock {
   const stepAt = localAt(current, barLine);
   return { ...next, served: { from: current, to: current, since: now }, step: { at: stepAt, to: target } };
 }
+
+/**
+ * The clock has its 8 pings and they agree. A page that stood still in the middle of a ping stamps it wrong, and 8 pings
+ * taken around that served a clock 245 ms off, so until they agree this phone is still Syncing.
+ */
+export const settled = (clock: Clock) => clock.points.length >= SETTLE_BY || (clock.points.length >= FASTEST && clock.spread <= SETTLED_MS);
+
+/** More quick pings would still help: the window is not full and its fastest 8 are not close. */
+export const wantsPings = (clock: Clock) => clock.points.length < KEEP_SAMPLES && clock.spread > SPREAD_OK_MS;
 
 export const rebase = (clock: Clock): Clock => ({ ...clock, points: [], marks: [], spread: Infinity, spreadHighSince: null });
 

@@ -1,4 +1,4 @@
-import { BURST, PING_EVERY_MS, addPing, newClock, rebase, type BandMs, type Clock, type LinkRoute } from "../band-time";
+import { BURST, PING_EVERY_MS, addPing, newClock, rebase, settled, wantsPings, type BandMs, type Clock, type LinkRoute, type Ping } from "../band-time";
 import { internetRow } from "./internet-link";
 import { NOT_ON_LINEUP_CLOSE, type Attempt, type GigPeers, type JoinGig, type Link } from "./link";
 import { answerPeer, dialPeer, type Intro, type Peer, type PeerRow } from "./peer-link";
@@ -17,6 +17,13 @@ const PEER_ROWS: Record<Exclude<LinkRoute, "server">, (stun: readonly string[]) 
 export const LOST_AFTER_MS = 10_000;
 /** A beat between losing a link and asking the room again, so a room that refuses fast is not asked in a tight loop. */
 const ASK_AGAIN_MS = 1000;
+/** The direct try starts by now even if the stand-in has no clock yet. */
+const DIAL_BY_MS = 1500;
+/** Once it has one, this long for the screen to leave Syncing before the try may hold the page still. */
+const DIAL_AFTER_MS = 100;
+/** Pings sent to a page that stands still all come back late together, so no more than this go out in a second with no answer. */
+const PINGS_OUT = 3;
+const PING_OUT_MS = 1000;
 
 export interface LinkOptions {
   room: RoomLine;
@@ -34,6 +41,8 @@ export interface LinkOptions {
 
 export interface GigLinks {
   attempt(): Attempt;
+  /** The link that carries the gig now: the chosen one, or the server link standing in while the direct try is not settled. */
+  carrying(): Link | null;
   /** The follower's estimate of the leader's clock. It carries across links: a new link rebases it and never restarts it. */
   clock(): Clock;
   leading(): boolean;
@@ -51,8 +60,10 @@ const rank = (route: LinkRoute) => ROUTES.indexOf(route);
 type Try = { to: string; peer: Peer | null; heard: boolean };
 
 /**
- * Join gig: ask the room for tonight's leader, then make one attempt with every address type at once and fall to the
- * server if no direct link opens in time. A lost link is introduced again through the room with no tap from the person.
+ * Join gig: ask the room for tonight's leader, then make one attempt with every address type at once, and fall to the
+ * server link after the last deadline. Until a direct link opens or that deadline passes, a server link stands in and
+ * feeds the clock, so the phone does not sit at Syncing for as long as the try takes. A lost link is introduced again
+ * through the room with no tap from the person.
  * If the room says this phone leads, it answers instead.
  */
 export function linkToLeader(options: LinkOptions): GigLinks {
@@ -73,8 +84,15 @@ export function linkToLeader(options: LinkOptions): GigLinks {
   let trying: Try | null = null;
   let clock = newClock();
   let hadLink = false;
+  /** The server link that carries the gig while the direct try is on. It is never the chosen one until that try fails. */
+  let standIn: WiredLink | null = null;
+  /** The clock of a link that took over from a live one, until it has settled. The old clock serves until then. */
+  let next: Clock | null = null;
   let pingTimer: ReturnType<typeof setTimeout> | null = null;
   let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The direct try, held back until the stand-in has a clock. */
+  let dialSoon: (() => void) | null = null;
+  let dialTimer: ReturnType<typeof setTimeout> | null = null;
   let askTimer: ReturnType<typeof setTimeout> | null = null;
   const followers = new Map<string, { peer: Peer | null; server: WiredLink | null }>();
 
@@ -95,18 +113,49 @@ export function linkToLeader(options: LinkOptions): GigLinks {
     if (!closed) askTimer = setTimeout(ask, ASK_AGAIN_MS);
   };
 
+  const carrying = () => chosen ?? standIn;
+
+  /** The link carrying the gig has a clock of its own that this phone can trust. */
+  const inTime = () => !next && settled(clock);
+
+  /** The clock changes route in one go once the new link's own has settled, so no route is trusted on fewer pings and the click never drops out. */
+  function take(ping: Ping) {
+    if (!next) return void (clock = addPing(clock, ping, null));
+    next = addPing(next, ping, null);
+    if (!settled(next)) return;
+    clock = next;
+    next = null;
+  }
+
   function startPings(link: WiredLink) {
     let burst = BURST.pings;
     let heard = localNow();
+    let out: number[] = [];
     const tick = () => {
       pingTimer = stopTimer(pingTimer);
-      if (link !== chosen || link.state !== "open") return;
+      if (link !== carrying() || link.state !== "open") return;
       if (localNow() - heard > LOST_AFTER_MS) return link.end(LINK_LOST);
+      const sent = localNow();
+      out = out.filter((at) => sent - at < PING_OUT_MS);
+      if (out.length >= PINGS_OUT) return void (pingTimer = setTimeout(tick, BURST.everyMs));
+      out.push(sent);
       link.ping().then(
         (ping) => {
-          if (link !== chosen) return;
+          out = out.filter((at) => at !== sent);
+          if (link !== carrying()) return;
           heard = localNow();
-          clock = addPing(clock, ping, null);
+          take(ping);
+          // The quick pings ran out while the leader was away or a page stood still: the rest go out quickly too, not one every 5 s.
+          if (burst <= 0 && wantsPings(next ?? clock)) {
+            burst = BURST.pings;
+            stopTimer(pingTimer);
+            pingTimer = setTimeout(tick, BURST.everyMs);
+          }
+          if (inTime() && dialSoon) {
+            stopTimer(dialTimer);
+            dialTimer = setTimeout(dialSoon, DIAL_AFTER_MS);
+            dialSoon = null;
+          }
           changed();
         },
         () => {},
@@ -116,19 +165,49 @@ export function linkToLeader(options: LinkOptions): GigLinks {
     tick();
   }
 
+  /** `link` carries the gig from here on, after `old`. */
+  function carryOn(link: WiredLink, old: WiredLink | null) {
+    pingTimer = stopTimer(pingTimer);
+    const fresh = hadLink ? rebase(clock) : clock;
+    next = old?.state === "open" && inTime() ? fresh : null;
+    if (!next) clock = fresh;
+    hadLink = true;
+    startPings(link);
+  }
+
+  function dropStandIn() {
+    const was = standIn;
+    standIn = null;
+    if (!was) return;
+    if (!chosen) pingTimer = stopTimer(pingTimer);
+    was.close();
+  }
+
+  function openStandIn(to: string) {
+    if (!routes.includes("server") || carrying()?.state === "open") return;
+    const link = serverLink(room, to, null);
+    link.onState((state) => {
+      if (state !== "closed") return;
+      if (standIn === link) dropStandIn();
+      lostChosen(link);
+      changed();
+    });
+    if (link.state !== "open") return link.close();
+    standIn = link;
+    carryOn(link, null);
+  }
+
   /** Make before break: the new link is open before the old one closes, and the clock carries across with `rebase`. */
   function choose(link: WiredLink | null) {
     if (link === chosen) return;
-    const old = chosen;
+    const old = carrying();
     chosen = link;
-    pingTimer = stopTimer(pingTimer);
+    standIn = null;
     if (link) {
-      if (hadLink) clock = rebase(clock);
-      hadLink = true;
       for (const row of rows) if (rank(row.route) >= rank(link.route) && reasons[row.route] === row.failed) delete reasons[row.route];
-      startPings(link);
-    }
-    old?.close();
+      if (link !== old) carryOn(link, old);
+    } else pingTimer = stopTimer(pingTimer);
+    if (link !== old) old?.close();
     changed();
   }
 
@@ -142,6 +221,9 @@ export function linkToLeader(options: LinkOptions): GigLinks {
 
   function stopTrying() {
     deadlineTimer = stopTimer(deadlineTimer);
+    dialTimer = stopTimer(dialTimer);
+    dialSoon = null;
+    dropStandIn();
     trying?.peer?.link.close();
     trying = null;
   }
@@ -149,10 +231,9 @@ export function linkToLeader(options: LinkOptions): GigLinks {
   function fallToServer(to: string) {
     if (!routes.includes("server") || closed) return changed();
     if (!tried.includes("server")) tried = [...tried, "server"];
-    const link = serverLink(room, to, null);
-    link.onState((state) => state === "closed" && lostChosen(link));
-    if (link.state === "open" && (!chosen || chosen.state !== "open")) choose(link);
-    else link.close();
+    if (chosen?.state === "open") return changed();
+    openStandIn(to);
+    if (standIn) choose(standIn);
   }
 
   /** At each row's deadline: say why the row is not in use, and after the last one fall to the server. The direct try keeps going. */
@@ -163,8 +244,7 @@ export function linkToLeader(options: LinkOptions): GigLinks {
     const linked = () => now.peer?.link.state === "open";
     void (now.peer && linked() ? now.peer.relabel() : Promise.resolve()).then(() => {
       if (closed || trying !== now) return;
-      const route = now.peer!.link.route;
-      if (!linked() || rank(route) > rank(row.route)) reasons = { ...reasons, [row.route]: row.failed };
+      if (!now.peer || !linked() || rank(now.peer.link.route) > rank(row.route)) reasons = { ...reasons, [row.route]: row.failed };
       if (last && !linked()) fallToServer(now.to);
       else if (!last) deadlineTimer = setTimeout(() => judge(steps, at + 1, now), steps[at + 1].deadlineMs - row.deadlineMs);
       changed();
@@ -181,13 +261,7 @@ export function linkToLeader(options: LinkOptions): GigLinks {
       fallToServer(to);
       return changed();
     }
-    const peer = dialPeer(crypto.randomUUID(), rows, (intro) => room.send({ kind: "intro", to, body: intro }));
-    now.peer = peer;
-    peer.link.onState((state) => {
-      if (state === "open" && trying === now) choose(peer.link);
-      if (state === "closed") lostChosen(peer.link);
-      changed();
-    });
+    openStandIn(to);
     if (rows.some((row) => row.route === "wifi")) {
       void signInPage(healthUrl).then((portal) => {
         if (!portal || closed || trying !== now || reasons.wifi) return;
@@ -197,7 +271,31 @@ export function linkToLeader(options: LinkOptions): GigLinks {
     }
     const steps = [...rows].sort((x, y) => x.deadlineMs - y.deadlineMs);
     deadlineTimer = setTimeout(() => judge(steps, 0, now), steps[0].deadlineMs);
+    const dialNow = () => {
+      dialTimer = stopTimer(dialTimer);
+      dialSoon = null;
+      dial(now);
+    };
+    if (carrying() && !inTime()) {
+      dialSoon = dialNow;
+      dialTimer = setTimeout(dialNow, DIAL_BY_MS);
+    } else dialNow();
     changed();
+  }
+
+  /**
+   * The first RTCPeerConnection a page makes can hold it still for 2 to 3 s (measured in desktop Chrome), and the leader's page
+   * too as it answers. So a phone with a stand-in gathers its pings there first and dials once it is in time.
+   */
+  function dial(now: Try) {
+    const { to } = now;
+    const peer = dialPeer(crypto.randomUUID(), rows, (intro) => room.send({ kind: "intro", to, body: intro }));
+    now.peer = peer;
+    peer.link.onState((state) => {
+      if (state === "open" && trying === now) choose(peer.link);
+      if (state === "closed") lostChosen(peer.link);
+      changed();
+    });
   }
 
   function onGig(message: GigPeers) {
@@ -217,7 +315,7 @@ export function linkToLeader(options: LinkOptions): GigLinks {
       return changed();
     }
     if (chosen?.state === "open" && chosen.route !== "server") return;
-    if (trying?.to === leader && trying.heard && trying.peer?.link.state !== "closed") return;
+    if (trying?.to === leader && trying.heard && trying.peer?.link.state !== "closed") return openStandIn(leader);
     attempt(leader);
   }
 
@@ -331,6 +429,7 @@ export function linkToLeader(options: LinkOptions): GigLinks {
   }
 
   return {
+    carrying,
     attempt: () => ({ tried: [...tried], chosen, reasons: { ...reasons } }),
     clock: () => clock,
     leading: () => leading,

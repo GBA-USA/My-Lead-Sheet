@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { bandSong, type BandPlay } from "./band-setlist-view";
 import { GigCorners, type TextSteps } from "./gig-corners";
 import type { GigPack } from "./gig-pack";
@@ -6,8 +6,10 @@ import type { GigPosition } from "./gig-position";
 import { latest, position, type GigState, type Refusal, type SongKey, type UserId } from "./gig-state";
 import { mayTakeOver, type LeaderHeard, type LiveGig, type OpBody } from "./gig-live-model";
 import { useEscape, useScrollSpeed } from "./hooks";
+import { displayKeyLabel } from "./music";
 import { bandLiveHref, type Route } from "./route";
 import { setlistSong } from "./setlist-band-songs";
+import { tempoText } from "./storage";
 import type { Library, Song } from "./types";
 import "./stage.css";
 
@@ -40,6 +42,34 @@ export function stageSetOf(route: Route, library: Library, play: BandPlay, pack:
     return { count: pack.songs.length, index: position.index, song: item && bandSong(route.bandId, item.songId, item.song), go: position.goTo, caption: null, titles };
   }
   return null;
+}
+
+/** Below 390 px a gig sheet's title is the count alone ("10/12"), so it stays whole beside the door (CoS, 2026-11-29). */
+const NARROW = "(max-width: 389px)";
+const narrowQuery = () => (typeof matchMedia === "function" ? matchMedia(NARROW) : null);
+const watchNarrow = (changed: () => void) => {
+  const query = narrowQuery();
+  query?.addEventListener?.("change", changed);
+  return () => query?.removeEventListener?.("change", changed);
+};
+const isNarrow = () => narrowQuery()?.matches ?? false;
+
+/** A key label with a long caveat is cut here, so a gig sheet's top bar keeps room for the BPM after it. */
+const TITLE_KEY_CHARS = 18;
+const titleKey = (label: string) => (label.length > TITLE_KEY_CHARS ? `${label.slice(0, TITLE_KEY_CHARS - 1).trimEnd()}…` : label);
+
+/**
+ * A gig sheet's top bar: the title, which is the place in the set with the key and BPM, or the count alone below 390 px,
+ * and the key and BPM again on a line of their own, for a phone too narrow to hold them beside the buttons. Null with no gig song up.
+ */
+export function useGigTitle(set: StageSet | null, song: Song | null | undefined, semitones: number | undefined): { title: string; keyLine: ReactNode } | null {
+  const narrow = useSyncExternalStore(watchNarrow, isNarrow, () => false);
+  if (!set || !song || semitones === undefined) return null;
+  const keyAndBpm = `${titleKey(displayKeyLabel(song, semitones))} · ${tempoText(song.tempo)}`;
+  return {
+    title: narrow ? `${set.index + 1}/${set.count}` : `${set.index + 1} of ${set.count} · ${keyAndBpm}`,
+    keyLine: <p className="gig-key-line" aria-hidden={!narrow}>{keyAndBpm}</p>,
+  };
 }
 
 /**

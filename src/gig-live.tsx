@@ -9,14 +9,15 @@ import { asRoster, type UpdateNow } from "./gig-check-in-model";
 import { atPassEnd, downloadPack, packToShow, type GigPack } from "./gig-pack";
 import type { GigList, GigPlan } from "./gig-plan-model";
 import { useGigPosition, type GigPosition } from "./gig-position";
-import { position as positionAt } from "./gig-state";
-import { useGigPack } from "./gig-view";
+import { latest, position as positionAt } from "./gig-state";
+import { asLineupAsks, useAdmitted, useGigPack, useGigScreens, type LineupAsk } from "./gig-view";
 import {
   CLICK_ANSWERS,
   CLICK_QUESTION,
   answerClick,
   asksClick,
   bandStep,
+  gridAt,
   scrollFrom,
   holdScreen,
   liveGig,
@@ -32,7 +33,7 @@ import {
 import { roomLine, type RoomLine } from "./links/server-link";
 import type { MetronomePrefs } from "./metronome";
 import { followBand, stopMetronome } from "./metronome-audio";
-import type { MetronomeState } from "./metronome-view";
+import { shareBandClick, type MetronomeState } from "./metronome-view";
 import type { PersonalDefaults } from "./personal-settings-model";
 import { heldFor } from "./phone-db";
 import { useBandScroll } from "./hooks";
@@ -100,7 +101,8 @@ function watchedGig(list: GigList, me: string, gigId: string | null): GigPlan | 
 }
 
 type Joining = { gig: GigPlan; step: "getting" | "asking" | "failed"; pack: GigPack | null; starting: boolean };
-type Joined = { gig: GigPlan; pack: GigPack; room: RoomLine; session: LiveGig; starting: boolean };
+/** `began` is true on the phone that starts the gig, which has no leader's song to wait for. */
+type Joined = { gig: GigPlan; pack: GigPack; room: RoomLine; session: LiveGig; starting: boolean; began: boolean };
 
 export type Live = {
   /** The account this phone's gig belongs to. */
@@ -130,7 +132,15 @@ export type Live = {
   askUpdate(): boolean;
   /** The Room turned the last Update now down: this phone is not leading now. */
   updateRefused: boolean;
+  /** Members asking to join tonight's lineup. The Room tells only the player leading and the band's admins. */
+  lineupAsks?: LineupAsk[];
+  /**
+   * What the gig's screen waits for before it may show a song: "answer" while the phone does not know yet whether the
+   * gig is live, "song" while it is going back into a live gig and the leader's song has not arrived. Null when it knows.
+   */
+  waitingFor(gigId: string): Waiting | null;
 };
+type Waiting = "answer" | "song";
 
 type Args = {
   me: string | null;
@@ -168,14 +178,18 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
   const [version, changed] = useReducer((n: number) => n + 1, 0);
   const [, setFrame] = useState("");
   const release = useRef<(() => void) | null>(null);
+  /** The server could not say which gigs are live, so nothing waits for it. */
+  const [unanswered, setUnanswered] = useState(false);
+  const admitted = useAdmitted();
   const joinedGig = useRef<string | null>(null);
   joinedGig.current = joined?.gig.gigId ?? null;
 
   useEffect(() => {
     setGigs(null);
+    setUnanswered(false);
     if (!me) return;
     let live = true;
-    const load = () => void use.gigs().then((list) => live && setGigs(list), () => {});
+    const load = () => void use.gigs().then((list) => live && setGigs(list), () => live && setUnanswered(true));
     load();
     const timer = setInterval(load, LIVE_POLL_MS);
     const onShow = () => document.visibilityState === "visible" && load();
@@ -189,7 +203,7 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
       document.removeEventListener("visibilitychange", onShow);
       window.removeEventListener("hashchange", onMove);
     };
-  }, [me, use]);
+  }, [me, use, admitted]);
 
   // A session belongs to the account that joined it: signing out or switching accounts leaves the gig.
   useEffect(() => () => leave(), [me]);
@@ -266,7 +280,7 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
     const session = liveGig({ me, gigId: gig.gigId, room, stun: FREE_STUN, onChange: changed });
     setJoining(null);
     setEnded(null);
-    setJoined({ gig, pack, room, session, starting });
+    setJoined({ gig, pack, room, session, starting, began: starting });
     use.names(gig).then(setNames, () => {});
     if (!watched) onOpen?.(gig);
   }
@@ -327,7 +341,7 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
       stop();
       line?.close();
     };
-  }, [watchKey, me, use]);
+  }, [watchKey, me, use, admitted]);
 
   // The Room's roster reaches only the phones of the player leading now and the band's admins. Asked once on joining and
   // again whenever the line comes back; kept while the line is down, and marked old.
@@ -374,6 +388,19 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
       stopUpdate();
     };
   }, [joined]);
+
+  const [lineupAsks, setLineupAsks] = useState<LineupAsk[]>([]);
+  useEffect(() => {
+    setLineupAsks([]);
+    if (!joined) return;
+    const { room, gig } = joined;
+    return room.listen((message) => {
+      if (message.kind !== "lineup-asks" || message.gigId !== gig.gigId) return;
+      setLineupAsks(asLineupAsks(message.asks));
+      // Whoever asks may be newer to the band than the names this phone read on joining.
+      use.names(gig).then(setNames, () => {});
+    });
+  }, [joined, use]);
 
   // Who leads is the session's, so the copy follows each change it makes, this phone's own take-over too: the Room
   // forwards a change to every gig socket but the one that sent it. The Room's "not leading" answered the lead the ask
@@ -474,6 +501,14 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
       return joined.room.send({ kind: "update-now", gigId: joined.gig.gigId } satisfies UpdateNow);
     },
     updateRefused,
+    lineupAsks,
+    waitingFor(gigId) {
+      if (joined) return joined.gig.gigId === gigId && !joined.began && !state && !session?.view().offLineup ? "song" : null;
+      if (!me || asksClick(personal) || !navigator.onLine || dismissed.includes(gigId) || ended?.gigId === gigId) return null;
+      if (joining) return joining.gig.gigId === gigId && joining.step === "getting" && !joining.starting ? "song" : null;
+      if (gigs === null) return unanswered ? null : "answer";
+      return gigs.some((gig) => gig.gigId === gigId && gig.status === "live") ? "song" : null;
+    },
   };
 }
 
@@ -481,17 +516,40 @@ type GigRoute = Extract<Route, { name: "gig" }>;
 type Following = { pack: GigPack; session: LiveGig };
 type PrefsSink = { current: (patch: Partial<MetronomePrefs>) => void };
 
-/** Where the band is in the set: the song `position` gives at this frame's band time, never a stored index. Only the leader moves it. */
+/** Where the band is in the set: the song `position` gives at this frame's band time, never a stored index, and the leader's latest until this phone has band time. Only the leader moves it. */
 function livePosition({ pack, session }: Following): GigPosition {
   const view = session.view();
   const t = session.bandNow();
-  const key = view.state && t !== null ? positionAt(view.state, t).song.key : null;
+  const key = view.state && (t === null ? latest(view.state.current) : positionAt(view.state, t).song.key);
   return {
     index: Math.max(0, pack.songs.findIndex((song) => song.songId === key)),
     canMove: view.leading && view.state !== null,
     goTo: (next) => pack.songs[next] && session.tap({ kind: "goTo", key: pack.songs[next].songId }),
   };
 }
+
+/** The longest a gig's screen waits with no song on it. Past it the phone's own place in the set shows, so a phone with a poor signal is never left without a chart. */
+const HOLD_SONG_MS: Record<Waiting, number> = { answer: 2_000, song: 10_000 };
+
+function useHold(key: string | null, ms: number): boolean {
+  const [gaveUp, setGaveUp] = useState<string | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    const timer = setTimeout(() => setGaveUp(key), ms);
+    return () => {
+      clearTimeout(timer);
+      setGaveUp(null);
+    };
+  }, [key, ms]);
+  return key !== null && gaveUp !== key;
+}
+
+/** The band's song this phone last showed in a live gig, kept in this page's history entry so a reload finds it. */
+type KeptSong = { me: string | null; gigId: string; songId: string };
+const keptSong = (me: string | null, gigId: string): string | null => {
+  const kept = (window.history?.state as { gigSong?: KeptSong } | null)?.gigSong;
+  return kept?.me === me && kept.gigId === gigId ? kept.songId : null;
+};
 
 /**
  * App's gig for this render: the live gig, and on a gig screen its pack and the band's place in the set, from the live
@@ -514,10 +572,29 @@ export function useGigStage({ me, route, personal, setPersonal, deps }: { me: st
     onOpen: (gig) => (window.location.hash = gigHref(gig.bandId, gig.gigId, 0)),
   });
   const following = live.joined && route?.gigId === live.joined.gig.gigId ? live.joined : null;
-  const pack = following?.pack ?? heldPack;
+  const followed = following?.pack;
+  const started = !!following && following.session.view().state !== null;
+  // A pack fetched before the start says planned, so a gig this phone follows says for itself that it is live.
+  const livePack = useMemo(() => (followed && started ? { ...followed, gig: { ...followed.gig, status: "live" as const } } : followed), [followed, started]);
+  const pack = livePack ?? heldPack;
   const own = useGigPosition(pack?.gig, me, pack?.songs.length ?? 0, route?.index ?? null);
+
+  const playing = following && started ? livePosition(following) : null;
+  const playingId = playing ? following?.pack.songs[playing.index]?.songId : undefined;
+  const gigId = route?.gigId ?? null;
+  useEffect(() => {
+    if (gigId && playingId) window.history?.replaceState({ ...window.history.state, gigSong: { me, gigId, songId: playingId } satisfies KeptSong }, "");
+  }, [me, gigId, route?.index, playingId]);
+
+  // Going back into a live gig, the phone's own place in the set is not the band's: a reload shows the song the band was
+  // last on, and with none known no song at all, until the leader's arrives. The gig view shows no chart, so it only waits for a gig it knows is live.
+  const asked = gigId ? live.waitingFor(gigId) : null;
+  const waiting = asked === "answer" && route?.index === null ? null : asked;
+  const kept = waiting && gigId ? (pack?.songs.findIndex((song) => song.songId === keptSong(me, gigId)) ?? -1) : -1;
+  const hold = useHold(waiting && kept < 0 ? `${gigId}/${waiting}` : null, HOLD_SONG_MS[waiting ?? "song"]);
+  const place = playing ?? (kept >= 0 ? { index: kept, canMove: false, goTo: () => {} } : own);
   const unread = (chats: readonly ChatEntry[] | null | undefined, offStage: number) => (live.joined ? unreadOnStage(chats ?? [], Date.now(), live.joined.gig.bandId) : offStage);
-  return { live, pack, position: following ? livePosition(following) : own, following, sink, unread };
+  return { live, pack: hold ? undefined : pack, position: place, following, sink, unread };
 }
 
 /**
@@ -541,6 +618,18 @@ export function useBandFollow(following: Following | null, sink: PrefsSink, metr
     followBand(click, (perfMs) => session.bandAt((window.performance.timeOrigin + perfMs) as LocalMs) ?? Number.NaN, metronome.prefs.speakerDelayMs, () => {});
     return () => stopMetronome();
   }, [session, clickKey, song?.id, metronome.playing, metronome.prefs.speakerDelayMs]);
+
+  useEffect(() => {
+    if (!session) return;
+    shareBandClick({
+      now: () => session.bandNow(),
+      grid(t) {
+        const steps = session.click();
+        return steps && gridAt(steps, t);
+      },
+    });
+    return () => shareBandClick(null);
+  }, [session]);
 
   const leading = !!view?.leading && state !== null;
   const counting = state !== null && state.click[state.click.length - 1].value !== null;
@@ -648,6 +737,8 @@ export function GigStrip({ strip, sleepy, error = null, on }: { strip: Strip; sl
 /** The strip as App mounts it, with the click question under it the first time and the leader's hand-off for anyone who asked. */
 export function LiveGigStrip({ live }: { live: Live }) {
   const { strip, joined } = live;
+  const asks = live.lineupAsks ?? [];
+  const { screens } = useGigScreens(asks.length > 0);
   if (!strip) return null;
   const view = joined?.session.view();
   const state = view?.state;
@@ -671,6 +762,7 @@ export function LiveGigStrip({ live }: { live: Live }) {
       {joined && live.me ? <CheckInWarning me={live.me} bandId={joined.gig.bandId} gigId={joined.gig.gigId} /> : null}
       {joined && live.me ? <VersionCheck me={live.me} gigId={joined.gig.gigId} names={live.names} ask={live.askUpdate} refused={live.updateRefused} /> : null}
       {joined && live.update ? <UpdatePrompt state={live.update} onUpdate={live.updateNow} onLater={live.notNow} /> : null}
+      {joined && screens ? <screens.LineupAsks bandId={joined.gig.bandId} gigId={joined.gig.gigId} asks={asks} style={{ ...STRIP_STYLE, ...TONE_STYLE.grey, borderRadius: 0 }} button={BUTTON_STYLE} /> : null}
       {live.asking ? (
         <div className="gig-question" role="group" aria-label={CLICK_QUESTION} style={{ ...STRIP_STYLE, ...TONE_STYLE.grey }}>
           <span>{CLICK_QUESTION}</span>

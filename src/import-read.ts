@@ -1,3 +1,4 @@
+import { readPdf } from "./import-pdf";
 import { chordRowOf } from "./song-paste";
 import {
   decodeText,
@@ -440,7 +441,7 @@ export const READERS: Record<ImportKind, Reader | null> = {
   rtf: readRtf,
   docx: readDocx,
   zip: null,
-  pdf: null,
+  pdf: readPdf,
   image: null,
   musicxml: null,
   unknown: null,

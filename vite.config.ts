@@ -24,8 +24,28 @@ const WORKER_BUILD_LINE = 'const BUILD = { version: "dev", files: [] };';
 const PUBLISHED = "build.json";
 /** build.json stays out of the worker's cache: a cached copy would always match the worker that holds it, so a page could never see it is behind. */
 const NOT_PRECACHED = new Set([WORKER, "404.html", PUBLISHED, "_headers"]);
+/** The PDF library and its worker load only when a PDF is picked and are cached then by sw.js, never at install. */
+const LAZY_PDF_ASSET = /^assets\/pdf(?:js|-worker)-[^/]+\.js$/;
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
+const PDF_WORKER_BYTES = readFileSync(join(ROOT, "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"));
+const PDF_WORKER_FILE = `assets/pdf-worker-${createHash("sha256").update(PDF_WORKER_BYTES).digest("hex").slice(0, 8)}.js`;
+
+function shipPdfWorker(): Plugin {
+  return {
+    name: "ship-pdf-worker",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.split("?")[0] !== `/${PDF_WORKER_FILE}`) return next();
+        res.setHeader("content-type", "text/javascript");
+        res.end(PDF_WORKER_BYTES);
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: PDF_WORKER_FILE, source: PDF_WORKER_BYTES });
+    },
+  };
+}
 const BUILD_ENV = "MLS_BUILD_ID";
 const SOURCE_INPUTS = ["src", "public", "data", "index.html", "package-lock.json", "vite.config.ts", "scripts/build-privacy.ts"];
 
@@ -73,7 +93,10 @@ function stampServiceWorker(): Plugin {
     },
     closeBundle() {
       const files = (readdirSync(outDir, { recursive: true }) as string[])
-        .filter((file) => statSync(join(outDir, file)).isFile() && !NOT_PRECACHED.has(file) && !file.endsWith(".woff"))
+        .filter((file) => {
+          const normalized = file.split(sep).join("/");
+          return statSync(join(outDir, file)).isFile() && !NOT_PRECACHED.has(normalized) && !file.endsWith(".woff") && !LAZY_PDF_ASSET.test(normalized);
+        })
         .sort();
       const hash = createHash("sha256");
       for (const file of files) hash.update(`${file}\0`).update(readFileSync(join(outDir, file)));
@@ -88,6 +111,15 @@ function stampServiceWorker(): Plugin {
 
 export default defineConfig({
   base: "./",
-  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
-  plugins: [react(), shipLibrary(), privacyPage(), publishBuildId(), stampServiceWorker()],
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID), __PDF_WORKER__: JSON.stringify(PDF_WORKER_FILE) },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/pdfjs-dist") || id.includes("node_modules\\pdfjs-dist")) return "pdfjs";
+        },
+      },
+    },
+  },
+  plugins: [react(), shipLibrary(), shipPdfWorker(), privacyPage(), publishBuildId(), stampServiceWorker()],
 });

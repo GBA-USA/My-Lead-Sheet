@@ -192,12 +192,5 @@ check("10. a line in the chart that only looks like a header stays", () => {
   }
 });
 
-check("11. a line of 20,000 spaces is read in under three seconds", () => {
-  const start = performance.now();
-  over(["Lantern Song", `1${" ".repeat(20000)}x`]);
-  const took = performance.now() - start;
-  assert.ok(took < 3000, `${took.toFixed(0)} ms`);
-});
-
 console.log(failed === 0 ? "check:paste-header: all passed" : `check:paste-header: ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

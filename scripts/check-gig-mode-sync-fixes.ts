@@ -11,6 +11,9 @@
  * - G  the gig page says what is true while the gig is planned and once it is live.
  * - B  the leader's news clears "isn't answering" and "dropped", though their phone still answers no ping.
  * - L  a member who joins the band mid-gig asks, the leader lets them in with one tap, and only them; everyone else is refused.
+ * - A  the asks on a phone are the asks still waiting that its player may answer, whatever answered one or moved who may.
+ * - H  a phone opening a live gig that hears nothing back still gets a chart, after 2 s with no list of gigs and 10 s with no song.
+ * - C  the gig view's script, when it can't load, is tried a few times ever further apart, then again on a signal or a tap.
  *
  * `GIG_SYNC_SHOTS=<folder>` keeps screenshots; `GIG_SYNC_CASES=D1,L1` runs some cases. A case may use what the one before
  * it left on the phones, so a short list names every case its own needs.
@@ -106,6 +109,9 @@ const mo = await player("Mo Diaz", "modiaz");
 const kit = await player("Kit Lark", "kitlark");
 const ray = await player("Ray Quill", "rayquill");
 const rex = await player("Rex Moon", "rexmoon");
+const sol = await player("Sol Byrd", "solbyrd");
+const ivy = await player("Ivy Tran", "ivytran");
+const ned = await player("Ned Falk", "nedfalk");
 
 const bandId = ok(await ada.call("/api/bands/create", { name: "The Late Shift" }), "Ada makes the band").bandId as string;
 const code = ok(await ada.call("/api/codes", { kind: "band", bandId }), "Ada's invite").code as string;
@@ -126,12 +132,34 @@ const PAGE = `#/gig/${bandId}/${gigId}`;
 /**
  * Runs before the app on every load. `noDirect` keeps the leader's and the member's introductions from leaving, so no
  * direct link can open, as between two phones on networks with no path; `noPongs` loses the leader's answers to this
- * phone's pings while the Room's own messages still arrive. Every song drawn, strip shown and dot flash is written down.
+ * phone's pings while the Room's own messages still arrive. `lineDown` closes the Room's line and lets no new one open.
+ * `noAnswer` holds a server call for ever and `__refuse` fails one, each named by its path. `fastTimers` runs every
+ * timeout of 5 s or more 20 times faster. Every song drawn, strip shown, dot flash and failed script load is written down.
  */
 const HOOKS = `(() => {
   const flag = (name) => { try { return sessionStorage.getItem(name) === "1"; } catch { return false; } };
   const Real = window.WebSocket;
+  const lines = new Set();
+  window.__lineDown = (down) => {
+    sessionStorage.setItem("lineDown", down ? "1" : "0");
+    if (down) for (const line of lines) line.close();
+  };
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const path = new URL(typeof input === "string" ? input : (input.url ?? input), location.href).pathname;
+    if (window.__refuse === path) return Promise.reject(new TypeError("Failed to fetch"));
+    if (flag("noAnswer " + path)) return new Promise(() => {});
+    return realFetch(input, init);
+  };
+  const realTimeout = window.setTimeout.bind(window);
+  window.setTimeout = (run, ms, ...rest) => realTimeout(run, ms >= 5000 && flag("fastTimers") ? ms / 20 : ms, ...rest);
+  window.__loadFails = [];
+  window.addEventListener("vite:preloadError", () => window.__loadFails.push(now()));
   window.WebSocket = class extends Real {
+    constructor(url, ...rest) {
+      super(flag("lineDown") ? "ws://127.0.0.1:9/" : url, ...rest);
+      lines.add(this);
+    }
     send(data) {
       if (flag("noDirect") && String(data).includes('"kind":"intro"')) return;
       note(" > ", data);
@@ -629,6 +657,201 @@ await check("L4 an admin lets a second late member in, one who never asked can't
   for (let i = 0; i < 2; i += 1) ok(await ada.call("/api/bands/gig/admit", { ...gig, userId: ray.userId }), "Ada lets Ray in");
   assert.deepEqual(await lineup(), [ada, lee, mo, kit, ray].map((who) => who.userId));
   ok(await ray.call("/api/bands/gig/pack", gig), "Ray downloads the set");
+});
+
+// ---- the asks on a phone are the asks still waiting -----------------------------------------------------------
+
+const askLine = (who: Player) => `document.querySelector('[data-ask="${who.userId}"]')`;
+const askButton = (who: Player, label: string) => `[...document.querySelectorAll('[data-ask="${who.userId}"] button')].find((b) => b.textContent.trim() === ${js(label)} && !b.disabled)`;
+const asksShown = (phone: Phone, who: Player, what: string) => phone.until(askLine(who), what, 5_000);
+const asksGone = (phone: Phone, who: Player, what: string) => phone.until(`!${askLine(who)}`, what, 5_000);
+const waitingFor = async (who: Player) => ((await opened(who)).asks ?? []).map((ask: Json) => ask.userId) as string[];
+/** The lineup editor's own call, as an admin makes it: the lineup as it is, with one player on it or off it. */
+const setOn = async (who: Player, on: boolean) => {
+  const rest = (await lineup()).filter((id) => id !== who.userId);
+  ok(await ada.call("/api/bands/gig/lineup", { ...gig, lineup: on ? [...rest, who.userId] : rest }), `Ada ${on ? "adds" : "takes off"} ${who.name}`);
+};
+const asks = async (who: Player) => ok(await who.call("/api/bands/gig/ask", gig), `${who.name} asks`);
+/** A press of a hold button on the strip, held past its half second. */
+async function holdOn(phone: Phone, label: string) {
+  await phone.until(phone.button(label), `"${label}"`, 10_000);
+  await phone.evaluate(`${phone.button(label)}.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))`);
+  await pause(700);
+}
+
+await check("A1 Not now hides the ask on that phone and lets no one in", async () => {
+  await setOn(ray, false);
+  await asks(ray);
+  await asksShown(lead, ray, "Ray's ask on the leader's sheet");
+  await lead.tap(askButton(ray, "Not now"), "Not now");
+  await asksGone(lead, ray, "Ray's ask hidden");
+  assert.ok(!(await lineup()).includes(ray.userId), "Ray is not let in");
+  assert.deepEqual(await waitingFor(lee), [ray.userId], "and still waits for an answer");
+});
+
+await check("A2 a Let in that fails says so on its line, and the next tap lets the member in", async () => {
+  ok(await sol.call("/api/bands/join", { code }), "Sol joins the band");
+  await asks(sol);
+  await asksShown(lead, sol, "Sol's ask on the leader's sheet");
+  await lead.evaluate(`void (window.__refuse = "/api/bands/gig/admit")`);
+  try {
+    await lead.tap(askButton(sol, "Let in"), "Let in");
+    await lead.until(`${askLine(sol)}?.querySelector("[role=alert]")?.textContent === "That didn't go through. Try again."`, "the line to say it didn't go through", 5_000);
+    assert.ok(!(await lineup()).includes(sol.userId), "Sol is not on the lineup");
+  } finally {
+    await lead.evaluate(`void (window.__refuse = "")`);
+  }
+  await lead.tap(askButton(sol, "Let in"), "Let in again");
+  await asksGone(lead, sol, "Sol's ask gone");
+  assert.ok((await lineup()).includes(sol.userId), "Sol is on the lineup");
+});
+
+await check("A3 a member let in, then taken off, who asks again is shown again", async () => {
+  await setOn(sol, false);
+  await asks(sol);
+  assert.ok((await waitingFor(lee)).includes(sol.userId), "the server lists Sol for Lee");
+  await asksShown(lead, sol, "Sol's second ask on the leader's sheet");
+  await lead.tap(askButton(sol, "Let in"), "Let in");
+  await asksGone(lead, sol, "Sol's second ask gone");
+});
+
+await check("A4 the ask of a member who leaves the band goes from the leader's sheet", async () => {
+  ok(await ivy.call("/api/bands/join", { code }), "Ivy joins the band");
+  await asks(ivy);
+  await asksShown(lead, ivy, "Ivy's ask on the leader's sheet");
+  ok(await ivy.call("/api/bands/leave", { bandId }), "Ivy leaves the band");
+  await asksGone(lead, ivy, "Ivy's ask gone once Ivy left");
+});
+
+await check("A5 an ask answered in the lineup editor goes from the leader's sheet, and does not come back", async () => {
+  ok(await ned.call("/api/bands/join", { code }), "Ned joins the band");
+  await asks(ned);
+  await asksShown(lead, ned, "Ned's ask on the leader's sheet");
+  await setOn(ned, true);
+  await asksGone(lead, ned, "Ned's ask gone once Ada added Ned");
+  await setOn(ned, false);
+  assert.ok(!(await waitingFor(ada)).includes(ned.userId), "taking Ned off does not bring the answered ask back");
+});
+
+await check("A6 an ask answered while the leader's line is down is gone once the line is back", async () => {
+  await asks(ned);
+  await asksShown(lead, ned, "Ned's ask on the leader's sheet");
+  await lead.evaluate("window.__lineDown(true)");
+  try {
+    ok(await ada.call("/api/bands/gig/admit", { ...gig, userId: ned.userId }), "Ada lets Ned in");
+    await pause(1_000);
+    assert.ok(await lead.evaluate<boolean>(`!!${askLine(ned)}`), "the leader's phone can't know yet");
+  } finally {
+    await lead.evaluate("window.__lineDown(false)");
+  }
+  await lead.until(`!${askLine(ned)}`, "Ned's ask gone after the reconnect", 12_000);
+});
+
+await check("A7 a member made an admin is shown who waits, and no more once they are not one", async () => {
+  await setOn(ned, false);
+  await asks(ned);
+  assert.ok(!(await member.evaluate<boolean>(`!!${askLine(ned)}`)), "Kit, a plain member, is shown nothing");
+  ok(await ada.call("/api/bands/make-admin", { bandId, userId: kit.userId }), "Ada makes Kit an admin");
+  await asksShown(member, ned, "Ned's ask on Kit's sheet");
+  ok(await ada.call("/api/bands/remove-admin", { bandId, userId: kit.userId }), "Ada takes that back");
+  await asksGone(member, ned, "Ned's ask gone from Kit's sheet");
+});
+
+await check("A8 the asks follow the lead: gone from the player who gave it up, there for the player who takes it", async () => {
+  await setOn(ned, false);
+  await asks(ned);
+  await asksShown(lead, ned, "Ned's ask on Lee's sheet");
+  await member.signIn(ada);
+  await member.go(`${PAGE}/0`);
+  await joinGig(member);
+  await asksShown(member, ned, "Ned's ask on Ada's sheet");
+  await holdOn(member, "Hold to take the lead");
+  await waitFor("Ada to lead", 10_000, async () => (await member.strip()) === "leading");
+  await asksGone(lead, ned, "Ned's ask gone from Lee's sheet, who leads no more");
+  await lead.tap(lead.button("Ask to lead"), "Ask to lead");
+  await holdOn(member, "Hold to hand off");
+  await lead.tap(lead.button("Take it"), "Take it");
+  await waitFor("Lee to lead again", 10_000, async () => (await lead.strip()) === "leading");
+  await asksShown(lead, ned, "Ned's ask back on Lee's sheet with no reload");
+  await lead.tap(askButton(ned, "Let in"), "Let in");
+  for (const [phone, who] of [[lead, "Lee"], [member, "Ada"]] as const) await asksGone(phone, ned, `Ned's ask gone from ${who}'s sheet`);
+  assert.ok((await lineup()).includes(ned.userId), "Ned is on the lineup");
+});
+
+// ---- a phone that hears nothing back --------------------------------------------------------------------------
+
+/** Opens the gig fresh on the member's phone, with no song kept, and times the first chart it draws from the load. */
+async function firstChart(ms: number) {
+  await member.site.send("Page.navigate", { url: "about:blank" });
+  await member.load(`${origin}/${PAGE}/0`);
+  const drawn = await waitFor("a chart", ms, async () => (await member.seen()).find((s) => s.song));
+  return Math.round(drawn.at - (await member.evaluate<number>("performance.timeOrigin")));
+}
+
+await check("H1 with the list of live gigs never answered, a chart shows after 2 s", async () => {
+  await member.evaluate(`sessionStorage.setItem("noAnswer /api/bands/gig/live", "1")`);
+  try {
+    const at = await firstChart(9_000);
+    assert.ok(at >= 2_000 && at < 6_000, `the first chart came ${at} ms after the load`);
+    return `first chart ${at} ms after the load`;
+  } finally {
+    await member.evaluate(`sessionStorage.removeItem("noAnswer /api/bands/gig/live")`);
+  }
+});
+
+await check("H2 with the gig live and no word of its song, a chart shows after 10 s", async () => {
+  await member.evaluate("window.__lineDown(true)");
+  try {
+    const at = await firstChart(20_000);
+    assert.ok(at >= 10_000 && at < 15_000, `the first chart came ${at} ms after the load`);
+    return `first chart ${at} ms after the load`;
+  } finally {
+    await member.evaluate("window.__lineDown(false)");
+  }
+});
+
+// ---- the gig view's script ------------------------------------------------------------------------------------
+
+await check("C1 a gig view script that can't load is tried again ever further apart, then stops, and loads once it can", async () => {
+  const net = (method: string, params: object = {}) => member.site.send(`Network.${method}`, params);
+  const block = (urls: string[]) => net("setBlockedURLs", { urls });
+  const fails = () => member.evaluate<number[]>("window.__loadFails");
+  await net("enable");
+  await net("setCacheDisabled", { cacheDisabled: true });
+  await net("setBypassServiceWorker", { bypass: true });
+  await member.evaluate(`sessionStorage.setItem("fastTimers", "1")`);
+  try {
+    await block(["*gig-view-screen*"]);
+    await member.site.send("Page.navigate", { url: "about:blank" });
+    await member.load(`${origin}/${PAGE}/0`);
+    await waitFor("the first failed load", 10_000, async () => (await fails()).length > 0);
+    // 20 times faster, 12 s here are 4 minutes of a gig.
+    await pause(12_000);
+    const first = await fails();
+    assert.ok(first.length >= 3 && first.length <= 8, `${first.length} tries in 4 minutes`);
+    const gaps = first.slice(1).map((at, i) => Math.round((at - first[i]) * 20));
+    assert.ok(gaps[gaps.length - 1] > gaps[0] * 4, `the waits grow: ${js(gaps)} ms`);
+    await pause(4_000);
+    assert.equal((await fails()).length, first.length, "and then the tries stop");
+    for (const [target, event] of [["window", "online"], ["document", "visibilitychange"]]) {
+      const before = (await fails()).length;
+      await member.evaluate(`void ${target}.dispatchEvent(new Event(${js(event)}))`);
+      await waitFor(`a new try on ${event}`, 3_000, async () => (await fails()).length > before);
+      await pause(8_000);
+    }
+    await member.go(PAGE);
+    await member.until(`document.querySelector(".gig-view [role=alert]")`, "the gig page to say it couldn't load", 10_000);
+    await pause(8_000);
+    await block([]);
+    await member.tap(member.button("Try again"), "Try again");
+    await member.until(`document.querySelector(".gig-view .gig-count")`, "the gig page once the script can load", 10_000);
+    return `${first.length} tries, then none, waits ${gaps.map((ms) => Math.round(ms / 1000)).join(", ")} s`;
+  } finally {
+    await block([]);
+    await net("setCacheDisabled", { cacheDisabled: false });
+    await net("setBypassServiceWorker", { bypass: false });
+    await member.evaluate(`sessionStorage.removeItem("fastTimers")`);
+  }
 });
 
 await check("L5 an ask on an ended gig is refused kindly", async () => {

@@ -7,7 +7,7 @@ import { BUILD_ID, reloadOntoPublished } from "./app-build";
 import { CheckInWarning, rosterStore, UpdatePrompt, VersionCheck, type UpdatePromptState } from "./gig-check-in";
 import { asRoster, type UpdateNow } from "./gig-check-in-model";
 import { atPassEnd, downloadPack, packToShow, type GigPack } from "./gig-pack";
-import type { GigList, GigPlan } from "./gig-plan-model";
+import { todayOf, type GigList, type GigPlan } from "./gig-plan-model";
 import { useGigPosition, type GigPosition } from "./gig-position";
 import { latest, position as positionAt } from "./gig-state";
 import { asLineupAsks, useAdmitted, useGigPack, useGigScreens, type LineupAsk } from "./gig-view";
@@ -90,14 +90,11 @@ function bandOnScreen(hash: string): { bandId: string; gigId: string | null } | 
   return null;
 }
 
-const two = (n: number) => String(n).padStart(2, "0");
-const todayHere = (day = new Date()) => `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
-
 /** The gig to watch: the one on screen, or on the band's page the live one, else tonight's, and only one this player is on the lineup of. */
 function watchedGig(list: GigList, me: string, gigId: string | null): GigPlan | null {
   const mine = list.gigs.map((view) => view.gig).filter((gig) => gig.status !== "ended" && gig.lineup.includes(me));
   if (gigId) return mine.find((gig) => gig.gigId === gigId) ?? null;
-  return mine.find((gig) => gig.status === "live") ?? mine.find((gig) => gig.date === todayHere()) ?? null;
+  return mine.find((gig) => gig.status === "live") ?? mine.find((gig) => gig.date === todayOf(new Date())) ?? null;
 }
 
 type Joining = { gig: GigPlan; step: "getting" | "asking" | "failed"; pack: GigPack | null; starting: boolean };
@@ -153,6 +150,13 @@ type Args = {
   onOpen?(gig: GigPlan): void;
   deps?: Partial<LiveDeps>;
 };
+
+let takeIn: ((gig: GigPlan) => void) | null = null;
+/**
+ * Takes this phone into a session that is live, from a sheet anywhere in the page: its leader right after `gig/go-live`,
+ * or a player on its lineup who joins. The server holds the live state from the start, so both follow the same way in.
+ */
+export const requestLive = (gig: GigPlan) => takeIn?.(gig);
 
 /**
  * The live gig for this phone (PLAN.md 8.2): which of its gigs is live, Join gig, the click question once per account,
@@ -299,6 +303,17 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
       setJoining({ gig, step: "failed", pack: null, starting });
     }
   }
+
+  useEffect(() => {
+    takeIn = (gig) => {
+      if (joined?.gig.gigId === gig.gigId) return onOpen?.(gig);
+      leave();
+      void begin(gig, null, false);
+    };
+    return () => {
+      takeIn = null;
+    };
+  });
 
   // Joining without a tap: a player who answered the click question on an earlier gig, with this band's page or the
   // gig's screen open, watches the gig in the room, and follows it the moment it is live, staying on that screen.

@@ -1,10 +1,13 @@
 import { createElement as h, useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { plural, SetlistEditor, type SetlistFields } from "./band-library";
 import { songFromSent, type BandSetlist, type WireBandLibrary } from "./band-library-model";
 import { BandSetlistView, SetlistSongLine } from "./band-setlist-view";
 import { message, unreachable } from "./bands-sheet";
 import { HoldMenu, useHoldMenu } from "./hold-menu";
 import { useEscape } from "./hooks";
+import { lazySheet } from "./lazy-sheet";
+import type { LiveChoiceProps } from "./live-choice";
 import {
   allOnPhone,
   friendKey,
@@ -66,6 +69,50 @@ const WORDS = {
   backToBands: "Back to Bands",
   tryAgain: "Try again",
   opening: (name: string) => `Opening ${name}…`,
+  live: "Live",
+  liveOpening: "Opening Live…",
+  liveNotLoaded: "Go Live with Band couldn't load. Play Solo still works.",
+  solo: "Play Solo",
+  close: "Close",
+};
+
+/** Live on a band setlist, on its row or in its view: Play Solo or Go Live with Band. It loads on its first open. */
+const LiveChoice = lazySheet<LiveChoiceProps>(
+  () => import("./live-choice").then((module) => module.LiveChoice),
+  (props) => h(LiveNote, { ...props, failed: true }),
+  (props) => h(LiveNote, { ...props, failed: false }),
+);
+
+/** Stands where the Live sheet will be while its code is on its way, or once it cannot load. Play Solo needs none of that code. */
+function LiveNote({ onSolo, onClose, failed }: LiveChoiceProps & { failed: boolean }) {
+  const titleId = useId();
+  useEscape(onClose);
+  return createPortal(
+    h(
+      "div",
+      { className: "account-backdrop", onClick: onClose },
+      h(
+        "section",
+        { className: "account-sheet", role: "dialog", "aria-modal": true, "aria-labelledby": titleId, onClick: (event: { stopPropagation(): void }) => event.stopPropagation() },
+        h("h2", { id: titleId, className: "setlists-part-head" }, WORDS.live),
+        h("p", failed ? { className: "account-error", role: "alert" } : { className: "account-note", role: "status" }, failed ? WORDS.liveNotLoaded : WORDS.liveOpening),
+        h(
+          "div",
+          { className: "account-row" },
+          h("button", { type: "button", className: "account-primary", onClick: onSolo }, WORDS.solo),
+          h("button", { type: "button", className: "account-link", onClick: onClose }, WORDS.close),
+        ),
+      ),
+    ),
+    document.body,
+  );
+}
+
+/** The Live sheet for `row`. Its key is the account, so another account on this phone starts with no ticks. */
+const liveChoice = (row: SharedSetlist, userId: string, onClose: () => void) => {
+  const { bandId, setlist } = row;
+  const { setlistId, name } = setlist;
+  return h(LiveChoice, { key: userId, me: userId, bandId, setlistId, name, onSolo: () => openHash(bandLiveHref(bandId, setlistId, 0)), onClose });
 };
 
 /** Who shared a band setlist, as its row says it: "Shared by you · The Band" or "Shared by Sam · The Band". */
@@ -115,7 +162,7 @@ function SharedSetlists({
       songs: row.setlist.songIds.length,
       by: sharedByLine(row, userId),
       marked: isMarked(row, mark),
-      live: bandLiveHref(row.bandId, row.setlist.setlistId, 0),
+      live: row,
     })),
     ...friendsShown.map((setlist) => ({
       key: friendKey(setlist),
@@ -142,7 +189,7 @@ function SharedSetlists({
               "ul",
               { className: "song-list" },
               items.map((item, index) =>
-                h(SharedRow, { key: item.key, item, first: item.marked && !items.slice(0, index).some((other) => other.marked), toMarked, onOpen }),
+                h(SharedRow, { key: item.key, item, userId, first: item.marked && !items.slice(0, index).some((other) => other.marked), toMarked, onOpen }),
               ),
             ),
   );
@@ -153,16 +200,18 @@ const openHash = (hash: string) => {
   window.location.hash = hash;
 };
 
-type SharedItem = { key: string; name: string; songs: number; by: string; marked: boolean; live: string };
+type SharedItem = { key: string; name: string; songs: number; by: string; marked: boolean; live: SharedSetlist | string };
 
 /**
  * One Shared with me row: a tap opens it read-only, and a hold, the menu key or a right-click opens its menu. Shared
- * with you is read-only, so the menu has Live only, as the opened view does.
+ * with you is read-only, so the menu has Live only, as the opened view does. `live` is a band setlist's row, which Live
+ * asks about, or a friend's setlist's address, which it goes to.
  */
-function SharedRow({ item, first, toMarked, onOpen }: { item: SharedItem; first: boolean; toMarked: (row: HTMLButtonElement | null) => void; onOpen: (key: string) => void }) {
+function SharedRow({ item, userId, first, toMarked, onOpen }: { item: SharedItem; userId: string; first: boolean; toMarked: (row: HTMLButtonElement | null) => void; onOpen: (key: string) => void }) {
   const { key, name, songs, by, marked, live } = item;
   const menu = useHoldMenu<HTMLButtonElement>();
   const { setRow } = menu;
+  const [choosing, setChoosing] = useState(false);
   const ref = useCallback(
     (row: HTMLButtonElement | null) => {
       setRow(row);
@@ -201,11 +250,22 @@ function SharedRow({ item, first, toMarked, onOpen }: { item: SharedItem; first:
               label: "Live",
               disabled: songs === 0,
               onPick: () => {
-                menu.dismiss();
-                openHash(live);
+                if (typeof live === "string") {
+                  menu.dismiss();
+                  return openHash(live);
+                }
+                // Focus is back on the row first, so the page keeps its place under the sheet.
+                menu.close();
+                setChoosing(true);
               },
             },
           ],
+        })
+      : null,
+    choosing && typeof live !== "string"
+      ? liveChoice(live, userId, () => {
+          menu.rowNode()?.focus({ preventScroll: true });
+          setChoosing(false);
         })
       : null,
   );
@@ -249,6 +309,8 @@ function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[
   );
 }
 
+const stay = () => {};
+
 /**
  * A band setlist: read-only, its songs read from the phone, Live and Show code. Its sharer gets Edit when no setlist of
  * theirs feeds it (`localId` null, a legacy band setlist); a row their own setlist follows changes under Mine.
@@ -267,7 +329,9 @@ function BandOpen({ row, userId, onBack, onChanged }: { row: SharedSetlist; user
   const [editBaseRev, setEditBaseRev] = useState<number | null>(null);
   /** What this view's last save, or the library read after it, returned: shown until `row` catches up with its rev. */
   const [fresh, setFresh] = useState<BandSetlist | null>(null);
-  useEscape(onBack);
+  /** The Live button, while the sheet it opened shows: Escape is the sheet's then, and focus goes back to the button. */
+  const [liveFrom, setLiveFrom] = useState<HTMLElement | null>(null);
+  useEscape(liveFrom ? stay : onBack);
   const setlist = fresh && fresh.setlistId === row.setlist.setlistId && fresh.rev > row.setlist.rev ? fresh : row.setlist;
   const editable = setlist.sharedBy === userId && setlist.localId === null;
 
@@ -383,6 +447,7 @@ function BandOpen({ row, userId, onBack, onChanged }: { row: SharedSetlist; user
       gig: undefined,
       busy: false,
       onDownload: () => {},
+      onLive: setLiveFrom,
       onBack,
       onEdit: editable
         ? () => {
@@ -395,6 +460,12 @@ function BandOpen({ row, userId, onBack, onChanged }: { row: SharedSetlist; user
       onCodeError: (caught: unknown) => setError(message(caught)),
     }),
     problem,
+    liveFrom
+      ? liveChoice({ ...row, setlist }, userId, () => {
+          liveFrom.focus({ preventScroll: true });
+          setLiveFrom(null);
+        })
+      : null,
     saved ? h("p", { className: "account-note shared-setlist-saved", role: "status" }, saved) : null,
   );
 }

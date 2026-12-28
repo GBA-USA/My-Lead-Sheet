@@ -419,6 +419,8 @@ try {
     try {
       const calls = await site.evaluate<number>("window.__api");
       await app.click("Live", sharedView);
+      await app.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Play Solo")`, "the Live sheet");
+      await app.click("Play Solo");
       await app.until(`location.hash === ${js(`#/live/band/${lowTides.bandId}/${friday.setlistId}/0`)}`, "the band Live hash");
       await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === ${js(TITLES[0])}`, "the first band song");
       assert.equal(await app.text(".live-nav .live-count"), "Friday set · 1/3", "the live bar counts the band setlist");

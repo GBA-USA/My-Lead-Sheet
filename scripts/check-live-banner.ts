@@ -17,7 +17,8 @@ import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts"
 import { openSite } from "./chrome.ts";
 import { BAND_SECTION_NAMES, bandPageReady, bandSectionNames } from "./nav-band.ts";
 
-type Reply = { status: number; body: any };
+/** What the routes this check calls answer with, each its own part. */
+type Reply = { status: number; body: { bandId: string; code: string; songId: string; setlistId: string; gig: { gigId: string }; asks?: unknown[] } };
 type Player = Awaited<ReturnType<typeof passwordPlayer>>;
 
 const root = fileURLToPath(new URL("..", import.meta.url));

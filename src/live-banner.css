@@ -37,7 +37,14 @@
 }
 
 .live-banner .gig-late {
-  justify-content: flex-end;
   padding: 0;
   background: none;
+}
+
+.live-banner .gig-late p {
+  flex: 1 1 16em;
+}
+
+.live-banner button {
+  margin-left: auto;
 }

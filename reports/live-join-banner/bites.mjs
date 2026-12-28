@@ -58,7 +58,7 @@ async function bite(name) {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   const lines = out.split("\n").filter((line) => /^(ok {3}|FAIL )/.test(line));
   const red = lines.filter((line) => line.startsWith("FAIL"));
-  const caught = code === 1 && (target ? red.some((line) => line.startsWith(`FAIL ${target}`)) : red.length > 0) && !red.some((line) => line.startsWith("FAIL setup"));
+  const caught = code === 1 && (target ? red.some((line) => line.startsWith(`FAIL ${target.split(",").at(-1)}`)) : red.length > 0) && !red.some((line) => line.startsWith("FAIL setup"));
   console.log(`${caught ? "bites" : "MISSED"} ${name} | exit=${code} | ${red.length} red of ${lines.length}`);
   for (const line of red) console.log(`      ${line.slice(0, 200)}`);
   if (lines.length === 0) console.log(out.trim().split("\n").slice(-12).join("\n").slice(0, 900));

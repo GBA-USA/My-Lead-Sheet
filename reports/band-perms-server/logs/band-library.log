@@ -1,0 +1,19 @@
+
+> lead-sheets@0.1.0 check:band-library
+> node --experimental-strip-types scripts/check-band-library.ts
+
+ok   only members share, and only after answering Private or Public
+ok   a Private share can be used by every member: read, and kept in the band
+ok   a Private band song has no way out for a member; the person who shared it can still send it on
+ok   a band song can't be copied out to pass it on
+ok   a built-in song every phone has stays each player's own, whoever shared it Private first
+ok   a chart stays its author's to send after a bandmate shares the same chart Private
+ok   a retried share with the same share id makes one band song
+ok   edits check the base rev, and only the sharer edits, not even an admin
+ok   a removed member is out of the band library
+ok   Share a song asks Private or Public, then puts a copy in the band
+ok   band Songs: who shared it, a lock on Private shares, search and sort
+ok   a band song has no Save link and a direct copy-song is 403 band-only
+ok   Share a setlist copies its songs into the band and asks Private or Public
+ok   setlist edits from an old rev are refused and the phone shows the latest
+check:band-library passed

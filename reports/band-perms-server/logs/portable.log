@@ -1,0 +1,5 @@
+
+> lead-sheets@0.1.0 check:portable
+> node --experimental-strip-types scripts/check-portable.ts
+
+check:portable passed: planted fixtures caught, 404 page finds its root, deploy config complete, tree clean

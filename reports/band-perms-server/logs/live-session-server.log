@@ -1,0 +1,18 @@
+
+> lead-sheets@0.1.0 check:live-session-server
+> tsc -p worker && node --experimental-strip-types scripts/check-live-session-server.ts
+
+ok   member-starts: a member who is no admin goes live and leads, whatever role or leader the body names
+ok   lineup-required: no lineup, one without the caller, or one with a non-member is refused, and nobody is added unasked
+ok   start-once: the same gigId twice, or twice at once, gives one row and one answer
+ok   already-live: a second start on that setlist is 409 already-live with the first gigId
+ok   stale-session: a session idle for 8 hours is ended and the new start succeeds
+ok   idle-ends-on-read: a session idle for 8 hours is ended for the band's list, the live poll, an ask, a joining phone and a late change
+ok   admitted-can-lead: a member asks, is let in, and accepts a hand off
+ok   let-in-keeps-taps: a song change made before the leader hears of a let in is kept, and so is the player
+ok   new-leader-ends: after a hand off the new leader lets in and ends, and the old leader hears 403 not-allowed
+ok   roster-to-lineup: a joined lineup player receives the roster, a guest does not, and asks still reach only the leader and the admins
+ok   outsiders-refused: a guest, a removed member, a stranger and a signed-out caller are refused on go-live, ask and admit, with no data
+ok   planned-gig-unchanged: only an admin plans, a plan takes every member and posts its card, and only an admin ends it before it starts
+ok   who-may: letting in and ending, for the admin, the leader now, the leader before, the backup and a player
+check:live-session-server passed

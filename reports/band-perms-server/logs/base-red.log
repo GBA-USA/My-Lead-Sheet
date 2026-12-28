@@ -1,0 +1,26 @@
+
+> lead-sheets@0.1.0 check:band-db-truth
+> tsc -p worker && node --experimental-strip-types scripts/check-band-db-truth.ts
+
+FAIL unit may-change: a setlist by its sharer or the band's creator, a chart by its sharer alone, nobody who is out: worker/room-library.ts exports mayChangeSetlist and mayChangeSong
+FAIL unit keys: whole numbers from -11 to 11 for listed songs are kept, any other value is refused, an unlisted song is dropped: worker/room-library.ts exports keysIn
+FAIL keys-old-room: a room whose table lacks song_keys reads keys as {} and then stores them: an old row has no keys  undefined !== {} 
+FAIL can-edit-flags: the creator, the sharer, an admin, a member and a guest each see the rights the Worker would grant: Terry Bass's flags + actual - expected    { +   danasSong: undefined, +   legacy: undefined, +   own: undefined, +   terrysSong: undefined -   danasSong: false, -   legacy: true, -   own: true, -   terrysSong: true
+FAIL creator-edits-legacy: the creator renames and removes a member's older setlist, an admin and a member get not-yours: Terry renames it ({"error":"not-yours"})  403 !== 200 
+FAIL left-member-row: the creator removes the setlist of a member who left, who can't touch it: Terry may change it + actual - expected  + undefined - true 
+ok   chart-sharer-only: the creator can't edit or remove a member's chart
+ok   removed-member: a removed member may change nothing
+FAIL create-once: the same shareId twice is one setlist, and with no shareId each call makes one: the id comes from the shareId + actual - expected  + 'setlist_sB4rSWuqC4E1izrJ3Zsmfw' - 'setlist_PgCQ9qkkq7S9Y0CwEvYtaQ'            ^ 
+FAIL create-once-other: the same shareId from another caller is refused and changes nothing: Dana's id is hers + actual - expected    [ +   200, +   undefined -   403, -   'not-yours'   ] 
+FAIL create-after-remove: a late retry doesn't bring a removed setlist back: the retry hears it is gone + actual - expected    [ +   200, +   undefined -   404, -   'not-found'   ] 
+FAIL stale-base: an edit from an old rev is 409 changed with the current row: carries the row as it is + actual - expected    [     'Newer',     2, +   undefined, +   undefined -   true, -   { -     song_aCGHmUr78lNk3p2VKkdE7Q: 1 -   }
+FAIL keys-roundtrip: the creator's keys reach a member's library read: the save's reply + actual - expected  + undefined - { -   song_Tyfk38IC0MX3EQrg6fN04w: -3, -   song_aCGHmUr78lNk3p2VKkdE7Q: 2 - } 
+ok   keys-member-refused: a member who is neither sharer nor creator can't set a key
+FAIL keys-kept: an edit with no keys field renames the setlist and keeps its keys: Mike's read + actual - expected    [     'Kept, renamed',     [       'song_Tyfk38IC0MX3EQrg6fN04w',       'song_aCGHmUr78lNk3p2VKkdE7Q'     ], +   undefined -   { -     song_Tyfk38IC0MX3EQrg6fN04w: -3,
+FAIL keys-pruned: a song taken off the list loses its key, and comes back as written: with its key + actual - expected  + undefined - { -   song_aCGHmUr78lNk3p2VKkdE7Q: 2 - } 
+FAIL keys-bad: 12, 1.5 and "2" are bad-request, a key for a song off the list is dropped: an edit with 12 + actual - expected    [ +   200, +   undefined -   400, -   'bad-request'   ] 
+FAIL share-with-keys: a share with keys and a shareId, sent twice, is one row with those keys: the keys, without the one off the list + actual - expected  + undefined - { -   song_Tyfk38IC0MX3EQrg6fN04w: 11, -   song_aCGHmUr78lNk3p2VKkdE7Q: -11 - } 
+FAIL keys-duplicate-chart: when two rows become one chart, the setlist's key follows the row that is shown: the key is on the shown id + actual - expected    [     [       'song_G3Ofnxt3dVj3BMJyqlvZpw',       'song_aCGHmUr78lNk3p2VKkdE7Q'     ], +   undefined -   { -     song_G3Ofnxt3dVj3BMJyqlvZpw: 3 -   }
+     perf library read: median 65.33 ms, p10 61.13, p90 88.38, 306327 chars
+ok   perf: the median of 50 library reads, 30 setlists and 200 songs
+16 failed

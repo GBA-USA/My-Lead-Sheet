@@ -1,0 +1,20 @@
+ok   unit may-change: a setlist by its sharer or the band's creator, a chart by its sharer alone, nobody who is out
+ok   unit keys: whole numbers from -11 to 11 for listed songs are kept, any other value is refused, an unlisted song is dropped
+ok   keys-old-room: a room whose table lacks song_keys reads keys as {} and then stores them
+ok   can-edit-flags: the creator, the sharer, an admin, a member and a guest each see the rights the Worker would grant
+ok   creator-edits-legacy: the creator renames and removes a member's older setlist, an admin and a member get not-yours
+ok   left-member-row: the creator removes the setlist of a member who left, who can't touch it
+ok   chart-sharer-only: the creator can't edit or remove a member's chart
+ok   removed-member: a removed member may change nothing
+ok   create-once: the same shareId twice is one setlist, and with no shareId each call makes one
+ok   create-once-other: the same shareId from another caller is refused and changes nothing
+ok   create-after-remove: a late retry doesn't bring a removed setlist back
+FAIL stale-base: an edit from an old rev is 409 changed with the current row: carries the row as it is + actual - expected    [     'Newer',     2,     true, +   {} -   { -     song_6Xkwo4mJvyJ_2lS17vKOtQ: 1 -   }   ]
+ok   keys-roundtrip: the creator's keys reach a member's library read
+ok   keys-member-refused: a member who is neither sharer nor creator can't set a key
+FAIL keys-kept: an edit with no keys field renames the setlist and keeps its keys: Mike's read + actual - expected    [     'Kept, renamed',     [       'song_3n24izQjtu2OnMMGoQG6oQ',       'song_6Xkwo4mJvyJ_2lS17vKOtQ'     ], +   {} -   { -     song_3n24izQjtu2OnMMGoQG6oQ: -3,
+FAIL keys-pruned: a song taken off the list loses its key, and comes back as written: with its key + actual - expected  + {} - { -   song_6Xkwo4mJvyJ_2lS17vKOtQ: 2 - } 
+ok   keys-bad: 12, 1.5 and "2" are bad-request, a key for a song off the list is dropped
+ok   share-with-keys: a share with keys and a shareId, sent twice, is one row with those keys
+FAIL keys-duplicate-chart: when two rows become one chart, the setlist's key follows the row that is shown: and the key is still there + actual - expected  + {} - { -   song_Zq5UkfysiI9Zd7Ia9wWMwg: 3 - } 
+4 failed

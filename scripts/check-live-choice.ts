@@ -11,8 +11,9 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { GigState, Op } from "../src/gig-state.ts";
 import { startApi } from "./api-session.ts";
+import { passwordKey } from "../src/password.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
-import { openSite } from "./chrome.ts";
+import { openSite, type Site } from "./chrome.ts";
 import { bandPageReady } from "./nav-band.ts";
 
 type Reply = { status: number; body: unknown };
@@ -29,6 +30,7 @@ const today = () => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 };
 const HOUR = 3_600_000;
+const SLOW_MS = 9_000;
 const NO_SIGNAL = "Go Live needs a signal.";
 
 /** ONLY=name,name runs the cases whose names start so, for one case at a time or a mutation. */
@@ -78,11 +80,13 @@ const origin = site.origin.replace("127.0.0.1", "localhost");
 const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 const sockets: WebSocket[] = [];
+let mikeSite: Site | null = null;
 
 try {
   const app = await appPage(site);
   await site.send("Network.enable");
-  // Every /api/ call the page makes, and one trap: `drop` loses a reply that landed, `hang` never answers, `stub` answers for the server.
+  // Every /api/ call the page makes, and one trap: `drop` loses a reply that landed, `hang` never answers, `stub` answers for the server,
+  // `fail` answers once with the status given and the server never hears it, `slow` holds a reply that landed for SLOW_MS.
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `(() => {
       const real = window.fetch.bind(window);
@@ -95,13 +99,15 @@ try {
         if (trap?.path !== path) return real(input, init);
         if (trap.kind !== "stub") window.__trap = null;
         if (trap.kind === "stub") return new Response(JSON.stringify(trap.reply), { status: 200, headers: { "content-type": "application/json" } });
+        if (trap.kind === "slow") { const reply = await real(input, init); await new Promise((done) => setTimeout(done, ${SLOW_MS})); return reply; }
+        if (trap.kind === "fail") return new Response(JSON.stringify({ error: "refused" }), { status: trap.reply, headers: { "content-type": "application/json" } });
         if (trap.kind === "drop") { await real(input, init); throw new TypeError("the reply was lost"); }
         return new Promise((_, fail) => init?.signal?.addEventListener("abort", () => fail(new DOMException("aborted", "AbortError"))));
       };
     })()`,
   });
   const offline = (on: boolean) => site.send("Network.emulateNetworkConditions", { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  const trap = (kind: "drop" | "hang" | "stub" | null, path = "", reply: unknown = null) => site.evaluate(`void (window.__trap = ${kind ? js({ kind, path, reply }) : "null"})`);
+  const trap = (kind: "drop" | "hang" | "stub" | "fail" | "slow" | null, path = "", reply: unknown = null) => site.evaluate(`void (window.__trap = ${kind ? js({ kind, path, reply }) : "null"})`);
   const calls = (path?: string) => site.evaluate<{ path: string; body: { gigId?: string } | null }[]>(`window.__calls${path ? `.filter((c) => c.path === ${js(path)})` : ""}`);
 
   const [terry, mike, dana] = [await passwordPlayer(base, origin, "Terry Bass", "terrybass"), await passwordPlayer(base, origin, "Mike Keys", "mikekeys"), await passwordPlayer(base, origin, "Dana Drums", "danadrums")];
@@ -118,7 +124,7 @@ try {
     const song = { title, artist: "The Low Tides", key: "G", tempo: 100, chordpro: `{title: ${title}}\n[G]Down to the [C]water` };
     songIds.push((await did<{ songId: string }>(terry, "/api/bands/library/share-song", { bandId, song, choice: "public", localId: null }, `Terry shares ${title}`)).songId);
   }
-  const SETS = ["Solo", "Duo", "Drop", "Changed", "Joined", "Asked", "Idle", "Signal", "Close", "Switch"];
+  const SETS = ["Solo", "Duo", "Drop", "Changed", "Joined", "Asked", "Idle", "Friday", "Sunday", "Mikes", "Danas", "Same", "Again", "Stuck", "Next", "Handed", "Slow", "Tapped", "Signal", "Close", "Switch"];
   const sets: Record<string, string> = {};
   for (const name of SETS) sets[name] = (await did<{ setlistId: string }>(terry, "/api/bands/library/share-setlist", { bandId, name, songIds, tags: [], choice: "public", localId: null }, `Terry shares ${name}`)).setlistId;
 
@@ -195,8 +201,8 @@ try {
     await until(() => phone.state !== null, `${who.name} hears the session`);
     return phone;
   };
-  const until = async (seen: () => boolean, what: string, ms = 8000) => {
-    for (const stop = Date.now() + ms; Date.now() < stop; await settle(50)) if (seen()) return;
+  const until = async (seen: () => boolean | Promise<boolean>, what: string, ms = 8000) => {
+    for (const stop = Date.now() + ms; Date.now() < stop; await settle(50)) if (await seen()) return;
     throw new Error(`timed out waiting for ${what}`);
   };
 
@@ -339,6 +345,153 @@ try {
     assert.deepEqual([all.length, all.find((gig) => gig.gigId === old)!.status, fresh.status, fresh.leader], [2, "ended", "live", samId], "the idle one is over and Sam's is live");
     await inSession(fresh.gigId, ["leading"], "Sam leads the new one");
     await end(fresh.gigId);
+  });
+
+  /** Sam goes live on a setlist from the sheet, with `players` ticked, and the sheet closes. */
+  const samGoesLive = async (name: string, players: string[] = []) => {
+    await openPicker(name);
+    for (const who of players) await tick(who);
+    await tap("Go Live");
+    await app.until(`!${SHEET}`, "the sheet to close");
+    return (await sessionsOn(name)).at(-1)!.gigId;
+  };
+  /** Join Live from the sheet of a setlist that is live already. */
+  const joinFromSheet = async (name: string) => {
+    await openLive(name);
+    await tap("Go Live with Band");
+    await step("running");
+    await tap("Join Live");
+  };
+  const statusOf = async (name: string) => (await sessionsOn(name)).map((gig) => gig.status);
+  const endCalls = async () => (await calls("/api/bands/gig/end")).map((call) => call.body!.gigId!);
+  const FOLLOWS = ["syncing", "synced", "waiting", "quiet", "dropped"];
+
+  await check("second-setlist: Sam goes live on Sunday while leading Friday; Friday ends, and Mike's phone says so, not that Sam's phone isn't answering", async () => {
+    // Mike signs in on a real phone of his own, which keeps every strip it shows.
+    const phone = (mikeSite = await openSite(root, "check-live-choice-mike", () => apiBase));
+    const his = await appPage(phone);
+    await phone.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `(() => {
+        window.__strips = [];
+        const note = () => { const key = ${strip}?.dataset.strip; if (key && window.__strips.at(-1) !== key) window.__strips.push(key); };
+        new MutationObserver(note).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-strip"] });
+      })()`,
+    });
+    await phone.send("Page.navigate", { url: `${origin}/#/songs` });
+    await his.until(`document.readyState === "complete" && !!document.querySelector("#root")?.childElementCount`, "Mike's app", 20_000);
+    const post = (path: string, body: object) =>
+      phone.evaluate<Reply>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
+    const { salt } = (await post("/api/auth/password/salt", { handle: mike.handle })).body as { salt: string };
+    assert.equal((await post("/api/auth/password/sign-in", { handle: mike.handle, key: await passwordKey("violet tram 42 lantern", salt) })).status, 200, "Mike signs in");
+    await phone.evaluate(`(window.__old = true, localStorage.setItem("leadSheetsSignedIn", ${js(mike.userId)}), location.reload())`);
+    await his.until(`!window.__old && !!document.querySelector(".shell-header")`, "Mike's app, signed in", 20_000);
+
+    const friday = await samGoesLive("Friday", ["Mike Keys"]);
+    await inSession(friday, ["leading"], "Sam leads Friday");
+    await phone.evaluate(`location.hash = ${js(`#/gig/${bandId}/${friday}/0`)}`);
+    await phone.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+    await his.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`, "Join gig on Mike's phone", 15_000);
+    await his.click("Join gig", strip);
+    await his.until(`!!document.querySelector(".gig-question")`, "the click question on Mike's phone", 15_000);
+    await his.click("Dot only", `document.querySelector(".gig-question")`);
+    await his.until(`["synced", "syncing"].includes(${strip}?.dataset.strip)`, "Mike in Friday", 15_000);
+
+    const before = (await endCalls()).length;
+    const sunday = await samGoesLive("Sunday");
+    await inSession(sunday, ["leading"], "Sam leads Sunday");
+    assert.deepEqual([await statusOf("Friday"), await statusOf("Sunday")], [["ended"], ["live"]], "Friday is over and Sunday is on");
+    const { gigs } = await did<{ gigs: { gig: Session }[] }>(terry, "/api/bands/gig/list", { bandId }, "the band's gigs");
+    assert.deepEqual(gigs.map((view) => view.gig).filter((gig) => gig.status === "live").map((gig) => gig.gigId), [sunday], "the band has Sunday live and nothing else");
+    assert.deepEqual((await endCalls()).slice(before), [friday], "one end, for Friday");
+    await his.until(`${strip}?.dataset.strip === "ended"`, "the end on Mike's phone");
+    // A phone whose leader went away says so within 12 s.
+    await settle(12_000);
+    const strips = await phone.evaluate<string[]>("window.__strips");
+    assert.ok(!strips.includes("quiet") && !strips.includes("dropped"), `Mike never waits on a phone that left: ${js(strips)}`);
+    assert.equal(strips.at(-1), "ended", "and his strip still says it ended");
+    await end(sunday);
+  });
+
+  await check("player-switches: a player who joins another session leaves the first, which goes on", async () => {
+    const [mikes, danas] = [await goLiveAs(mike, "Mikes", [mike.userId, samId]), await goLiveAs(dana, "Danas", [dana.userId, samId])];
+    const before = (await endCalls()).length;
+    await joinFromSheet("Mikes");
+    await inSession(mikes, FOLLOWS, "Sam follows Mike");
+    await joinFromSheet("Danas");
+    await inSession(danas, FOLLOWS, "Sam follows Dana");
+    assert.deepEqual([await statusOf("Mikes"), await statusOf("Danas")], [["live"], ["live"]], "both go on");
+    assert.deepEqual((await endCalls()).slice(before), [], "and Sam's phone ends nothing");
+    for (const gigId of [mikes, danas]) await end(gigId);
+  });
+
+  await check("same-session: the leader opening the session again ends nothing, and neither does a start whose reply is lost until Try again takes Sam in", async () => {
+    const same = await samGoesLive("Same");
+    await inSession(same, ["leading"], "Sam leads");
+    const before = (await endCalls()).length;
+    await joinFromSheet("Same");
+    await inSession(same, ["leading"], "Sam still leads");
+    assert.deepEqual([await statusOf("Same"), (await endCalls()).slice(before)], [["live"], []], "the session goes on");
+
+    await openPicker("Again");
+    await trap("drop", "/api/bands/gig/go-live");
+    await tap("Go Live");
+    await app.until(`!!${SHEET}?.querySelector("[role=alert]")`, "the no-signal words");
+    assert.deepEqual([await statusOf("Same"), (await endCalls()).slice(before), await site.evaluate(`${strip}?.dataset.strip`)], [["live"], [], "leading"], "Sam still leads the first");
+    await tap("Try again");
+    await app.until(`!${SHEET}`, "the sheet to close");
+    const again = await sessionsOn("Again");
+    assert.equal(again.length, 1, "one new session");
+    await inSession(again[0].gigId, ["leading"], "Sam leads the new one");
+    assert.deepEqual([await statusOf("Same"), await statusOf("Again"), (await endCalls()).slice(before)], [["ended"], ["live"], [same]], "and only the first is ended, once");
+    await end(again[0].gigId);
+  });
+
+  await check("end-fails: when the first session can't be ended Sam still leads it and is told; Join Live again ends it, and a lead someone else holds is just left", async () => {
+    const stuck = await samGoesLive("Stuck");
+    await inSession(stuck, ["leading"], "Sam leads");
+    await trap("fail", "/api/bands/gig/end", 503);
+    const next = await samGoesLive("Next");
+    await app.until(`!!${strip}?.querySelector("[role=alert]")`, "the strip to say it didn't work");
+    await settle(500);
+    assert.deepEqual([await site.evaluate(`${strip}?.dataset.strip`), await statusOf("Stuck")], ["leading", ["live"]], "Sam leads the first session still");
+    await joinFromSheet("Next");
+    await inSession(next, ["leading"], "Sam leads the second");
+    assert.deepEqual([await statusOf("Stuck"), await statusOf("Next")], [["ended"], ["live"]], "and the first is over");
+
+    await trap("fail", "/api/bands/gig/end", 403);
+    const handed = await samGoesLive("Handed");
+    await inSession(handed, ["leading"], "Sam goes on into the third");
+    assert.deepEqual([await statusOf("Next"), await statusOf("Handed")], [["live"], ["live"]], "a session Sam may not end goes on");
+    for (const gigId of [next, handed]) await end(gigId);
+  });
+
+  await check("slow-end: Join Live tapped while the first session's end is still unanswered takes Sam in once, and the late answer moves nothing", async () => {
+    const first = await samGoesLive("Slow");
+    await inSession(first, ["leading"], "Sam leads");
+    await trap("slow", "/api/bands/gig/end");
+    const from = Date.now();
+    const second = await samGoesLive("Tapped");
+    const join = `[...document.querySelectorAll('.live-banner [data-live-gig="${second}"] button')].find((b) => b.textContent.trim() === "Join Live" && !b.disabled)`;
+    await until(async () => {
+      await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+      return site.evaluate<boolean>(`!!${join}`);
+    }, "the setlist to offer the second session, with the first ended");
+    assert.deepEqual([await statusOf("Slow"), await site.evaluate(`${strip}?.dataset.strip`)], [["ended"], "ended"], "the first is over, and Sam is not taken into the second yet");
+    await site.evaluate(`${join}.click()`);
+    await inSession(second, ["leading"], "Sam leads the second");
+    assert.ok(Date.now() - from < SLOW_MS, "before the end is answered");
+    await site.evaluate(`(() => {
+      window.__strips = [];
+      const note = () => window.__strips.push(${strip}?.dataset.strip ?? "none");
+      new MutationObserver(note).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-strip"] });
+    })()`);
+    await app.click("Next");
+    const place = `document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Salt Road"`;
+    await app.until(place, "song 2");
+    await settle(from + SLOW_MS + 1500 - Date.now());
+    assert.deepEqual(await site.evaluate<string[]>("[...new Set(window.__strips)]"), ["leading"], "Sam leads all along");
+    assert.equal(await site.evaluate<boolean>(place), true, "and stays on song 2");
+    await end(second);
   });
 
   await check("offline: Go Live says it needs a signal, a wait can be left, and 15 s with no reply gives it back", async () => {
@@ -522,6 +675,7 @@ try {
   console.log(`FAIL setup: ${error instanceof Error ? error.message : String(error)}`);
 } finally {
   for (const ws of sockets) ws.close();
+  await mikeSite?.close();
   await site.close();
   await worker.dispose();
 }

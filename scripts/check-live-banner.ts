@@ -67,9 +67,6 @@ await check("sessions-model: live gigs only, the caller's own first, one setlist
   assert.deepEqual(liveSessions(null, "sam"), []);
 });
 
-const gigState = await build({ entryPoints: [fileURLToPath(new URL("../src/gig-state.ts", import.meta.url))], bundle: true, write: false, format: "esm", platform: "node", logLevel: "silent" });
-const { reduce } = (await import(`data:text/javascript;base64,${Buffer.from(gigState.outputFiles[0].text).toString("base64")}`)) as Pick<typeof import("../src/gig-state.ts"), "reduce">;
-
 let apiBase = "";
 const site = await openSite(root, "check-live-banner", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
@@ -363,10 +360,8 @@ try {
           if (message.state.changedAt === at) return void (clearTimeout(timer), done());
           if (sent) return;
           sent = true;
-          const now = Date.now() as never;
-          const out = reduce(message.state, { kind: "stop", opId: `op-${gigId}`, epoch: message.state.epoch }, { by: mike.userId, now, lead: 0 });
-          const state = out.ok ? out.state : { ...message.state, rev: message.state.rev + 1, recentOps: [`op-${gigId}`] };
-          ws.send(js({ kind: "gig-op", op: { kind: "stop", opId: `op-${gigId}`, epoch: message.state.epoch }, state: { ...state, changedAt: at }, at: now }));
+          const op = { kind: "stop", opId: `op-${gigId}`, epoch: message.state.epoch };
+          ws.send(js({ kind: "gig-op", op, state: { ...message.state, rev: message.state.rev + 1, recentOps: [op.opId], changedAt: at }, at: Date.now() }));
           ws.send(js({ kind: "gig-state", gigId }));
         });
       });

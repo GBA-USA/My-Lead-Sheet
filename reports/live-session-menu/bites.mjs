@@ -48,9 +48,10 @@ const GROUPS = {
   base: [],
   "roster-1": ["no-roster"],
   "roster-2": ["guest-sees-roster"],
-  a: ["asks-leader-only", "new-leader-not-told", "leave-rejoins", "leader-can-leave", "end-is-only-leave", "no-signal-line", "focus-lost"],
-  b: ["old-leader-keeps-asks", "leave-hides-the-gig", "end-fails-silently", "escape-shuts-drawer", "load-never-retried", "menu-too-wide"],
+  a: ["asks-leader-only", "leave-rejoins", "leader-can-leave", "end-is-only-leave", "no-signal-line", "focus-lost"],
+  b: ["old-leader-keeps-asks", "leave-hides-the-gig", "end-fails-silently", "escape-shuts-drawer", "load-never-retried"],
   c: ["end-for-anyone"],
+  d: ["new-leader-not-told", "menu-too-wide"],
 };
 
 async function run(group) {

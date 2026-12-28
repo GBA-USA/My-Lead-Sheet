@@ -451,7 +451,7 @@ try {
             for (let el = menu; el; el = el.parentElement) el.scrollTop = 0;
             return bad;
           })()`);
-          assert.deepEqual(bad, [], `${phone.name}'s menu at ${px} px`);
+          assert.deepEqual(bad, [], `${phone.name}'s menu at ${px} px: ${bad.join(", ")}`);
           for (const theme of SHOTS ? ["stage", "day"] : []) {
             await phone.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
             await pause(150);

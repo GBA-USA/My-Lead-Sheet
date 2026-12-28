@@ -1,3 +1,22 @@
+CHECK=npm run check:gig-mode-sync-fixes
+CLASS=stale-ui
+WHY=The Room now sends the lineup asks and the roster from one function, so a change that updates one can't leave the other old, and cases A3 to A8 and C1 fail at 3e500803 and pass at 66494174.
+
+PR #311 fix round, 2026-12-27.
+Logs are in C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-gig-mode-sync-fixes-fix_20261227-194607/tool-logs/
+"Red" is the new case on the unfixed product code of 3e500803. "Broken" is the new case on a scratch copy with that behaviour broken on purpose.
+
+Finding 1   C1       red     47 tries in 4 minutes          20261227-195209-202807-red-H-C.log
+Finding 2   A4       red                                    20261227-195209-202805-red-A1-A4.log
+            A5 A7 A8 red                                    20261227-195209-202806-red-A5-A8.log
+            A6       red                                    20261227-200234-203219-red-A6.log
+Finding 3   A3       red                                    20261227-195209-202805-red-A1-A4.log
+Finding 4   A1 A2    broken, both fail                      20261227-195615-202972-mut-A1-A2.log
+            H1 H2    broken, both fail                      20261227-195615-202973-mut-H1-H2.log
+After       all 35 cases pass at 66494174                   20261227-201217-203498-whole-alone.log
+
+Below: the rounds before this one.
+
 gig-mode-sync-fixes: fix round, 2026-12-27. CI Deep verify run 52179838806 failed two checks at 81dde6ca.
 Logs are in C:/Users/guard/cooks/runs/My-Lead-Sheet_gig-mode-sync-fixes_20261227-175525/tool-logs/
 

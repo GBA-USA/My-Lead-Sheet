@@ -42,6 +42,7 @@ import { ApiError, api } from "./sign-in-methods";
 import { savePersonal } from "./storage";
 import { FREE_STUN } from "./sync-history";
 import type { Song } from "./types";
+import { read } from "./within";
 
 /** How often a signed-in phone asks whether one of its gigs is live. */
 const LIVE_POLL_MS = 30_000;
@@ -227,8 +228,17 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
     };
   }, [me, use, admitted]);
 
+  /** Counts the ways into a session asked for, so one still ending the last session is dropped by a newer one or by another account. */
+  const taking = useRef(0);
+
   // A session belongs to the account that joined it: signing out or switching accounts leaves the gig.
-  useEffect(() => () => leave(), [me]);
+  useEffect(
+    () => () => {
+      taking.current++;
+      leave();
+    },
+    [me],
+  );
 
   useEffect(() => {
     if (!joined) return;
@@ -324,8 +334,19 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
   }
 
   useEffect(() => {
-    takeIn = (gig) => {
+    takeIn = async (gig) => {
       if (joined?.gig.gigId === gig.gigId) return onOpen?.(gig);
+      const turn = ++taking.current;
+      // A live session this phone leads ends for everyone before the phone goes, or its players would follow nobody.
+      if (joined?.session.view().state?.leader === me) {
+        const { bandId, gigId } = joined.gig;
+        // The band page must not take the phone into the new one by itself while the old one ends.
+        setLeft((ids) => [...ids, gig.gigId]);
+        const failed = await read("/api/bands/gig/end", { bandId, gigId }).then(() => null, (error: ApiError) => error);
+        if (taking.current !== turn) return;
+        // 403 and 404: someone else leads it now, or this phone is out of the band. After any other failure it leads on.
+        if (failed && ![403, 404].includes(failed.status) && joinedGig.current === gigId) return setJoining({ gig, step: "failed", pack: null, starting: false });
+      }
       leave();
       void begin(gig, null, false);
     };

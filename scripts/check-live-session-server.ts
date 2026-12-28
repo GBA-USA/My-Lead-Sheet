@@ -241,13 +241,48 @@ try {
     };
     await idleFor(8 * HOUR - 60_000);
     assert.deepEqual((await goLive(kit, setlistId, ids(kit))).body, { error: "already-live", gigId: old }, "a minute short of 8 hours is still live");
-    await idleFor(8 * HOUR);
     assert.deepEqual(refusal(await goLive(kit, setlistId, ids(mo))), [400, "not-on-lineup"], "a refused start");
     assert.equal((await opened(old)).gig.status, "live", "ends nothing");
+    await idleFor(8 * HOUR);
     const fresh = await started(kit, setlistId, ids(kit));
     assert.equal((await opened(old)).gig.status, "ended", "the idle session is over");
     assert.equal((await opened(fresh)).gig.status, "live", "and the new one is on");
+    leader.send({ kind: "gig-state", gigId: old });
     await leader.stateWhere((state) => state.gigId === old && state.status === "ended", "the end of the idle session");
+  });
+
+  await check("idle-ends-on-read: a session idle for 8 hours is ended for the band's list, the live poll, an ask, a joining phone and a late change", async () => {
+    const setlistId = await newSet("Forgotten set");
+    const gigId = await started(mo, setlistId, ids(mo, kit));
+    const planned = ok(await plan(ada, setlistId), "Ada plans a gig on the same setlist").gig.gigId as string;
+    const leader = await sock(mo, gigId);
+    const idleFor = (ms: number) => tap(leader, { kind: "goTo", key: leader.state.current.at(-1)!.value === songIds[1] ? songIds[2] : songIds[1] }, leader.state, { changedAt: (Date.now() - ms) as never });
+    const listed = async (part: "gigs" | "past") => ok(await kit.call("/api/bands/gig/list", { bandId }), "Kit reads the band's gigs")[part].map((view: Json) => view.gig.gigId);
+    const polled = async () => ok(await kit.call("/api/bands/gig/live", {}), "Kit's phone asks what is live").gigs.find((gig: Json) => gig.gigId === gigId)?.status;
+
+    idleFor(8 * HOUR - 60_000);
+    const early = await sock(kit, gigId);
+    assert.ok(Date.now() - early.state.changedAt > 7 * HOUR, "the room holds the idle state");
+    assert.deepEqual([early.state.status, await polled(), (await listed("gigs")).includes(gigId)], ["live", "live", true], "a minute short of 8 hours it is still on");
+    ok(await gigCall(lee, "ask", gigId), "and Lee may ask to join it");
+
+    // A fresh copy of the leader's phone: the state it sends next is the last one before nobody touched it for 9 hours.
+    const last = idleFor(9 * HOUR);
+    await early.stateWhere((state) => state.changedAt === last.changedAt, "the last change");
+    assert.deepEqual([(await listed("gigs")).includes(gigId), (await listed("past")).includes(gigId)], [false, true], "the band's list has it with the ended gigs");
+    assert.equal(await polled(), "ended", "and so has the live poll");
+    const late = await sock(kit, gigId);
+    assert.deepEqual([late.state.status, late.state.rev], ["ended", last.rev + 1], "a phone that joins it hears it ended, one rev past the last change");
+    assert.deepEqual(m.receive(last, late.state).result, "applied", "which a phone still holding the last change takes");
+    assert.deepEqual(refusal(await gigCall(lee, "ask", gigId)), [409, "gig-ended"], "an ask is refused");
+    assert.deepEqual(refusal(await gigCall(mo, "admit", gigId, { userId: lee.userId })), [409, "gig-ended"], "and so is letting in one that waited");
+    const from = leader.heard.length;
+    tap(leader, { kind: "goTo", key: songIds[0] }, { ...last, changedAt: Date.now() as never });
+    const answer = await leader.hear((message) => message.kind === "gig-refused", "the late change refused", from);
+    assert.equal(answer.refused, "ended", "a change made after it ended does not bring it back");
+    const ended = ok(await gigCall(mo, "end", gigId), "Mo ends it by hand after all");
+    assert.equal(ended.gig.status, "ended", "which changes nothing");
+    assert.equal((await opened(planned)).gig.status, "planned", "the gig only planned there is untouched");
   });
 
   await check("admitted-can-lead: a member asks, is let in, and accepts a hand off", async () => {

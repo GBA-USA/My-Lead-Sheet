@@ -12,6 +12,7 @@ import { addColumns, chatRoom, type Posted } from "./room-chat";
 import { firstName, guestGigsOf, guestOpens, liveGuestGigs, type GuestOpens } from "./room-guest";
 import { bandSongsOnly, collapsedSongIds, isText, MAX_SETLIST_SONGS, songForCaller, storedSong } from "./room-library";
 import { bandIdIn, bandIdsOf, inRoom, roomOf, type RoomStore } from "./room-members";
+import { gigRelay } from "./room-relay";
 import { hmacKey } from "./session";
 
 const GIG_ID = /^gig_[A-Za-z0-9_-]{22}$/;
@@ -101,15 +102,17 @@ const liveOf = (row: Lead): GigState | null => (row.state ? (JSON.parse(row.stat
 
 /**
  * The live state the leader's phone sends is the gig's truth once it exists (PLAN.md 7.10), so the row's status follows
- * it: planned turns live once a state is held, and live turns ended when the state ends. The Room writes this the first
- * time it reads the gig after the state changed, so every read, the lineup check on a socket included, sees one status.
+ * it: planned turns live once a state is held, and live turns ended when the state ends or nobody has touched it for 8
+ * hours, which ends the state too, so a phone that joins late hears the end. The Room writes this the first time it
+ * reads the gig after that, so every read, the lineup check on a socket included, sees one status.
  */
 function settled(sql: SqlStorage, row: GigRow, now = Date.now()): GigRow {
   const live = row && liveOf(row);
   if (!live || row.status === "ended") return row;
-  if (live.status === "ended") {
+  if (position(live, now as BandMs).ended) {
+    const idle = gigRelay.end(sql, row.gig_id);
     sql.exec(`UPDATE gigs SET status = 'ended', ended_at = ? WHERE gig_id = ?`, now, row.gig_id);
-    return { ...row, status: "ended", ended_at: now };
+    return { ...row, status: "ended", ended_at: now, state: idle ? JSON.stringify(idle.state) : row.state };
   }
   if (row.status === "live") return row;
   sql.exec(`UPDATE gigs SET status = 'live', started_at = ? WHERE gig_id = ?`, now, row.gig_id);

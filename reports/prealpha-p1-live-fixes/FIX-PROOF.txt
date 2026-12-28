@@ -1,0 +1,15 @@
+CHECK=check:live-choice
+CLASS=fix
+WHY=A leader who joined or started a second live session just left the first one, so its players followed nobody.
+
+Base fa3f892e source, this branch's check | exit=1 | second-setlist, same-session, end-fails, slow-end fail; player-switches is a guard | final-base-choice.log
+Branch, three rounds in two halves | exit=0 | r1 to r3, -choice-new.log and -choice-old.log
+
+CHECK=check:live-banner
+WHY=The room kept a session live until somebody ended it, so one idle for 8 hours was offered for good.
+Base | exit=1 | idle-not-offered, idle-while-shown fail; nearly-idle is a guard | final-base-banner.log
+Branch, three runs | exit=0 | r1-banner.log to r3-banner.log
+
+CHECK=check:live-session-server
+Base | exit=1 | idle-ends-on-read fails | final-base-server.log
+Branch, three runs | exit=0 | r1-server.log to r3-server.log

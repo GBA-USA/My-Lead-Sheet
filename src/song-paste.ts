@@ -49,10 +49,14 @@ const EXTENSIONS = /^(?:(?:sus|add|b|#)\d+)*$/;
 
 /** The chart's spelling of a pasted chord token, or null when the token is no chord. */
 export function storedChord(token: string): string | null {
+  if (!/^[(A-GNn]/.test(token)) return null;
   if (/^(?:N\.?C\.?|N\/C)$/i.test(token)) return "N.C.";
   const parts = token
     .replace(/\*+$/, "")
     .replace(/^\((.+)\)$/, "$1")
+    .replace(/[∆△]/g, "Δ")
+    .replace(/Ø/g, "ø")
+    .replace(/º/g, "°")
     .match(/^([A-G][#b]?)(.*?)(\/[A-G][#b]?)?$/);
   if (!parts) return null;
   const [, root, rest, bass = ""] = parts;
@@ -64,34 +68,114 @@ export function storedChord(token: string): string | null {
   return known(root + rest.replace(/[()]/g, "") + bass);
 }
 
-const BRACKET = /\[([^\]\s]+)\]/g;
-const TOKEN = /\([^)]*\)|\S+/g;
-const SEPARATOR = /^[-–—~>.,/|:]+$/;
+/** Something in brackets, and one space after it. */
+const BRACKET = /\[([^[\]]+)\]( ?)/g;
+/** A bracket is one token when nothing touches it on the right: the A of [G]A is sung. */
+const TOKEN = /\([^)]*\)|\[[^[\]]*\](?!\S)|\S+/g;
+/** The same for a bar row, where a bar line needs no space around it. */
+const BAR_TOKEN = /\([^)|]*\)|\[[^[\]]*\]|[^\s|]+|\|/g;
+const SEPARATOR = /^[-–—~>.,/|:%…]+$/;
+/** What a bar row holds besides chords and separators: a time signature, and the ? a lost … leaves. */
+const BAR_MARK = /^(?:\?+|\d{1,2}\/\d{1,2})$/;
 const REPEAT = /^\(?(?:x\s*(\d+)|(\d+)\s*x)\)?$/i;
+
+/** The chords of a text that holds nothing but chords and the marks of a bar row, or null. */
+function chordsIn(text: string): string[] | null {
+  const chords: string[] = [];
+  for (const token of text.match(/[^\s|]+/g) ?? []) {
+    const name = storedChord(token);
+    if (name) chords.push(name);
+    else if (!SEPARATOR.test(token) && !BAR_MARK.test(token)) return null;
+  }
+  return chords;
+}
+
+/** The chords of a bracket such as [G], [|A], [Csus2|…] or [G | D], none for a lone bar line, and null for a name or words. */
+function boxOf(inside: string): string[] | null {
+  const chords = chordsIn(inside);
+  return chords && (chords.length > 0 || inside.includes("|")) ? chords : null;
+}
+const boxIn = (token: string) => token.match(/^\[([^[\]]*)\]$/)?.[1];
+/** Whether a chord or a bar line stands outside the brackets of a line. An A there may be the word, so it says nothing. */
+const playsOutside = (tokens: string[]) => tokens.some((token) => token !== "A" && boxIn(token) === undefined && (token.includes("|") || storedChord(token) !== null));
+
+/** A line of chords and bar lines as one bar row, brackets gone, or null. A row such as G | D, with no bracket and no time signature before it, is a chord row. */
+function barRowOf(line: string): string | null {
+  if (!line.includes("|")) return null;
+  const text = line.trim();
+  const tokens = text.match(BAR_TOKEN)!;
+  const boxed = tokens.some((token) => boxIn(token) !== undefined);
+  if (!text.startsWith("|")) {
+    // With one bar line, 4/4 | G is a line of facts above a chart.
+    const timed = BAR_MARK.test(tokens[0]) && tokens.filter((token) => token === "|").length > 1;
+    if (boxed ? tokens.includes("A") && !playsOutside(tokens) : !timed) return null;
+    const held = tokens.map((token) => (REPEAT.test(token) ? [] : boxIn(token) === undefined ? chordsIn(token) : boxOf(boxIn(token)!)));
+    if (held.includes(null) || (!boxed && held.flat().length === 0)) return null;
+  }
+  if (!boxed) return text.startsWith("|") ? line : `| ${text}`;
+  const row = text
+    .replace(BRACKET, (whole, inside: string) => (boxOf(inside) ? ` ${inside} ` : whole))
+    .replace(/:?\|+:?/g, " $& ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return row.startsWith("|") ? row : `| ${row}`;
+}
 
 type ChordRow = { chords: PlacedChord[]; notes: string[] };
 
-/** A line where every token is a chord or a row mark, with at least one chord. A mark such as (x2) becomes a note. */
+/**
+ * A line where every token is a chord or a row mark, with at least one chord. A mark such as (x2) becomes a note.
+ * Chords in brackets count beside bare ones. A line with every chord in brackets keeps them there.
+ */
 export function chordRowOf(line: string): ChordRow | null {
   const chords: PlacedChord[] = [];
   const notes: string[] = [];
+  let boxed = false;
   for (const match of line.matchAll(TOKEN)) {
     const token = match[0];
+    const inside = boxIn(token);
+    const box = inside === undefined ? null : boxOf(inside);
     const name = storedChord(token);
     const repeat = token.match(REPEAT);
-    if (name) chords.push({ name, at: match.index });
+    if (box) {
+      boxed = true;
+      chords.push(...box.map((each) => ({ name: each, at: match.index })));
+    } else if (name) chords.push({ name, at: match.index });
     else if (repeat) notes.push(`x${repeat[1] ?? repeat[2]}`);
     else if (SEPARATOR.test(token)) continue;
     else if (/^\(.+\)$/.test(token)) notes.push(token.slice(1, -1).trim());
     else return null;
   }
+  if (boxed && !playsOutside(line.match(TOKEN)!)) return null;
   return chords.length > 0 ? { chords, notes } : null;
 }
 
-/** A chord row over its words. Two chords with no room between them inside a word go into the words, so the editor warns about that line. */
+/** The chords typed after the end of a line of words, three spaces or more past them, each at its own column. */
+function pastEnd(line: string): { lyric: string; row: ChordRow } | null {
+  let end = line.length;
+  let from = end;
+  let lyric = "";
+  // From the right, piece by piece, so a long line is read once. A mark such as (x2) goes with the chord before it.
+  for (const gap of [...line.matchAll(/(?<=\S)\s{3,}(?=\S)/g)].reverse()) {
+    const start = gap.index + gap[0].length;
+    const piece = line.slice(start, end);
+    if (chordRowOf(piece)) {
+      from = start;
+      lyric = line.slice(0, gap.index);
+    } else if (!SEPARATOR.test(piece) && !/^\(.+\)$/.test(piece) && !REPEAT.test(piece)) break;
+    end = gap.index;
+  }
+  const row = lyric ? chordRowOf(line.slice(from)) : null;
+  return row && { lyric, row: { ...row, chords: row.chords.map(({ name, at }) => ({ name, at: from + at })) } };
+}
+
+/**
+ * A chord row over its words. Two chords with no room between them inside a word go into the words, so the editor warns
+ * about that line. So do the chords over a sung A, which alone on a line would read as a chord.
+ */
 function pairLines(chords: PlacedChord[], lyric: string): string[] {
   const { line, warning } = placeChords(chords, lyric);
-  return warning ? [chords.reduceRight((text, { name, at }) => `${text.padEnd(at).slice(0, at)}[${name}]${text.slice(at)}`, lyric)] : [line.chords, line.lyrics];
+  return warning || storedChord(lyric.trim()) ? [chords.reduceRight((text, { name, at }) => `${text.padEnd(at).slice(0, at)}[${name}]${text.slice(at)}`, lyric)] : [line.chords, line.lyrics];
 }
 
 type Heading = { name: string; note?: string; rest: string };
@@ -104,20 +188,20 @@ function sectionName(text: string): { name: string; note?: string } | null {
   return { name: name.replace(/:$/, ""), note: repeat ? `x${repeat[2] ?? repeat[3]}` : undefined };
 }
 
-/** [Verse 1], Verse 1:, (Bridge), chorus, Chorus x2, and a heading with its chords after it: Intro: G D Em C. */
+/** [Verse 1], Verse 1:, (Bridge), chorus, Chorus x2, and a heading with its chords after it: Intro: G D Em C, or Intro and a wide gap. */
 function headingOf(text: string): Heading | null {
   const line = text.trim();
   const boxed = line.match(/^\[([^\]]+)\]\s*(.*)$/);
-  if (boxed && !storedChord(boxed[1].trim())) {
+  if (boxed && !boxOf(boxed[1])) {
     const named = sectionName(boxed[1]);
     return { name: named?.name ?? boxed[1].trim(), note: named?.note, rest: boxed[2] };
   }
   const round = line.match(/^\(([^)]+)\)$/);
   const named = sectionName(round ? round[1] : line);
   if (named) return { ...named, rest: "" };
-  const colon = line.match(/^([^:]{1,30}):\s*(.+)$/);
-  const before = colon && sectionName(colon[1]);
-  if (before && (chordRowOf(colon[2]) || colon[2].startsWith("|"))) return { ...before, rest: colon[2] };
+  const split = line.match(/^([^:]{1,30}):\s*(.+)$/) ?? line.match(/^(\S.{0,29}?)\s{3,}(.+)$/);
+  const before = split && sectionName(split[1]);
+  if (before && (chordRowOf(split[2]) || barRowOf(split[2]))) return { ...before, rest: split[2] };
   return null;
 }
 
@@ -169,7 +253,7 @@ type Read =
   | { kind: "counted"; what: LeftOut["what"] }
   | { kind: "heading"; heading: Heading; made: boolean }
   | { kind: "chords"; row: ChordRow }
-  | { kind: "bars" }
+  | { kind: "bars"; row: string }
   | { kind: "bracket" }
   | { kind: "note"; text: string }
   | { kind: "end" }
@@ -217,15 +301,17 @@ function readLine(line: string, found: Found, state: { tab: boolean }): Read {
   }
   if (TAB_LINE.test(text) && text.includes("--")) return { kind: "counted", what: "tab lines" };
   if (DIVIDER.test(text)) return { kind: "gone" };
-  if (text.startsWith("|")) return { kind: "bars" };
-  if ([...text.matchAll(BRACKET)].some((match) => storedChord(match[1]))) return { kind: "bracket" };
-  if (SITE_LINES.some((pattern) => pattern.test(text))) return { kind: "site" };
+  const bars = barRowOf(line);
+  if (bars) return { kind: "bars", row: bars };
   const heading = headingOf(text);
+  if (heading && barRowOf(heading.rest)) return { kind: "heading", heading, made: true };
+  const row = chordRowOf(line);
+  if ([...text.matchAll(BRACKET)].some((match) => boxOf(match[1]))) return row ? { kind: "chords", row } : { kind: "bracket" };
+  if (SITE_LINES.some((pattern) => pattern.test(text))) return { kind: "site" };
   // A heading the chart already reads keeps its whole name, BRIDGE (x2) included, and only takes the library's style.
   const already = heading && !heading.rest ? headingRead(line) : null;
   if (already) return { kind: "heading", heading: { name: already, rest: "" }, made: false };
   if (heading) return { kind: "heading", heading, made: true };
-  const row = chordRowOf(line);
   return row ? { kind: "chords", row } : { kind: "text" };
 }
 
@@ -241,7 +327,14 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
     return name ? sound(name) : null;
   };
   const bars = (text: string) => text.replace(/[^\s|]+/g, (token) => chord(token) ?? token);
-  const brackets = (text: string) => text.replace(BRACKET, (whole, token: string) => (chord(token) ? `[${chord(token)}]` : whole));
+  const brackets = (text: string) =>
+    text.replace(BRACKET, (whole, inside: string, space: string, at: number) => {
+      const chords = boxOf(inside);
+      if (!chords) return whole;
+      // A lone bar line goes, with one of the two spaces around it.
+      if (chords.length === 0) return /\S$/.test(text.slice(0, at)) ? space : "";
+      return chords.map((name) => `[${sound(name).trim()}]`).join("") + space;
+    });
   const leftOut = new Map<LeftOut["what"], number>();
   const count = (what: LeftOut["what"]) => leftOut.set(what, (leftOut.get(what) ?? 0) + 1);
   const first = firstSection(reads);
@@ -282,6 +375,12 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
       changed = true;
     } else if (read.kind === "note") out.push(`Note: ${read.text}`);
     else if (read.kind === "text") {
+      const past = PLAYED.test(part) ? null : pastEnd(line);
+      if (past) {
+        row(past.row, past.lyric);
+        changed = true;
+        continue;
+      }
       // A line the chart reads as a heading starts its own part; in a played part, words are an instruction.
       const own = headingRead(line);
       if (own) {
@@ -290,8 +389,12 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
       } else if (PLAYED.test(part)) instructed = true;
       out.push(!own && PLAYED.test(part) && !/^\s*(?:note|bars):/i.test(line) ? `Note: ${line.trim()}` : line);
     }
-    else if (read.kind === "bars") out.push(bars(line));
-    else if (read.kind === "bracket") out.push(brackets(line));
+    else if (read.kind === "bars") out.push(bars(read.row));
+    else if (read.kind === "bracket") {
+      const past = pastEnd(line);
+      out.push(brackets(past ? line.slice(0, past.row.chords[0].at) + past.row.chords.map(({ name }) => `[${name}]`).join(" ") : line));
+      out.push(...(past?.row.notes ?? []).map((note) => `Note: ${note}`));
+    }
     else if (read.kind === "heading") {
       const { heading } = read;
       part = heading.name;
@@ -309,14 +412,19 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
       if (heading.note) out.push(`Note: ${heading.note}`);
       const rest = heading.rest.trim();
       const chords = chordRowOf(rest);
-      if (rest.startsWith("|")) out.push(bars(rest));
+      const barRow = barRowOf(rest);
+      if (barRow) out.push(bars(barRow));
       else if (chords) row(chords);
       else if (rest) out.push(rest);
       if (read.made || name !== heading.name) changed = true;
       continue;
     } else if (read.kind === "chords") {
-      const below = reads[i + 1]?.kind === "text" ? lines[i + 1] : undefined;
-      row(read.row, below);
+      // An A alone under a row of chords is the word, but nobody sings an intro.
+      const sungA = lines[i + 1]?.trim() === "A" && read.row.chords.length > 1 && !PLAYED.test(part);
+      const below = reads[i + 1]?.kind === "text" || sungA ? lines[i + 1] : undefined;
+      const past = below === undefined ? null : pastEnd(below);
+      if (past) row({ chords: [...read.row.chords, ...past.row.chords].sort((a, b) => a.at - b.at), notes: [...read.row.notes, ...past.row.notes] }, past.lyric);
+      else row(read.row, below);
       if (below !== undefined) i += 1;
       const written = out.slice(start).map((each) => each.trimEnd());
       const source = [line, ...(below === undefined ? [] : [below])].map((each) => each.trimEnd());

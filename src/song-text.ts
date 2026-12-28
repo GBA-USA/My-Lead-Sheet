@@ -44,7 +44,9 @@ function read(raw: string): Read {
   const boxed = trimmed.match(/^\[([^\]]+)\]$/);
   if (boxed && !CHORD.test(boxed[1])) return { kind: "heading", text: boxed[1].trim(), raw: text };
   if ([...text.matchAll(BRACKET)].some((match) => CHORD.test(match[1]))) return { kind: "bracket", text };
-  if ((/[A-Z]/.test(trimmed) && !/[a-z]/.test(trimmed)) || trimmed.endsWith(":") || SECTION_WORD.test(trimmed)) {
+  // A bracket that never closes is a slip in a line of words, such as [G RAIN, and no name.
+  const unclosed = /\[[^\]]*$/.test(trimmed);
+  if (!unclosed && ((/[A-Z]/.test(trimmed) && !/[a-z]/.test(trimmed)) || trimmed.endsWith(":") || SECTION_WORD.test(trimmed))) {
     return { kind: "heading", text: trimmed.replace(/:$/, "").trim(), raw: text };
   }
   return { kind: "lyric", text };

@@ -14,5 +14,5 @@
     "[8 M]",
     "(16 bars)"
   ],
-  "red": ["sections", "chords", "brackets", "junk"]
+  "red": ["sections", "junk"]
 }

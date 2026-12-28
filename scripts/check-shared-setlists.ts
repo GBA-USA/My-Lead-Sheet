@@ -540,6 +540,8 @@ try {
     assert.equal(view.hash, "#/setlists", "the view stays on the Setlists tab");
 
     await app.click("Live", `document.querySelector(".shared-setlist-open")`);
+    await app.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Play Solo")`, "the Live sheet");
+    await app.click("Play Solo");
     await app.until(`location.hash === ${js(`#/live/band/${tidesId}/${baySetId}/0`)} && document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Harbor Fog"`, "Live on Harbor Fog", 15000);
     await reloadAt(`#/live/band/${tidesId}/${baySetId}/0`);
     await app.until(`document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Harbor Fog"`, "Live on Harbor Fog after a reload", 15000);
@@ -672,6 +674,8 @@ try {
       await app.until(openView, "the Bay Set view with no server");
       assert.deepEqual(await app.texts(".shared-setlist-open .band-setlist-songs .band-library-name"), ["Harbor Fog", "Pier Lights"], "its songs are on the phone");
       await app.click("Live", `document.querySelector(".shared-setlist-open")`);
+      await app.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Play Solo")`, "the Live sheet");
+      await app.click("Play Solo");
       await app.until(`document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Harbor Fog"`, "Live on Harbor Fog with no server", 15000);
     } finally {
       await startServer();

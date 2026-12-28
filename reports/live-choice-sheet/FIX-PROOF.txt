@@ -1,0 +1,22 @@
+CHECK=check:live-choice
+CLASS=feature
+WHY=New sheet. The script does not exist at the base a6a10f71, so npm exits 1 there with "Missing script". Run against the base's src with reports/live-choice-sheet/bites.mjs, the check exits 1 with 13 of 15 cases red by name. The two green ones are friend-setlist-unchanged, which pins today's behavior, and "no page errors". At 584a5f53 it exits 0, 3 runs in a row through npm.
+
+Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_live-choice-sheet_20261228-033239\tool-logs\ (head-row1 to head-row3, bites-final, and the last "bites" log before it)
+
+BITES (one edit each, node reports/live-choice-sheet/bites.mjs a6a10f71). Each runs only its own case, and that case goes red.
+asks-on-open | exit=1 | red: solo-no-request
+ticks-everyone | exit=1 | red: go-live-starts and only-ticked
+starter-can-untick | exit=1 | red: picker-model
+new-id-each-try | exit=1 | red: retry-one-session
+same-id-new-lineup | exit=1 | red: retry-changed-lineup
+never-running | exit=1 | red: already-live
+no-way-past-idle | exit=1 | red: idle-session
+start-never-gives-up | exit=1 | red: offline
+back-keeps-waiting | exit=1 | red: offline
+escape-closes-view | exit=1 | red: escape
+focus-lost | exit=1 | red: escape
+friend-gets-sheet | exit=1 | red: friend-setlist-unchanged
+ticks-outlive-account | exit=1 | red: account-switch
+note-solo-dead | exit=1 | red: sheet-not-loaded
+The first 13 ran at 430e49c4 plus the bites.mjs fix. note-solo-dead and the base ran at dd0f4652. After that, src changed by one line of padding in live-choice.css.

@@ -1,4 +1,5 @@
 import { displayChordLine, parseChord, pitchClass } from "./music";
+import { bareArtist, creditOf, cutFacts, keyOf, merged, readHeader, runsOn, titleLine, titleOf, type Credit, type Key } from "./paste-header";
 import { headingLine, isChord, isSectionWord, KEY_ROOTS, ownSong, parseSheet, placeChords, untab, type PlacedChord, type SongFacts } from "./song-text";
 import type { ChartSection, KeyMode, Song } from "./types";
 
@@ -133,22 +134,6 @@ const headingRead = (line: string) => {
   return more.length === 0 && only?.lines.length === 0 ? only.heading : null;
 };
 
-type Key = { keyRoot: string; keyMode: KeyMode };
-
-/** A key named in a header, or null when the root is no note. */
-function keyOf(root: string, mode: string | undefined): Key | null {
-  const note = root[0].toUpperCase() + root.slice(1).toLowerCase();
-  if (!/^[A-G][#b]?$/.test(note)) return null;
-  return { keyRoot: KEY_ROOTS[pitchClass(note)], keyMode: /^m(?!aj)/i.test(mode ?? "") ? "minor" : "major" };
-}
-
-const HEADER = {
-  key: /^key\s*(?:[:=-]|\s+of)?\s*([A-Ga-g][#b]?)\s*(m|min|minor|maj|major)?\.?$/i,
-  tempo: /^(?:(?:tempo|bpm)\s*[:=-]?\s*(\d{2,3})\s*(?:bpm)?|(\d{2,3})\s*bpm)$/i,
-  capo: /^capo\s*(?:[:=-]|\s+on)?\s*(?:fret\s*)?(\d{1,2})(?:st|nd|rd|th)?(?:\s*fret)?$/i,
-  noCapo: /^(?:no capo|capo\s*[:=-]?\s*(?:none|no|off|0))$/i,
-  time: /^(?:time(?:\s*signature)?|meter)\s*[:=-]?\s*(\d{1,2}\/\d{1,2})$/i,
-};
 /** What a chord page prints around a chart: a rating, a sign-in prompt, a credit, a button. Matched by shape, never by a site's name. */
 const SITE_LINES = [
   /^\d(?:[.,]\d+)?\s*\/\s*5\b/,
@@ -159,10 +144,6 @@ const SITE_LINES = [
   /^(?:last\s+(?:edit(?:ed)?|updated?)|author|contributors?)\b/i,
   /^(?:advertisement|sponsored|print|share|embed|transpose|autoscroll|report (?:bad )?(?:tab|chords|this)|rate this(?: tab| song)?|download (?:pdf|tab))$/i,
 ];
-/** The title line a chord page prints: "Paper Boats chords", "Paper Boats Chords by The Made Up Band". */
-const TITLE_LINE = /^(.+?)\s+(?:(?:guitar|ukulele|uke|bass|piano)\s+)?(?:chords?|tabs?|chord chart|lyrics)(?:\s+\(.*\))?(?:\s+(?:by|[-–—])\s+(.+))?$/i;
-/** The artist line under it: "The Made Up Band", "by The Made Up Band" or "Artist: The Made Up Band". */
-const ARTIST_LINE = /^(?:by\s+|artist\s*:\s*)?([^:]+?)$/i;
 /** The parts a band plays and nobody sings, where a line of words is an instruction to the player. */
 const PLAYED = /^(?:intro|solo|interlude|instrumental|riff|break)\b/i;
 /** A rule a page draws under a heading or between parts. A line of underscores is a blank to fill in, so it stays. */
@@ -195,7 +176,8 @@ type Read =
   | { kind: "site" }
   | { kind: "text" };
 
-type Found = { facts: SongFacts; headerKey?: Key };
+/** `credit` is a title or artist that a line of facts names. A ChordPro one is in `facts`, so it wins. */
+type Found = { facts: SongFacts; headerKey?: Key; credit: Credit };
 
 /** What one cleaned line is, with any fact it holds put in `found`. Tab mode runs from {start_of_tab} to {end_of_tab}. */
 function readLine(line: string, found: Found, state: { tab: boolean }): Read {
@@ -226,16 +208,13 @@ function readLine(line: string, found: Found, state: { tab: boolean }): Read {
   }
   if (state.tab) return text ? { kind: "counted", what: "tab lines" } : { kind: "blank" };
   if (text === "") return { kind: "blank" };
-  const named = text.match(HEADER.key);
-  const key = named && keyOf(named[1], named[2]);
-  const tempo = text.match(HEADER.tempo);
-  const capo = text.match(HEADER.capo);
-  const time = text.match(HEADER.time);
-  if (key) found.headerKey = key;
-  else if (tempo) found.facts.tempo = Number(tempo[1] ?? tempo[2]);
-  else if (capo && Number(capo[1]) >= 1 && Number(capo[1]) <= 11) found.facts.capo = Number(capo[1]);
-  else if (time) found.facts.timeSignature = time[1];
-  if (key || tempo || capo || time || HEADER.noCapo.test(text)) return { kind: "gone" };
+  const header = readHeader(text);
+  if (header) {
+    Object.assign(found.facts, header.play);
+    found.headerKey = header.key ?? found.headerKey;
+    found.credit = { ...header.credit, ...found.credit };
+    return { kind: "gone" };
+  }
   if (TAB_LINE.test(text) && text.includes("--")) return { kind: "counted", what: "tab lines" };
   if (DIVIDER.test(text)) return { kind: "gone" };
   if (text.startsWith("|")) return { kind: "bars" };
@@ -352,39 +331,28 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
 /** The first line that starts the chart: a heading, a chord row, a bar line or a line with chords in brackets. */
 const firstSection = (reads: Read[]) => reads.findIndex((read) => ["heading", "chords", "bars", "bracket"].includes(read.kind));
 
-/** A title written out above a chart: "Title: Harbor Lights". */
-const NAMED_TITLE = /^title\s*:\s*(.+)$/i;
 /**
- * Words written as a title: each long word starts with a capital or a digit, with no colon and no comma or full stop
- * at the end. A sung line runs in lower case or on into the next line, so it is none.
+ * The title and artist printed above a chart, in the lines the chart leaves out, and any fact at the end of such a
+ * line. A labeled artist comes first, then the title line's own, then a bare line under the title, then the writer. A
+ * chord row or a section label starts the chart, so it is never one of these lines. A ChordPro title or artist wins.
  */
-const titleCased = (text: string) => !/[:]/.test(text) && !/[,;.]$/.test(text) && /^[\p{Lu}\d]/u.test(text) && text.split(/\s+/).every((word) => word.length <= 3 || /^[\p{Lu}\d("'“‘]/u.test(word));
-/** A title on a line of its own: a few words written as a title. */
-const titleShaped = (text: string) => text.split(/\s+/).length <= 8 && titleCased(text);
-/** A line `headerFacts` can take the title from: a chord page's "X Chords by Y", a "Title:" line, or a title's shape. */
-const titleLine = (text: string) => TITLE_LINE.test(text) || NAMED_TITLE.test(text) || titleShaped(text);
-
-/**
- * The title and artist printed above a chart, in the lines the chart leaves out. A chord page's "X Chords by Y" comes
- * first; else a "Title:" line; else the first line of words, when it is written as a title, of any length, whatever is
- * under it: a blank line, more words, or the chart itself (DataMuse C7). A chord row or a section label starts the
- * chart, so it is never that line. A ChordPro title or artist wins.
- */
-function headerFacts(lines: string[], reads: Read[], found: Found) {
-  const texts = lines.flatMap((line, i) => (reads[i].kind === "text" ? [line.trim()] : []));
-  const at = texts.findIndex((text) => TITLE_LINE.test(text));
-  if (at < 0) {
-    const named = texts.map((text) => text.match(NAMED_TITLE)?.[1].trim()).find(Boolean);
-    const own = texts[0] ?? "";
-    const title = named ?? (titleCased(own) ? own : undefined);
-    if (title) found.facts.title ??= title;
-    return;
-  }
-  const [, title, by] = texts[at].match(TITLE_LINE)!;
-  const next = texts[at + 1]?.match(ARTIST_LINE)?.[1].trim();
-  const artist = by ?? (next && next.split(/\s+/).length <= 6 && !/[.!?,;]$/.test(next) ? next : undefined);
-  found.facts.title ??= title.trim();
-  if (artist) found.facts.artist ??= artist.trim();
+function headerFacts(lines: string[], reads: Read[], first: number, found: Found) {
+  const above = lines.slice(0, first).flatMap((line, at) => (reads[at].kind === "text" ? [{ at, ...cutFacts(line) }] : []));
+  const { key, play, credit } = merged([{ credit: found.credit }, ...above.flatMap(({ words, facts }) => [{ credit: creditOf(words) ?? {} }, facts])]);
+  found.facts = { ...play, ...found.facts };
+  found.headerKey ??= key;
+  const top = titleOf(above.map(({ words }) => words), credit.title);
+  if (top) found.facts.title ??= top.title;
+  const under = (): string | null => {
+    const title = top?.at === undefined ? undefined : above[top.at];
+    const next = top?.at === undefined ? undefined : above[top.at + 1];
+    if (!top || !title || !next || lines.slice(title.at + 1, next.at).some((line) => line.trim() !== "")) return null;
+    if (reads[next.at + 1].kind === "text" && runsOn(lines[next.at + 1].trim())) return null;
+    const onChart = reads[first].kind !== "heading" && !reads.slice(next.at, first).some((read) => read.kind === "gone");
+    return bareArtist(next.words, top.title, lines.slice(first).join("\n"), onChart);
+  };
+  const artist = credit.artist ?? top?.artist ?? under() ?? credit.writer;
+  if (artist) found.facts.artist ??= artist;
 }
 
 /** What a line is to `rejoin`. A lone chord is a chord row of one chord at the line's start. */
@@ -461,7 +429,7 @@ function labels(lines: string[]): string[] {
  * stanza. Anything else stays as pasted.
  */
 function rejoin(lines: string[]): string[] {
-  const scratch: Found = { facts: {} };
+  const scratch: Found = { facts: {}, credit: {} };
   const state = { tab: false };
   const reads = lines.map((line) => readLine(line, scratch, state));
   const cells: Cell[] = reads.map((read) => {
@@ -743,11 +711,11 @@ export function readPaste(text: string, view: CapoView = CAPO_VIEW): Pasted {
     .map(untab);
   const page = pageCopy(cleaned);
   const lines = page ?? rejoin(labels(cleaned));
-  const found: Found = { facts: {} };
+  const found: Found = { facts: {}, credit: {} };
   const state = { tab: false };
   const reads = lines.map((line) => readLine(line, found, state));
   const first = firstSection(reads);
-  if (first > 0) headerFacts(lines.slice(0, first), reads, found);
+  if (first > 0) headerFacts(lines, reads, first, found);
   const shapes = write(lines, reads, 0, { keyRoot: "C", keyMode: "major" });
   const capo = found.facts.capo ?? 0;
   const fromChords = keyFromChords(parseSheet(tidy(shapes.out)).sections);

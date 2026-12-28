@@ -508,6 +508,8 @@ try {
     await site.evaluate(`document.querySelector('.shared-setlist-row[data-name="Friday set"]').click()`);
     await app.until(`!!document.querySelector(".shared-setlist-open .band-setlist-view")`, "the band setlist view");
     await app.click("Live", `document.querySelector(".shared-setlist-open .band-setlist-view")`);
+    await app.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Play Solo")`, "the Live sheet");
+    await app.click("Play Solo");
     await app.until(`location.hash === ${js(`#/live/band/${bandId}/${terrySets[0].setlistId}/0`)} && document.querySelector(".sheet .sheet-name")?.textContent === "Tide Song 1"`, "the band Live song", 15000);
     await steady("band Live");
   });

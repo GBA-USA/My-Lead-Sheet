@@ -223,6 +223,8 @@ try {
     assert.ok(buttons.includes("Live") && buttons.includes("Back"), `Live and Back shown (${js(buttons)})`);
     assert.ok(!buttons.includes("Edit"), `non-sharer member gets no Edit (${js(buttons)})`);
     await app.click("Live", `${page(tides.bandId)}.querySelector(".shared-setlist-open")`);
+    await app.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Play Solo")`, "the Live sheet");
+    await app.click("Play Solo");
     await app.until(`location.hash === ${js(`#/live/band/${tides.bandId}/${zebraSet}/0`)}`, "band Live hash", 15000);
     await app.until(`document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Harbor Lights"`, "first song opens in Live", 15000);
     await leaveScreen(site);

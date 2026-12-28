@@ -1,0 +1,3 @@
+Row for `cooks/EDGE-CASES.md`, which this cook may not write. EC-264 is the highest id in the table and in the pending row files on this laptop on 2026-12-28. Check again before pasting.
+
+| EC-265 | A list polled every 15 s still calls a session live for up to 15 s after it ended, so anything drawn from it offers a way into a session that is over, just after the player saw it end. Hide it from the moment the phone hears the end until a newer list arrives. An ask sent in that gap is refused `gig-ended`, and must read the list again, not show an error. | live-join-banner, the Join Live banner. | check:live-banner `ended-clears` and `ask-too-late`. | any cook that draws a live session from a polled gig list |

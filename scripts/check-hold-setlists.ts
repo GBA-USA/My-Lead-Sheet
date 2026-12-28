@@ -585,6 +585,8 @@ try {
       }
       await openMenu(sharedRow("Terry Set"), "Terry Set", "mouse");
       await pick("Live");
+      await until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Play Solo")`, "the Live sheet");
+      await app.click("Play Solo");
       await until(`location.hash === ${js(`#/live/band/${terryBand}/${terrySet}/0`)}`, "Live from Shared with me");
     } finally {
       await tidy();

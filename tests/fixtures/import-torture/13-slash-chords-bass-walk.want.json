@@ -1,0 +1,16 @@
+{
+  "title": "Walking Down",
+  "artist": "The Low Notes",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 12,
+  "absent": [
+    "Walking Down",
+    "by The Low Notes"
+  ],
+  "red": ["artist"]
+}

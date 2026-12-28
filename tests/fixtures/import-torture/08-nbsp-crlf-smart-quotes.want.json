@@ -1,0 +1,15 @@
+{
+  "title": "Don’t Look Back",
+  "artist": "The Wayfarers",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 9,
+  "absent": [
+    "Don’t Look Back — The Wayfarers"
+  ],
+  "red": ["title", "artist"]
+}

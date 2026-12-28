@@ -1,0 +1,16 @@
+{
+  "title": "Winter Song",
+  "artist": "",
+  "key": "Bb minor",
+  "bpm": 92,
+  "time": "6/8",
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 8,
+  "absent": [
+    "Winter Song",
+    "Key: Bbm | BPM: 92 | 6/8"
+  ],
+  "red": ["bpm", "time"]
+}

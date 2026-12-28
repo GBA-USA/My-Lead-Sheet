@@ -1,0 +1,16 @@
+{
+  "title": "Two Roads",
+  "artist": "Clara June",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 10,
+  "absent": [
+    "Two Roads",
+    "by Clara June"
+  ],
+  "red": ["artist", "sections"]
+}

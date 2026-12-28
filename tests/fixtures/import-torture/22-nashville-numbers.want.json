@@ -1,0 +1,17 @@
+{
+  "title": "Nashville Skyline",
+  "artist": "The Session Players",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 0,
+  "absent": [
+    "Nashville Skyline",
+    "by The Session Players",
+    "Key: G"
+  ],
+  "red": ["artist"]
+}

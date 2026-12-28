@@ -1,0 +1,18 @@
+{
+  "title": "The Ballad of County Road Nine",
+  "artist": "The Long Haulers",
+  "key": "E major",
+  "bpm": 104,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["INTRO", "VERSE 1", "CHORUS 1", "VERSE 2", "CHORUS 2", "VERSE 3", "CHORUS 3", "VERSE 4", "CHORUS 4", "VERSE 5", "CHORUS 5", "VERSE 6", "CHORUS 6", "VERSE 7", "CHORUS 7", "VERSE 8", "CHORUS 8", "VERSE 9", "CHORUS 9", "VERSE 10", "CHORUS 10", "VERSE 11", "CHORUS 11", "VERSE 12", "CHORUS 12", "OUTRO"],
+  "chords": 105,
+  "absent": [
+    "The Ballad of County Road Nine",
+    "by The Long Haulers",
+    "Key: E",
+    "Tempo: 104"
+  ],
+  "red": ["artist"]
+}

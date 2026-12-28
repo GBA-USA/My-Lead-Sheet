@@ -1,0 +1,16 @@
+{
+  "title": "Lonely Highway",
+  "artist": "The Drifters",
+  "key": "E minor",
+  "bpm": 76,
+  "time": null,
+  "capo": null,
+  "lengthSec": 252,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 8,
+  "absent": [
+    "Lonely Highway - The Drifters",
+    "In 'Em' | 76 BPM | Duration: 4:12"
+  ],
+  "red": ["title", "artist", "bpm", "lengthSec"]
+}

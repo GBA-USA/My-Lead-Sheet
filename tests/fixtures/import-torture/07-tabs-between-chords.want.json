@@ -1,0 +1,16 @@
+{
+  "title": "Old Pine Box",
+  "artist": "Eli Turner",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 9,
+  "absent": [
+    "Old Pine Box",
+    "by Eli Turner"
+  ],
+  "red": ["artist"]
+}

@@ -1,0 +1,20 @@
+{
+  "title": "Come Alive",
+  "artist": "Laura Simmons",
+  "key": "D major",
+  "bpm": 88,
+  "time": "2/4",
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["INTRO", "VERSE 1", "PRE-CHORUS", "CHORUS", "POST-CHORUS", "VAMP", "ENDING"],
+  "chords": 21,
+  "absent": [
+    "Come Alive",
+    "Laura Simmons",
+    "CCLI Song No. 7099887",
+    "Key - D",
+    "Tempo - 88",
+    "Time Signature - 2/4"
+  ],
+  "red": ["artist", "sections", "chords"]
+}

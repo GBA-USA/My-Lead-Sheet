@@ -1,0 +1,16 @@
+{
+  "title": "Morning Train",
+  "artist": "Eli Turner",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["Verse 1", "Verse 2", "Verse 3"],
+  "chords": 12,
+  "absent": [
+    "Morning Train",
+    "by Eli Turner"
+  ],
+  "red": ["artist"]
+}

@@ -1,0 +1,17 @@
+{
+  "title": "Shadow Dance",
+  "artist": "The Night Owls",
+  "key": "A minor",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 8,
+  "absent": [
+    "Shadow Dance",
+    "by The Night Owls",
+    "Key: Am"
+  ],
+  "red": ["artist"]
+}

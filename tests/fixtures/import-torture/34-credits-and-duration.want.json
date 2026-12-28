@@ -1,0 +1,18 @@
+{
+  "title": "Tennessee Waltz",
+  "artist": "Redd Stewart and Pee Wee King",
+  "key": "C major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": 225,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 6,
+  "absent": [
+    "Tennessee Waltz",
+    "Words & Music by Redd Stewart and Pee Wee King",
+    "Duration: 3:45",
+    "Key: C"
+  ],
+  "red": ["artist", "lengthSec"]
+}

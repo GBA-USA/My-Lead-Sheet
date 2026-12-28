@@ -1,0 +1,16 @@
+{
+  "title": "Alley Cats",
+  "artist": "The Alley Cats",
+  "key": "D major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 16,
+  "absent": [
+    "Alley Cats",
+    "by The Alley Cats"
+  ],
+  "red": ["artist", "sections"]
+}

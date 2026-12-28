@@ -1,0 +1,18 @@
+{
+  "title": "Kitchen Window",
+  "artist": "Nora Blake",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 8,
+  "absent": [
+    "Kitchen Window",
+    "Artist: Nora Blake",
+    "D Em",
+    "D G"
+  ],
+  "red": ["artist", "sections", "junk"]
+}

@@ -1,0 +1,16 @@
+{
+  "title": "Letter From Home",
+  "artist": "June Avery",
+  "key": "D major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 6,
+  "absent": [
+    "Letter From Home",
+    "by June Avery"
+  ],
+  "red": ["artist"]
+}

@@ -1,0 +1,16 @@
+{
+  "title": "Blue Velvet Evening",
+  "artist": "The Trio",
+  "key": "Bb major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "BRIDGE"],
+  "chords": 11,
+  "absent": [
+    "Blue Velvet Evening",
+    "by The Trio"
+  ],
+  "red": ["artist", "sections", "chords"]
+}

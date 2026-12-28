@@ -1,0 +1,16 @@
+{
+  "title": "Amazing Day",
+  "artist": "Clara June",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "VERSE 2"],
+  "chords": 8,
+  "absent": [
+    "Amazing Day",
+    "by Clara June"
+  ],
+  "red": ["artist", "sections", "chords", "brackets"]
+}

@@ -1,5 +1,7 @@
 import type { SongContent } from "../src/band-library-model";
+import type { BandMs } from "../src/band-time";
 import { DETAIL_LIMITS, FIRST_GIG_DATE, gigLine, KIND_WORDS, lastGigDate, type GigDetails, type GigKind, type GigList, type GigPlan, type GigStatus, type GigView, type PackReceipt } from "../src/gig-plan-model";
+import { position, startGig, type GigState } from "../src/gig-state";
 import { CHOICE_WORDS, type RouteChoice } from "../src/routes";
 import { randomBytes, toBase64Url, utf8 } from "./bytes";
 import { liveCode } from "./codes";
@@ -93,8 +95,9 @@ const MAY: Record<Change, (caller: Caller) => boolean> = {
   songs: ({ admin }) => admin,
 };
 
-type LiveState = { status: "live" | "ended"; leader: string; backup: string | null };
-const liveOf = (row: GigRow): LiveState | null => (row.state ? (JSON.parse(row.state) as LiveState) : null);
+/** The part of a gig's row that says who leads it. */
+type Lead = Pick<GigRow, "leader" | "backup" | "status" | "state">;
+const liveOf = (row: Lead): GigState | null => (row.state ? (JSON.parse(row.state) as GigState) : null);
 
 /**
  * The live state the leader's phone sends is the gig's truth once it exists (PLAN.md 7.10), so the row's status follows
@@ -118,6 +121,8 @@ const settleLive = (sql: SqlStorage) => sql.exec<GigRow>(`SELECT * FROM gigs WHE
 const lineupOf = (row: GigRow): string[] => JSON.parse(row.lineup);
 const songsOf = (row: GigRow): string[] => JSON.parse(row.song_order);
 const activeIds = (sql: SqlStorage) => new Set(sql.exec<{ user_id: string }>(`SELECT user_id FROM members WHERE state = 'active'`).toArray().map((row) => row.user_id));
+/** The band's admins in the order the members list shows them, so the first is the one a leader's phone names too. */
+const adminIds = (sql: SqlStorage) => sql.exec<{ user_id: string }>(`SELECT user_id FROM members WHERE state = 'active' AND role = 'admin' ORDER BY display_name COLLATE NOCASE, user_id`).toArray().map((row) => row.user_id);
 const isAdmin = (sql: SqlStorage, userId: string) => sql.exec(`SELECT 1 FROM members WHERE user_id = ? AND state = 'active' AND role = 'admin'`, userId).toArray().length > 0;
 
 /** The lineup by first name only, which is all a guest is shown of the band's members (PLAN.md 7.14). */
@@ -128,7 +133,20 @@ function firstNames(sql: SqlStorage, row: GigRow): Record<string, string> {
 }
 
 /** Who leads the gig now: the live state's leader once it is live, the planned leader before. Only the room's introductions read it; every plan keeps the planned pair. */
-const leadingNow = (row: GigRow) => (row.status === "live" ? liveOf(row)?.leader : null) ?? row.leader;
+const leadingNow = (row: Lead) => (row.status === "live" ? liveOf(row)?.leader : null) ?? row.leader;
+
+/** Whoever leads now, or an admin, lets a member in. */
+export const mayAdmit = (row: Lead, admin: boolean, userId: string) => admin || leadingNow(row) === userId;
+
+/**
+ * An admin ends any gig. Once it is live so may whoever leads it now, or its backup now: the live state's pair, kept
+ * after the end so ending again answers the same. A gig ended before it had a live state has only the planned pair.
+ */
+export function mayEnd(row: Lead, admin: boolean, userId: string): boolean {
+  if (admin || row.status === "planned") return admin;
+  const { leader, backup } = liveOf(row) ?? row;
+  return leader === userId || backup === userId;
+}
 
 const planOf = (row: GigRow, bandId: string): GigPlan => ({
   gigId: row.gig_id,
@@ -197,10 +215,8 @@ function asksOf(sql: SqlStorage, row: GigRow): LineupAsk[] {
   });
 }
 
-const mayAdmit = (sql: SqlStorage, row: GigRow, userId: string) => leadingNow(row) === userId || isAdmin(sql, userId);
-
 /** Who is waiting, as `userId` may see it: whoever may let them in sees every ask, and anyone else only their own. */
-const asksFor = (sql: SqlStorage, row: GigRow, userId: string) => asksOf(sql, row).filter((ask) => ask.userId === userId || mayAdmit(sql, row, userId));
+const asksFor = (sql: SqlStorage, row: GigRow, userId: string) => asksOf(sql, row).filter((ask) => ask.userId === userId || mayAdmit(row, isAdmin(sql, userId), userId));
 
 /** A gig's read names who is waiting only while someone is, so every other gig reads as it does after a change. */
 const withAsks = (view: GigView, asks: LineupAsk[]): GigView & { asks?: LineupAsk[] } => (asks.length > 0 ? { ...view, asks } : view);
@@ -263,6 +279,42 @@ async function gigSecret(sessionSecret: string | undefined, bandId: string, gigI
 
 export type GigFields = { gigId: string; setlistId: string; name: string; date: string; lineup: string[] | null; leader: string | null; backup: string | null; route: RouteChoice } & GigDetails;
 
+/** What a member's phone sends to go live from a setlist. The lineup is only who they ticked, themselves included. */
+export type LiveFields = Pick<GigFields, "gigId" | "setlistId" | "date"> & { lineup: string[] };
+/** The session, with the idle ones it replaced, or the session already live on that setlist. */
+export type WentLive = { view: GigView; ended: string[] } | { alreadyLive: string };
+
+const NO_DETAILS: GigDetails = { kind: "gig", startTime: null, callTime: null, venue: null, address: null, notes: null };
+
+type NewGig = Omit<GigFields, "lineup" | "leader"> & { lineup: string[]; leader: string; songIds: string[]; state: GigState | null; startedAt: number | null };
+
+/** A new row: planned with no live state, or live from its first moment with one. */
+function insertGig(sql: SqlStorage, gig: NewGig) {
+  sql.exec(
+    `INSERT INTO gigs (gig_id, setlist_id, name, date, song_order, lineup, leader, backup, route, epoch, rev, state, status, started_at, ended_at, secret_rev,
+       kind, start_time, call_time, venue, address, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?)`,
+    gig.gigId,
+    gig.setlistId,
+    gig.name,
+    gig.date,
+    JSON.stringify(gig.songIds),
+    JSON.stringify(gig.lineup),
+    gig.leader,
+    gig.backup,
+    gig.route,
+    gig.state && JSON.stringify(gig.state),
+    gig.state ? "live" : "planned",
+    gig.startedAt,
+    gig.kind,
+    gig.startTime,
+    gig.callTime,
+    gig.venue,
+    gig.address,
+    gig.notes,
+  );
+}
+
 /** Every user id here is trusted: only the Directory calls these, after it has checked the session. */
 export const gigRoom = {
   /**
@@ -286,27 +338,40 @@ export const gigRoom = {
     const lineup = checkedLineup(band.sql, fields.lineup ?? [...activeIds(band.sql)], leader);
     const backup = checkedBackup(fields.backup, lineup, leader);
     const songIds = collapsedSongIds(band.sql, JSON.parse(setlist.song_ids) as string[]);
-    band.sql.exec(
-      `INSERT INTO gigs (gig_id, setlist_id, name, date, song_order, lineup, leader, backup, route, epoch, rev, state, status, started_at, ended_at, secret_rev,
-         kind, start_time, call_time, venue, address, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, NULL, 'planned', NULL, NULL, 1, ?, ?, ?, ?, ?, ?)`,
-      fields.gigId,
-      fields.setlistId,
-      fields.name,
-      fields.date,
-      JSON.stringify(songIds),
-      JSON.stringify(lineup),
-      leader,
-      backup,
-      fields.route,
-      fields.kind,
-      fields.startTime,
-      fields.callTime,
-      fields.venue,
-      fields.address,
-      fields.notes,
-    );
+    insertGig(band.sql, { ...fields, lineup, leader, backup, songIds, state: null, startedAt: null });
     return { view: viewOf(band, gigRow(band.sql, fields.gigId)), posted: chatRoom.post(band, planner, fields.gigId, text, now, card) };
+  },
+
+  /**
+   * Any member goes live from a band setlist and leads the lineup they chose, with no plan and no chat card. The live
+   * state is written with the row, so the session is live before any phone opens a socket. The same `gigId` again
+   * returns the gig already made. A setlist has one live session: a second start is told which. One the phones already
+   * read as over, idle for 8 hours, is ended here instead. Every refusal comes before anything is written.
+   */
+  goLive(band: RoomStore, userId: string, fields: LiveFields, now: number): WentLive {
+    const { sql } = band;
+    const { meta } = inRoom(sql, userId);
+    const made = gigRow(sql, fields.gigId);
+    if (made) return { view: viewOf(band, made), ended: [] };
+    requireNotPastDate(fields.date, now);
+    const setlist = sql.exec<{ name: string; song_ids: string }>(`SELECT name, song_ids FROM band_setlists WHERE setlist_id = ?`, fields.setlistId).toArray()[0];
+    if (!setlist) throw refused("not-found");
+    const active = activeIds(sql);
+    const lineup = [...new Set(fields.lineup)];
+    if (!lineup.includes(userId) || lineup.some((id) => !active.has(id))) throw refused("not-on-lineup");
+    const order = collapsedSongIds(sql, JSON.parse(setlist.song_ids) as string[]);
+    if (order.length === 0) throw refused("not-a-band-song");
+    const at = now as BandMs;
+    const live = sql.exec<GigRow>(`SELECT * FROM gigs WHERE setlist_id = ? AND state IS NOT NULL AND status != 'ended'`, fields.setlistId).toArray().map((row) => settled(sql, row, now)).filter((row) => row.status === "live");
+    const running = live.find((row) => !position(liveOf(row)!, at).ended);
+    if (running) return { alreadyLive: running.gig_id };
+    for (const row of live) sql.exec(`UPDATE gigs SET status = 'ended', ended_at = ? WHERE gig_id = ?`, now, row.gig_id);
+    const { gigId, setlistId, date } = fields;
+    const shared = { gigId, lineup, leader: userId, backup: null, route: "auto" as const };
+    const admin = isAdmin(sql, userId) ? userId : adminIds(sql)[0];
+    const state = startGig({ ...shared, order, admin, scrollAlong: meta.scroll_with_leader === 1, now: at });
+    insertGig(sql, { ...NO_DETAILS, ...shared, setlistId, date, name: setlist.name, songIds: order, state, startedAt: now });
+    return { view: viewOf(band, gigRow(sql, gigId)), ended: live.map((row) => row.gig_id) };
   },
 
   /** The gigs `userId` is on the lineup of, or follows as a guest, each with whoever leads it now, so the room introduces each phone to that leader. */
@@ -366,7 +431,7 @@ export const gigRoom = {
     inRoom(band.sql, userId);
     const row = gigRow(band.sql, gigId);
     if (!row) throw refused("not-found");
-    if (!mayAdmit(band.sql, row, userId)) throw refused("not-allowed");
+    if (!mayAdmit(row, isAdmin(band.sql, userId), userId)) throw refused("not-allowed");
     if (row.status === "ended") throw refused("gig-ended");
     const lineup = lineupOf(row);
     if (!lineup.includes(asker)) {
@@ -379,10 +444,12 @@ export const gigRoom = {
     return { ...viewOf(band, row), asks: asksFor(band.sql, row, userId) };
   },
 
-  /** Every ask still waiting on a live gig, for the phones `roster` names. */
-  asks(band: RoomStore, gigId: string): LineupAsk[] {
+  /** Every ask still waiting on a live gig, and who is told of it: only those who may let a member in, fewer than the roster goes to. */
+  asks(band: RoomStore, gigId: string): { asks: LineupAsk[]; to: Set<string> } {
     const row = gigRow(band.sql, gigId);
-    return row ? asksOf(band.sql, row) : [];
+    if (!row || row.status !== "live") return { asks: [], to: new Set() };
+    const admins = new Set(adminIds(band.sql));
+    return { asks: asksOf(band.sql, row), to: new Set([...activeIds(band.sql)].filter((id) => mayAdmit(row, admins.has(id), id))) };
   },
 
   setBackup(band: RoomStore, userId: string, gigId: string, backup: string | null): GigView {
@@ -456,8 +523,8 @@ export const gigRoom = {
 
   /**
    * What a live gig's roster is made from: the lineup's active members, the pack rev, each player's receipt, and who
-   * receives it, read from the Room's own records each time: the player leading now and the band's admins. A gig that
-   * is not live has no roster.
+   * receives it, read from the Room's own records each time: every active lineup member, the player leading now and the
+   * band's admins, never a guest. A gig that is not live has no roster.
    */
   roster(band: RoomStore, gigId: string): { lineup: string[]; packRev: number; receipts: PackReceipt[]; to: Set<string> } | null {
     const row = gigRow(band.sql, gigId);
@@ -467,23 +534,18 @@ export const gigRoom = {
       .exec<{ user_id: string; pack_rev: number; at: number }>(`SELECT user_id, pack_rev, at FROM pack_receipts WHERE gig_id = ?`, gigId)
       .toArray()
       .map((receipt): PackReceipt => ({ userId: receipt.user_id, packRev: receipt.pack_rev, at: receipt.at }));
-    const admins = band.sql.exec<{ user_id: string }>(`SELECT user_id FROM members WHERE state = ? AND role = ?`, "active", "admin").toArray();
+    const lineup = lineupOf(row).filter((id) => active.has(id));
     const lead = leadingNow(row);
-    const to = new Set(admins.map((admin) => admin.user_id));
-    if (active.has(lead)) to.add(lead);
-    return { lineup: lineupOf(row).filter((id) => active.has(id)), packRev: played(band.sql, row).packRev, receipts, to };
+    const to = new Set([...lineup, ...adminIds(band.sql), ...(active.has(lead) ? [lead] : [])]);
+    return { lineup, packRev: played(band.sql, row).packRev, receipts, to };
   },
 
-  /**
-   * An admin ends the gig for everyone, and once it is live so may its leader or backup. A planned gig is the admin's
-   * alone. Ending it again changes nothing and answers the same.
-   */
+  /** Ends the gig for everyone, for a caller `mayEnd` allows. Ending it again changes nothing and answers the same. */
   end(band: RoomStore, userId: string, gigId: string, now: number): GigView {
     const { me } = inRoom(band.sql, userId);
     const row = gigRow(band.sql, gigId);
     if (!row) throw refused("not-found");
-    const admin = me.role === "admin";
-    if (!(admin || (row.status !== "planned" && (row.leader === userId || row.backup === userId)))) throw refused("not-allowed");
+    if (!mayEnd(row, me.role === "admin", userId)) throw refused("not-allowed");
     if (row.status !== "ended") band.sql.exec(`UPDATE gigs SET status = 'ended', ended_at = ? WHERE gig_id = ?`, now, gigId);
     return viewOf(band, gigRow(band.sql, gigId));
   },
@@ -639,6 +701,17 @@ export const GIG_ROUTES: Record<string, Route> = {
     const { view, posted } = await fromGigChange(roomOf(c, bandId).planGig(who(user), fields, c.now));
     deliver(c, bandId, posted);
     return { body: view };
+  },
+
+  /** The caller leads, whatever the body says. `lineup` is required and never defaults, so nobody is added unasked. */
+  async "POST /api/bands/gig/go-live"(c) {
+    const { room, gigId, me } = inGig(c);
+    const { setlistId } = c.body;
+    if (typeof setlistId !== "string" || setlistId.length > 64) throw new Refused("bad-request");
+    const fields = { gigId, setlistId, date: dateIn(c.body.date), lineup: lineupIn(c.body.lineup) };
+    const started = await fromGigChange(room.gigGoLive(me, fields, c.now) as Promise<WentLive>);
+    if ("alreadyLive" in started) throw new Refused("already-live", 409, { gigId: started.alreadyLive });
+    return { body: started.view };
   },
 
   async "POST /api/bands/gig/list"(c) {

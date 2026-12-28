@@ -4,12 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, preview, type Plugin, type PreviewServer } from "vite";
-import type { LibraryFile } from "../src/types.ts";
+import { songsInOrder } from "../src/song-order.ts";
+import type { LibraryFile, Song } from "../src/types.ts";
 import { openSite } from "./chrome.ts";
 import { returningPhone } from "./app-page.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as LibraryFile;
+const firstSong = songsInOrder(seed.songs as Song[])[0];
 
 let failures = 0;
 function check(ok: boolean, message: string) {
@@ -110,7 +112,7 @@ async function showsSongsAndSheet(where: string) {
   check(rows === seed.songs.length, `${where}: My Songs lists all ${seed.songs.length} songs (saw ${rows})`);
   await chrome.evaluate("document.querySelector('.song-list .song-row')?.click()");
   const title = await until<string>("document.querySelector('.sheet .sheet-name')?.textContent ?? ''", (text) => text !== "", "a sheet");
-  check(title === seed.songs[0].title, `${where}: the first song's sheet renders (saw "${title}")`);
+  check(title === firstSong.title, `${where}: the first song's sheet renders (saw "${title}")`);
   const chords = await chrome.evaluate<number>("document.querySelectorAll('.sheet .chart').length");
   check(chords > 0, `${where}: the sheet shows its chord chart`);
 }

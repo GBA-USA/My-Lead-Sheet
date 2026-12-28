@@ -40,6 +40,20 @@ const KNOWN_URLS: { prefix: string; why: string }[] = [
   { prefix: "https://www.google.com/search?q=", why: "a web search the player opens by tapping, nothing loads by itself" },
   { prefix: "https://musicbrainz.org/ws/2/recording", why: "song search sends the typed title when the player searches; LEGAL-TODO row 5" },
   { prefix: "stun:stun.cloudflare.com:3478", why: "a live-gig link, Test now or Test with a bandmate asks this STUN server for the phone's public address; LEGAL-TODO row 8" },
+  { prefix: "http://www.apache.org/licenses/LICENSE-2.0", why: "pdfjs-dist Apache-2.0 license notice in the PDF worker, never fetched" },
+  { prefix: "http://www.xfa.org/schema/xci/", why: "pdfjs-dist XFA config XML namespace name in the PDF worker, never fetched" },
+  { prefix: "http://www.xfa.org/schema/xfa-connection-set/", why: "pdfjs-dist XFA connection-set XML namespace name in the PDF worker, never fetched" },
+  { prefix: "http://www.xfa.org/schema/xfa-data/", why: "pdfjs-dist XFA datasets XML namespace name in the PDF worker, never fetched" },
+  { prefix: "http://www.xfa.org/schema/xfa-form/", why: "pdfjs-dist XFA form XML namespace name in the PDF worker, never fetched" },
+  { prefix: "http://www.xfa.org/schema/xfa-locale-set/", why: "pdfjs-dist XFA locale-set XML namespace name in the PDF worker, never fetched" },
+  { prefix: "http://www.xfa.org/schema/xfa-source-set/", why: "pdfjs-dist XFA source-set XML namespace name in the PDF worker, never fetched" },
+  { prefix: "http://www.xfa.org/schema/xfa-template/", why: "pdfjs-dist XFA template XML namespace name in the PDF worker, never fetched" },
+  { prefix: "http://www.xfa.org/schema/xdc/", why: "pdfjs-dist XFA XDC XML namespace name in the PDF worker, never fetched" },
+  { prefix: "http://ns.adobe.com/xdp/", why: "pdfjs-dist Adobe XDP XML namespace names in the PDF worker, never fetched" },
+  { prefix: "http://ns.adobe.com/xfdf/", why: "pdfjs-dist Adobe XFDF XML namespace name in the PDF worker, never fetched" },
+  { prefix: "http://ns.adobe.com/xmpmeta/", why: "pdfjs-dist Adobe XMP XML namespace name in the PDF worker, never fetched" },
+  { prefix: "http://example.com", why: "pdfjs-dist dummy base URL used to parse a relative PDF link hash, never fetched" },
+  { prefix: "https://foo.bar", why: "pdfjs-dist dummy base URL used to read a PDF filename from a path, never fetched" },
 ];
 const URL_TAIL = String.raw`(?::\d+)?[^\s"'\x60<>)\\]*`;
 const DOTTED_OR_IP = String.raw`(?:[a-z0-9-]+\.)+[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-f:.]+\]`;

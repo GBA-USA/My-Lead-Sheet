@@ -399,7 +399,12 @@
   }
 }
 
-/* A phone that follows the gig keeps its Scroll bar; the admin or backup gets a ••• row above it. */
+/* A phone that follows the gig keeps its Scroll bar, with ••• where the leader has Next, so the bar keeps its height and the
+   chart its room. The open menu and a note sit above the bar. */
+.stage-more {
+  justify-self: end;
+}
+
 .stage-roles {
   flex: none;
   display: grid;
@@ -409,13 +414,64 @@
   border-top: 1px solid var(--divider);
 }
 
-.stage-roles-row {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
+/* The live session's menu (live-session-menu.tsx): who's here, then what this player may do. */
+.stage-panel > .lineup-ask,
+.session-roster {
+  flex: 1 0 100%;
+  min-width: 0;
 }
 
-.stage-roles-row .stage-note {
-  flex: 1;
+.session-roster ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session-roster ul[data-old] {
+  opacity: 0.6;
+}
+
+.session-roster li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--row-rule);
+}
+
+.session-name {
+  min-width: 0;
+  font-weight: 700;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.session-tag,
+.session-why {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.session-word {
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.session-roster li:not([data-check-in="connected"]) .session-word {
+  color: var(--danger);
+}
+
+.session-why {
+  flex: 1 0 100%;
+}
+
+.session-problem {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--danger);
 }

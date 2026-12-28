@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BandInviteSheet } from "./band-invite";
+import { DotsIcon } from "./controls";
 import { BandLibraryTab } from "./band-library";
 import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
 import { BandSetlists } from "./band-setlists";
@@ -17,7 +18,7 @@ import { publishBandName } from "./nav-title";
 import { NextGigCard } from "./next-gig-card";
 import { allOnPhone, clearBand, heldFor, holdBandSongs, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
 import { Room } from "./room";
-import { BAND_MENU_SECTIONS, bandPlanHref, bandSongHref, gigHref, type BandSection } from "./route";
+import { BAND_MENU_SECTIONS, bandMenuHref, bandPlanHref, bandSongHref, gigHref, type BandSection } from "./route";
 import { useShareView } from "./share-sync";
 import { ApiError, api } from "./sign-in-methods";
 import { read, READ_TIMEOUT_MS, within } from "./within";
@@ -317,11 +318,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   /** Gigs' Plan a gig and the card's Plan gig: the plan route, which opens on its Setlist step when no setlist is named. */
   const planFromTop = (setlistId?: string) => planFrom(setlistId ?? null);
 
-  const change = (path: string, body: object, done?: string) =>
-    run(async () => {
-      setBand(await api<BandView>(path, body));
-      if (done) setNotice(done);
-    });
+  const change = (path: string, body: object) => run(async () => setBand(await api<BandView>(path, body)));
 
   const name = publishedName ?? "Band";
   const chatEntry = inbox.chats?.find((c) => c.roomId === bandId);
@@ -371,6 +368,11 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
 
   const members = (shown: BandView) => (
     <>
+      {shown.createdBy === me || shown.members.some((m) => m.userId === me && m.creator) ? (
+        <a className="account-secondary band-members-invite" href={bandMenuHref(bandId, "invite")}>
+          Invite
+        </a>
+      ) : null}
       <ul className="friends-list bands-members">
         {shown.members.map((member) => (
           <MemberRow
@@ -380,15 +382,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
             mine={member.userId === me}
             isAdmin={isAdmin}
             bandId={bandId}
-            busy={busy}
-            confirming={confirming === member.userId}
-            asking={confirming === `admin:${member.userId}`}
-            onConfirm={() => setConfirming(member.userId)}
-            onAsk={() => setConfirming(`admin:${member.userId}`)}
-            onKeep={() => setConfirming(null)}
             onMessage={() => run(() => onMessage(member.userId))}
-            onMakeAdmin={() => change("/api/bands/make-admin", { bandId, userId: member.userId }, MEMBER_MENU.nowAdmin(member.name))}
-            onRemove={() => change("/api/bands/remove", { bandId, userId: member.userId }, MEMBER_MENU.removed(member.name))}
             onChanged={(next, words) => {
               setBand(next);
               setError("");
@@ -643,7 +637,6 @@ const MEMBER_MENU = {
   removeAdminAsk: (name: string) => `Remove ${name} as admin?`,
   makeAdminAsk: (name: string) => `Make ${name} an admin? Admins can remove members and change band settings.`,
   yesMakeAdmin: "Yes, make admin",
-  keep: "Keep",
   /**
    * A removed player gets back in only with a code made after the removal (worker/room-members.ts join), and Invite
    * hands out the same live code until it is reset (worker/codes.ts reuse), so the words point at Reset link.
@@ -670,52 +663,44 @@ type MemberRowProps = {
   mine: boolean;
   isAdmin: boolean;
   bandId: string;
-  busy: boolean;
-  confirming: boolean;
-  /** The row's Make admin is asking first. */
-  asking: boolean;
-  onConfirm: () => void;
-  onAsk: () => void;
-  onKeep: () => void;
   onMessage: () => void;
-  onMakeAdmin: () => void;
-  onRemove: () => void;
   onChanged: (band: BandView, words: string) => void;
   onFailed: (caught: unknown) => void;
 };
 
+type MemberAction = "message" | "make-admin" | "remove-admin" | "remove";
+
+/** What a viewer may do to a row: the menu's choices, and whether the row has a ⋮ at all. The server decides again. */
+// eslint-disable-next-line react-refresh/only-export-components -- the rule the row and its menu share
+export function memberActions(isAdmin: boolean, mine: boolean, role: Member["role"]): MemberAction[] {
+  if (mine) return [];
+  return isAdmin ? ["message", role === "admin" ? "remove-admin" : "make-admin", "remove"] : ["message"];
+}
+
 /**
- * One Members row: the name, the player's @handle (so two players with one name can be told apart), Message, and for
- * an admin Make admin and Remove. Both ask first, in words beside the
- * answer: Make admin turns into the question with Yes, make admin and Keep (focus goes to Keep, and back to Make admin
- * after it); Remove turns into Yes, remove. A half-second hold anywhere on another player's row (src/hold-menu.tsx),
- * the menu key or a right-click opens the same choices as a menu; the lift after a hold fires none of the row's links,
- * and while the menu is open a tap on one only closes it. Your own row has no menu. The menu sits after the row's name
- * and links, so what they read is unchanged.
+ * One Members row: the name, the player's @handle (so two players with one name can be told apart) and a ⋮ that opens
+ * the row's menu. A half-second hold anywhere on the row (src/hold-menu.tsx), the menu key or a right-click opens the
+ * same menu. Your own row has neither.
  */
 function MemberRow(props: MemberRowProps) {
-  const { member, isCreator, mine, isAdmin, busy, confirming, asking, onConfirm, onAsk, onKeep, onMessage, onMakeAdmin, onRemove } = props;
+  const { member, isCreator, mine, isAdmin } = props;
   const menu = useHoldMenu<HTMLLIElement>();
-  const orClose = (action: () => void) => () => (menu.open ? menu.close() : action());
-  const askId = useId();
-  const keepRef = useRef<HTMLButtonElement>(null);
-  const makeRef = useRef<HTMLButtonElement>(null);
-  /** Set by Keep, so focus goes back to Make admin only after Keep, not when another row's choice ends this ask. */
-  const backToMake = useRef(false);
-  /** Asking stops if the server says the player is already an admin. */
-  const asksAdmin = asking && member.role === "member";
-  useEffect(() => {
-    if (asksAdmin) keepRef.current?.focus({ preventScroll: true });
-    else if (backToMake.current) makeRef.current?.focus({ preventScroll: true });
-    backToMake.current = false;
-  }, [asksAdmin]);
-  const keep = () => {
-    backToMake.current = true;
-    onKeep();
+  const dots = useRef<HTMLButtonElement>(null);
+  /** Opened by the ⋮, so focus goes back there; a hold, the menu key or a right-click goes back to the row. */
+  const [tapped, setTapped] = useState(false);
+  const open = tapped || menu.open;
+  const actions = memberActions(isAdmin, mine, member.role);
+  const dismiss = () => {
+    setTapped(false);
+    menu.dismiss();
   };
-  const ask = asksAdmin ? MEMBER_MENU.makeAdminAsk(member.name) : confirming ? MEMBER_MENU.removeAsk(member.name) : "";
-  // A list item takes no popup state; the row's own links are what a keyboard reaches, and the menu key there opens it.
-  const held = mine ? {} : { ...menu.row, "aria-haspopup": undefined, "aria-expanded": undefined, ref: menu.setRow, tabIndex: -1, className: "hold-menu-anchor hold-menu-row" };
+  const close = () => {
+    if (!tapped) return menu.close();
+    dismiss();
+    dots.current?.focus({ preventScroll: true });
+  };
+  // A list item takes no popup state; the ⋮ is what a keyboard reaches, and the menu key there opens the menu too.
+  const held = actions.length ? { ...menu.row, "aria-haspopup": undefined, "aria-expanded": undefined, ref: menu.setRow, tabIndex: -1, className: "hold-menu-anchor hold-menu-row" } : {};
   return (
     <li {...held}>
       <span>
@@ -729,50 +714,20 @@ function MemberRow(props: MemberRowProps) {
         </>
       ) : null}
       {member.handle ? <small style={HANDLE_LINE}>@{member.handle}</small> : null}
-      {!mine ? (
-        <button type="button" className="account-link" disabled={busy} onClick={orClose(onMessage)}>
-          Message
+      {actions.length ? (
+        <button
+          ref={dots}
+          type="button"
+          className="icon-btn band-member-more"
+          aria-label={`Actions for ${member.name}`}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => (open ? close() : setTapped(true))}
+        >
+          <DotsIcon />
         </button>
       ) : null}
-      {isAdmin && !mine ? (
-        <span className="friends-actions">
-          {ask ? (
-            <span className="friends-notice member-ask" id={askId}>
-              {ask}
-            </span>
-          ) : null}
-          {asksAdmin ? (
-            <>
-              <button type="button" className="account-secondary" disabled={busy} aria-describedby={askId} onClick={orClose(onMakeAdmin)}>
-                {MEMBER_MENU.yesMakeAdmin}
-              </button>
-              <button
-                ref={keepRef}
-                type="button"
-                className="account-link"
-                aria-describedby={askId}
-                onClick={() => (menu.open ? menu.close() : keep())}
-              >
-                {MEMBER_MENU.keep}
-              </button>
-            </>
-          ) : member.role === "member" ? (
-            <button ref={makeRef} type="button" className="account-link" disabled={busy} onClick={orClose(onAsk)}>
-              {MEMBER_MENU.makeAdmin}
-            </button>
-          ) : null}
-          {asksAdmin ? null : confirming ? (
-            <button type="button" className="account-secondary" disabled={busy} aria-describedby={askId} onClick={orClose(onRemove)}>
-              Yes, remove
-            </button>
-          ) : (
-            <button type="button" className="account-link" onClick={orClose(onConfirm)}>
-              Remove
-            </button>
-          )}
-        </span>
-      ) : null}
-      {menu.open ? <MemberMenu {...props} row={menu.rowNode} close={menu.close} dismiss={menu.dismiss} /> : null}
+      {open ? <MemberMenu {...props} actions={actions} row={menu.rowNode} close={close} dismiss={dismiss} /> : null}
     </li>
   );
 }
@@ -786,37 +741,33 @@ function MemberRow(props: MemberRowProps) {
  */
 function MemberMenu({
   member,
-  isAdmin,
   bandId,
   onMessage,
   onChanged,
   onFailed,
+  actions,
   row,
   close,
   dismiss,
-}: MemberRowProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
+}: MemberRowProps & { actions: MemberAction[]; row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
   const [step, setStep] = useState<"items" | "make-admin" | "remove-admin" | "remove">("items");
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
   const going = useRef(false);
 
-  const items: HoldItem[] = [
-    {
+  const choices: Record<MemberAction, HoldItem> = {
+    message: {
       label: MEMBER_MENU.message,
       onPick: () => {
         dismiss();
         onMessage();
       },
     },
-    ...(isAdmin
-      ? [
-          member.role === "admin"
-            ? { label: MEMBER_MENU.removeAdmin, onPick: () => setStep("remove-admin") }
-            : { label: MEMBER_MENU.makeAdmin, onPick: () => setStep("make-admin") },
-          { label: MEMBER_MENU.removeFromBand, danger: true, onPick: () => setStep("remove") },
-        ]
-      : []),
-  ];
+    "make-admin": { label: MEMBER_MENU.makeAdmin, onPick: () => setStep("make-admin") },
+    "remove-admin": { label: MEMBER_MENU.removeAdmin, onPick: () => setStep("remove-admin") },
+    remove: { label: MEMBER_MENU.removeFromBand, danger: true, onPick: () => setStep("remove") },
+  };
+  const items = actions.map((action) => choices[action]);
 
   /** One request at a time: a second tap before `sending` paints sends nothing. */
   const send = async (path: string, done: string) => {

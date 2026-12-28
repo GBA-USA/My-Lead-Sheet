@@ -104,3 +104,37 @@
 .bands-tab .bands-legend {
   margin: -12px 16px 0;
 }
+
+/* The Members row's ⋮ keeps its 44 px at the right, outside the wrapping line, so a long name shortens first. */
+.bands-members li:has(.band-member-more) {
+  min-height: 56px;
+  padding-right: 56px;
+}
+.bands-members li > span:first-child {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bands-members li > span:first-child small {
+  display: block;
+}
+.bands-members .band-member-more {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  transform: translateY(-50%);
+}
+/* The menu opens under the ⋮. */
+.bands-members .hold-menu {
+  left: auto;
+  right: 0;
+}
+.band-members-invite {
+  text-align: center;
+  text-decoration: none;
+}

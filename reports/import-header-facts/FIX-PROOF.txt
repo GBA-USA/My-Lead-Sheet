@@ -1,0 +1,11 @@
+CHECK=check:paste-header
+CLASS=fix
+WHY=The paste reader read a header line only when it held one fact, and kept an artist only under a chord site's title line.
+
+Base a6a10f71 source, this branch's check | exit=1 | 12 of 14 cases fail | done-base.log
+    FAIL 1. B3: one line gives 4/4, 106, the key of G and 245 seconds, the first of its two runtimes
+Branch, three runs in a row | exit=0 | done1.log done2.log done3.log
+
+CHECK=check:import-torture
+Base | exit=0 | clean 2/40 | base-torture.log
+Branch, header marks removed | exit=0 | clean 19/40 | ftort.log

@@ -1,0 +1,13 @@
+CHECK=check:paste-sections
+CLASS=fix
+WHY=The paste reader took any bracket that was not a chord for a heading, knew a part's name only when nothing else was on its line, and started a new Verse at every blank line, so bar counts became sections, marked headings became words and one verse became several.
+
+Base 2984abf1 source, this branch's check | exit=1 | 12 of 14 cases fail, 7b and 8 are guards | done-base-red.log
+    FAIL 1. B2: a bracket that holds only a bar count is a note on its section, never a heading: [8 M] after the name
+Branch, three runs in a row | exit=0 | done-ps1.log done-ps2.log done-ps3.log
+
+CHECK=check:import-torture
+Base | exit=0 | clean 24/40 | torture-base.log
+Branch, red marks removed from 13 want files | exit=0 | clean 37/40 | done-import-torture.log
+
+Known red outside this cook's files: check:paste-chords | exit=1 | case 4 pins [8 bars] as a heading, line 163 | done-paste-chords.log

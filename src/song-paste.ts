@@ -178,28 +178,74 @@ function pairLines(chords: PlacedChord[], lyric: string): string[] {
   return warning || storedChord(lyric.trim()) ? [chords.reduceRight((text, { name, at }) => `${text.padEnd(at).slice(0, at)}[${name}]${text.slice(at)}`, lyric)] : [line.chords, line.lyrics];
 }
 
-type Heading = { name: string; note?: string; rest: string };
+type Heading = { name: string; notes: string[]; rest: string };
 
-/** A section name with its repeat count apart: Chorus x2 is Chorus, played twice. */
-function sectionName(text: string): { name: string; note?: string } | null {
-  const repeat = text.trim().match(/^(.*?)\s*\(?(?:x\s*(\d+)|(\d+)\s*x)\)?$/i);
-  const name = (repeat?.[1] ?? text).trim();
-  if (!isSectionWord(name)) return null;
-  return { name: name.replace(/:$/, ""), note: repeat ? `x${repeat[2] ?? repeat[3]}` : undefined };
+/** Part names the chart itself reads only in capitals, and the word it reads them like. */
+const OTHER_PART = /^(?:p(?:re|ost)\s+chorus|post-?chorus|turnaround|vamp|finale)\b/i;
+/** Whether a text is a part's name: a section word, a part to repeat, or one of the names above. */
+const isPart = (text: string) => isSectionWord(text.trim().replace(/^repeat\s+(?:the\s+)?/i, "").replace(OTHER_PART, "tag"));
+
+/** A bar count in brackets, such as [8 M], (4 bars) or [4 or 6 M]. It tells a part's length and names nothing. */
+const BAR_COUNT = String.raw`[[(]\s*(\d+(?:\s*(?:or|to|[-–])\s*\d+)?\s*(?:M|bars?|measures?))\s*[\])]`;
+const COUNT_FIRST = new RegExp(`^${BAR_COUNT}\\s*`, "i");
+const COUNT_LAST = new RegExp(`\\s*${BAR_COUNT}:?$`, "i");
+/** A line longer than any heading is not read as one, so no pattern here runs long on a file of junk. */
+const LONGEST_NAME = 80;
+
+/**
+ * The one rule for a part's name. It is a name and nothing else, or a name and what the page says about it: a bar count
+ * or a repeat count, which become notes, or words after a dash, which stay on the heading as they do in the library.
+ */
+function sectionName(text: string): { name: string; notes: string[] } | null {
+  const whole = text.trim();
+  if (whole.length > LONGEST_NAME) return null;
+  const count = whole.match(COUNT_LAST);
+  const counted = count && sectionName(whole.slice(0, count.index));
+  if (counted) return { name: counted.name, notes: [...counted.notes, count[1]] };
+  const name = whole.replace(/:$/, "");
+  if (isPart(whole)) return { name, notes: [] };
+  const repeat = whole.match(/^(.*?)\s*\(?(?:x\s*(\d+)|(\d+)\s*x)\)?$/i);
+  if (repeat && isPart(repeat[1])) return { name: repeat[1].trim().replace(/:$/, ""), notes: [`x${repeat[2] ?? repeat[3]}`] };
+  const said = name.match(/^(\S.*?)\s+[-–—]\s+(\S.*)$/);
+  return said && isPart(said[1]) && !chordRowOf(said[2]) && !barRowOf(said[2]) ? { name, notes: [] } : null;
 }
 
-/** [Verse 1], Verse 1:, (Bridge), chorus, Chorus x2, and a heading with its chords after it: Intro: G D Em C, or Intro and a wide gap. */
+const holdsChords = (text: string) => [...text.matchAll(BRACKET)].some((match) => boxOf(match[1]));
+/** Words to the player with the stars and dashes a page draws around them gone: ** FEMALE Vocal - is FEMALE Vocal. */
+const plainWords = (text: string) => text.replace(/^[\s*:–—-]+/, "").replace(/(?<![*:–—-])[*:–—-]+$/, "").replace(/^\(([^()]*)\)$/, "$1").trim();
+
+/** What follows a part's name, or a bar count: each bar count is a note, then come chords to play, or words that are one more note. */
+function afterName(text: string): { notes: string[]; rest: string } {
+  const notes: string[] = [];
+  let rest = text.trim();
+  for (let count = rest.match(COUNT_FIRST); count; count = rest.match(COUNT_FIRST)) {
+    notes.push(count[1]);
+    rest = rest.slice(count[0].length);
+  }
+  if (holdsChords(rest) || chordRowOf(rest) || barRowOf(rest)) return { notes, rest };
+  const words = plainWords(rest);
+  return { notes: words ? [...notes, words] : notes, rest: "" };
+}
+
+/** The marks a page draws around a heading: ## Verse 1, **Chorus**, --- Bridge ---. */
+const unmarked = (line: string) => line.replace(/\*\*|__/g, "").replace(/^[#*=_~–—-]+\s*/, "").replace(/(?<![*=_~–—-])[*=_~–—-]+$/, "").trim();
+
+/** [Verse 1], Verse 1:, (Bridge), chorus, Chorus x2, ## Verse 1, and a heading with its chords after it: Intro: G D Em C, or Intro and a wide gap. */
 function headingOf(text: string): Heading | null {
   const line = text.trim();
-  const boxed = line.match(/^\[([^\]]+)\]\s*(.*)$/);
-  if (boxed && !boxOf(boxed[1])) {
+  const plain = unmarked(line);
+  const boxed = plain.match(/^\[([^\]]+)\]\s*(.*)$/);
+  if (boxed && !boxOf(boxed[1]) && !COUNT_FIRST.test(plain)) {
     const named = sectionName(boxed[1]);
-    return { name: named?.name ?? boxed[1].trim(), note: named?.note, rest: boxed[2] };
+    // Any name in brackets is a heading. Marks drawn around it say so only when it names a part.
+    if (!named && !line.startsWith("[")) return null;
+    const after = afterName(boxed[2]);
+    return { name: named?.name ?? boxed[1].trim(), notes: [...(named?.notes ?? []), ...after.notes], rest: after.rest };
   }
-  const round = line.match(/^\(([^)]+)\)$/);
-  const named = sectionName(round ? round[1] : line);
+  const round = plain.match(/^\(([^)]+)\)$/);
+  const named = sectionName(round ? round[1] : plain);
   if (named) return { ...named, rest: "" };
-  const split = line.match(/^([^:]{1,30}):\s*(.+)$/) ?? line.match(/^(\S.{0,29}?)\s{3,}(.+)$/);
+  const split = plain.match(/^([^:]{1,30}):\s*(.+)$/) ?? plain.match(/^(\S.{0,29}?)\s{3,}(.+)$/) ?? plain.match(/^(\S.{0,29}?)\s+[-–—]\s+(.+)$/);
   const before = split && sectionName(split[1]);
   if (before && (chordRowOf(split[2]) || barRowOf(split[2]))) return { ...before, rest: split[2] };
   return null;
@@ -228,8 +274,12 @@ const SITE_LINES = [
   /^(?:last\s+(?:edit(?:ed)?|updated?)|author|contributors?)\b/i,
   /^(?:advertisement|sponsored|print|share|embed|transpose|autoscroll|report (?:bad )?(?:tab|chords|this)|rate this(?: tab| song)?|download (?:pdf|tab))$/i,
 ];
+/** A note or a bar row as the chart itself writes one. */
+const CHART_LINE = /^\s*(?:note|bars):/i;
 /** The parts a band plays and nobody sings, where a line of words is an instruction to the player. */
 const PLAYED = /^(?:intro|solo|interlude|instrumental|riff|break)\b/i;
+/** Playing with a word or two to lead into the singing: two chords or more in brackets, then words with no chord. */
+const PICKUP = /^\s*(?:\[[^[\]]+\]\s*){2,}[^[\]]*$/;
 /** A rule a page draws under a heading or between parts. A line of underscores is a blank to fill in, so it stays. */
 const DIVIDER = /^[-–—=*~]{3,}$/;
 /** A fretboard shape such as 032010 or xx2010. */
@@ -255,7 +305,7 @@ type Read =
   | { kind: "chords"; row: ChordRow }
   | { kind: "bars"; row: string }
   | { kind: "bracket" }
-  | { kind: "note"; text: string }
+  | { kind: "note"; notes: string[]; rest: string }
   | { kind: "end" }
   | { kind: "site" }
   | { kind: "text" };
@@ -282,11 +332,12 @@ function readLine(line: string, found: Found, state: { tab: boolean }): Read {
     else if (name === "capo" && /^\d{1,2}$/.test(value)) {
       if (Number(value) > 0) found.facts.capo = Number(value);
     }
-    else if (STARTS[name]) return { kind: "heading", heading: { name: value || STARTS[name], rest: "" }, made: true };
+    else if (STARTS[name]) return { kind: "heading", heading: { name: value || STARTS[name], notes: [], rest: "" }, made: true };
     else if (ENDS.has(name)) return { kind: "end" };
     else if (COMMENTS.has(name) && value) {
-      const named = sectionName(value);
-      return named ? { kind: "heading", heading: { ...named, rest: "" }, made: true } : { kind: "note", text: value };
+      // A comment that says to repeat a part speaks to the player. It starts nothing.
+      const named = /^repeat\b/i.test(value) ? null : sectionName(value);
+      return named ? { kind: "heading", heading: { ...named, rest: "" }, made: true } : { kind: "note", notes: [value], rest: "" };
     } else return { kind: "counted", what: "directives" };
     return { kind: "gone" };
   }
@@ -301,18 +352,33 @@ function readLine(line: string, found: Found, state: { tab: boolean }): Read {
   }
   if (TAB_LINE.test(text) && text.includes("--")) return { kind: "counted", what: "tab lines" };
   if (DIVIDER.test(text)) return { kind: "gone" };
+  if (COUNT_FIRST.test(text)) return { kind: "note", ...afterName(text) };
   const bars = barRowOf(line);
   if (bars) return { kind: "bars", row: bars };
   const heading = headingOf(text);
-  if (heading && barRowOf(heading.rest)) return { kind: "heading", heading, made: true };
+  if (heading && (barRowOf(heading.rest) || (isPart(heading.name) && heading.rest))) return { kind: "heading", heading, made: true };
   const row = chordRowOf(line);
-  if ([...text.matchAll(BRACKET)].some((match) => boxOf(match[1]))) return row ? { kind: "chords", row } : { kind: "bracket" };
+  if (holdsChords(text)) return row ? { kind: "chords", row } : { kind: "bracket" };
   if (SITE_LINES.some((pattern) => pattern.test(text))) return { kind: "site" };
-  // A heading the chart already reads keeps its whole name, BRIDGE (x2) included, and only takes the library's style.
-  const already = heading && !heading.rest ? headingRead(line) : null;
-  if (already) return { kind: "heading", heading: { name: already, rest: "" }, made: false };
-  if (heading) return { kind: "heading", heading, made: true };
+  // A heading the chart already reads only takes the library's style.
+  if (heading) return { kind: "heading", heading, made: heading.rest !== "" || heading.notes.length > 0 || headingRead(line) !== heading.name };
   return row ? { kind: "chords", row } : { kind: "text" };
+}
+
+const STRUMMING = /^(?:strum(?:ming)?|picking)(?:\s+pattern)?\s*:/i;
+/**
+ * Marks as notes the lines of words that speak to the player: a strumming line, a line opened by stars, and a line in
+ * round brackets that opens a block with no words right under it. Echoes such as (hold on) sit under a chord row or
+ * beside sung lines, so they stay sung. Lines above the chart are `headerFacts`' own.
+ */
+function withCues(lines: string[], reads: Read[], first: number): Read[] {
+  return reads.map((read, i) => {
+    if (read.kind !== "text" || first < 0 || i < first) return read;
+    const text = lines[i].trim();
+    const opens = !["text", "chords", "bracket", "bars"].includes(reads[i - 1].kind) && reads[i + 1]?.kind !== "text";
+    const cue = STRUMMING.test(text) || /^\*{2,}[^*]+$/.test(text) || (opens && /^\([^()]+\)$/.test(text));
+    return cue ? { kind: "note", notes: [plainWords(text)], rest: "" } : read;
+  });
 }
 
 /** A song that holds only a key, so the chart's own transpose spells the raised chords for that key. */
@@ -343,10 +409,19 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
   let verses = 0;
   let part = "";
   let instructed = false;
+  let inNamedPart = false;
   const row = ({ chords, notes }: ChordRow, lyric = "") => {
     const named = chords.map((chord) => ({ ...chord, name: sound(chord.name) }));
     out.push(...(lyric ? pairLines(named, lyric) : [placeChords(named, lyric).line.chords]));
     out.push(...notes.map((note) => `Note: ${note}`));
+  };
+  /** Chords written after a part's name or a bar count. */
+  const played = (rest: string) => {
+    const barRow = barRowOf(rest);
+    const chords = chordRowOf(rest);
+    if (barRow) out.push(bars(barRow));
+    else if (chords) row(chords);
+    else if (rest) out.push(brackets(rest));
   };
   for (let i = 0; i < lines.length; i += 1) {
     const read = reads[i];
@@ -357,25 +432,33 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
       changed = true;
       continue;
     }
-    if (read.kind === "blank") {
-      // A blank in a played part before more playing, or before more words once the part holds words to the
-      // player, would start a section the page never named, so the part keeps it. Any other blank ends the part.
-      const next = reads.findIndex((each, k) => k > i && !["blank", "gone", "counted", "site"].includes(each.kind));
-      const playing = next >= 0 && (reads[next].kind === "bars" || (reads[next].kind === "chords" && reads[next + 1]?.kind !== "text"));
-      const told = instructed && next >= 0 && reads[next].kind === "text" && !headingRead(lines[next]);
-      if (PLAYED.test(part) && (playing || told)) changed = true;
-      else {
+    if (read.kind === "blank" || read.kind === "end") {
+      // Once the page has named a part, a blank ends it only before the next heading. The one exception is a part nobody
+      // sings, such as an intro: it ends where the singing starts, and keeps its playing and its words to the player.
+      const next = reads.findIndex((each, k) => k > i && !["blank", "end", "gone", "counted", "site"].includes(each.kind));
+      const words = next >= 0 && reads[next].kind === "text";
+      const heads = next < 0 || reads[next].kind === "heading" || (words && headingRead(lines[next]) !== null);
+      const sings = !heads && ((words && !instructed) || (reads[next].kind === "chords" && reads[next + 1]?.kind === "text") || (reads[next].kind === "bracket" && !PICKUP.test(lines[next])));
+      if (heads || !(inNamedPart || PLAYED.test(part)) || (PLAYED.test(part) && sings)) {
         out.push("");
+        // Under words the page gave no name, each blank starts a new part again.
+        if (!heads) inNamedPart = false;
         part = "";
+      } else {
+        // The chart would read a chord row right over these words as theirs.
+        const above = out.length - 1;
+        if (words && !PLAYED.test(part) && !out[above].startsWith("|") && chordRowOf(out[above])) out[above] = `Bars: ${out[above].trim()}`;
+        changed = true;
       }
-    } else if (read.kind === "end") out.push("");
-    else if (read.kind === "counted") count(read.what);
+    } else if (read.kind === "counted") count(read.what);
     else if (read.kind === "site") {
       count("site lines");
       changed = true;
-    } else if (read.kind === "note") out.push(`Note: ${read.text}`);
-    else if (read.kind === "text") {
-      const past = PLAYED.test(part) ? null : pastEnd(line);
+    } else if (read.kind === "note") {
+      out.push(...read.notes.map((note) => `Note: ${note}`));
+      played(read.rest);
+    } else if (read.kind === "text") {
+      const past = PLAYED.test(part) || CHART_LINE.test(line) ? null : pastEnd(line);
       if (past) {
         row(past.row, past.lyric);
         changed = true;
@@ -387,7 +470,7 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
         part = own;
         instructed = false;
       } else if (PLAYED.test(part)) instructed = true;
-      out.push(!own && PLAYED.test(part) && !/^\s*(?:note|bars):/i.test(line) ? `Note: ${line.trim()}` : line);
+      out.push(!own && PLAYED.test(part) && !CHART_LINE.test(line) ? `Note: ${line.trim()}` : line);
     }
     else if (read.kind === "bars") out.push(bars(read.row));
     else if (read.kind === "bracket") {
@@ -399,6 +482,7 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
       const { heading } = read;
       part = heading.name;
       instructed = false;
+      inNamedPart = true;
       if (/^verse\b/i.test(heading.name)) verses += 1;
       // A bare Verse is numbered, so two pasted [Verse] markers are two verses the player can tell apart.
       const name = /^verse$/i.test(heading.name) ? `Verse ${verses}` : heading.name;
@@ -409,13 +493,8 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
       }
       // A name that is no section word stays boxed, so a second read still takes it for a heading.
       out.push(sectionName(name) ? headingLine(styled(name)) : `[${styled(name)}]`);
-      if (heading.note) out.push(`Note: ${heading.note}`);
-      const rest = heading.rest.trim();
-      const chords = chordRowOf(rest);
-      const barRow = barRowOf(rest);
-      if (barRow) out.push(bars(barRow));
-      else if (chords) row(chords);
-      else if (rest) out.push(rest);
+      out.push(...heading.notes.map((note) => `Note: ${note}`));
+      played(heading.rest);
       if (read.made || name !== heading.name) changed = true;
       continue;
     } else if (read.kind === "chords") {
@@ -436,8 +515,8 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
   return { out, changed, leftOut };
 }
 
-/** The first line that starts the chart: a heading, a chord row, a bar line or a line with chords in brackets. */
-const firstSection = (reads: Read[]) => reads.findIndex((read) => ["heading", "chords", "bars", "bracket"].includes(read.kind));
+/** The first line that starts the chart: a heading, a chord row, a bar line, a line with chords in brackets or chords after a bar count. */
+const firstSection = (reads: Read[]) => reads.findIndex((read) => ["heading", "chords", "bars", "bracket"].includes(read.kind) || (read.kind === "note" && read.rest !== ""));
 
 /**
  * The title and artist printed above a chart, in the lines the chart leaves out, and any fact at the end of such a
@@ -522,7 +601,7 @@ function labels(lines: string[]): string[] {
     const word = lines[i].trim();
     let next = i + 1;
     while (next < lines.length && lines[next].trim() === "") next += 1;
-    if (isSectionWord(word) && !/\d/.test(word) && next < lines.length && LABEL_NUMBER.test(lines[next].trim())) {
+    if (isPart(word) && !/\d/.test(word) && next < lines.length && LABEL_NUMBER.test(lines[next].trim())) {
       out.push(`${word.replace(/:$/, "")} ${lines[next].trim()}`);
       i = next;
     } else out.push(lines[i]);
@@ -613,9 +692,12 @@ function rejoin(lines: string[]): string[] {
     for (let k = 0; k < blocks.length; ) {
       let end = k;
       while (loose(blocks[k]) && end + 1 < blocks.length && loose(blocks[end + 1]) && blocks[end + 1].gap === 1) end += 1;
+      // A chord at the end of the run belongs to the words after it when those are a whole line.
+      const joins = end - k >= 2;
+      while (end > k && blocks[end].kind === "chord" && blocks[end + 1]?.kind === "line" && blocks[end + 1].gap === 1) end -= 1;
       const run = blocks.slice(k, end + 1);
       const sung = run.some((block, j) => block.kind === "chord" && run[j + 1]?.kind === "line");
-      if (run.length >= 3 && sung && !PLAYED.test(partAt(run[0].from))) {
+      if (joins && sung && !PLAYED.test(partAt(run[0].from))) {
         sparseOf(run);
         for (const block of run) joined.add(block);
       }
@@ -821,9 +903,10 @@ export function readPaste(text: string, view: CapoView = CAPO_VIEW): Pasted {
   const lines = page ?? rejoin(labels(cleaned));
   const found: Found = { facts: {}, credit: {} };
   const state = { tab: false };
-  const reads = lines.map((line) => readLine(line, found, state));
-  const first = firstSection(reads);
-  if (first > 0) headerFacts(lines, reads, first, found);
+  const plain = lines.map((line) => readLine(line, found, state));
+  const first = firstSection(plain);
+  if (first > 0) headerFacts(lines, plain, first, found);
+  const reads = withCues(lines, plain, first);
   const shapes = write(lines, reads, 0, { keyRoot: "C", keyMode: "major" });
   const capo = found.facts.capo ?? 0;
   const fromChords = keyFromChords(parseSheet(tidy(shapes.out)).sections);

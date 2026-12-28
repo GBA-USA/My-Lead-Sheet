@@ -160,7 +160,7 @@ check("4. a row of chords and bar lines in one bracket, or after a time signatur
   }
   assert.deepEqual(part(["[G D] | la la |"]).flatMap((line) => line.chords?.split(/\s+/)), ["G", "D"], "beside words too");
   assert.deepEqual(part(["[G | D]", "Rain on the roof"], "Verse 1", ["Key: G", "Capo 2"])[0], { bars: "| A | E" }, "a capo raises it");
-  for (const name of ["Vamp", "8 bars", "A Section"]) assert.equal(parseSheet(readPaste(`[${name}]\nG\nRain on the roof`).chart).sections[0].heading.toUpperCase(), name.toUpperCase(), `[${name}] is still a heading`);
+  for (const name of ["Vamp", "A Section"]) assert.equal(parseSheet(readPaste(`[${name}]\nG\nRain on the roof`).chart).sections[0].heading.toUpperCase(), name.toUpperCase(), `[${name}] is still a heading`);
 });
 
 check("5. a row that mixes round, square and starred chords is one chord row, over its words when it has them", () => {

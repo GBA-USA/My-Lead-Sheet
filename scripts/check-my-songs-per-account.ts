@@ -27,6 +27,9 @@ const js = (value: unknown) => JSON.stringify(value);
 const SHOTS = process.env.SHOTS ?? "";
 const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as LibraryFile;
 const SAMPLES = seed.songs.map((song) => song.title);
+/** My Songs draws titles A to Z; stored library order stays `SAMPLES`. */
+const az = (titles: string[]) => [...titles].sort((a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "accent" }));
+const SAMPLES_AZ = az(SAMPLES);
 const SAMPLE_SETLISTS = seed.setlists.map((setlist) => setlist.name);
 const WIDTHS = [360, 390, 768, 1024, 1280];
 const THEMES = ["day", "stage"] as const;
@@ -570,7 +573,7 @@ async function screenCases() {
     })()`);
       await reload();
       await backedUp();
-      assert.deepEqual(await songTitles(), [...SAMPLES, "Porch Light", "Al's Tune"], "A sees the phone's old song and A's own");
+      assert.deepEqual(await songTitles(), az([...SAMPLES, "Porch Light", "Al's Tune"]), "A sees the phone's old song and A's own");
       assert.equal(await tips(), 1, "A's My Songs shows the tip");
 
       await page.openMenu();
@@ -589,7 +592,7 @@ async function screenCases() {
       await reload();
       for (const load of [1, 2]) {
         if (load > 1) await reload();
-        assert.deepEqual(await songTitles(), SAMPLES, `B's My Songs is the samples only, load ${load}`);
+        assert.deepEqual(await songTitles(), SAMPLES_AZ, `B's My Songs is the samples only, load ${load}`);
         const shown = await site.evaluate<string>(`document.body.innerText`);
         for (const title of ["Porch Light", "Al's Tune"]) assert.ok(!shown.includes(title), `${title} is nowhere on B's screen, load ${load}`);
         assert.equal(await tips(), 1, `exactly one Hold for more tip, load ${load}`);

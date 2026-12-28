@@ -149,7 +149,7 @@ jobs:
 
   report:
     needs: [guard, reuse, build, shard]
-    if: always() && needs.guard.outputs.ok == 'true'
+    if: ${{ always() && !cancelled() && needs.guard.outputs.ok == 'true' && needs.build.result != 'cancelled' && needs.shard.result != 'cancelled' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

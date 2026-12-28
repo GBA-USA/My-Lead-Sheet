@@ -5,6 +5,8 @@ const PREFIX = `lead-sheets ${SCOPE} `;
 const CACHE = PREFIX + BUILD.version;
 const NAVIGATION_WAIT_MS = 4000;
 const CODE_LINKS = new URL("c/", SCOPE).pathname;
+const ASSETS = new URL("assets/", SCOPE).pathname;
+const LAZY_PDF = /^pdf(?:js|-worker)-[^/]+\.js$/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -33,7 +35,14 @@ self.addEventListener("fetch", (event) => {
 
 async function fromCache(request) {
   const cache = await caches.open(CACHE);
-  return (await cache.match(request, { ignoreVary: true })) ?? fetch(request);
+  const cached = await cache.match(request, { ignoreVary: true });
+  if (cached) return cached;
+  const response = await fetch(request);
+  const path = new URL(request.url).pathname;
+  if (response.ok && path.startsWith(ASSETS) && LAZY_PDF.test(path.slice(ASSETS.length))) {
+    await cache.put(request, response.clone()).catch(() => {});
+  }
+  return response;
 }
 
 /**

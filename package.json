@@ -167,6 +167,7 @@
                     "check:song-editor-focus":  "node --experimental-strip-types scripts/check-song-editor-focus.ts",
                     "check:song-chart-polish":  "node --experimental-strip-types scripts/check-song-chart-polish.ts",
                     "check:song-import":  "node --experimental-strip-types scripts/check-song-import.ts",
+                    "check:song-import-pdf":  "node --experimental-strip-types scripts/check-song-import-pdf.ts",
                     "check:song-info":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-song-info.ts",
                     "check:song-notes":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-song-notes.ts",
                     "check:song-paste":  "node --experimental-strip-types scripts/check-song-paste.ts",
@@ -225,6 +226,7 @@
                          "@fontsource/ibm-plex-mono":  "^5.2.5",
                          "@fontsource/inter":  "^5.2.5",
                          "jsqr":  "^1.4.0",
+                         "pdfjs-dist":  "^6.5.438",
                          "qrcode-generator":  "^1.5.2",
                          "react":  "^19.1.0",
                          "react-dom":  "^19.1.0"

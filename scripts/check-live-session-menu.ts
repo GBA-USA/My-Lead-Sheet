@@ -447,6 +447,8 @@ try {
               if (el.tagName === "BUTTON" && box.height < 44) bad.push(what + " is " + box.height + " px tall");
               const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
               if (!el.contains(top) && !top?.contains(el)) bad.push(what + " is covered by " + top?.className);
+              const card = el.tagName === "BUTTON" && el.closest("[data-ask]");
+              if (card && getComputedStyle(card).backgroundColor === getComputedStyle(el).backgroundColor) bad.push(what + " is the colour of its card, so it doesn't look like a button");
             }
             for (let el = menu; el; el = el.parentElement) el.scrollTop = 0;
             return bad;

@@ -24,7 +24,7 @@ const WORDS = {
   notEnded: "No signal, so the gig is still on.",
   notLeading: "You're not leading now",
 };
-const ASK_BUTTON = { minHeight: 44, padding: "0 14px", borderRadius: 999, border: "var(--control-border)", background: "var(--surface)", color: "var(--text)", font: "inherit", fontWeight: 700 };
+const ASK_BUTTON = { minHeight: 44, padding: "0 14px", borderRadius: 999, border: "var(--control-border)", background: "var(--surface-2)", color: "var(--text)", font: "inherit", fontWeight: 700 };
 
 const endProblem = (caught: unknown) =>
   unreachable(caught) ? WORDS.notEnded : caught instanceof ApiError && caught.reason === "not-allowed" ? WORDS.notLeading : message(caught);

@@ -115,7 +115,7 @@ buttons that float over a leader's lyrics come from `src/gig-corners.tsx`, which
 | `check:band-page-setlists` | exit 0, 36 ok lines |
 | `check:email-screens` | exit 0, 19 cases |
 | `check:account-delete` | exit 0, 5 ok lines |
-| `check:band-creator`, `check:windows-safe`, `check:routes`, `check:portable` | each log ends in its pass line; exit codes were not captured |
+| `check:band-creator`, `check:windows-safe`, `check:routes`, `check:portable` | exit 0 each (second run; the first run also passed) |
 
 Not run: the full `npm run verify`, which CLAUDE.md forbids on Windows. This review did not look at the CI Deep verify result
 for this head.

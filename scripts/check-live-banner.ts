@@ -130,7 +130,7 @@ try {
 
   const BANNER = `document.querySelector(".live-banner")`;
   const STRIP = `document.querySelector(".gig-strip")`;
-  const row = (gigId: string) => `document.querySelector(${js(`.live-banner [data-gig="${gigId}"]`)})`;
+  const row = (gigId: string) => `document.querySelector(${js(`.live-banner [data-live-gig="${gigId}"]`)})`;
   const button = (words: string, scope = BANNER) => `[...(${scope}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === ${js(words)})`;
   const offers = (gigId: string, words: string) => `!!(${button(words, row(gigId))}) && !(${button(words, row(gigId))}).disabled`;
   /** The app coming back into view, which reads the gig list now. Only where a case is not about the 15 s read itself. */

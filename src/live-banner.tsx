@@ -108,7 +108,7 @@ function Sessions({ me, bandId, gigs, sessions, reload }: Who & Held & { session
   return (
     <section className="live-banner" aria-label={WORDS.region}>
       {sessions.map(({ gig, playing }) => (
-        <div key={`${me}/${gig.gigId}`} className="live-banner-session" data-gig={gig.gigId} data-live={playing ? "join" : "ask"}>
+        <div key={`${me}/${gig.gigId}`} className="live-banner-session" data-live-gig={gig.gigId} data-live={playing ? "join" : "ask"}>
           <strong>{WORDS.live(gig.name)}</strong>
           {playing ? (
             <div className="live-banner-row">

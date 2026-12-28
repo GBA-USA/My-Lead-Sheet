@@ -1,0 +1,22 @@
+{
+  "title": "Dusty Trail",
+  "artist": "The Canyon Riders",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["INTRO", "VERSE 1", "CHORUS", "BRIDGE"],
+  "chords": 10,
+  "absent": [
+    "Dusty Trail",
+    "by The Canyon Riders",
+    "e|---0---3---0-------|",
+    "B|---1---0---1-------|",
+    "G|---0---0---0-------|",
+    "D|---2---0---2-------|",
+    "A|---3---2---3-------|",
+    "E|---------------3---|"
+  ],
+  "red": ["artist", "sections"]
+}

@@ -1,0 +1,29 @@
+{
+  "title": "Harbor Lights",
+  "artist": "The Dockside Band",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS", "VERSE 2", "BRIDGE"],
+  "chords": 16,
+  "absent": [
+    "Harbor Lights",
+    "by The Dockside Band",
+    "Printed from ChordSheets.example",
+    "Verse 1 Chorus",
+    "G C C G",
+    "Down by the harbor lights Harbor lights, harbor lights",
+    "D G D G",
+    "Ships come in at night Shining through the night",
+    "Page 1 of 2",
+    "Verse 2 Bridge",
+    "G C Em C",
+    "Fishermen heading home Out beyond the breakers",
+    "D G Am D",
+    "Stars above the foam Waiting for the dawn",
+    "Page 2 of 2"
+  ],
+  "red": ["artist", "sections", "junk"]
+}

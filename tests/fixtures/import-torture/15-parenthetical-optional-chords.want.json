@@ -1,0 +1,16 @@
+{
+  "title": "Quiet Storm",
+  "artist": "Lena Marsh",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["INTRO", "VERSE 1", "CHORUS"],
+  "chords": 13,
+  "absent": [
+    "Quiet Storm",
+    "by Lena Marsh"
+  ],
+  "red": ["artist", "key", "chords"]
+}

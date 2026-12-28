@@ -1,0 +1,16 @@
+{
+  "title": "Sunday Morning Riff",
+  "artist": "The Porch Lights",
+  "key": "G major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["INTRO", "VERSE 1", "INTERLUDE", "CHORUS"],
+  "chords": 24,
+  "absent": [
+    "Sunday Morning Riff",
+    "by The Porch Lights"
+  ],
+  "red": ["artist"]
+}

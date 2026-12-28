@@ -1,0 +1,29 @@
+{
+  "title": "Riverbend Road",
+  "artist": "Clara June",
+  "key": "E major",
+  "bpm": 96,
+  "time": "3/4",
+  "capo": 2,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS", "BRIDGE"],
+  "chords": 20,
+  "absent": [
+    "{title: Riverbend Road}",
+    "{subtitle: Clara June}",
+    "{artist: Clara June}",
+    "{key: D}",
+    "{tempo: 96}",
+    "{time: 3/4}",
+    "{capo: 2}",
+    "{define: Dsus4 base-fret 1 frets x x 0 2 3 3}",
+    "{comment: Slowly}",
+    "{start_of_verse: Verse 1}",
+    "{end_of_verse}",
+    "{soc}",
+    "{eoc}",
+    "{start_of_bridge}",
+    "{comment_italic: Repeat chorus}"
+  ],
+  "red": ["chords", "brackets"]
+}

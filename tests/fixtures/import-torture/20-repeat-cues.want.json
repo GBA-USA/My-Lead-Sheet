@@ -1,0 +1,16 @@
+{
+  "title": "Sing It Again",
+  "artist": "The Echoes",
+  "key": "A major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS", "REPEAT CHORUS", "CHORUS"],
+  "chords": 16,
+  "absent": [
+    "Sing It Again",
+    "by The Echoes"
+  ],
+  "red": ["artist", "sections"]
+}

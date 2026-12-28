@@ -1,0 +1,20 @@
+{
+  "title": "Lantern Song",
+  "artist": "The Night Owls",
+  "key": "D major",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS", "BRIDGE", "SOLO"],
+  "chords": 14,
+  "absent": [
+    "# Lantern Song",
+    "by The Night Owls",
+    "## Verse 1",
+    "**Chorus**",
+    "--- Bridge ---",
+    "=== Solo ==="
+  ],
+  "red": ["title", "artist", "sections", "junk"]
+}

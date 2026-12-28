@@ -1,0 +1,17 @@
+{
+  "title": "Holy Ground",
+  "artist": "",
+  "key": "E major",
+  "bpm": 68,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["VERSE 1", "CHORUS", "BRIDGE"],
+  "chords": 13,
+  "absent": [
+    "Holy Ground",
+    "Key: E",
+    "Tempo: 68"
+  ],
+  "red": []
+}

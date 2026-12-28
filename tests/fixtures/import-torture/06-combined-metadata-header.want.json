@@ -1,0 +1,17 @@
+{
+  "title": "Harvest Moon Rising",
+  "artist": "The County Line Band",
+  "key": "D major",
+  "bpm": 118,
+  "time": "4/4",
+  "capo": null,
+  "lengthSec": 222,
+  "sections": ["VERSE 1", "CHORUS"],
+  "chords": 8,
+  "absent": [
+    "Harvest Moon Rising",
+    "The County Line Band",
+    "4/4 TIME @ 118 BPM (3 Min. 42 Sec.) in 'D'."
+  ],
+  "red": ["artist", "bpm", "time", "lengthSec"]
+}

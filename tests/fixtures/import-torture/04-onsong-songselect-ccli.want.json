@@ -1,0 +1,18 @@
+{
+  "title": "Great Is Your Light",
+  "artist": "Hannah Cole",
+  "key": "A major",
+  "bpm": 72,
+  "time": "4/4",
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["INTRO", "VERSE 1", "CHORUS 1", "TURNAROUND", "VERSE 2", "CHORUS 1", "BRIDGE (2x)", "INSTRUMENTAL", "TAG", "ENDING"],
+  "chords": 36,
+  "absent": [
+    "Great Is Your Light",
+    "Written by: Hannah Cole",
+    "CCLI Song # 7123456",
+    "Key: A | Tempo: 72 | Time: 4/4"
+  ],
+  "red": ["artist", "bpm", "time", "sections"]
+}

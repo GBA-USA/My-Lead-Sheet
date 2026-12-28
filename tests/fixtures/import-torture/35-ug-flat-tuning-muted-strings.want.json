@@ -1,0 +1,19 @@
+{
+  "title": "Iron Horse",
+  "artist": "Dust Road",
+  "key": "E minor",
+  "bpm": null,
+  "time": null,
+  "capo": null,
+  "lengthSec": null,
+  "sections": ["INTRO", "VERSE 1", "BRIDGE", "OUTRO"],
+  "chords": 14,
+  "absent": [
+    "Iron Horse chords by Dust Road",
+    "Dust Road",
+    "Tuning: Eb Ab Db Gb Bb Eb",
+    "Capo: no capo",
+    "Difficulty: intermediate"
+  ],
+  "red": []
+}

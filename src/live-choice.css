@@ -1,0 +1,73 @@
+/* The list scrolls inside the sheet, so Go Live stays in view for a big band. */
+.live-choice-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+}
+
+.live-choice-close {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.live-choice-ways {
+  display: grid;
+  gap: 6px;
+}
+
+.live-choice-ways button {
+  min-height: 52px;
+}
+
+.live-choice-ways .account-note {
+  padding: 0 16px;
+  text-align: center;
+}
+
+.live-choice-ways .account-note:not(:last-child) {
+  margin-bottom: 10px;
+}
+
+.live-choice-players {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.live-choice-players li + li {
+  border-top: 1px solid var(--row-rule);
+}
+
+.live-choice-players label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 0;
+  font-size: 16px;
+}
+
+.live-choice-players input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0 0 0 2px;
+  accent-color: var(--accent);
+}
+
+.live-choice-players span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.live-choice-players small {
+  color: var(--text-dim);
+  font-size: 13px;
+}

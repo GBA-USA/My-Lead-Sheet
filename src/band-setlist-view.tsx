@@ -4,7 +4,7 @@ import { bandSongRef, songFromSent, type BandLibrary, type BandSetlist, type Ban
 import type { GigPack } from "./gig-pack";
 import type { GigView } from "./gig-plan-model";
 import { getFromPhone, heldFor, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone } from "./phone-db";
-import { bandLiveHref, type Route } from "./route";
+import type { Route } from "./route";
 import { NO_LENGTH, NO_LENGTH_LABEL, setlistRuntimeLabel, songLengthText } from "./setlist-builder-model";
 import { BandSetlistCode, CodeOfferButton } from "./setlist-code";
 import { codeOffer } from "./setlist-code-model";
@@ -140,6 +140,7 @@ export function BandSetlistView({
   gig,
   busy,
   onDownload,
+  onLive,
   onBack,
   onEdit,
   onPlan,
@@ -153,6 +154,8 @@ export function BandSetlistView({
   gig: GigView | undefined;
   busy: boolean;
   onDownload: (gig: GigView) => void;
+  /** Opens the Live sheet; `from` is the button focus goes back to. */
+  onLive: (from: HTMLElement) => void;
   onBack: () => void;
   onEdit?: () => void;
   onPlan?: () => void;
@@ -204,7 +207,7 @@ export function BandSetlistView({
         </ol>
       )}
       <div className="account-row">
-        <button type="button" className="account-primary" disabled={count === 0} onClick={() => (window.location.hash = bandLiveHref(bandId, setlist.setlistId, 0))}>
+        <button type="button" className="account-primary" disabled={count === 0} onClick={(event) => onLive(event.currentTarget)}>
           Live
         </button>
         {gig && count > 0 ? (

@@ -2,7 +2,7 @@ import { headerDoubts, readingOf, safetyFlags, unreadHeader, type HeaderField, t
 import { fold, songYouHave } from "./search";
 import { parseBpm } from "./song-data-editor";
 import { capoNote, readPaste, type LeftOut } from "./song-paste";
-import { isChord, ownSong, parseSheet } from "./song-text";
+import { isChord, ownSong, parseSheet, type ParsedSheet } from "./song-text";
 import { madeHere } from "./storage";
 import type { KeyMode, Song } from "./types";
 
@@ -231,9 +231,10 @@ export function draftOf(extracted: Pick<Extracted, "text" | "title">, name: stri
 export const hasSheet = (draft: Draft) => parseSheet(draft.chart).sections.some((section) => section.lines.length > 0);
 
 /** The chords a chart holds, over words and in bar rows. */
-export function chordCount(chart: string): number {
-  return parseSheet(chart)
-    .sections.flatMap((section) => section.lines.flatMap((line) => `${line.chords ?? ""} ${line.bars ?? ""}`.split(/[\s|]+/)))
+export const chordCount = (chart: string): number => chordsOf(parseSheet(chart));
+function chordsOf({ sections }: ParsedSheet): number {
+  return sections
+    .flatMap((section) => section.lines.flatMap((line) => `${line.chords ?? ""} ${line.bars ?? ""}`.split(/[\s|]+/)))
     .filter(isChord).length;
 }
 
@@ -268,14 +269,17 @@ export function judge(draft: Draft, extracted: Pick<Extracted, "doubts">, songs:
   const reasons: CheckReason[] = [];
   const titled = draft.title.trim() !== "";
   if (!titled) reasons.push("no-title");
-  if (chordCount(draft.chart) === 0) reasons.push("no-chords");
-  if (warningCount(draft) > 0) reasons.push("warnings");
+  // One parse for both: a pile judges every row again after each file.
+  const sheet = parseSheet(draft.chart);
+  if (chordsOf(sheet) === 0) reasons.push("no-chords");
+  if (sheet.warnings.length > 0) reasons.push("warnings");
   reasons.push(...draft.flags);
   if (headerDoubts(draft).length > 0) reasons.push("header");
   for (const doubt of extracted.doubts) if (!reasons.includes(doubt)) reasons.push(doubt);
   const have = titled ? songYouHave(songs, draft) : undefined;
+  const [title, artist] = [fold(draft.title), fold(draft.artist)];
   const earlier = titled
-    ? rows.find(({ state }) => state.is === "ready" && !state.skipped && fold(state.draft.title) === fold(draft.title) && fold(state.draft.artist) === fold(draft.artist))
+    ? rows.find(({ state }) => state.is === "ready" && !state.skipped && fold(state.draft.title) === title && fold(state.draft.artist) === artist)
     : undefined;
   const duplicate: Duplicate | undefined = have
     ? { by: "library", songId: have.id, title: have.title, canReplace: madeHere(have) }

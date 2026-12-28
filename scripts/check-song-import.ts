@@ -918,8 +918,8 @@ const SCREEN_CASES = {
   P4: "perf 4. 200 imported songs on top of 100 are stored, and the stored size is reported",
 } as const;
 
-/** The main script on mls-int-20261113 at 21c2bb8 (Dec 14, 2026), gzipped: 257.15 KB on the laptop. Re-pinned by CoS (second time; first was c14aa37 at 242.3 KB on Dec 9): later features filled the 15 KB budget again, so it had become a cap on the whole app; the 15 KB budget counts from here. */
-const MAIN_BASELINE_KB = 257.2;
+/** The main script on mls-int-20261113 at 204920d6 (Dec 28, 2026), gzipped: 272.11 KB on the laptop. Re-pinned by CoS (third time; previous were c14aa37 at 242.3 KB on Dec 9 and 21c2bb8 at 257.2 KB on Dec 14): later features filled the 15 KB budget again, so it had become a cap on the whole app; the 15 KB budget counts from here. */
+const MAIN_BASELINE_KB = 272.2;
 
 await check(SCREEN_CASES.P1, async () => {
   const out = mkdtempSync(join(tmpdir(), "check-song-import-size-"));

@@ -28,6 +28,9 @@ const SHOTS = process.env.SHOTS ?? "";
 const PHONES = Number(process.env.MOVE_SONGS_PHONES ?? 500);
 const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as LibraryFile;
 const SAMPLES = seed.songs.map((song) => song.title);
+/** My Songs draws titles A to Z; stored library order stays `SAMPLES`. */
+const az = (titles: string[]) => [...titles].sort((a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "accent" }));
+const SAMPLES_AZ = az(SAMPLES);
 const WIDTHS = [360, 390, 768, 1024, 1280];
 const THEMES = ["day", "stage"] as const;
 // The localStorage keys this check reads, written out: src/storage.ts LIBRARY_KEY, LEFT_BY_KEY, SET_ASIDE_KEY, BACKUP_KEY; data-kinds SESSION_ENDED_KEY.
@@ -878,14 +881,14 @@ async function screenCases() {
     assert.ok(sent.length > 0, "the sign-up's backup request went out");
     for (const title of [...three, "Friday Set"]) assert.ok(!sent.includes(title), `no backup request carried ${title} before any tap`);
     await closeSheet();
-    assert.deepEqual(await songTitles(), SAMPLES, "after closing the sheet (Not now) My Songs does not list them");
+    assert.deepEqual(await songTitles(), SAMPLES_AZ, "after closing the sheet (Not now) My Songs does not list them");
     await openAccount();
     const reopened = await sheetText();
     assert.ok(!reopened.includes(WORDS.ask(what)), "reopened, the ask is not shown again");
     assert.ok(reopened.includes(WORDS.row(what)), `the row names the count (${js(reopened)})`);
     await closeSheet();
     await relaunch();
-    assert.deepEqual(await songTitles(), SAMPLES, "after a relaunch they still do not list");
+    assert.deepEqual(await songTitles(), SAMPLES_AZ, "after a relaunch they still do not list");
     assert.ok(!(await backups()).includes("Lantern Road"), "and the relaunch's backup did not carry them");
     await openAccount();
     const after = await sheetText();
@@ -895,7 +898,7 @@ async function screenCases() {
     await page.until(`!${SHEET}.innerText.includes(${js(WORDS.row(what))})`, "the row to go once they moved");
     await closeSheet();
     await page.until(`document.querySelectorAll(".song-list .song-title").length === ${SAMPLES.length + 3}`, "the 3 songs to list");
-    assert.deepEqual(await songTitles(), [...SAMPLES, ...three], "Move them lists them at once");
+    assert.deepEqual(await songTitles(), az([...SAMPLES, ...three]), "Move them lists them at once");
     await page.until(`(window.__backups ?? []).join("").includes("Lantern Road")`, "a backup request carrying the moved songs", 8000);
   });
 
@@ -924,7 +927,7 @@ async function screenCases() {
     await page.until(`!${SHEET}.innerText.includes(${js(WORDS.ask(what))})`, "the ask to go once Move them goes through");
     assert.ok(!(await sheetText()).includes(WORDS.refused), "and the refusal words go with it");
     await closeSheet();
-    assert.deepEqual(await songTitles(), [...SAMPLES, ...three], "the songs list");
+    assert.deepEqual(await songTitles(), az([...SAMPLES, ...three]), "the songs list");
   });
 
   await check(NAMES.screens, async () => {

@@ -15,7 +15,8 @@ import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts"
 import { openSite } from "./chrome.ts";
 import { bandPageReady } from "./nav-band.ts";
 
-type Reply = { status: number; body: Record<string, any> };
+type Reply = { status: number; body: unknown };
+type Session = { gigId: string; setlistId: string; status: string; leader: string; lineup: string[] };
 type Player = Awaited<ReturnType<typeof passwordPlayer>>;
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -101,25 +102,25 @@ try {
   });
   const offline = (on: boolean) => site.send("Network.emulateNetworkConditions", { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   const trap = (kind: "drop" | "hang" | "stub" | null, path = "", reply: unknown = null) => site.evaluate(`void (window.__trap = ${kind ? js({ kind, path, reply }) : "null"})`);
-  const calls = (path?: string) => site.evaluate<{ path: string; body: any }[]>(`window.__calls${path ? `.filter((c) => c.path === ${js(path)})` : ""}`);
+  const calls = (path?: string) => site.evaluate<{ path: string; body: { gigId?: string } | null }[]>(`window.__calls${path ? `.filter((c) => c.path === ${js(path)})` : ""}`);
 
   const [terry, mike, dana] = [await passwordPlayer(base, origin, "Terry Bass", "terrybass"), await passwordPlayer(base, origin, "Mike Keys", "mikekeys"), await passwordPlayer(base, origin, "Dana Drums", "danadrums")];
-  const did = async (who: Player, path: string, body: object, what: string) => {
+  const did = async <T = unknown>(who: Player, path: string, body: object, what: string) => {
     const reply = (await who.call(path, body)) as Reply;
     assert.equal(reply.status, 200, `${what} (${reply.status} ${js(reply.body)})`);
-    return reply.body;
+    return reply.body as T;
   };
-  const bandId = (await did(terry, "/api/bands/create", { name: "The Low Tides" }, "Terry makes the band")).bandId as string;
-  const code = (await did(terry, "/api/codes", { kind: "band", bandId }, "an invite")).code as string;
+  const bandId = (await did<{ bandId: string }>(terry, "/api/bands/create", { name: "The Low Tides" }, "Terry makes the band")).bandId;
+  const code = (await did<{ code: string }>(terry, "/api/codes", { kind: "band", bandId }, "an invite")).code;
   for (const who of [mike, dana]) await did(who, "/api/bands/join", { code }, `${who.name} joins`);
   const songIds: string[] = [];
   for (const title of ["Harbor Lights", "Salt Road"]) {
     const song = { title, artist: "The Low Tides", key: "G", tempo: 100, chordpro: `{title: ${title}}\n[G]Down to the [C]water` };
-    songIds.push((await did(terry, "/api/bands/library/share-song", { bandId, song, choice: "public", localId: null }, `Terry shares ${title}`)).songId as string);
+    songIds.push((await did<{ songId: string }>(terry, "/api/bands/library/share-song", { bandId, song, choice: "public", localId: null }, `Terry shares ${title}`)).songId);
   }
   const SETS = ["Solo", "Duo", "Drop", "Changed", "Joined", "Asked", "Idle", "Signal", "Close", "Switch"];
   const sets: Record<string, string> = {};
-  for (const name of SETS) sets[name] = (await did(terry, "/api/bands/library/share-setlist", { bandId, name, songIds, tags: [], choice: "public", localId: null }, `Terry shares ${name}`)).setlistId as string;
+  for (const name of SETS) sets[name] = (await did<{ setlistId: string }>(terry, "/api/bands/library/share-setlist", { bandId, name, songIds, tags: [], choice: "public", localId: null }, `Terry shares ${name}`)).setlistId;
 
   // The service worker holds the sheet's own file, so its first open works with no signal.
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
@@ -174,11 +175,11 @@ try {
     await app.until(`location.hash === ${js(`#/gig/${bandId}/${gigId}/0`)} && ${js(keys)}.includes(${strip}?.dataset.strip)`, `${what} (strip ${await site.evaluate(`${strip}?.dataset.strip`)})`, 15000);
   };
   const sessionsOn = async (name: string) => {
-    const list = await did(terry, "/api/bands/gig/list", { bandId }, "the band's gigs");
-    return [...list.gigs, ...list.past].map((view: any) => view.gig).filter((gig: any) => gig.setlistId === sets[name]) as { gigId: string; status: string; leader: string; lineup: string[] }[];
+    const list = await did<Record<"gigs" | "past", { gig: Session }[]>>(terry, "/api/bands/gig/list", { bandId }, "the band's gigs");
+    return [...list.gigs, ...list.past].map((view) => view.gig).filter((gig) => gig.setlistId === sets[name]);
   };
   const goLiveAs = async (who: Player, name: string, lineup: string[]) =>
-    (await did(who, "/api/bands/gig/go-live", { bandId, gigId: newGigId(), setlistId: sets[name], date: today(), lineup }, `${who.name} goes live on ${name}`)).gig.gigId as string;
+    (await did<{ gig: Session }>(who, "/api/bands/gig/go-live", { bandId, gigId: newGigId(), setlistId: sets[name], date: today(), lineup }, `${who.name} goes live on ${name}`)).gig.gigId;
   const end = (gigId: string) => did(terry, "/api/bands/gig/end", { bandId, gigId }, "Terry ends it");
 
   /** A bandmate's own phone in the session, holding the newest state it hears. */
@@ -238,7 +239,7 @@ try {
     await inSession(gig.gigId, ["leading"], "Sam leads");
     assert.match(await app.text(".gig-strip-words"), /You're leading/, "the strip says so");
     assert.deepEqual([gig.status, gig.leader, gig.lineup.toSorted()], ["live", samId, [samId, mike.userId].toSorted()], "live, led by Sam, with only Sam and Mike");
-    const liveFor = async (who: Player) => (await did(who, "/api/bands/gig/live", {}, "live gigs")).gigs.map((item: any) => item.gigId).includes(gig.gigId);
+    const liveFor = async (who: Player) => (await did<{ gigs: { gigId: string }[] }>(who, "/api/bands/gig/live", {}, "live gigs")).gigs.map((item) => item.gigId).includes(gig.gigId);
     assert.deepEqual([await liveFor(mike), await liveFor(dana)], [true, false], "Mike is offered it and Dana is not");
     const phone = await phoneIn(mike, gig.gigId);
     assert.equal(phone.state!.leader, samId, "Mike's phone follows Sam");
@@ -258,7 +259,7 @@ try {
     assert.deepEqual((await ticks()).filter((row) => row.on).map((row) => row.name), ["Sam Rivera", "Mike Keys"], "the ticks are kept");
     await tap("Try again");
     await app.until(`!${SHEET}`, "the sheet to close");
-    const sent = (await calls("/api/bands/gig/go-live")).slice(before).map((call) => call.body.gigId);
+    const sent = (await calls("/api/bands/gig/go-live")).slice(before).map((call) => call.body!.gigId!);
     assert.deepEqual([sent.length, new Set(sent).size], [2, 1], "both tries carry one gig id");
     const all = await sessionsOn("Drop");
     assert.deepEqual(all.map((gig) => [gig.gigId, gig.status]), [[sent[0], "live"]], "one session, not two");
@@ -301,7 +302,7 @@ try {
     assert.equal(await site.evaluate<boolean>(`[...${SHEET}.querySelectorAll("button")].some((b) => b.textContent === "Join Live")`), false, "no Join Live");
     await tap("Ask to join");
     await app.until(`${SHEET}.textContent.includes("Asked.")`, "the ask sent");
-    const asks = async () => ((await did(mike, "/api/bands/gig/open", { bandId, gigId }, "Mike's gig")).asks ?? []).map((item: any) => item.userId);
+    const asks = async () => ((await did<{ asks?: { userId: string }[] }>(mike, "/api/bands/gig/open", { bandId, gigId }, "Mike's gig")).asks ?? []).map((item) => item.userId);
     assert.deepEqual(await asks(), [samId], "Mike is asked");
     await key("Escape");
     await site.evaluate(`location.hash = "#/songs"`);

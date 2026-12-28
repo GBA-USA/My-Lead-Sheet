@@ -382,6 +382,8 @@ try {
     await openSet("Nearly", "shared");
     await app.until(offers(playing, "Join Live"), "Join Live", SOON);
     await app.click("Join Live", BANNER);
+    await app.until(`!!document.querySelector(".gig-question") || location.hash.startsWith("#/gig/")`, "the way in", 15000);
+    if (await site.evaluate<boolean>(`!!document.querySelector(".gig-question")`)) await app.click("Dot only", `document.querySelector(".gig-question")`);
     await app.until(`location.hash.startsWith(${js(`#/gig/${bandId}/${playing}`)}) && ["waiting", "syncing", "synced", "quiet", "dropped"].includes(${STRIP}?.dataset.strip)`, "the session", 15000);
     assert.equal(await statusOf(playing), "live");
     for (const gigId of [playing, waiting]) await end(gigId);

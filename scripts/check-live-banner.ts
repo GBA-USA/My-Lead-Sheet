@@ -133,6 +133,8 @@ try {
   const row = (gigId: string) => `document.querySelector(${js(`.live-banner [data-gig="${gigId}"]`)})`;
   const button = (words: string, scope = BANNER) => `[...(${scope}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === ${js(words)})`;
   const offers = (gigId: string, words: string) => `!!(${button(words, row(gigId))}) && !(${button(words, row(gigId))}).disabled`;
+  /** The app coming back into view, which reads the gig list now. Only where a case is not about the 15 s read itself. */
+  const lookAgain = () => site.evaluate(`void document.dispatchEvent(new Event("visibilitychange"))`);
   const bannerWords = () => site.evaluate<string>(`${BANNER}?.textContent ?? ""`);
   const openBand = async () => {
     await site.evaluate(`location.hash = "#/songs"`);
@@ -177,7 +179,7 @@ try {
     await end(gigId);
   });
 
-  await check("four-reads: the band page reads the gig list 4 times a minute, also with a setlist open and a session live", async () => {
+  await check("four-reads: the band page reads the gig list every 15 s, 4 times a minute, also with a setlist open and a session live", async () => {
     const gigId = await goLive("Reads", [samId]);
     await openSet("Reads", "band");
     await app.until(offers(gigId, "Join Live"), "the banner over the open setlist", SOON);
@@ -185,8 +187,9 @@ try {
     const from = await listReads();
     await app.until(`window.__calls.filter((path) => path === "/api/bands/gig/list").length > ${from}`, "a read", SOON);
     const start = await listReads();
-    await settle(61_000);
-    assert.equal((await listReads()) - start, 4);
+    // Two reads in the half minute after one. A second poll anywhere on the page makes it four.
+    await settle(31_000);
+    assert.equal((await listReads()) - start, 2);
     await end(gigId);
   });
 
@@ -194,6 +197,7 @@ try {
   await check("unticked-sees-ask: an unticked member asks and reads that it is waiting, also after a reload and on the setlist", async () => {
     await openBand();
     asked = await goLive("Asked");
+    await lookAgain();
     await app.until(offers(asked, ASK), "the ask on the band page", SOON);
     assert.equal(await site.evaluate<boolean>(`!!${button("Join Live")}`), false, "no Join Live for a member who isn't on the lineup");
     await trap("/api/bands/gig/ask", 500, "server-error");
@@ -220,6 +224,7 @@ try {
     await app.until(offers(asked, "Join Live"), "Join Live", SOON);
     assert.equal(await site.evaluate<boolean>("window.__same === true"), true, "the same page, never reloaded");
     await end(asked);
+    await lookAgain();
     await app.until(`!${BANNER}`, "the banner gone after End, for a member who never joined", SOON);
   });
 
@@ -245,6 +250,7 @@ try {
     } finally {
       await offline(false);
     }
+    await lookAgain();
     await app.until(offers(gigId, "Join Live"), "Join Live once the signal is back", SOON);
     // A phone with bars and a server it can't reach: only a try can tell.
     await openSet("Signal", "shared");
@@ -296,6 +302,7 @@ try {
     await openSet("Refused", "shared");
     await app.until(offers(gigId, "Join Live"), "the banner", SOON);
     await trap("/api/bands/gig/list", 403, "not-a-member");
+    await lookAgain();
     await app.until(`!${BANNER}`, "no banner once refused", SOON);
     await untrap();
     await end(gigId);

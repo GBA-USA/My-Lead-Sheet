@@ -1,0 +1,25 @@
+FIX-PROOF: int-head-audit-0a97f3d (read-only review, nothing fixed)
+Head: 0a97f3d26908ea727c9f483769ad73ba0fd55bce
+Logs are in the run folder's tool-logs.
+
+Finding 1 (P1, #311), 20261227-213211-204090-probe-late.log:
+REACHED: []
+CONTROL: the ask shows at #/gig/band_gsCjqqtW4F1F2QrIk8UEWA/gig_44nZzZAVbFbzmNINJ59KBQ
+360 overflow 0
+390 overflow 0
+768 overflow 0
+1024 overflow 0
+1280 overflow 0
+
+Exit lines printed by q:
+q: [gig-mode-sync-fixes] exit=0 lines=29 bytes=2537 log: 20261227-213407-204125-gig-mode-sync-fixes.log
+q: [band-page-setlists] exit=0 lines=41 bytes=3391 log: 20261227-213621-204211-band-page-setlists.log
+q: [email-screens] exit=0 lines=28 bytes=1309 log: 20261227-213807-204243-email-screens.log
+q: [account-delete] exit=0 lines=9 bytes=365 log: 20261227-214134-204275-account-delete.log
+build2: exit=0 log: 20261227-212655-203784-build2.log
+
+Second run, to record exit codes:
+q: [band-creator] exit=0 lines=12 bytes=667 log: 20261227-214356-204478-band-creator.log
+q: [windows-safe] exit=0 lines=23 bytes=1012 log: 20261227-214403-204508-windows-safe.log
+q: [routes] exit=0 lines=43 bytes=3555 log: 20261227-214405-204538-routes.log
+q: [portable] exit=0 lines=5 bytes=205 log: 20261227-214439-204570-portable.log

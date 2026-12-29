@@ -17,7 +17,7 @@ import type { Notation } from "./music";
 import type { SheetEdit } from "./quick-edit-model";
 import { useSavedLinks } from "./saved-links";
 import { allOnPhone, heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, friendKey, fromName, onPhoneChange, phoneGeneration, sharedKey, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
-import { bandMenuHref, parseHash, setlistsHref, songHref, type SetlistMark } from "./route";
+import { bandMenuHref, openBandSetlist, parseHash, setlistsHref, songHref, type SetlistMark } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
@@ -807,7 +807,7 @@ type MineMenuProps = {
 /**
  * A Mine row's head: its name (a tap edits) and Live, and the hold menu. The menu offers Edit, Live, Show code (signed
  * in, with songs) and Delete setlist (not for a built-in one). A friend's saved link is read-only: Live only. Edit on a
- * band's setlist opens the band's setlists, the one place it changes, and its code is made there too.
+ * band's setlist opens it in its band, the one place it changes, and its code is made there too.
  */
 function MineHead(props: MineMenuProps) {
   const { setlist, onEdit } = props;
@@ -1007,8 +1007,6 @@ export function SetlistList({
   }, [mark?.bandId, mark?.setlistId]);
   const shown = matchingSetlists(setlists.map((setlist) => shownInMine(setlist, shared.rows)), songs, query);
   const bandNameOf = (setlist: Setlist) => shared.rows.find((row) => row.bandId === setlist.band?.bandId)?.bandName ?? BAND.unnamed;
-  // A row that leaves the phone (its band left, another account signed in) closes its view too.
-  const openRow = userId && opened ? shared.rows.find((row) => sharedKey(row) === opened) : undefined;
   const friends = userId ? friendSetlists(setlists) : [];
   const openFriend = opened ? friends.find((setlist) => friendKey(setlist) === opened) : undefined;
   const closeShared = () => {
@@ -1021,7 +1019,6 @@ export function SetlistList({
   };
 
   const area = userId ? { userId, rows: shared.rows, friends, songs, ready: shared.ready, judged: shared.judged, offline: shared.offline, query, mark: mark ?? null, onOpen: setOpened } : null;
-  if (area && openRow) return <SharedSetlistsArea {...area} onClose={closeShared} onChanged={shared.refresh} open={{ kind: "band", row: openRow }} />;
   if (area && openFriend) return <SharedSetlistsArea {...area} onClose={closeShared} open={{ kind: "friend", setlist: openFriend }} />;
 
   const openBuilder = (target: BuilderTarget, trigger: HTMLElement | null) => {
@@ -1091,7 +1088,9 @@ export function SetlistList({
                 bandName={bandNameOf(setlist)}
                 userId={userId}
                 onEdit={(trigger) => {
-                  if (setlist.band) window.location.hash = bandMenuHref(setlist.band.bandId, "setlists");
+                  const link = setlist.band;
+                  if (link?.state === "linked") openBandSetlist(link.bandId, link.setlistId, true);
+                  else if (link) window.location.hash = bandMenuHref(link.bandId, "setlists");
                   else openBuilder({ kind: "edit", id: setlist.id }, trigger);
                 }}
                 onShowCode={onShowCode}

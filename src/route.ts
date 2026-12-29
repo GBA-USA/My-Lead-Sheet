@@ -20,7 +20,8 @@ export type Route =
   | { name: "settings"; from: TabName }
   | { name: "messages" }
   | { name: "room"; roomId: string }
-  | { name: "band"; bandId: string; section: BandSection; invite?: true }
+  /** `setlistId` is the setlist open in the band's Setlists, as the address names it, so one no band has reads as gone. */
+  | { name: "band"; bandId: string; section: BandSection; setlistId?: string; invite?: true }
   | { name: "band-song"; bandId: string; songId: string }
   | { name: "band-plan"; bandId: string; gigId: string; setlistId: string | null }
   | { name: "band-live"; bandId: string; setlistId: string; index: number }
@@ -73,7 +74,11 @@ export function parseHash(hash: string): Route {
   const bandSetlists = path.match(new RegExp(`^/band/${ID}/setlists$`));
   if (bandSetlists) return { name: "band", bandId: bandSetlists[1], section: "setlists", ...invite };
   const band = path.match(new RegExp(`^/band/${ID}$`));
-  if (band) return { name: "band", bandId: band[1], section: BAND_SECTIONS.find((section) => section === query.get("s")) ?? "setlists", ...invite };
+  if (band) {
+    const section = BAND_SECTIONS.find((name) => name === query.get("s")) ?? "setlists";
+    const setlistId = section === "setlists" ? query.get("set") : null;
+    return { name: "band", bandId: band[1], section, ...(setlistId ? { setlistId } : {}), ...invite };
+  }
   const room = path.match(new RegExp(`^/messages/${ID}$`));
   if (room) return { name: "room", roomId: room[1] };
   if (path === "/messages") return { name: "messages" };
@@ -118,6 +123,21 @@ export function navSection(route: Route): TabName | null {
 
 /** A band page at one of the parts the Bands menu lists under the band. */
 export const bandMenuHref = (bandId: string, part: "setlists" | "chat" | "members" | "invite") => `#/band/${bandId}?s=${part}`;
+
+/** One setlist open in its band. */
+export const bandSetlistHref = (bandId: string, setlistId: string) => `${bandMenuHref(bandId, "setlists")}&set=${encodeURIComponent(setlistId)}`;
+
+/** Opens a band's setlist, `edit` with Edit on. The entry it pushes is marked, so closing the setlist steps back over it. */
+export function openBandSetlist(bandId: string, setlistId: string, edit = false) {
+  window.location.hash = bandSetlistHref(bandId, setlistId);
+  history.replaceState({ setlist: edit ? "edit" : "open" }, "");
+}
+
+/** Closes the open setlist: back to where it was opened from, or to the band's setlists when it was opened by its address. */
+export function closeBandSetlist(bandId: string) {
+  if (history.state?.setlist) history.back();
+  else window.location.replace(bandMenuHref(bandId, "setlists"));
+}
 
 /** Where the header's Back goes from each screen, or null on a tab, which has no Back. Back from the gig view leaves the gig live. */
 export function backHref(route: Route): string | null {

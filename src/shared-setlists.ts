@@ -1,8 +1,10 @@
-import { createElement as h, useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
+import { createElement as h, useCallback, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { plural, SetlistEditor, type SetlistFields } from "./band-library";
-import { songFromSent, type BandSetlist, type WireBandLibrary } from "./band-library-model";
-import { BandSetlistView, SetlistSongLine } from "./band-setlist-view";
+import { plural } from "./band-library";
+import { songFromSent, type BandSetlist, type BandSong, type WireBandLibrary } from "./band-library-model";
+import { settled, shownRow, startSaver, step, type SaveEvent, type Saver, type Wire } from "./band-setlist-saver";
+import { BandSetlistView, SetlistSongLine, type SavingLine } from "./band-setlist-view";
+import { BandSongPicker } from "./band-song-picker";
 import { message, unreachable } from "./bands-sheet";
 import { HoldMenu, useHoldMenu } from "./hold-menu";
 import { useEscape } from "./hooks";
@@ -13,22 +15,25 @@ import {
   friendKey,
   fromName,
   heldFor,
-  holdSharedSetlists,
   onPhoneChange,
   phoneGeneration,
+  putOnPhone,
   sharedKey,
   sharedSetlistsOnPhone,
   type CachedBandSong,
   type SharedSetlist,
 } from "./phone-db";
-import { bandLiveHref, type SetlistMark } from "./route";
+import { bandLiveHref, openBandSetlist, type SetlistMark } from "./route";
+import { added } from "./setlist-builder-model";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
-import { isSavedLink, songByRef } from "./storage";
+import { ApiError, api } from "./sign-in-methods";
+import { backupAccount, isSavedLink, songByRef } from "./storage";
 import type { Setlist, Song } from "./types";
-import { read } from "./within";
+import { read, READ_TIMEOUT_MS, within } from "./within";
 
 /*
- * Shared with me as the player sees it: the section of rows and the two read-only views. This module loads after the
+ * Shared with me as the player sees it: the section of rows, a friend's setlist, and the band setlist screen, which the
+ * band page shows at the setlist's address. This module loads after the
  * Setlists page's first paint, through `lazySheet` in src/library-lists.tsx, so the main script keeps its size (the
  * service worker holds every built file, so it shows offline too). It is a .ts file, so it builds its elements with
  * `createElement` (`h`); the sync, the hook and the row keys stay in src/library-lists.tsx.
@@ -49,11 +54,14 @@ export type SharedAreaProps = {
   query: string;
   /** The band setlist, or the band's setlists, an old band link or a code named: marked rows, or the gone words. */
   mark: SetlistMark | null;
-  /** The setlist open read-only in place of the page, or null for the Shared with me section. */
+  /** The setlist open in place of the page, or null for the Shared with me section. */
   open: SharedOpen | null;
+  /** A friend's setlist was tapped. A band's opens at its own address. */
   onOpen: (key: string) => void;
   onClose: () => void;
-  /** The open band setlist read the band's library after a save, so a page with its own copy of the rows reads it too. */
+  /** The server holds a newer row of the open band setlist, which is this one. */
+  onSaved?: (row: BandSetlist) => void;
+  /** The band has something this page has not read: it reads the band's library again. */
   onChanged?: () => void;
 };
 
@@ -74,6 +82,12 @@ const WORDS = {
   liveNotLoaded: "Go Live with Band couldn't load. Play Solo still works.",
   solo: "Play Solo",
   close: "Close",
+  saving: "Saving…",
+  saved: "Saved",
+  songsLeft: "Saved without a song that left the band.",
+  notSaved: { "no-signal": "No signal. Not saved yet.", "signed-out": "You're signed out. Not saved yet.", "too-many": "Too many changes at once. Not saved yet." } as Record<string, string>,
+  notTaken: "The band didn't take that change. This is the latest.",
+  bandGone: "That setlist isn't in the band any more.",
 };
 
 /** Live on a band setlist, on its row or in its view: Play Solo or Go Live with Band. It loads on its first open. */
@@ -125,9 +139,9 @@ const matches = (texts: string[], query: string) => {
   return !words || texts.some((text) => text.toLowerCase().includes(words));
 };
 
-/** The section of rows, or the one setlist `open` read-only. A band setlist the server lets this account change has Edit in its view. */
-export function SharedSetlistsArea({ userId, rows, friends, songs, ready, judged, offline, query, mark, open, onOpen, onClose, onChanged }: SharedAreaProps) {
-  if (open?.kind === "band") return h(BandOpen, { row: open.row, userId, onBack: onClose, onChanged });
+/** The section of rows, or the one setlist `open`. */
+export function SharedSetlistsArea({ userId, rows, friends, songs, ready, judged, offline, query, mark, open, onOpen, onClose, onSaved, onChanged }: SharedAreaProps) {
+  if (open?.kind === "band") return h(BandOpen, { key: sharedKey(open.row), row: open.row, userId, onClose, onSaved, onChanged });
   if (open) return h(FriendOpen, { setlist: open.setlist, songs, onBack: onClose });
   return h(SharedSetlists, { userId, rows, friends, ready, judged, offline, query, mark, onOpen });
 }
@@ -203,8 +217,8 @@ const openHash = (hash: string) => {
 type SharedItem = { key: string; name: string; songs: number; by: string; marked: boolean; live: SharedSetlist | string };
 
 /**
- * One Shared with me row: a tap opens it read-only, and a hold, the menu key or a right-click opens its menu. Shared
- * with you is read-only, so the menu has Live only, as the opened view does. `live` is a band setlist's row, which Live
+ * One Shared with me row: a tap opens it, a band's in its band, and a hold, the menu key or a right-click opens its
+ * menu, which has Live only. `live` is a band setlist's row, which Live
  * asks about, or a friend's setlist's address, which it goes to.
  */
 function SharedRow({ item, userId, first, toMarked, onOpen }: { item: SharedItem; userId: string; first: boolean; toMarked: (row: HTMLButtonElement | null) => void; onOpen: (key: string) => void }) {
@@ -234,7 +248,7 @@ function SharedRow({ item, userId, first, toMarked, onOpen }: { item: SharedItem
         "aria-current": marked ? "true" : undefined,
         ref,
         ...menu.row,
-        onClick: menu.tap(() => onOpen(key)),
+        onClick: menu.tap(() => (typeof live === "string" ? onOpen(key) : openBandSetlist(live.bandId, live.setlist.setlistId))),
       },
       h("span", { className: "song-title" }, name),
       h("span", { className: "song-artist shared-setlist-count" }, count),
@@ -311,29 +325,147 @@ function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[
 
 const stay = () => {};
 
+// ---------------------------------------------------------------- Saving a band setlist
+
+/** An open band setlist's saver, and who hears about it. It lives outside the screen, so a change made just before leaving still lands. */
+type Save = { userId: string; row: SharedSetlist; saver: Saver; onSaved?: (row: BandSetlist) => void; onChanged?: () => void };
+type SavePlace = Omit<Save, "saver">;
+
+const saveKey = ({ userId, row }: SavePlace) => `${userId}/${sharedKey(row)}`;
+/** Each setlist changed on its open screen, and each one closed with a change the server has not answered for. */
+const saves = new Map<string, Save>();
+const onScreen = new Set<string>();
+const saveListeners = new Set<() => void>();
+const onSaves = (listener: () => void) => {
+  // The same listener added twice is one, and it stays for a setlist closed with a change not saved.
+  window.addEventListener("online", retryAll);
+  saveListeners.add(listener);
+  return () => void saveListeners.delete(listener);
+};
+const retryAll = () => {
+  for (const save of [...saves.values()]) tell(save, { kind: "retry" });
+};
+
+/** Takes `event` to the setlist's saver, then does what that calls for: sends, keeps the server's row, or reads the band again. */
+function tell(place: SavePlace, event: SaveEvent) {
+  const key = saveKey(place);
+  const was = saves.get(key)?.saver ?? startSaver(place.row.setlist);
+  const saver = step(was, event);
+  if (saver === was) return;
+  if (settled(saver) && !onScreen.has(key)) saves.delete(key);
+  else saves.set(key, { ...place, saver });
+  if (saver.wire && saver.wire !== was.wire) void send(place, saver.wire);
+  if (event.kind !== "library" && saver.known !== was.known) keep(place, saver.known);
+  if (saver.status !== was.status && (saver.status === "conflict" || saver.status === "refused" || saver.status === "gone")) place.onChanged?.();
+  for (const listener of saveListeners) listener();
+}
+
+async function send(place: SavePlace, wire: Wire) {
+  const event = await ask(place, wire);
+  const now = saves.get(saveKey(place));
+  if (now?.saver.wire === wire) tell(now, event);
+}
+
+/** One `edit-setlist` and the server's answer. A 409 brings the row as it stands, which `ApiError` has no place for. */
+async function ask({ userId, row: { bandId, setlist } }: SavePlace, { base, fields }: Wire): Promise<SaveEvent> {
+  if (backupAccount() !== userId) return { kind: "unanswered", why: "signed-out" };
+  let current: BandSetlist | undefined;
+  const post = async (path: string, init: RequestInit) => {
+    const reply = await fetch(path, init);
+    if (reply.status === 409) current = ((await reply.clone().json()) as { current?: BandSetlist }).current;
+    return reply;
+  };
+  try {
+    const row = await within(api<BandSetlist>("/api/bands/library/edit-setlist", { bandId, setlistId: setlist.setlistId, base, ...fields }, post), READ_TIMEOUT_MS);
+    return { kind: "landed", row };
+  } catch (caught) {
+    if (current) return { kind: "changed", current };
+    const { status, reason } = caught instanceof ApiError ? caught : new ApiError("offline");
+    if (status === 401) return { kind: "unanswered", why: "signed-out" };
+    if (status === 429) return { kind: "unanswered", why: "too-many" };
+    if (status === 0 || status >= 500) return { kind: "unanswered", why: "no-signal" };
+    if (reason !== "not-a-band-song") return { kind: "refused", status, why: reason };
+    return read<WireBandLibrary>("/api/bands/library", { bandId }).then(
+      ({ songs, aliases }): SaveEvent => ({ kind: "songs", inBand: new Set([...songs.map((song) => song.songId), ...Object.keys(aliases ?? {})]) }),
+      (): SaveEvent => ({ kind: "unanswered", why: "no-signal" }),
+    );
+  }
+}
+
+/** The server's row, to the page and onto the phone. The phone never takes it over a newer one, or once its band data is another account's. */
+function keep({ userId, row, onSaved }: SavePlace, setlist: BandSetlist) {
+  onSaved?.(setlist);
+  sharedSetlistsOnPhone(userId)
+    .then((rows) => {
+      const there = rows.find((item) => sharedKey(item) === sharedKey(row));
+      if (there && there.setlist.rev <= setlist.rev && heldFor(userId)) return putOnPhone("sharedSetlists", sharedKey(row), { ...row, setlist });
+    })
+    .catch(() => {});
+}
+
+/** The setlist on screen: what this account changed over the server's row, and `tell` for its next change. `touched` once it changed. */
+function useSaver(place: SavePlace): { saver: Saver; touched: boolean; change: (event: SaveEvent) => void } {
+  const key = saveKey(place);
+  const save = useSyncExternalStore(onSaves, () => saves.get(key));
+  const { setlist } = place.row;
+  useEffect(() => {
+    onScreen.add(key);
+    return () => {
+      onScreen.delete(key);
+      const left = saves.get(key);
+      if (left && settled(left.saver)) saves.delete(key);
+    };
+  }, [key]);
+  // A library read reaches a setlist already changed here through its saver, which takes it only when nothing is on its way.
+  useEffect(() => {
+    if (saves.has(key)) tell(place, { kind: "library", row: setlist });
+  }, [key, setlist]);
+  return { saver: save?.saver ?? startSaver(setlist), touched: save !== undefined, change: (event) => tell(place, event) };
+}
+
+/** How the last change stands. Each state a player can meet has its words, and one that waits has Try again. */
+function savingLine({ status, why }: Saver, again: () => void): SavingLine {
+  switch (status) {
+    case "saving":
+      return { words: WORDS.saving };
+    case "saved":
+      return { words: why === "songs-left" ? WORDS.songsLeft : WORDS.saved };
+    case "unsent":
+      return { words: WORDS.notSaved[why], again };
+    case "gone":
+      return { words: WORDS.bandGone };
+    case "conflict":
+      return { words: message(new ApiError("changed", 409)) };
+    case "refused":
+      return { words: why === "not-yours" || why === "not-a-member" || why === "no-band" ? message(new ApiError(why, 403)) : WORDS.notTaken };
+  }
+}
+
 /**
- * A band setlist: read-only, its songs read from the phone, Live and Show code. Edit shows when the
- * server says this account may change it (`canEdit`), whatever this phone's Mine holds.
+ * A band setlist: its songs read from the phone, Live and Show code. Edit shows when the server says this account may
+ * change it (`canEdit`), whatever this phone's Mine holds, and is a switch on this same screen. Each change saves at once.
  */
-function BandOpen({ row, userId, onBack, onChanged }: { row: SharedSetlist; userId: string; onBack: () => void; onChanged?: () => void }) {
+function BandOpen({ row, userId, onClose, onSaved, onChanged }: { row: SharedSetlist; userId: string } & Pick<SharedAreaProps, "onClose" | "onSaved" | "onChanged">) {
   const phone = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
   /** The band's songs on this phone; null until the read settles, so no song shows as missing while it loads. */
   const [held, setHeld] = useState<CachedBandSong[] | null>(null);
+  /** Songs + Add songs put in the band, until the phone holds them. */
+  const [fresh, setFresh] = useState<Pick<BandSong, "songId" | "song">[]>([]);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState("");
-  const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  /** The last save had no answer: the editor keeps the edits and its submit says Try again. */
-  const [unanswered, setUnanswered] = useState(false);
-  /** The rev the open editor started from, so a refresh behind it never passes off its older text as a change to newer rows. */
-  const [editBaseRev, setEditBaseRev] = useState<number | null>(null);
-  /** What this view's last save, or the library read after it, returned: shown until `row` catches up with its rev. */
-  const [fresh, setFresh] = useState<BandSetlist | null>(null);
-  /** The Live button, while the sheet it opened shows: Escape is the sheet's then, and focus goes back to the button. */
-  const [liveFrom, setLiveFrom] = useState<HTMLElement | null>(null);
-  useEscape(liveFrom ? stay : onBack);
-  const setlist = fresh && fresh.setlistId === row.setlist.setlistId && fresh.rev > row.setlist.rev ? fresh : row.setlist;
-  const editable = setlist.canEdit === true;
+  const { saver, touched, change } = useSaver({ userId, row, onSaved, onChanged });
+  const setlist = shownRow(saver);
+  const mayEdit = setlist.canEdit === true;
+  /** The page asked for Edit on as it opened this one. Asked once: coming back from a song finds it off. */
+  const [editing, setEditing] = useState(() => history.state?.setlist === "edit");
+  useEffect(() => {
+    if (history.state?.setlist === "edit") history.replaceState({ ...history.state, setlist: "open" }, "");
+  }, []);
+  /** The button that opened the Live sheet or + Add songs. Escape is the sheet's then, and focus goes back to the button. */
+  const [sheet, setSheet] = useState<{ name: "live" | "add"; from: HTMLElement } | null>(null);
+  const closeSheet = () => {
+    sheet?.from.focus({ preventScroll: true });
+    setSheet(null);
+  };
 
   useEffect(() => {
     let current = true;
@@ -349,120 +481,50 @@ function BandOpen({ row, userId, onBack, onChanged }: { row: SharedSetlist; user
     };
   }, [row.bandId, userId, phone]);
 
-  /**
-   * `setlists` as this band's rows on the phone, only while the phone's band data is still this account's. A save that
-   * answers after a sign-out or an account switch writes nothing, since claiming the phone clears the other account's data.
-   */
-  const hold = (setlists: BandSetlist[]) => (heldFor(userId) ? holdSharedSetlists(userId, row.bandId, row.bandName, setlists) : undefined);
+  const open = (...children: ReactNode[]) => h("div", { className: "shared-setlist-open", "data-key": sharedKey(row) }, ...children);
+  if (!held) return open(h("p", { className: "account-note", role: "status" }, WORDS.opening(setlist.name)));
 
-  /** The band's setlists as the server has them now: into this view, onto the phone, and to the page through `onChanged`. */
-  const latest = async () => {
-    const library = await read<WireBandLibrary>("/api/bands/library", { bandId: row.bandId });
-    const now = library.setlists.find((item) => item.setlistId === row.setlist.setlistId);
-    if (now) setFresh(now);
-    const holding = hold(library.setlists);
-    onChanged?.();
-    await holding;
-  };
-
-  /** The saved setlist into this band's rows on the phone, in place of an older rev, so its row and the next Edit have it even when `latest()` fails. */
-  const onPhone = async (done: BandSetlist) => {
-    const band = (await sharedSetlistsOnPhone(userId)).filter((item) => item.bandId === row.bandId).map((item) => item.setlist);
-    const there = band.find((item) => item.setlistId === done.setlistId);
-    const kept = there && there.rev > done.rev ? there : done;
-    await hold([...band.filter((item) => item.setlistId !== done.setlistId), kept]);
-  };
-
-  /**
-   * Saves against the rev the editor opened on. `read()` gives up at READ_TIMEOUT_MS with no answer (src/within.ts), which keeps
-   * the edits for Try again; a refusal shows why and the latest. A save that landed unseen comes back `changed`, not twice.
-   * A good save shows its reply at once and puts it on the phone before `latest()`, so a failed follow-up read keeps it.
-   */
-  const save = (fields: SetlistFields) => {
-    setBusy(true);
-    setError("");
-    setSaved("");
-    read<BandSetlist>("/api/bands/library/edit-setlist", { bandId: row.bandId, setlistId: setlist.setlistId, base: editBaseRev ?? setlist.rev, ...fields })
-      .then(
-        (done) => {
-          setUnanswered(false);
-          setEditing(false);
-          setEditBaseRev(null);
-          setFresh(done);
-          setSaved(`Saved ${done.name}.`);
-          return onPhone(done)
-            .catch(() => {})
-            .then(latest);
-        },
-        (caught: unknown) => {
-          setError(message(caught));
-          if (unreachable(caught)) return setUnanswered(true);
-          setUnanswered(false);
-          setEditing(false);
-          setEditBaseRev(null);
-          return latest();
-        },
-      )
-      .catch(() => {})
-      .finally(() => setBusy(false));
-  };
-
-  const problem = error ? h("p", { className: "account-error", role: "alert" }, error) : null;
-  if (editing)
-    return h(
-      "div",
-      { className: "shared-setlist-open", "data-key": sharedKey(row) },
-      h(SetlistEditor, {
-        setlist,
-        songs: held ?? [],
-        busy,
-        saveLabel: unanswered ? WORDS.tryAgain : undefined,
-        onSave: save,
-        onCancel: () => {
-          setEditing(false);
-          setEditBaseRev(null);
-          setUnanswered(false);
-          setError("");
-        },
-      }),
-      problem,
-    );
-
-  if (!held)
-    return h(
-      "div",
-      { className: "shared-setlist-open", "data-key": sharedKey(row) },
-      h("p", { className: "account-note", role: "status" }, WORDS.opening(setlist.name)),
-    );
-
-  return h(
-    "div",
-    { className: "shared-setlist-open", "data-key": sharedKey(row) },
+  const songs = [...held, ...fresh.filter((item) => !held.some((there) => there.songId === item.songId))];
+  return open(
     h(BandSetlistView, {
       me: userId,
       bandId: row.bandId,
       bandName: row.bandName,
       setlist,
-      songs: held,
-      onLive: setLiveFrom,
-      onBack,
-      onEdit: editable
-        ? () => {
-            setError("");
-            setSaved("");
-            setEditBaseRev(setlist.rev);
-            setEditing(true);
+      songs,
+      saving: touched ? savingLine(saver, () => change({ kind: "retry" })) : undefined,
+      editing: mayEdit
+        ? {
+            on: editing,
+            turn: setEditing,
+            change: (edit) => change({ kind: "change", edit }),
+            addSongs: (from) => setSheet({ name: "add", from }),
           }
         : undefined,
+      onLive: (from) => setSheet({ name: "live", from }),
+      onEscape: sheet ? stay : onClose,
       onCodeError: (caught: unknown) => setError(message(caught)),
     }),
-    problem,
-    liveFrom
-      ? liveChoice({ ...row, setlist }, userId, () => {
-          liveFrom.focus({ preventScroll: true });
-          setLiveFrom(null);
+    // Someone whose Edit just went hears why here, since the line in the bar went with it.
+    touched && !mayEdit ? h("p", { className: "account-error", role: "alert" }, savingLine(saver, stay).words) : null,
+    error ? h("p", { className: "account-error", role: "alert" }, error) : null,
+    sheet?.name === "live" ? liveChoice({ ...row, setlist }, userId, closeSheet) : null,
+    sheet?.name === "add" && mayEdit
+      ? h(BandSongPicker, {
+          me: userId,
+          band: { bandId: row.bandId, name: row.bandName },
+          choice: setlist.sharedAs,
+          songIds: setlist.songIds,
+          bandSongs: songs,
+          onAdd: (picked) => {
+            setFresh((now) => [...now, ...picked]);
+            change({ kind: "change", edit: (fields) => ({ ...fields, songIds: added(fields.songIds, picked.map((item) => item.songId)) }) });
+            closeSheet();
+          },
+          // Songs that went into the band before a failure are the band's now, so its library is read again.
+          onShared: onChanged,
+          onClose: closeSheet,
         })
       : null,
-    saved ? h("p", { className: "account-note shared-setlist-saved", role: "status" }, saved) : null,
   );
 }

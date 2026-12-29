@@ -1,12 +1,14 @@
-import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { ADD_WORDS, addToBand, BLOCKED_WORDS, shareBlock, useAdds } from "./band-add";
 import { plural } from "./band-library";
+import type { BandSetlist } from "./band-library-model";
+import { message, unreachable } from "./bands-sheet";
+import { newMsgId } from "./chat-model";
 import { CloseMark } from "./close-mark";
 import { trapTab, useEscape } from "./hooks";
-import { lazySheet } from "./lazy-sheet";
-import type { SetlistBuilder as Builder } from "./setlist-builder";
 import type { Setlist, Song } from "./types";
+import { read } from "./within";
 
 const WORDS = {
   open: "+ Add setlist",
@@ -21,41 +23,13 @@ const WORDS = {
   blocked: (why: string) => `Can't be added: ${why}`,
   added: (name: string) => `Added ${name}.`,
   close: "Close",
-  builderTitle: "Setlist",
-  opening: "Opening the setlist builder…",
-  notLoaded: "The setlist builder couldn't load. Check your connection and try again.",
+  name: "Setlist name",
+  make: "Create",
+  making: "Creating…",
+  badName: "Give the setlist a name of up to 60 letters.",
 };
 
-type BuilderProps = ComponentProps<typeof Builder>;
-
-/** Stands where the builder will be while its code is on its way, or once it cannot load. */
-function BuilderNote({ onClose, failed }: Pick<BuilderProps, "onClose"> & { failed: boolean }) {
-  const titleId = useId();
-  useEscape(onClose);
-  return createPortal(
-    <div className="account-backdrop">
-      <section className="account-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <header className="account-top">
-          <h2 id={titleId}>{WORDS.builderTitle}</h2>
-          <button type="button" className="account-close" aria-label={WORDS.close} onClick={() => onClose()}>
-            <CloseMark />
-          </button>
-        </header>
-        <p className={failed ? "account-error" : "account-note"} role={failed ? "alert" : "status"}>
-          {failed ? WORDS.notLoaded : WORDS.opening}
-        </p>
-      </section>
-    </div>,
-    document.body,
-  );
-}
-
-/** The setlist builder, loaded on its first open as in Setlists. */
-export const BandSetlistBuilder = lazySheet<BuilderProps>(
-  () => import("./setlist-builder").then((module) => module.SetlistBuilder),
-  (props) => <BuilderNote onClose={props.onClose} failed />,
-  (props) => <BuilderNote onClose={props.onClose} failed={false} />,
-);
+const MAX_NAME = 60;
 
 export type BandAssignProps = {
   me: string;
@@ -64,19 +38,20 @@ export type BandAssignProps = {
   /** This account's own setlists on this phone, a friend's saved links left out. */
   mine: Setlist[];
   songs: Song[];
-  held: Song[];
   /** The page has no answer from the server, so the sheet stays shut and the button says why. */
   offline: boolean;
   onOpen: () => void;
   onAdded: (words: string) => void;
+  /** Create new made this empty band setlist. Nothing is made in Mine. */
+  onCreated: (row: BandSetlist) => void;
 };
 
 /**
- * The creator's "+ Add setlist" and its sheet: Create new, then every own setlist, one tap to add. The run lives here
+ * The creator's "+ Add setlist" and its sheet: Create new, which makes a band setlist from a name, then every own setlist, one tap to add. The run lives here
  * and not in the sheet, so closing the sheet mid-run neither loses the answer nor lets a second run start.
  */
-export function BandAssign({ me, bandId, bandName, mine, songs, held, offline, onOpen, onAdded }: BandAssignProps) {
-  const [view, setView] = useState<"closed" | "sheet" | "builder">("closed");
+export function BandAssign({ me, bandId, bandName, mine, songs, offline, onOpen, onAdded, onCreated }: BandAssignProps) {
+  const [view, setView] = useState<"closed" | "sheet" | "create">("closed");
   const { running } = useAdds();
   const adding = mine.find((item) => running.has(item.id))?.id ?? null;
   const [error, setError] = useState("");
@@ -121,68 +96,111 @@ export function BandAssign({ me, bandId, bandName, mine, songs, held, offline, o
       {view === "closed" ? null : (
         <AssignSheet
           title={WORDS.title(bandName)}
-          covered={view === "builder"}
           mine={mine}
           songs={songs}
           bandId={bandId}
           adding={adding}
           error={error}
+          creating={view === "create"}
           onCreate={() => {
             setError("");
-            setView("builder");
+            setView("create");
+          }}
+          onCreated={(row) => {
+            setView("closed");
+            onCreated(row);
           }}
           onPick={(id) => void add(id)}
           onClose={close}
         />
       )}
-      {view === "builder" ? (
-        <BandSetlistBuilder
-          target={{ kind: "new" }}
-          setlists={mine}
-          songs={songs}
-          held={held}
-          onClose={(savedId?: number) => {
-            setView("sheet");
-            if (savedId !== undefined) void add(savedId);
-          }}
-        />
-      ) : null}
     </>
   );
 }
 
-/** The sheet itself. `covered` while the builder is over it, which then takes Escape and the focus. */
+/**
+ * Create new: a name, then an empty band setlist, Private. The id is made with the form, so Try again after a lost reply
+ * finds the setlist the first try made. The name waits with it, since that setlist has the name first sent.
+ */
+function CreateForm({ bandId, onCreated }: { bandId: string; onCreated: (row: BandSetlist) => void }) {
+  const id = useId();
+  const [shareId] = useState(newMsgId);
+  const [name, setName] = useState("");
+  const [state, setState] = useState<"typing" | "sending" | "unanswered">("typing");
+  const [error, setError] = useState("");
+  const sending = useRef(false);
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  const create = async (event: FormEvent) => {
+    event.preventDefault();
+    if (sending.current) return;
+    if (!name.trim()) return setError(WORDS.badName);
+    sending.current = true;
+    setState("sending");
+    setError("");
+    try {
+      const row = await read<BandSetlist>("/api/bands/library/share-setlist", { bandId, name: name.trim(), songIds: [], tags: [], choice: "private", shareId });
+      if (open.current) onCreated(row);
+    } catch (caught) {
+      setState(unreachable(caught) ? "unanswered" : "typing");
+      setError(caught instanceof Error && caught.message === "bad-name" ? WORDS.badName : message(caught));
+    } finally {
+      sending.current = false;
+    }
+  };
+  return (
+    <form className="account-form" onSubmit={(event) => void create(event)}>
+      <label className="account-field" htmlFor={id}>
+        {WORDS.name}
+      </label>
+      <input id={id} className="account-input" autoFocus autoComplete="off" maxLength={MAX_NAME} readOnly={state !== "typing"} value={name} onChange={(event) => setName(event.target.value)} />
+      {error ? (
+        <p className="account-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <button type="submit" className="account-primary" disabled={state === "sending"}>
+        {state === "sending" ? WORDS.making : state === "unanswered" ? WORDS.tryAgain : WORDS.make}
+      </button>
+    </form>
+  );
+}
+
+/** The sheet itself: this account's setlists to add, or with `creating` the name of a new one. */
 function AssignSheet({
   title,
-  covered,
+  creating,
   mine,
   songs,
   bandId,
   adding,
   error,
   onCreate,
+  onCreated,
   onPick,
   onClose,
 }: {
   title: string;
-  covered: boolean;
+  creating: boolean;
   mine: Setlist[];
   songs: Song[];
   bandId: string;
   adding: number | null;
   error: string;
   onCreate: () => void;
+  onCreated: (row: BandSetlist) => void;
   onPick: (id: number) => void;
   onClose: () => void;
 }) {
   const titleId = useId();
   const sheetRef = useRef<HTMLElement>(null);
-  useEscape(() => {
-    if (!covered) onClose();
-  });
-  useEffect(() => {
-    if (!covered) sheetRef.current?.focus({ preventScroll: true });
-  }, [covered]);
+  useEscape(onClose);
+  useEffect(() => sheetRef.current?.focus({ preventScroll: true }), []);
   return createPortal(
     <div className="account-backdrop" onClick={(event) => event.target === event.currentTarget && onClose()}>
       <section ref={sheetRef} tabIndex={-1} className="account-sheet band-assign" role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={trapTab}>
@@ -197,6 +215,10 @@ function AssignSheet({
             {error}
           </p>
         ) : null}
+        {creating ? (
+          <CreateForm bandId={bandId} onCreated={onCreated} />
+        ) : (
+        <>
         <p className="account-note">{WORDS.note}</p>
         <ul className="band-assign-list">
           <li>
@@ -224,6 +246,8 @@ function AssignSheet({
           })}
         </ul>
         {mine.length === 0 ? <p className="account-note band-assign-empty">{WORDS.empty}</p> : null}
+        </>
+        )}
       </section>
     </div>,
     document.body,

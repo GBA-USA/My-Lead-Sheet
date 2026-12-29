@@ -446,7 +446,7 @@ await check("walks: 500 random walks hold S1 (all phones agree), S2 (a follower 
 
 // ---------------------------------------------------------------- three phones
 
-const LIVE = ["start-all", "stop-all", "speed-all", "follower-pause", "follower-sends-nothing", "follower-alone", "next-song", "late-joiner", "count-in-setting", "no-signal-leader", "take-over", "solo-unchanged", "widths"];
+const LIVE = ["start-all", "stop-all", "speed-all", "follower-pause", "follower-sends-nothing", "follower-alone", "next-song", "chart-end", "own-timing", "late-joiner", "count-in-setting", "no-signal-leader", "take-over", "solo-unchanged", "widths"];
 const newId = (kind: string) => `${kind}_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
 const today = new Date();
 const TODAY = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -770,6 +770,51 @@ if (LIVE.some(wanted)) {
       await moving(phones, "the next song scrolls too");
       await near(phones, "together");
       assert.equal(await leePhone.evaluate(`document.querySelector(".gig-corner-percent")?.textContent`), "", "back at 100%");
+    });
+
+    await check("chart-end: at the end of Lee's chart the band's scroll stops, so every pill reads Off and Lee's next tap is a start", async () => {
+      await live();
+      await scroll();
+      await moving(phones, "all three sheets move");
+      // Lee drags to near the end, which takes the band there, and lets the chart run out.
+      await leePhone.evaluate(`((el) => { el.scrollTop = el.scrollHeight - el.clientHeight - 60; })(document.getElementById("sheet-scroll"))`);
+      for (const phone of phones) await phone.until(`!(${PILL_ON})`, "the pill reads Off at the end", 15_000);
+      const left = await Promise.all(phones.map((phone) => phone.evaluate<number>(`((el) => el.scrollHeight - el.clientHeight - el.scrollTop)(document.getElementById("sheet-scroll"))`)));
+      assert.ok(left.every((px) => px < NEAR_PX), `every sheet is at its end (${js(left)} px left)`);
+      assert.deepEqual(await leePhone.sent(), ["scrollStart", "scrollStart", "scrollStop"], "the start, the drag, the end");
+      for (const phone of [moPhone, anaPhone]) assert.deepEqual(await phone.sent(), [], `${phone.name} sent nothing`);
+      await scroll();
+      await waitFor("a new start goes out", 1_000, async () => (await leePhone.sent()).length === 4);
+    });
+
+    await check("own-timing: Mo's own version of the song and Ana's own scroll percent change nothing while the band's scroll runs", async () => {
+      const ref = `${bandId}/${songIds[0]}`;
+      const plan = { bpm: 120, marks: [{ at: 0, progress: 0 }, { at: 40, progress: 0.7 }, { at: 120, progress: 1 }] };
+      const draft = { semitones: 0, bpm: 90, scrollPercent: 150, notation: "notes", plan };
+      const [mine, percent] = [`leadSheetsSongDraft.${ref}.${mo.userId}`, `leadSheetsScrollPercent.${ref}`];
+      await moPhone.evaluate(`localStorage.setItem(${js(mine)}, ${js(js(draft))})`);
+      await anaPhone.evaluate(`localStorage.setItem(${js(percent)}, "150")`);
+      try {
+        await live();
+        assert.equal(await moPhone.evaluate(`JSON.parse(localStorage.getItem(${js(mine)}) ?? "{}").scrollPercent`), 150, "Mo's phone holds the version");
+        await scroll();
+        await moving(phones, "all three sheets move");
+        let widest = 0;
+        for (const end = Date.now() + 12_000; Date.now() < end; await pause(250)) widest = Math.max(widest, spread(await places()));
+        assert.ok(widest < NEAR_PX, `the three stay together (${widest.toFixed(1)} px)`);
+        // Alone, Mo's version is Mo's again: the settings above do differ.
+        await scroll();
+        await still(phones, "all stand still", 0, 1_500);
+        const from = await moPhone.place();
+        await moPhone.tap(PILL, "the Scroll pill");
+        await pause(3_000);
+        const own = ((await moPhone.place()) - from) / 3;
+        assert.ok(own > 75, `Mo's own pace is another one (${own.toFixed(0)} px/s)`);
+        return `${widest.toFixed(1)} px at most in 12 s`;
+      } finally {
+        await moPhone.evaluate(`localStorage.removeItem(${js(mine)})`);
+        await anaPhone.evaluate(`localStorage.removeItem(${js(percent)})`);
+      }
     });
 
     await check("late-joiner: Ana opens the session 10 s into the scroll, lands within 40 px of Lee's place and keeps pace", async () => {

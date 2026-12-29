@@ -1,0 +1,19 @@
+CHECK=check:settle
+CLASS=test-only
+WHY=#341 reworded H6's "sent nothing but clock pings" assert, so check:settle found 40 watched asserts and needs 41.
+
+Logs are in reports/live-settle-fix/logs/
+
+BEFORE (91e262ef)
+npm run check:settle      | exit=1 | 40 found, needs 41 | settle-base.log
+
+AFTER (5a0aac66)
+npm run build             | exit=0 | build.log
+npm run check:settle      | exit=0 | 41 found | settle.log
+npm run check:gig-corners | exit=0 | H6 ok | gig-corners.log
+npm run check:portable    | exit=0 | portable.log
+
+MUTATION (temporary worktree, removed; edit in mutation.diff)
+A+ also sends a room message, H6 only | exit=1 | new text-tap assert FAIL (["roster-ask","roster-ask"]) | mutation-h6.log
+
+The fix is test-only, so a harness that swaps app code between base and head sees no difference.

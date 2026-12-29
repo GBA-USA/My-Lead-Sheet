@@ -38,7 +38,8 @@ const WORDS = {
 };
 
 /** Why a remove did not land. It goes through `read()`: no answer within its limit reads as no signal. */
-function removeWords(caught: unknown) {
+// eslint-disable-next-line react-refresh/only-export-components -- Delete for the band too in Mine is the same call as Remove here
+export function removeWords(caught: unknown) {
   if (!(caught instanceof ApiError)) return WORDS.removeFailed;
   if (caught.status === 401) return WORDS.signedOut;
   if (caught.status === 0 || caught.status >= 500) return OFFLINE;

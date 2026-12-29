@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { ADD_WORDS, addToBand, BLOCKED_WORDS, linkedBands, linkedRows, ownSongBehind, settleBand, shownInMine, unlinkBand, unlinkRow, useAdds, useMyBands } from "./band-add";
 import { BandSongMenu, CHOICES, LIBRARY_MESSAGES, ShareQuestion, shareSongWithBand } from "./band-library";
+import { removeWords } from "./band-setlists";
 import { bandSongRef, songFromSent, type BandSong, type WireBandLibrary } from "./band-library-model";
 import type { BandSummary } from "./bands-model";
 import { unreachable } from "./bands-sheet";
@@ -791,16 +792,7 @@ const HOLD = {
   deleteYes: "Yes, delete",
   saveFailed: "This phone couldn't save the setlist. Free some space and try again.",
   tryAgain: "Try again",
-  signedOut: "You're signed out. Sign in and try again.",
-  bandOffline: "Couldn't delete it from the band right now. Check your connection and try again.",
-  bandRefused: "The band kept it. Only the person who shared it or the band's creator can delete it there.",
 };
-
-/** Why a band's setlist was not deleted there. It goes through `read()`: no answer within READ_TIMEOUT_MS reads as no signal. */
-function keptWords(caught: unknown) {
-  if (caught instanceof ApiError && caught.status === 401) return HOLD.signedOut;
-  return caught instanceof ApiError && caught.reason === "not-yours" ? HOLD.bandRefused : HOLD.bandOffline;
-}
 
 type MineMenuProps = {
   setlist: Setlist;
@@ -905,7 +897,7 @@ function MineMenu({
       unlinkRow(userId, link.setlistId);
       remove(true);
     } catch (caught) {
-      setProblem(keptWords(caught));
+      setProblem(removeWords(caught));
     } finally {
       running.current = false;
       setBusy(false);

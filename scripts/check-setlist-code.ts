@@ -215,7 +215,8 @@ try {
     await app.until(`!!document.querySelector(".shared-setlist-open .band-setlist-view")`, "the band setlist view", 15000);
   };
   const closeView = async () => {
-    await app.click("Back", openView);
+    assert.ok(!(await buttonsIn(openView)).includes("Back"), "no Back button");
+    await site.evaluate("history.back()");
     await app.until(`!document.querySelector(".shared-setlist-open")`, "Shared with me again");
   };
   const inBuilder = (label: string) => `[...document.querySelectorAll(".setlist-builder button")].find((b) => b.textContent.trim() === ${js(label)} && !b.disabled)`;

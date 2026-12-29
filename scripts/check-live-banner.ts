@@ -4,8 +4,9 @@
  *
  * Sam holds the phone and is a plain member. Terry made the band, Mike goes live from a phone of his own, Lee signs in on
  * Sam's phone, and Robin opens a guest pass there. Every case goes live on a setlist of its own and ends what it started.
- * Sam meets the click question first in ticked-sees-join: once it is answered, the app joins Sam in on the band page by
- * itself, so the cases that need Join Live to stay on screen come before it.
+ * Sam meets the click question first in ticked-sees-join: once it is answered, the app joins Sam in on the band page and
+ * on a band setlist, which has the band page around it, by itself. The cases that need Join Live to stay on screen come
+ * before it, or leave the session first (`openOffer`): a session Sam left is offered and never joined without a tap.
  */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -142,7 +143,7 @@ try {
     await site.evaluate(`location.hash = ${js(`#/band/${bandId}`)}`);
     await app.until(`${bandPageReady(bandId)} && !!document.querySelector(".band-page .band-setlist-row")`, "the band page", 15000);
   };
-  /** The setlist from the band page, or from Shared with me, where no band page is around it. */
+  /** The setlist from the band page's own list, or from Shared with me, whose row goes to the same address. */
   const openSet = async (name: string, from: "band" | "shared") => {
     if (from === "band") await openBand();
     else {
@@ -153,7 +154,25 @@ try {
     const setRow = `document.querySelector(${js(`${from === "band" ? ".band-page .band-setlist-row" : ".shared-setlist-row"}[data-name="${name}"]`)})`;
     await app.until(`!!${setRow}`, `the ${name} row`, 15000);
     await site.evaluate(`${setRow}.click()`);
-    await app.until(`!!document.querySelector(".band-setlist-view .band-setlist-songs")`, `the ${name} setlist`, 15000);
+    await app.until(`location.hash === ${js(`#/band/${bandId}?s=setlists&set=${sets[name]}`)} && !!document.querySelector(".band-setlist-view .band-setlist-songs")`, `the ${name} setlist`, 15000);
+  };
+  /** The setlist with Join Live on it. Sam, taken in there without a tap once the click question is answered, leaves first. */
+  const openOffer = async (name: string, gigId: string) => {
+    await openSet(name, "shared");
+    if (await site.evaluate<boolean>(`Object.values(JSON.parse(localStorage.getItem("leadSheetsPersonal") ?? "{}")).some((own) => own.clickAsked)`)) {
+      await app.until(`["waiting", "syncing", "synced", "quiet", "dropped"].includes(${STRIP}?.dataset.strip)`, "Sam taken in", SOON);
+      assert.equal(await site.evaluate<boolean>(`!!${BANNER}`), false, "no banner while in the session");
+      await site.evaluate(`location.hash = ${js(`#/gig/${bandId}/${gigId}/0`)}`);
+      const EXIT = `document.querySelector('[data-stage="exit"]')`;
+      const LEAVE = `document.querySelector('[data-live-exit] [data-exit="go"]:not([disabled])')`;
+      await app.until(`${EXIT}?.textContent.trim() === "Leave"`, "Leave on the session's top bar", 15000);
+      await site.evaluate(`${EXIT}.click()`);
+      await app.until(`!!${LEAVE}`, "Leave's question");
+      await site.evaluate(`${LEAVE}.click()`);
+      await app.until(`!${EXIT} && !location.hash.startsWith("#/gig/")`, "Sam out of the session", 15000);
+      await openSet(name, "shared");
+    }
+    await app.until(offers(gigId, "Join Live"), "Join Live", SOON);
   };
   const reload = async () => {
     await site.evaluate("window.__before = true; location.reload()");
@@ -217,7 +236,8 @@ try {
     asked ||= await goLive("Asked");
     await openBand();
     await app.until(`!!${row(asked)}`, "the session", SOON);
-    if (await site.evaluate<boolean>(offers(asked, ASK))) await site.evaluate(`${button(ASK)}.click()`);
+    // An ask already waiting is read back a moment after the row shows, and takes the button away.
+    if (await site.evaluate<boolean>(offers(asked, ASK))) await site.evaluate(`${button(ASK)}?.click()`);
     await app.until(`${row(asked)}?.textContent.includes(${js(ASKED)})`, "the ask waiting");
     await site.evaluate("window.__same = true");
     await did(mike, "/api/bands/gig/admit", { bandId, gigId: asked, userId: samId }, "Mike lets Sam in");
@@ -376,11 +396,13 @@ try {
 
   await check("nearly-idle: a session idle for just under 8 hours is still offered, and Join Live opens it", async () => {
     const [playing, waiting] = [await goLive("Nearly", [samId]), await goLive("Wider")];
+    await openOffer("Nearly", playing);
     for (const gigId of [playing, waiting]) await leftIdle(gigId, 7.9);
+    const from = await listReads();
     await openSet("Wider", "shared");
     await app.until(offers(waiting, ASK), "the ask", SOON);
     await openSet("Nearly", "shared");
-    await app.until(offers(playing, "Join Live"), "Join Live", SOON);
+    await app.until(`window.__calls.filter((path) => path === "/api/bands/gig/list").length > ${from} && ${offers(playing, "Join Live")}`, "Join Live", SOON);
     await app.click("Join Live", BANNER);
     await app.until(`!!document.querySelector(".gig-question") || location.hash.startsWith("#/gig/")`, "the way in", 15000);
     if (await site.evaluate<boolean>(`!!document.querySelector(".gig-question")`)) await app.click("Dot only", `document.querySelector(".gig-question")`);
@@ -410,8 +432,7 @@ try {
 
   await check("idle-while-shown: Join Live on an offer read just before the session went idle says it ended, and opens no dead session", async () => {
     const gigId = await goLive("Stale offer", [samId]);
-    await openSet("Stale offer", "shared");
-    await app.until(offers(gigId, "Join Live"), "Join Live", SOON);
+    await openOffer("Stale offer", gigId);
     await site.evaluate(`(() => {
       window.__strips = [];
       const note = () => { const key = ${STRIP}?.dataset.strip; if (key && window.__strips.at(-1) !== key) window.__strips.push(key); };

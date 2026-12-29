@@ -25,6 +25,8 @@
                     "check:band-library":  "node --experimental-strip-types scripts/check-band-library.ts",
                     "check:band-page-setlists":  "tsc -p worker && node --experimental-strip-types scripts/check-band-page-setlists.ts",
                     "check:band-song-dupes":  "node --experimental-strip-types scripts/check-band-song-dupes.ts",
+                    "check:band-song-edit":  "tsc -p worker && node --experimental-strip-types scripts/check-band-song-edit.ts",
+                    "check:band-setlist-manage":  "tsc -p worker && node --experimental-strip-types scripts/check-band-setlist-manage.ts",
                     "check:band-song-open":  "tsc -p worker && node --experimental-strip-types scripts/check-band-song-open.ts",
                     "check:band-db-truth":  "tsc -p worker && node --experimental-strip-types scripts/check-band-db-truth.ts",
                     "check:band-dead-ends":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-band-dead-ends.ts",

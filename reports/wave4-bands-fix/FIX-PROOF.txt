@@ -1,0 +1,12 @@
+CHECK=check:import-setlist
+CLASS=fix
+WHY=sendChart in src/band-song-save.ts put READ_TIMEOUT_MS on the whole api() call, so a reply still arriving on a slow link counted against the same 15 s. It now limits the headers and then the body, as ask in src/shared-setlists.ts does. Three checks still described screens that band-setlist-manage replaced, and are re-pinned.
+  logs = C:/Users/order/cooks/runs/My-Lead-Sheet_wave4-bands-fix_20261229-104904/tool-logs
+  BEFORE (base 288e2a9c): the READ_TIMEOUT_MS guard fails by name, 36 other cases ok (logs/20261229-105036-1524-before-import-setlist.log).
+  AFTER (89108df9 source): exit=0, 37 ok (logs/20261229-105438-1972-import-setlist.log).
+  MUTATION:
+    limit on the body removed: body-stall-probe.mjs red on no-signal (logs/20261229-110149-1462-stall-mutant.log), green with it (logs/20261229-110149-1457-stall-fixed.log)
+    idle limit at 7 h: live-banner nearly-idle red (logs/20261229-105924-2550-bite-idle-7h.log)
+    idle limit at 10 h: live-banner idle-not-offered red (logs/20261229-110002-2604-bite-idle-10h.log), idle-while-shown red (logs/20261229-110149-1460-bite-idle-10h-while-shown.log)
+  RE-PINNED: check:share-cleanup, check:band-mine-link and check:live-banner. Old and new asserts are under Rule flips in REPORT.md.
+  PAPERWORK: EC-283 in reports/wave4-bands-fix/EDGE-CASES-row.md.

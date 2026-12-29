@@ -1,6 +1,6 @@
 // The share-storage batch retired the band Setlists tab. This check keeps the names that tab left with no caller gone:
 // each removed name has no hit under src/, worker/ or scripts/ (this file is skipped, it has to name them), a planted use
-// turns the scan red, and the code that still has a caller (the sharer's SetlistEditor, the band_setlists table) stays.
+// turns the scan red, and the code that still has a caller (the band_setlists table) stays.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,12 +70,6 @@ check(
   "a planted use of a removed name is a hit (whole names only: SetlistSorts is not SetlistSort)",
 );
 
-const tsx = files.get("src/band-library.tsx") ?? "";
-const shared = files.get("src/shared-setlists.ts") ?? "";
-check(
-  /export function SetlistEditor\b/.test(tsx) && /h\(SetlistEditor,/.test(shared),
-  "kept: SetlistEditor, which the sharer's Edit in Shared with me opens (src/shared-setlists.ts)",
-);
 check(
   [...files].some(([file, text]) => file.startsWith("worker/") && text.includes("band_setlists")),
   "kept: the band_setlists table and its routes in worker/",

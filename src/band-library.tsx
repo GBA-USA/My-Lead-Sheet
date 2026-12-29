@@ -2,10 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   SONG_SORTS,
   bandSongRef,
-  parseTags,
   visibleSongs,
   type BandLibrary,
-  type BandSetlist,
   type BandSong,
   type SentSong,
   type SongContent,
@@ -46,7 +44,6 @@ type Props = {
   onError: (error: unknown) => void;
 };
 
-export type SetlistFields = Pick<BandSetlist, "name" | "songIds" | "tags">;
 type Picked = { kind: "song"; song: Song };
 type Mode = { name: "list" } | { name: "pick" } | { name: "ask"; picked: Picked };
 
@@ -125,83 +122,6 @@ export function ShareQuestion({ what, band, busy, onShare, onCancel }: { what: s
         </button>
       </div>
     </div>
-  );
-}
-
-/** A band setlist's name, tags and songs, from the band's songs. Its sharer opens it from Shared with me (src/shared-setlists.ts). */
-export function SetlistEditor({
-  setlist,
-  songs,
-  busy,
-  saveLabel = "Save",
-  onSave,
-  onCancel,
-}: {
-  setlist: SetlistFields;
-  songs: Pick<BandSong, "songId" | "song">[];
-  busy: boolean;
-  /** "Try again" after a save with no answer: the submit always sends the fields the editor holds now. */
-  saveLabel?: string;
-  onSave: (fields: SetlistFields) => void;
-  onCancel: () => void;
-}) {
-  const [name, setName] = useState(setlist.name);
-  const [tags, setTags] = useState(setlist.tags.join(", "));
-  const [songIds, setSongIds] = useState(setlist.songIds);
-  const byId = new Map(songs.map((item) => [item.songId, item]));
-  const move = (from: number, to: number) => {
-    const next = [...songIds];
-    next.splice(to, 0, ...next.splice(from, 1));
-    setSongIds(next);
-  };
-  const addable = songs.filter((item) => !songIds.includes(item.songId));
-  return (
-    <form
-      className="account-form band-library-edit"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave({ name: name.trim(), songIds, tags: parseTags(tags) });
-      }}
-    >
-      <LabeledInput label="Setlist name" value={name} onChange={setName} />
-      <LabeledInput label="Tags, with commas" value={tags} onChange={setTags} />
-      <ol className="friends-list">
-        {songIds.map((id, index) => (
-          <li key={id}>
-            <span>{titleOf(byId.get(id))}</span>
-            <span className="friends-actions">
-              <button type="button" className="account-link" disabled={index === 0} onClick={() => move(index, index - 1)}>
-                Move up
-              </button>
-              <button type="button" className="account-link" disabled={index === songIds.length - 1} onClick={() => move(index, index + 1)}>
-                Move down
-              </button>
-              <button type="button" className="account-link" onClick={() => setSongIds(songIds.filter((other) => other !== id))}>
-                Remove
-              </button>
-            </span>
-          </li>
-        ))}
-      </ol>
-      {addable.length > 0 ? (
-        <select className="account-input" aria-label="Add a band song" value="" onChange={(event) => setSongIds([...songIds, event.target.value])}>
-          <option value="">Add a band song…</option>
-          {addable.map((item) => (
-            <option key={item.songId} value={item.songId}>
-              {item.song.title}
-            </option>
-          ))}
-        </select>
-      ) : null}
-      <div className="account-row">
-        <button type="submit" className="account-primary" disabled={busy || !name.trim()}>
-          {saveLabel}
-        </button>
-        <button type="button" className="account-link" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </form>
   );
 }
 

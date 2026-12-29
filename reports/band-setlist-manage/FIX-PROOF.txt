@@ -1,0 +1,14 @@
+CHECK=check:band-setlist-manage
+CLASS=feature
+WHY=A band setlist could only be changed through a separate form with Save, from Shared with me, and no one could set a song's key for the band. The setlist now has its own address and an Edit switch, and each change saves at once through the reducer in src/band-setlist-saver.ts.
+  old = C:/Users/order/cooks/runs/My-Lead-Sheet_band-setlist-manage_20261229-063409/tool-logs
+  new = C:/Users/order/cooks/runs/My-Lead-Sheet_band-setlist-manage_20261229-085806/tool-logs
+  BEFORE (branch point 710aa8eb source, check added): exit=1, 31 cases fail by name, with the check's first version, before the case "two-editors, a name" (old/20261229-070103-2426-new-base.log).
+  AFTER (final source 335f6f88): three runs, exit=0 each, 33 ok lines each (old/20261229-080304-1473-h3-band-setlist-manage.log, old/20261229-081518-2943-green2.log, new/20261229-085819-2041-s4-band-setlist-manage.log).
+  MUTATION (at 7d0222c0):
+    every 409 read as a conflict: lost-reply, key-lost-reply, saver-table and saver-walks red (old/20261229-074302-1217-bite-conflict.log)
+    Back button put back: no-back red (old/20261229-074619-1431-bite-back.log)
+    tags: [] sent on a save: tags-kept red (old/20261229-074736-1543-bite-tags.log)
+  NOT FROM THIS BRANCH: check:live-choice solo-no-request, red on the branch point too (old/20261229-072529-453-b1-live-choice.log).
+  REPIN-NEEDED: check:share-cleanup:76, check:band-mine-link:308 and :431, check:live-banner:377, :394 and :411. See REPORT.md.
+  PAPERWORK: EC-280, EC-281 and EC-282 in reports/band-setlist-manage/EDGE-CASES-row.md.

@@ -19,18 +19,18 @@ export const LiveBanner = lazyPart<LiveBannerProps>(() => import("./live-banner"
 export const BandSongNotes = lazyPart(() => import("./song-notes").then((module) => module.BandSongNotes));
 
 /** What a band song or a band setlist plays from: the server's answer, or what this phone kept of the last one. */
-type Rows = { bandName?: string; songs: Pick<WireBandSong, "songId" | "song" | "rev">[]; setlists: BandSetlist[]; aliases?: Record<string, string> };
+type Rows = { bandName?: string; songs: WireBandSong[]; setlists: BandSetlist[]; aliases?: Record<string, string> };
 
 /**
  * The band libraries this page load has read, keyed `userId/bandId`, so a song opens before the phone has stored its
  * band, and another account on the phone never reads them. Gone on reload.
  */
-const libraries = new Map<string, Rows>();
+export const libraries = new Map<string, Rows>();
 
 export const holdSetlists = (userId: string, bandId: string, library: Rows) => void libraries.set(`${userId}/${bandId}`, library);
 export const dropSetlists = (userId: string, bandId: string) => void libraries.delete(`${userId}/${bandId}`);
 
-/** A band song as the song screen shows it: its ref is the band's, so it has no Edit and no Send. */
+/** A band song as the song screen shows it: its ref is the band's, so nothing changes, deletes or sends it as an own song. */
 export const bandSong = (bandId: string, songId: string, song: BandSong["song"]): Song => ({ ...song, ref: bandSongRef(bandId, songId), id: 0 });
 
 /** The band and the song or setlist an address plays. A setlist in Mine that is a band's plays the band's row. */
@@ -43,7 +43,7 @@ function placeOf(route: Route, mine: readonly Setlist[]): Place | null {
   return route.name === "live" && link?.state === "linked" ? { bandId: link.bandId, setlistId: link.setlistId, songId: null, index: route.index } : null;
 }
 
-async function rowsOnPhone(userId: string, bandId: string): Promise<Rows> {
+export async function rowsOnPhone(userId: string, bandId: string): Promise<Rows> {
   if (!heldFor(userId)) return { songs: [], setlists: [] };
   const [songs, sets] = await Promise.all([allOnPhone("bandSongs").catch(() => []), sharedSetlistsOnPhone(userId).catch(() => [])]);
   const mine = songs.filter((row) => row.bandId === bandId);
@@ -95,6 +95,9 @@ async function askBand(userId: string, bandId: string, stillHere: () => boolean)
   }
 }
 
+/** What the song editor needs to change the band's row: the row it opens on, and its chart with none of the player's own settings. `reread` asks the server for the band again. */
+export type BandEdit = { owner: string; bandId: string; row: WireBandSong; song: Song; reread: () => void };
+
 /** Why no song shows. `retry` and `signIn` name the one way on besides Back; `out` is a band that is not this account's. */
 type Gap = { words: string; way?: "retry" | "signIn"; busy?: true; out?: true };
 
@@ -107,6 +110,8 @@ export type BandPlay = {
   setlist?: BandSetlist;
   index: number;
   gap?: Gap;
+  /** The song's chart is this account's to change: the server said so on its row (`canEdit`). */
+  edit?: BandEdit;
   retry: () => void;
 };
 
@@ -133,6 +138,7 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
   /** The visit the server was asked for. A null `answer` is a visit that plays from the phone and has not asked. */
   const [asked, setAsked] = useState<{ visit: string; answer: Answer | null } | null>(null);
   const before = useRef<Route | null>(null);
+  const reread = () => setTries((count) => count + 1);
   const visit = `${key}/${place?.setlistId ?? place?.songId}/${tries}`;
 
   // Off a band, the rows go, so the next visit never starts from what the phone held at the last one.
@@ -164,6 +170,14 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
   useEffect(() => {
     before.current = route;
   });
+
+  // The band may have changed while this phone was away, so coming back into view reads it again.
+  useEffect(() => {
+    if (!key) return;
+    const onTurn = () => document.visibilityState === "visible" && reread();
+    document.addEventListener("visibilitychange", onTurn);
+    return () => document.removeEventListener("visibilitychange", onTurn);
+  }, [key]);
 
   const answer = asked?.visit === visit ? asked.answer : null;
   const memory = key ? libraries.get(key) : undefined;
@@ -205,7 +219,8 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
     return { words: setlist ? WORDS.empty : WORDS.setlistGone };
   };
   const gap = gapNow();
-  return { on: place !== null, ready: song !== undefined || (gap !== undefined && !gap.busy), song, setlist, index, gap, retry: () => setTries((count) => count + 1) };
+  const edit = owner && bandId && song && row?.canEdit ? { owner, bandId, row, song, reread } : undefined;
+  return { on: place !== null, ready: song !== undefined || (gap !== undefined && !gap.busy), song, setlist, index, gap, edit, retry: reread };
 }
 
 /** What Live runs from: a setlist in Mine that is a band's has the band's songs, order and name, or none until they are here. */

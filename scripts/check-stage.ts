@@ -37,16 +37,16 @@ function check(ok: boolean, message: string) {
 }
 
 /**
- * The solo `#/live/1/0` bar as the base tree (156b186) renders it at 390×844: its markup, every button's height, the
+ * The solo `#/live/1/0` bar at 390×844: its markup as the base tree (156b186) renders it, every button's height, the
  * bar's height less its count line (that line's height follows the phone's font), and the count line's own style. The
- * plan's "32 px" is older than the tree, where the UX pass already made these 64 px (`--touch-stage`), so the vdiff holds
- * the bar to the base as it is.
+ * sizes are live-bar-slim's (Dec 28 2026): 44 px buttons and an 11 px caption on a 12 px line, down from 64 px and
+ * 12 px.
  */
 const SOLO_NAV = {
   html: '<nav class="live-nav" aria-label="Set"><button type="button" class="stage-step" aria-label="Previous song" disabled="">Prev</button><div class="stage-middle"><button type="button" class="scroll-pill" aria-pressed="false">Scroll: Off</button><span class="live-count">Worship Set · 1/4</span></div><button type="button" class="stage-step" aria-label="Next song">Next</button></nav>',
-  heights: [64, 64, 64],
-  chrome: 83,
-  count: { fontSize: "12px", lineHeight: "normal" },
+  heights: [44, 44, 44],
+  chrome: 58,
+  count: { fontSize: "11px", lineHeight: "12px" },
 };
 
 const library = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: Record<string, unknown>[] };
@@ -406,7 +406,7 @@ async function run(site: Site, script: string, css: string) {
     check((await goToKeys()).length === 0, "and nothing went to the band");
   });
 
-  it("every stage bar target is at least 56 px tall", async () => {
+  it("every stage bar target is at least 44 px tall", async () => {
     await asLeader();
     await startClick();
     await tap(NEXT);
@@ -415,8 +415,8 @@ async function run(site: Site, script: string, css: string) {
     );
     const names = sizes.map((s) => s.name);
     for (const need of ["Previous song", "Next song", "Scroll: Off", "undo"]) check(names.includes(need), `the stage bar shows ${need}`);
-    const small = sizes.filter((s) => s.height < 56);
-    check(sizes.length >= 4 && small.length === 0, `all ${sizes.length} stage bar targets are at least 56 px tall (too small: ${js(small)})`);
+    const small = sizes.filter((s) => s.height < 44);
+    check(sizes.length >= 4 && small.length === 0, `all ${sizes.length} stage bar targets are at least 44 px tall (too small: ${js(small)})`);
     const bar = await box("[data-stage-bar]");
     check(!!bar && bar.y + bar.height <= PHONE.height + 0.5 && bar.y >= PHONE.height / 2, `the stage bar sits in the bottom half of the 844 px screen (${js(bar)})`);
   });
@@ -746,7 +746,7 @@ async function run(site: Site, script: string, css: string) {
       const bar = document.querySelector("[data-stage-bar]");
       return bar && { nav: bar.matches("nav.live-nav"), buttons: [...bar.querySelectorAll("button")].map((b) => ({ label: b.getAttribute("aria-label"), text: b.textContent, height: Math.round(b.getBoundingClientRect().height) })) };
     })()`);
-    check(!!bar?.nav && js(bar.buttons) === js([{ label: "Previous song", text: "Prev", height: 64 }, { label: null, text: "Scroll: Off", height: 64 }, { label: "Next song", text: "Next", height: 64 }]), `it is the StageBar: Prev, Scroll: Off and Next, each 64 px (${js(bar)})`);
+    check(!!bar?.nav && js(bar.buttons) === js([{ label: "Previous song", text: "Prev", height: 44 }, { label: null, text: "Scroll: Off", height: 44 }, { label: "Next song", text: "Next", height: 44 }]), `it is the StageBar: Prev, Scroll: Off and Next, each 44 px (${js(bar)})`);
     await page(`(() => { const s = window.__hub.held; window.__hub.held = { ...s, rev: s.rev + 1, status: "ended" }; window.__hub.rooms.get("terry").hear({ kind: "gig-state", state: window.__hub.held, at: s.changedAt }); })()`);
     await until("the gig to end", () => page<string>("document.body.textContent"), (all) => all.includes("That's the gig. Nice playing."), 4000).catch(() => "");
     check(!(await has("[data-stage-bar]")), "once the gig has ended, no stage bar");

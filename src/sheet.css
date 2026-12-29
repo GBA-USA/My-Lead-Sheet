@@ -9,7 +9,7 @@
 }
 
 .app:has(> .live-nav) .sheet {
-  padding-bottom: calc(var(--touch-stage) + 37px + 2 * env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--live-bar) + var(--gap) + 2 * env(safe-area-inset-bottom));
 }
 
 .sheet-title {

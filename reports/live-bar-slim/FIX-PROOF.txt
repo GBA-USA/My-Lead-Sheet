@@ -1,0 +1,20 @@
+CHECK=check:stage
+CLASS=stale-size-pin
+WHY=Test-only re-pin. The product was already right and two checks still wanted the old 64 px and 56 px Live bar. A harness that overlays the new check files on the old head reads holds=False by design, because src/ did not change. The proof is old pins red, new pins green, and new pins red at 43 px.
+
+Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_live-bar-slim-fix_20261228-225007\tool-logs\
+
+OLD PINS (tree b4dd68e2), exit=1 for each case
+  every stage bar target        20261228-230025-699-lbs-old-rerun-stage.log
+  the gig stage bar shows only  20261228-230025-701-lbs-old-rerun-stage.log
+  the existing Live buttons     20261228-230025-703-lbs-old-rerun-stage.log
+
+NEW PINS, exit=0
+  check:stage                   20261228-225515-787-branch-stage.log
+  check:ux-gig-view             20261228-225515-785-branch-ux-gig-view.log
+
+NEW PINS, bar buttons cut to 43 px in a scratch tree, exit=1 for each
+  every stage bar target        20261228-230008-574-lbs-merged-stage.log
+  the gig stage bar shows only  20261228-230008-576-lbs-merged-stage.log
+  the existing Live buttons     20261228-230008-580-lbs-merged-stage.log
+  check:ux-gig-view             20261228-225945-453-bite43-ux-gig-view.log

@@ -403,6 +403,9 @@
    chart its room. The open menu and a note sit above the bar. */
 .stage-more {
   justify-self: end;
+  height: 44px;
+  min-height: 44px;
+  min-width: 44px;
 }
 
 .stage-roles {

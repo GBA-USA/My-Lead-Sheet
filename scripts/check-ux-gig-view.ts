@@ -20,13 +20,13 @@ import { leaveScreen } from "./nav-shell.ts";
  * `.gig-next` holds the next `.gig-title`. `.band-status-slot` is an empty slot. `.gig-set li` lists the whole set in
  * order; every row but Now is a button for whoever may move the set, and plain text for a member. The bottom bar
  * `.live-nav` holds Prev (`[aria-label="Previous song"]`) and
- * Next (`[aria-label="Next song"]`) at 64 px for whoever may move the set, and is absent for a member, who reads
+ * Next (`[aria-label="Next song"]`) at 44 px for whoever may move the set, and is absent for a member, who reads
  * "Following the leader starts when the gig goes live." End shows for the leader, backup or an admin, asks "End the
  * gig for everyone?" with Yes, end and Keep going, then lands on `#/band/<bandId>`. Offline, End is disabled with
  * "Needs a connection". With no pack on this phone the view says "This song isn't on this phone." with Get ready.
  *
  * The gig-mode sheet at `#/gig/<bandId>/<gigId>/<index>` shows `LeadSheet` (`.sheet .sheet-name`) under the song
- * header and a bottom bar `.live-nav` with Prev, "Scroll: On|Off" and Next at 64 px, with no `.controls`, Key, Notes,
+ * header and a bottom bar `.live-nav` with Prev, "Scroll: On|Off" and Next at 44 px, with no `.controls`, Key, Notes,
  * Metronome pill or Send. The ☰ menu's Tonight's gig row from the sheet is the gig view at the same index. The setlist's `#/live/<id>/<index>`
  * gets the same bottom bar under its own song chrome, with the setlist count in `.live-count`, no `.band-status-slot`
  * and no End. Band Live keeps an enabled Prev and Next on a song that is not on this phone. The gig routes take this
@@ -141,7 +141,7 @@ try {
   const stageBar = async (where: string) => {
     const bar = await barButtons();
     assert.deepEqual(bar.map((b) => b.text.split(":")[0]), ["Prev", "Scroll", "Next"], `${where}: the bar has Prev, Scroll, Next (${js(bar)})`);
-    for (const button of bar) assert.ok(button.height >= 63.5, `${where}: ${button.text} is 64 px tall (${button.height})`);
+    for (const button of bar) assert.ok(button.height >= 44, `${where}: ${button.text} is at least 44 px tall (${button.height})`);
     assert.ok(!(await has(".controls")) && !(await has("[aria-label='Transpose up']")) && !(await has(".notes-switch")), `${where}: no Key or Notes controls`);
     assert.ok(!(await has(".metronome-pill")) && !(await has(".send-btn")) && !(await has(".scroll-caret")), `${where}: no Metronome pill, Send or Scroll sheet`);
   };
@@ -283,7 +283,7 @@ try {
     assert.equal(await nowTitle(), TITLES[1], "at the same index");
   });
 
-  await check("the stage bar has Prev, Scroll, Next at 64 px and no Key, Notes, Metronome or Send controls", async () => {
+  await check("the stage bar has Prev, Scroll, Next at 44 px and no Key, Notes, Metronome or Send controls", async () => {
     await go(`#/gig/${bandId}/${friday}/0`, `document.querySelector(".sheet .sheet-name")?.textContent === ${js(TITLES[0])}`, "the stage sheet");
     await stageBar("the gig-mode sheet");
     assert.equal(await disabled("[aria-label='Previous song']"), true, "Prev is disabled on the first song");
@@ -472,7 +472,7 @@ try {
     await go(`#/live/${live.id}/0`, `!!document.querySelector(".sheet .sheet-name") && !!document.querySelector(".live-nav")`, "a setlist live");
     const bar = await barButtons();
     assert.deepEqual(bar.map((b) => b.text.split(":")[0]), ["Prev", "Scroll", "Next"], `#/live: the bar has Prev, Scroll, Next (${js(bar)})`);
-    for (const button of bar) assert.ok(button.height >= 63.5, `#/live: ${button.text} is 64 px tall (${button.height})`);
+    for (const button of bar) assert.ok(button.height >= 44, `#/live: ${button.text} is at least 44 px tall (${button.height})`);
     assert.match(await text(".live-nav .live-count"), /· 1\/\d+$/, "the bar still counts the setlist");
     assert.ok(!(await has(".band-status-slot")), "no status slot");
     assert.ok(!(await buttons()).includes("End"), "no End");

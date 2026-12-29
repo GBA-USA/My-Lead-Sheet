@@ -3,12 +3,12 @@ import { FieldCounter } from "./account";
 import { plural, titleOf } from "./band-library";
 import type { BandSetlist, BandSong } from "./band-library-model";
 import { LiveBanner, bandSong, useBandPlay } from "./band-play";
-import { MAX_KEY, withKeyStep, withoutSong, type SetlistFields } from "./band-setlist-saver";
+import { MAX_KEY, withKeyStep, withMove, withoutSong, type SetlistFields } from "./band-setlist-saver";
 import { StepButton } from "./controls";
 import { useEscape } from "./hooks";
 import { displayKeyLabel } from "./music";
 import { bandLiveHref } from "./route";
-import { HOLD_MS, IDLE_DRAG, MAX_SETLIST_NAME, NO_LENGTH, NO_LENGTH_LABEL, dragMove, dragPress, moved, named, setlistRuntimeLabel, songLengthText, type DragState } from "./setlist-builder-model";
+import { HOLD_MS, IDLE_DRAG, MAX_SETLIST_NAME, NO_LENGTH, NO_LENGTH_LABEL, dragMove, dragPress, named, setlistRuntimeLabel, songLengthText, type DragState } from "./setlist-builder-model";
 import { BandSetlistCode, CodeOfferButton } from "./setlist-code";
 import { codeOffer } from "./setlist-code-model";
 import { SongRowText } from "./song-row";
@@ -89,7 +89,8 @@ export function BandSetlistView({
 }) {
   const [showing, setShowing] = useState(false);
   /** Puts back a row that is being dragged. False when none is. */
-  const dropDrag = useRef(() => false);
+  const dropDrag = useRef<() => boolean>(() => false);
+  const onDragRows = useCallback((drop: () => boolean) => void (dropDrag.current = drop), []);
   useEscape(() => {
     // The ☰ menu takes Escape while it is open, and steps back in history to do it.
     if (dropDrag.current() || document.querySelector('.nav-menu-btn[aria-expanded="true"]')) return;
@@ -134,7 +135,7 @@ export function BandSetlistView({
       ) : count === 0 ? (
         <p className="account-note">No songs in this setlist yet.</p>
       ) : editing?.on ? (
-        <EditRows setlist={setlist} byId={byId} keyLabel={keyLabel} change={editing.change} dropDrag={dropDrag} />
+        <EditRows setlist={setlist} byId={byId} keyLabel={keyLabel} change={editing.change} onDragRows={onDragRows} />
       ) : (
         <ol className="band-setlist-songs">
           {setlist.songIds.map((songId, index) => (
@@ -205,10 +206,12 @@ function NameField({ name, onSave }: { name: string; onSave: (name: string) => v
   };
   // A tap on a button does not always take focus from the field, so a name still in it saves as the field goes.
   const leave = useRef(() => {});
-  leave.current = () => {
-    const typed = named(draft);
-    if (typed.ok && typed.name !== name) onSave(typed.name);
-  };
+  useEffect(() => {
+    leave.current = () => {
+      const typed = named(draft);
+      if (typed.ok && typed.name !== name) onSave(typed.name);
+    };
+  });
   useEffect(() => () => leave.current(), []);
   return (
     <div className="band-setlist-name-edit">
@@ -248,15 +251,16 @@ type EditRowsProps = {
   byId: ReadonlyMap<string, HeldSong>;
   keyLabel: (songId: string, song: BandSong["song"]) => string;
   change: (edit: Edit) => void;
-  dropDrag: RefObject<() => boolean>;
+  /** Hands over what puts a dragged row back; it answers false when none was up. */
+  onDragRows: (drop: () => boolean) => void;
 };
 
 /** The songs with Edit on. A held handle drags its row, and the arrow keys on a handle move it one place. */
-function EditRows({ setlist, byId, keyLabel, change, dropDrag }: EditRowsProps) {
+function EditRows({ setlist, byId, keyLabel, change, onDragRows }: EditRowsProps) {
   const list = useRef<HTMLOListElement>(null);
   const { songIds } = setlist;
-  const move = (from: number, to: number) => change((fields) => ({ ...fields, songIds: moved(fields.songIds, from, to) }));
-  const { drag, shiftOf, handle } = useRowDrag(list, songIds.join("\n"), move, dropDrag);
+  const move = (from: number, to: number) => change((fields) => withMove(fields, from, to));
+  const { drag, shiftOf, handle } = useRowDrag(list, songIds.join("\n"), move, onDragRows);
   /** Focus stays with the row's place once the change paints, on `part` of the row there or the last one. */
   const focusAt = (index: number, part: string) =>
     requestAnimationFrame(() => {
@@ -320,7 +324,7 @@ type Drag = { index: number; over: number; dy: number; height: number };
  * Drag and drop for the rows of `list` by their handles. The rows keep their places on the page until the drop and only
  * shift, since moving the held one would let go of the finger. `order` names the rows: when it changes under a drag, the drag ends.
  */
-function useRowDrag(list: RefObject<HTMLOListElement | null>, order: string, onDrop: (from: number, to: number) => void, dropDrag: RefObject<() => boolean>) {
+function useRowDrag(list: RefObject<HTMLOListElement | null>, order: string, onDrop: (from: number, to: number) => void, onDragRows: EditRowsProps["onDragRows"]) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const state = useRef<DragState>(IDLE_DRAG);
   const lift = useRef<Lift | null>(null);
@@ -334,12 +338,12 @@ function useRowDrag(list: RefObject<HTMLOListElement | null>, order: string, onD
     return was;
   }, []);
   useEffect(() => {
-    dropDrag.current = () => stop().kind !== "idle";
+    onDragRows(() => stop().kind !== "idle");
     return () => {
       stop();
-      dropDrag.current = () => false;
+      onDragRows(() => false);
     };
-  }, [order, stop, dropDrag]);
+  }, [order, stop, onDragRows]);
 
   /** Where the held row stands now, and the place it would drop into. */
   const follow = () => {

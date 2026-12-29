@@ -254,9 +254,9 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   const savedRows = useRef(new Map<string, { row: BandSetlist; sent: number }>());
   const shown = useRef<BandLibrary | null>(null);
   const withSaved = (setlists: BandSetlist[]) => {
-    const saved = new Map([...savedRows.current].map(([setlistId, { row }]) => [setlistId, row]));
-    const rows = setlists.map((row) => saved.get(row.setlistId) ?? row);
-    return [...rows, ...[...saved.values()].filter((row) => !setlists.some((there) => there.setlistId === row.setlistId))];
+    const saved = [...savedRows.current.values()].map(({ row }) => row);
+    const rows = setlists.map((there) => saved.find((row) => row.setlistId === there.setlistId && row.rev >= there.rev) ?? there);
+    return [...rows, ...saved.filter((row) => !setlists.some((there) => there.setlistId === row.setlistId))];
   };
   const onSaved = (row: BandSetlist) => {
     savedRows.current.set(row.setlistId, { row, sent: libraryReads.current.sent });

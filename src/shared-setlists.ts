@@ -2,10 +2,10 @@ import { createElement as h, useCallback, useEffect, useId, useState, useSyncExt
 import { createPortal } from "react-dom";
 import { plural } from "./band-library";
 import { songFromSent, type BandSetlist, type BandSong, type WireBandLibrary } from "./band-library-model";
-import { settled, shownRow, startSaver, step, type SaveEvent, type Saver, type Wire } from "./band-setlist-saver";
+import { settled, shownRow, startSaver, step, withSongs, type SaveEvent, type Saver, type Wire } from "./band-setlist-saver";
 import { BandSetlistView, SetlistSongLine, type SavingLine } from "./band-setlist-view";
 import { BandSongPicker } from "./band-song-picker";
-import { message, unreachable } from "./bands-sheet";
+import { message } from "./bands-sheet";
 import { HoldMenu, useHoldMenu } from "./hold-menu";
 import { useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
@@ -24,7 +24,6 @@ import {
   type SharedSetlist,
 } from "./phone-db";
 import { bandLiveHref, openBandSetlist, type SetlistMark } from "./route";
-import { added } from "./setlist-builder-model";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
 import { ApiError, api } from "./sign-in-methods";
 import { backupAccount, isSavedLink, songByRef } from "./storage";
@@ -518,7 +517,7 @@ function BandOpen({ row, userId, onClose, onSaved, onChanged }: { row: SharedSet
           bandSongs: songs,
           onAdd: (picked) => {
             setFresh((now) => [...now, ...picked]);
-            change({ kind: "change", edit: (fields) => ({ ...fields, songIds: added(fields.songIds, picked.map((item) => item.songId)) }) });
+            change({ kind: "change", edit: (fields) => withSongs(fields, picked.map((item) => item.songId)) });
             closeSheet();
           },
           // Songs that went into the band before a failure are the band's now, so its library is read again.

@@ -203,3 +203,159 @@
   min-height: 44px;
   margin-right: 24px;
 }
+
+/* The open setlist. A column, not a grid: a grid item sticks only inside its own row, and the bar sticks past every song. */
+.band-page .band-setlist-view {
+  display: flex;
+  flex-direction: column;
+}
+
+.band-setlist-view > p {
+  margin: 0;
+}
+
+.band-setlist-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: 4px;
+  padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  border-top: 1px solid var(--row-rule);
+}
+
+.band-setlist-bar .account-row {
+  justify-content: flex-start;
+}
+
+.band-setlist-saving {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  color: var(--text-dim);
+  font-size: 14px;
+}
+
+.band-setlist-saving p {
+  margin: 0;
+}
+
+.band-setlist-name-edit {
+  display: grid;
+  gap: 4px;
+}
+
+.band-setlist-name-edit .account-input {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+/* Rows touch, so a row the held one passes moves by exactly the held row's height. */
+.band-setlist-edit {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.band-setlist-edit > li {
+  display: grid;
+  grid-template: "grip title title" auto "grip key remove" auto / 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  padding: 8px 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--row-rule);
+}
+
+@media (min-width: 600px) {
+  .band-setlist-edit > li {
+    grid-template: "grip title key remove" auto / 44px minmax(0, 1fr) auto auto;
+  }
+}
+
+.band-setlist-edit[data-dragging] > li {
+  transform: translateY(var(--shift));
+  transition: transform 120ms ease;
+}
+
+.band-setlist-edit[data-dragging] > li[data-lifted] {
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+  box-shadow: 0 6px 18px var(--shadow-soft);
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .band-setlist-edit[data-dragging] > li {
+    transition: none;
+  }
+}
+
+/* A finger on the handle lifts the row, so the page never takes the touch as a scroll. */
+.band-setlist-handle {
+  grid-area: grip;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.band-setlist-edit-title {
+  grid-area: title;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.band-setlist-key {
+  grid-area: key;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.band-setlist-key-name {
+  min-width: 48px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.band-setlist-remove {
+  grid-area: remove;
+  min-width: 44px;
+  padding: 0 10px;
+  border: var(--control-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--danger);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.band-setlist-handle:focus-visible,
+.band-setlist-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.band-song-picker-lists {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

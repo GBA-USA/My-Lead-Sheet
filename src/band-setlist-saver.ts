@@ -1,5 +1,7 @@
 import type { BandSetlist, SetlistKeys } from "./band-library-model";
+import { added, moved } from "./setlist-builder-model";
 import type { ShareChoice } from "./share-rule";
+import type { SongRef } from "./types";
 
 /**
  * How an open band setlist saves: each change goes to the server at once, one request at a time, against the rev the
@@ -117,6 +119,15 @@ export function step(saver: Saver, event: SaveEvent): Saver {
 // ---------------------------------------------------------------- The changes
 
 const keysOf = (keys: SetlistKeys, songIds: readonly string[]): SetlistKeys => Object.fromEntries(Object.entries(keys).filter(([id]) => songIds.includes(id)));
+
+// The Setlists page's own order and add rules. A band song's id is a plain string there, and they only compare ids.
+const refs = (songIds: readonly string[]) => songIds as readonly SongRef[];
+
+/** The song at `from` moved to `to`. */
+export const withMove = (fields: SetlistFields, from: number, to: number): SetlistFields => ({ ...fields, songIds: moved(refs(fields.songIds), from, to) });
+
+/** `songIds` at the end of the setlist, each one it lacks once. */
+export const withSongs = (fields: SetlistFields, songIds: readonly string[]): SetlistFields => ({ ...fields, songIds: added(refs(fields.songIds), refs(songIds)) });
 
 /** The song at `at` out of the setlist, and its key with it. */
 export function withoutSong(fields: SetlistFields, at: number): SetlistFields {

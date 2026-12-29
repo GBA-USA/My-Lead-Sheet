@@ -47,8 +47,9 @@ export type BandAssignProps = {
 };
 
 /**
- * The creator's "+ Add setlist" and its sheet: Create new, which makes a band setlist from a name, then every own setlist, one tap to add. The run lives here
- * and not in the sheet, so closing the sheet mid-run neither loses the answer nor lets a second run start.
+ * The creator's "+ Add setlist" and its sheet: Create new, which makes a band setlist from a name, then every own setlist,
+ * one tap to add. The run lives here and not in the sheet, so closing the sheet mid-run neither loses the answer nor lets
+ * a second run start.
  */
 export function BandAssign({ me, bandId, bandName, mine, songs, offline, onOpen, onAdded, onCreated }: BandAssignProps) {
   const [view, setView] = useState<"closed" | "sheet" | "create">("closed");
@@ -218,35 +219,35 @@ function AssignSheet({
         {creating ? (
           <CreateForm bandId={bandId} onCreated={onCreated} />
         ) : (
-        <>
-        <p className="account-note">{WORDS.note}</p>
-        <ul className="band-assign-list">
-          <li>
-            <button type="button" className="band-assign-new" disabled={adding !== null} onClick={onCreate}>
-              {WORDS.create}
-            </button>
-          </li>
-          {mine.map((setlist) => {
-            const link = setlist.band?.bandId === bandId ? setlist.band : null;
-            const added = link?.state === "linked";
-            const block = added ? null : shareBlock(setlist, songs, bandId);
-            const state = adding === setlist.id ? WORDS.adding : added ? WORDS.inBand : link ? WORDS.tryAgain : "";
-            return (
-              <li key={setlist.id}>
-                <button type="button" className="band-assign-row" disabled={added || block !== null || adding !== null} onClick={() => onPick(setlist.id)}>
-                  <span className="band-assign-name">{setlist.name}</span>
-                  <span className="band-assign-count">{plural(setlist.songRefs.length, "song")}</span>
-                  <span className="band-assign-state" role="status">
-                    {state}
-                  </span>
-                  {block ? <span className="band-assign-why">{WORDS.blocked(BLOCKED_WORDS[block])}</span> : null}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        {mine.length === 0 ? <p className="account-note band-assign-empty">{WORDS.empty}</p> : null}
-        </>
+          <>
+          <p className="account-note">{WORDS.note}</p>
+          <ul className="band-assign-list">
+            <li>
+              <button type="button" className="band-assign-new" disabled={adding !== null} onClick={onCreate}>
+                {WORDS.create}
+              </button>
+            </li>
+            {mine.map((setlist) => {
+              const link = setlist.band?.bandId === bandId ? setlist.band : null;
+              const added = link?.state === "linked";
+              const block = added ? null : shareBlock(setlist, songs, bandId);
+              const state = adding === setlist.id ? WORDS.adding : added ? WORDS.inBand : link ? WORDS.tryAgain : "";
+              return (
+                <li key={setlist.id}>
+                  <button type="button" className="band-assign-row" disabled={added || block !== null || adding !== null} onClick={() => onPick(setlist.id)}>
+                    <span className="band-assign-name">{setlist.name}</span>
+                    <span className="band-assign-count">{plural(setlist.songRefs.length, "song")}</span>
+                    <span className="band-assign-state" role="status">
+                      {state}
+                    </span>
+                    {block ? <span className="band-assign-why">{WORDS.blocked(BLOCKED_WORDS[block])}</span> : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {mine.length === 0 ? <p className="account-note band-assign-empty">{WORDS.empty}</p> : null}
+          </>
         )}
       </section>
     </div>,

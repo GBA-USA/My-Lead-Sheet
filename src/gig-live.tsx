@@ -9,7 +9,7 @@ import { asRoster, type UpdateNow } from "./gig-check-in-model";
 import { atPassEnd, downloadPack, packToShow, type GigPack } from "./gig-pack";
 import { todayOf, type GigList, type GigPlan } from "./gig-plan-model";
 import { useGigPosition, type GigPosition } from "./gig-position";
-import { latest, position as positionAt } from "./gig-state";
+import { latest, position as positionAt, semitonesOf, type SongKeys } from "./gig-state";
 import { asLineupAsks, useAdmitted, useGigPack, useGigScreens, type LineupAsk } from "./gig-view";
 import {
   CLICK_ANSWERS,
@@ -29,6 +29,7 @@ import {
   type Strip,
   type StripPhase,
 } from "./gig-live-model";
+import { bandSongRef } from "./band-library-model";
 import { roomLine, type RoomLine } from "./links/server-link";
 import type { MetronomePrefs } from "./metronome";
 import { followBand, stopMetronome } from "./metronome-audio";
@@ -38,6 +39,7 @@ import { heldFor } from "./phone-db";
 import { ownPace, shared, showSpeed, shownRate, useBandScroll } from "./hooks";
 import { gigHref, parseHash, type Route } from "./route";
 import { scrollMotion, type Motion } from "./scroll-timing";
+import { shareKey } from "./shared-key";
 import { ApiError, api } from "./sign-in-methods";
 import { savePersonal } from "./storage";
 import { FREE_STUN } from "./sync-history";
@@ -290,6 +292,7 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
           lineup: joined.gig.lineup,
           route: joined.gig.route,
           scrollAlong: joined.pack.scrollWithLeader,
+          keys: joined.pack.keys,
         }),
       () => (joined.starting = true),
     );
@@ -614,11 +617,11 @@ function useHold(key: string | null, ms: number): boolean {
   return key !== null && gaveUp !== key;
 }
 
-/** The band's song this phone last showed in a live gig, kept in this page's history entry so a reload finds it. */
-type KeptSong = { me: string | null; gigId: string; songId: string };
-const keptSong = (me: string | null, gigId: string): string | null => {
+/** The band's song this phone last showed in a live gig and its key, kept in this page's history entry so a reload finds them. */
+type KeptSong = { me: string | null; gigId: string; songId: string; keys: SongKeys };
+const keptSong = (me: string | null, gigId: string): KeptSong | null => {
   const kept = (window.history?.state as { gigSong?: KeptSong } | null)?.gigSong;
-  return kept?.me === me && kept.gigId === gigId ? kept.songId : null;
+  return kept?.me === me && kept.gigId === gigId ? kept : null;
 };
 
 /**
@@ -652,17 +655,29 @@ export function useGigStage({ me, route, personal, setPersonal, deps }: { me: st
   const playing = following && started ? livePosition(following) : null;
   const playingId = playing ? following?.pack.songs[playing.index]?.songId : undefined;
   const gigId = route?.gigId ?? null;
-  useEffect(() => {
-    if (gigId && playingId) window.history?.replaceState({ ...window.history.state, gigSong: { me, gigId, songId: playingId } satisfies KeptSong }, "");
-  }, [me, gigId, route?.index, playingId]);
 
   // Going back into a live gig, the phone's own place in the set is not the band's: a reload shows the song the band was
   // last on, and with none known no song at all, until the leader's arrives. The gig view shows no chart, so it only waits for a gig it knows is live.
   const asked = gigId ? live.waitingFor(gigId) : null;
   const waiting = asked === "answer" && route?.index === null ? null : asked;
-  const kept = waiting && gigId ? (pack?.songs.findIndex((song) => song.songId === keptSong(me, gigId)) ?? -1) : -1;
+  const keptAt = waiting && gigId ? keptSong(me, gigId) : null;
+  const kept = keptAt ? (pack?.songs.findIndex((song) => song.songId === keptAt.songId) ?? -1) : -1;
   const hold = useHold(waiting && kept < 0 ? `${gigId}/${waiting}` : null, HOLD_SONG_MS[waiting ?? "song"]);
   const place = playing ?? (kept >= 0 ? { index: kept, canMove: false, goTo: () => {} } : own);
+  // The sheet is in the band's key from its first frame. Until the session's state is here that is the key a reload kept, or the pack's.
+  // A gig that hasn't started has no session, so its songs are as written.
+  const songId = pack?.songs[place.index]?.songId;
+  const keyed = following?.session.view().state ?? (kept >= 0 ? keptAt : waiting === "song" || pack?.gig.status === "live" ? pack : null);
+  const semitones = keyed && songId ? semitonesOf(keyed, songId) : 0;
+  const ref = keyed && songId ? bandSongRef(route!.bandId, songId) : null;
+  useLayoutEffect(() => {
+    if (!ref) return;
+    shareKey({ ref, semitones, from: "live" });
+    return () => shareKey(null);
+  }, [ref, semitones]);
+  useEffect(() => {
+    if (gigId && playingId) window.history?.replaceState({ ...window.history.state, gigSong: { me, gigId, songId: playingId, keys: { [playingId]: semitones } } satisfies KeptSong }, "");
+  }, [me, gigId, route?.index, playingId, semitones]);
   const { names, lineupAsks: asks = NO_ASKS } = live;
   useLayoutEffect(() => {
     stageLive.set(following && me ? { gig: following.gig, session: following.session, me, names, asks, leave: live.leave } : null);

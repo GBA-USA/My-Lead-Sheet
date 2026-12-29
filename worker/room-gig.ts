@@ -1,7 +1,7 @@
 import type { SongContent } from "../src/band-library-model";
 import type { BandMs } from "../src/band-time";
 import { DETAIL_LIMITS, FIRST_GIG_DATE, gigLine, KIND_WORDS, lastGigDate, type GigDetails, type GigKind, type GigList, type GigPlan, type GigStatus, type GigView, type PackReceipt } from "../src/gig-plan-model";
-import { position, startGig, type GigState } from "../src/gig-state";
+import { position, startGig, type GigState, type SongKeys } from "../src/gig-state";
 import { CHOICE_WORDS, type RouteChoice } from "../src/routes";
 import { randomBytes, toBase64Url, utf8 } from "./bytes";
 import { liveCode } from "./codes";
@@ -10,7 +10,7 @@ import { deliver } from "./directory-inbox";
 import { fromRoom, Refused, roomRefused as refused } from "./refused";
 import { addColumns, chatRoom, type Posted } from "./room-chat";
 import { firstName, guestGigsOf, guestOpens, liveGuestGigs, type GuestOpens } from "./room-guest";
-import { bandSongsOnly, collapsedSongIds, isText, MAX_SETLIST_SONGS, songForCaller, storedSong } from "./room-library";
+import { bandLibrary, bandSongsOnly, collapsedSongIds, isText, MAX_SETLIST_SONGS, songForCaller, storedSong } from "./room-library";
 import { bandIdIn, bandIdsOf, inRoom, roomOf, type RoomStore } from "./room-members";
 import { gigRelay } from "./room-relay";
 import { hmacKey } from "./session";
@@ -71,7 +71,7 @@ const GIG_COLUMNS_ADDED: Record<string, string> = {
  */
 type PackSong = { songId: string; song: SongContent; bandTiming: null };
 /** `songIds` is the gig's order as the pack was made, songs no longer in the band included, so a phone knows which held charts tonight still plays. */
-type Pack = { gig: GigPlan; songIds: string[]; songs: PackSong[]; scrollWithLeader: boolean; secret: string | null; packRev: number; expiresAt: number | null };
+type Pack = { gig: GigPlan; songIds: string[]; keys: SongKeys; songs: PackSong[]; scrollWithLeader: boolean; secret: string | null; packRev: number; expiresAt: number | null };
 
 export function createGigTables(sql: SqlStorage) {
   sql.exec(`CREATE TABLE IF NOT EXISTS gigs (
@@ -318,6 +318,12 @@ function insertGig(sql: SqlStorage, gig: NewGig) {
   );
 }
 
+/** The setlist's keys for these of its songs, under the ids the library shows them by. An admin's view has them whoever asks, a guest too. */
+function setlistKeys(band: RoomStore, setlistId: string, songIds: string[]): SongKeys {
+  const keys = bandLibrary.view(band, adminIds(band.sql)[0]).setlists.find((setlist) => setlist.setlistId === setlistId)?.keys ?? {};
+  return Object.fromEntries(Object.entries(keys).filter(([songId]) => songIds.includes(songId)));
+}
+
 /** Every user id here is trusted: only the Directory calls these, after it has checked the session. */
 export const gigRoom = {
   /**
@@ -372,7 +378,7 @@ export const gigRoom = {
     const { gigId, setlistId, date } = fields;
     const shared = { gigId, lineup, leader: userId, backup: null, route: "auto" as const };
     const admin = isAdmin(sql, userId) ? userId : adminIds(sql)[0];
-    const state = startGig({ ...shared, order, admin, scrollAlong: meta.scroll_with_leader === 1, now: at });
+    const state = startGig({ ...shared, order, admin, scrollAlong: meta.scroll_with_leader === 1, keys: setlistKeys(band, setlistId, order), now: at });
     insertGig(sql, { ...NO_DETAILS, ...shared, setlistId, date, name: setlist.name, songIds: order, state, startedAt: now });
     return { view: viewOf(band, gigRow(sql, gigId)), ended: live.map((row) => row.gig_id) };
   },
@@ -512,8 +518,10 @@ export const gigRoom = {
         now,
       );
     }
+    const state = liveOf(row);
+    const keys = state ? (state.keys ?? {}) : setlistKeys(band, row.setlist_id, songIds);
     const secret = playing || guest ? await gigSecret(sessionSecret, band.bandId, gigId, row.secret_rev) : null;
-    return { gig: planOf(row, band.bandId), songIds, songs, scrollWithLeader: meta.scroll_with_leader === 1, secret, packRev, expiresAt: guest?.expires_at ?? null };
+    return { gig: planOf(row, band.bandId), songIds, keys, songs, scrollWithLeader: meta.scroll_with_leader === 1, secret, packRev, expiresAt: guest?.expires_at ?? null };
   },
 
   /** A gig link opens the gig for its lineup and the band's admins. Anyone else hears only that it is for the lineup. */

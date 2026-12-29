@@ -3,7 +3,7 @@ import { bandSong, type BandPlay } from "./band-play";
 import { GigCorners, type TextSteps } from "./gig-corners";
 import type { GigPack } from "./gig-pack";
 import type { GigPosition } from "./gig-position";
-import { latest, position, type GigState, type Refusal, type SongKey, type UserId } from "./gig-state";
+import { latest, position, semitonesOf, type GigState, type Refusal, type SongKey, type UserId } from "./gig-state";
 import { countInAt, useStageLive, type StageLive } from "./gig-live";
 import { mayTakeOver, type LeaderHeard, type LiveGig, type OpBody } from "./gig-live-model";
 import { placeOnScreen, shownRate, useEscape } from "./hooks";
@@ -151,6 +151,7 @@ const MESSAGES: Record<Refusal, string> = {
   "same-target": "Already there",
   "unknown-song": "That song isn't in tonight's set",
   "changes-songs": "That order adds or drops a song",
+  "out-of-range": "The key stops there",
   "not-running": "The click isn't running",
   "song-pending": "The next song is on its way",
   "too-late": "Too late to undo",
@@ -456,6 +457,12 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
     if (running) act({ kind: "tempo", bpm: running.bpm + step });
     else say(MESSAGES["not-running"]);
   };
+  // A hold steps the song it was pressed on, from the key every phone shows it in.
+  const playing = where?.song.key;
+  const rekey = (song: SongKey, step: 1 | -1) => () => {
+    const held = fresh();
+    if (held) act({ kind: "key", song, semitones: semitonesOf(held, song) + step });
+  };
   // The leader's Scroll pill is the band's: it starts every phone from the place on this screen, and stops every phone.
   const bandPill = scroll && {
     on: latest(state.scroll) !== null,
@@ -486,6 +493,15 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
           <button {...hold("faster", retempo(1), { "data-stage": "faster", "aria-label": "Faster" })}>+</button>
         </span>
       )}
+      {!locked && song && playing ? (
+        <span className="drawer-tempo" role="group" aria-label="Key">
+          <button {...hold("key-down", rekey(playing, -1), { "data-stage": "key-down", "aria-label": "Key down" })}>−</button>
+          <span data-stage-key="">
+            {titleKey(displayKeyLabel(song, semitonesOf(state, playing)))}
+          </span>
+          <button {...hold("key-up", rekey(playing, 1), { "data-stage": "key-up", "aria-label": "Key up" })}>+</button>
+        </span>
+      ) : null}
     </div>
   );
   const sections =

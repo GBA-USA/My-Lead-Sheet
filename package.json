@@ -120,6 +120,7 @@
                     "check:live-choice":  "tsc -p worker && node --experimental-strip-types scripts/check-live-choice.ts",
                     "check:live-session-menu":  "tsc -p worker && node --experimental-strip-types scripts/check-live-session-menu.ts",
                     "check:live-session-server":  "tsc -p worker && node --experimental-strip-types scripts/check-live-session-server.ts",
+                    "check:live-key-lock":  "tsc -p worker && node --experimental-strip-types scripts/check-live-key-lock.ts",
                     "check:live-scroll-sync":  "tsc -p worker && node --experimental-strip-types scripts/check-live-scroll-sync.ts",
                     "check:live-speed-pill":  "tsc -p worker && node --experimental-strip-types scripts/check-live-speed-pill.ts",
                     "check:live-stage-controls":  "tsc -p worker && node --experimental-strip-types scripts/check-live-stage-controls.ts",

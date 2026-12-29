@@ -304,12 +304,28 @@
   margin-left: auto;
 }
 
-.drawer-bpm {
+.drawer-bpm,
+[data-stage-key] {
   min-width: 60px;
   text-align: center;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--text-strong);
+}
+
+/* The key stands beside the tempo, or under it on a phone too narrow for both, and keeps one width, so a step never moves the other. */
+.drawer-click {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.drawer-tempo + .drawer-tempo {
+  margin-left: 0;
+}
+
+[data-stage-key] {
+  width: 96px;
+  font-size: 14px;
 }
 
 /* A panel opened from the drawer lays its choices out in rows, not a column, so it stays short. */

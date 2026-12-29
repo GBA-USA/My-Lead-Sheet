@@ -1,6 +1,6 @@
 import { adoptLead, bandAt as onLine, bandNow as estimate, beatTime, confidence, leadMs, snap, type BandMs, type Confidence, type Grid, type Line, type LinkRoute, type LocalMs } from "./band-time";
 import { isMuted, unread, type ChatEntry } from "./chat-model";
-import { latest, position, runningScroll, snapOn, startGig, type GigState, type Op, type Outcome, type RouteChoice, type Scroll, type SongKey, type Timeline, type UserId } from "./gig-state";
+import { latest, position, runningScroll, snapOn, startGig, type GigState, type Op, type Outcome, type RouteChoice, type Scroll, type SongKey, type SongKeys, type Timeline, type UserId } from "./gig-state";
 import { KEEPING_THE_BEAT, gigSync } from "./leader-fanout";
 import { LOST_AFTER_MS, linkToLeader, type GigLinks } from "./links/attempt";
 import { NOT_ON_LINEUP_CLOSE, type Link } from "./links/link";
@@ -287,7 +287,7 @@ export interface LiveGigOptions {
   onChange?: () => void;
 }
 
-export type StartPlan = { order: SongKey[]; admin: UserId; backup: UserId | null; lineup: UserId[]; route: RouteChoice; scrollAlong: boolean };
+export type StartPlan = { order: SongKey[]; admin: UserId; backup: UserId | null; lineup: UserId[]; route: RouteChoice; scrollAlong: boolean; keys?: SongKeys };
 
 export interface LiveGig {
   view(): LiveView;
@@ -402,7 +402,7 @@ export function liveGig(options: LiveGigOptions): LiveGig {
     }
     // A change only the leader's phone makes is that phone heard from too, by whichever route it came, once a ping is overdue.
     // It counts from when the leader made it, so an old copy from the room does not hide a dropped leader.
-    const move = state && JSON.stringify([state.epoch, state.current, state.section, state.click, state.scroll, state.order, state.handoff]);
+    const move = state && JSON.stringify([state.epoch, state.current, state.section, state.click, state.scroll, state.order, state.keys, state.handoff]);
     if (state && move !== lastMove) {
       lastMove = move;
       const now = localNow();

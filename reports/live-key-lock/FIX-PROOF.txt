@@ -1,0 +1,28 @@
+CHECK=check:live-key-lock
+CLASS=state-machine
+WHY=A Band Live session had no key in its state, so each phone showed a song in its own key. The session now holds a key for each song, only the leader can move it, and every phone shows it.
+
+Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_live-key-lock_20261229-063356\tool-logs\ (each name starts 20261229-)
+
+BEFORE (base code 710aa8eb, this branch's check)
+no-browser cases | 9 FAIL, 0 ok | 072056-243901-base-final-pure.log
+starts-in-setlist-key, leader-changes, follower-locked | 3 FAIL | 081708-247426-base-final-live.log
+
+AFTER (app code 425b083c, check 5e14db7f)
+npm run check:live-key-lock | exit=0 | 24 ok, 0 FAIL | 105455-256112-runD-live-key-lock.log
+npm run check:live-key-lock | exit=0 | 24 ok, 0 FAIL | 105455-256113-runE-live-key-lock.log
+npm run check:live-key-lock | exit=0 | 24 ok, 0 FAIL | 110219-256615-runG-live-key-lock.log
+npm run check:live-key-lock | exit=0 | 24 ok, 0 FAIL | 110219-256616-runH-live-key-lock.log
+
+MUTATIONS (one edit each)
+MAY.key accepts anyone     | follower-locked red | 075404-245654-bite1-live.log
+MAY.key accepts anyone     | follower refusal, hand-off and K2 in the walks red | 091118-251331-final-bite1-pure.log
+go-live passes no keys     | starts-in-setlist-key red | 080156-246154-bite2-live.log
+lead() drops the keys      | take-over red | 080812-246675-bite3-live.log
+lead() drops the keys      | hand-off and K3 in the walks red | 091134-251405-final-bite3-pure.log
+The live mutants ran on c015e9f8, before the size trim. The no-browser ones ran on 425b083c.
+
+INTERMITTENT REDS on the final app code, all described in REPORT.md
+run9 take-over   | the new key was not on any phone 1 s after the step | 092254-251875-run9-live-key-lock.log
+runF leader-changes | the key came 3399 ms after the hold, Lee's page had stalled 1766 ms beside a build | 105819-256319-runF-live-key-lock.log
+runC after-leave | the band song page had no song after 10 s | 101942-254828-runC-live-key-lock.log

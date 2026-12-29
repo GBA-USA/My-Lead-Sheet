@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Owner } from "./account";
 import { bandSongRef, songFromSent, type BandSetlist, type BandSong, type WireBandLibrary, type WireBandSong } from "./band-library-model";
 import { BAND_MESSAGES } from "./bands-model";
@@ -56,7 +56,10 @@ async function rowsOnPhone(userId: string, bandId: string): Promise<Rows> {
   };
 }
 
-/** How the server answered. `failed`: no answer, so only what the phone holds can play. `out`: the band is not this account's to read. */
+/** The refusals that say this band is not this account's to read. A 401 is `signed-out`; any other error says nothing about the band. */
+const NOT_YOURS = new Set(["not-a-member", "guest", "no-band", "bad-request"]);
+
+/** How the server answered. `failed`: no answer about the band, so only what the phone holds can play. `out`: the band is not this account's to read. */
 type Answer = { state: "landed" | "failed" | "signed-out" } | { state: "out"; words: string };
 
 /** Reads the band from the server, for this screen and onto the phone, so the next open needs no signal. */
@@ -83,8 +86,8 @@ async function askBand(userId: string, bandId: string, stillHere: () => boolean)
     }
     return { state: "landed" };
   } catch (caught) {
-    if (!(caught instanceof ApiError) || caught.status === 0 || caught.status === 429 || caught.status >= 500 || caught.reason === "offline") return { state: "failed" };
-    if (caught.status === 401) return { state: "signed-out" };
+    if (caught instanceof ApiError && caught.status === 401) return { state: "signed-out" };
+    if (!(caught instanceof ApiError) || !NOT_YOURS.has(caught.reason)) return { state: "failed" };
     if (caught.reason !== "not-a-member") return { state: "out", words: BAND_MESSAGES["no-band"] };
     dropSetlists(userId, bandId);
     if (heldFor(userId)) await clearBand(bandId).catch(() => {});
@@ -110,9 +113,15 @@ export type BandPlay = {
 /** The newer of two copies of a row. One kept before rows had a rev is the older. */
 const newer = <T extends { rev?: number }>(a: T | undefined, b: T | undefined) => (a && b ? ((b.rev ?? 0) > (a.rev ?? 0) ? b : a) : (a ?? b));
 
+/** Whether `route` is a band setlist opened from a screen that lists it: Play Solo, or a tap on one of its songs. */
+const fromItsList = (route: Route, before: Route | null) =>
+  route.name === "band-live" && (before?.name === "setlists" || (before?.name === "band" && before.bandId === route.bandId));
+
 /**
  * The band song at this address, or the song of a band setlist that is up. It paints from the phone, then asks the
- * server and shows that answer. Inside a setlist it publishes the setlist's key for the song (src/shared-key.ts).
+ * server and shows that answer. A setlist opened from its list asks only for a song this phone lacks: the list reads
+ * the band itself. An address, a link or a reload always asks, since the row may have left the band. Inside a setlist
+ * it publishes the setlist's key for the song (src/shared-key.ts).
  */
 export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = true, ended = false, onEnded }: { mine?: readonly Setlist[]; signal?: boolean; ended?: boolean; onEnded?: () => void } = {}): BandPlay {
   const generation = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
@@ -121,11 +130,14 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
   const key = owner && bandId ? `${owner}/${bandId}` : null;
   const [phone, setPhone] = useState<{ key: string; rows: Rows } | null>(null);
   const [tries, setTries] = useState(0);
-  const [asked, setAsked] = useState<{ visit: string; answer: Answer } | null>(null);
+  /** The visit the server was asked for. A null `answer` is a visit that plays from the phone and has not asked. */
+  const [asked, setAsked] = useState<{ visit: string; answer: Answer | null } | null>(null);
+  const before = useRef<Route | null>(null);
   const visit = `${key}/${place?.setlistId ?? place?.songId}/${tries}`;
 
   useEffect(() => {
-    if (!key || !owner || !bandId) return;
+    // Off a band, the rows go, so the next visit never starts from what the phone held at the last one.
+    if (!key || !owner || !bandId) return setPhone(null);
     let live = true;
     rowsOnPhone(owner, bandId).then((rows) => live && setPhone({ key, rows }));
     return () => {
@@ -135,6 +147,7 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
 
   useEffect(() => {
     if (!key || !owner || !bandId || !signal || ended) return;
+    if (fromItsList(route, before.current)) return setAsked({ visit, answer: null });
     let live = true;
     askBand(owner, bandId, () => live).then((answer) => {
       if (!live) return;
@@ -145,6 +158,10 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
       live = false;
     };
   }, [visit, signal, ended]);
+  // After the effect above, which reads the screen before this one.
+  useEffect(() => {
+    before.current = route;
+  });
 
   const answer = asked?.visit === visit ? asked.answer : null;
   const memory = key ? libraries.get(key) : undefined;
@@ -160,6 +177,11 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
   const row = songId ? newest((rows) => rows.songs.find((item) => item.songId === (rows.aliases?.[songId] ?? songId))) : undefined;
   const chart = row && songFromSent(row.song);
   const song = useMemo(() => (bandId && row && chart ? bandSong(bandId, row.songId, chart) : undefined), [bandId, row?.songId, chart]);
+
+  const lacking = asked?.visit === visit && !answer && onPhone !== undefined && !song;
+  useEffect(() => {
+    if (lacking) setTries((count) => count + 1);
+  }, [lacking]);
 
   const ref = setlist && song ? song.ref : null;
   const semitones = (songId && setlist?.keys?.[songId]) || 0;

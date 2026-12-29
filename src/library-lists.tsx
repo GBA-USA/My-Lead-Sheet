@@ -16,8 +16,8 @@ import type { useMetronome } from "./metronome-view";
 import type { Notation } from "./music";
 import type { SheetEdit } from "./quick-edit-model";
 import { useSavedLinks } from "./saved-links";
-import { allOnPhone, heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, friendKey, fromName, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
-import { bandMenuHref, openBandSetlist, parseHash, setlistsHref, songHref, type SetlistMark } from "./route";
+import { allOnPhone, heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, fromName, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
+import { bandMenuHref, closeFriendSetlist, openBandSetlist, openFriendSetlist, overlayOpen, parseHash, screenHash, setlistsHref, songHref, type SetlistMark } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
@@ -102,7 +102,7 @@ export function SongList({ songs, userId, onEdit, onSend, onImport, onSignIn }: 
   const [query, setQuery] = useState("");
   const [chips, setChips] = useState(NO_CHIPS);
   const [held, setHeld] = useState<CachedBandSong[]>([]);
-  const [open, setOpen] = useState<CachedBandSong | null>(null);
+  const [openRef, setOpenRef] = useState<SongRef | null>(null);
   useSavedLinks(userId);
   const searching = query !== "" || chips.key !== null || chips.band !== null || chips.timed;
 
@@ -140,10 +140,24 @@ export function SongList({ songs, userId, onEdit, onSend, onImport, onSignIn }: 
     };
   }, [onImport]);
 
+  // A tapped result has its own address over the results, so the phone's Back, Escape and the menu's My Songs leave it.
+  // It shows while the phone holds the song. A reload drops the search, so there the address shows My Songs.
+  const heldHref = (ref: SongRef | null) => `#/songs?open=${ref}`;
+  const open = screenHash(window.location.hash) === heldHref(openRef) && held.find((item) => bandSongRef(item.bandId, item.songId) === openRef);
+  const openHeld = (ref: SongRef) => {
+    setOpenRef(ref);
+    // After a reload the address may already be this song's. Put the results under it first, so Back always has them.
+    history.replaceState(null, "", "#/songs");
+    window.location.hash = heldHref(ref);
+  };
+  useEscape(() => {
+    if (open && !overlayOpen()) history.back();
+  });
+
   if (open) {
     return (
-      <div className="search-open" data-ref={bandSongRef(open.bandId, open.songId)}>
-        <GigSong bandId={open.bandId} item={{ ...open, bandTiming: null }} onBack={() => setOpen(null)} />
+      <div className="search-open" data-ref={openRef}>
+        <GigSong bandId={open.bandId} item={{ ...open, bandTiming: null }} />
       </div>
     );
   }
@@ -156,7 +170,7 @@ export function SongList({ songs, userId, onEdit, onSend, onImport, onSignIn }: 
   const row = (song: Song) => {
     const band = heldByRef.get(song.ref);
     const menu = { userId, rows: bandRows.rows, load: bandRows.load, notify: setSaid };
-    return band ? <HeldBandRow key={song.ref} song={song} held={band} onOpen={() => setOpen(band)} {...menu} /> : <SongRow key={song.ref} song={song} onEdit={onEdit} onSend={onSend} {...menu} />;
+    return band ? <HeldBandRow key={song.ref} song={song} held={band} onOpen={() => openHeld(song.ref)} {...menu} /> : <SongRow key={song.ref} song={song} onEdit={onEdit} onSend={onSend} {...menu} />;
   };
   const groups = searching ? groupedSongs([...songs, ...bandSongs], bands, query, chips, hasTiming) : [];
   return (
@@ -760,9 +774,10 @@ function SharedSectionNote({ failed }: { failed: boolean }) {
   );
 }
 
-/** Stands where an opened shared setlist will be, with Back, while its code is on its way or once it cannot load. */
-function SharedOpenNote({ open, onClose, failed }: AreaProps & { failed: boolean }) {
-  useEscape(onClose);
+const BACK_TO_SETLISTS = <a href="#/setlists">Back to Setlists</a>;
+
+/** Stands where an opened shared setlist will be while its code is on its way or once it cannot load. */
+function SharedOpenNote({ open, failed }: AreaProps & { failed: boolean }) {
   return (
     <div className="shared-setlist-open">
       <div className="band-setlist-view">
@@ -772,11 +787,9 @@ function SharedOpenNote({ open, onClose, failed }: AreaProps & { failed: boolean
         <p className={failed ? "account-error" : "account-note"} role={failed ? "alert" : "status"}>
           {failed ? SHARED.notLoaded : SHARED.opening}
         </p>
-        <div className="account-row">
-          <button type="button" className="account-link" onClick={onClose}>
-            Back
-          </button>
-        </div>
+        {failed ? (
+          <p className="shared-setlists-note">{BACK_TO_SETLISTS}</p>
+        ) : null}
       </div>
     </div>
   );
@@ -991,7 +1004,6 @@ export function SetlistList({
 }) {
   const [query, setQuery] = useState("");
   const [builder, setBuilder] = useState<BuilderTarget | null>(null);
-  const [opened, setOpened] = useState<string | null>(null);
   const [sharedByMeFor, setSharedByMeFor] = useState<string | null>(null);
   useSavedLinks(userId);
   const newBtnRef = useRef<HTMLButtonElement>(null);
@@ -1000,26 +1012,23 @@ export function SetlistList({
   const mineHeadId = useId();
   const shared = useSharedSetlists(userId, mark);
   const held = useHeldBandSongs(userId);
-  // A new link, or Setlists with no mark, shows the list again rather than a view opened before it.
+  const route = parseHash(window.location.hash);
+  const friendId = route.name === "setlists" && route.friendId;
+  // An old `#/band/...` address a mark came from becomes the Setlists one.
   useEffect(() => {
-    setOpened(null);
     if (mark && !window.location.hash.startsWith("#/setlists")) window.location.replace(setlistsHref(mark.bandId, mark.setlistId));
   }, [mark?.bandId, mark?.setlistId]);
   const shown = matchingSetlists(setlists.map((setlist) => shownInMine(setlist, shared.rows)), songs, query);
   const bandNameOf = (setlist: Setlist) => shared.rows.find((row) => row.bandId === setlist.band?.bandId)?.bandName ?? BAND.unnamed;
   const friends = userId ? friendSetlists(setlists) : [];
-  const openFriend = opened ? friends.find((setlist) => friendKey(setlist) === opened) : undefined;
-  const closeShared = () => {
-    const key = opened;
-    setOpened(null);
-    requestAnimationFrame(() => {
-      const row = [...document.querySelectorAll<HTMLElement>(".shared-setlist-row")].find((el) => el.dataset.key === key);
-      (row ?? newBtnRef.current)?.focus();
-    });
-  };
+  const openFriend = friends.find((setlist) => String(setlist.id) === friendId);
+  // Every state of a friend's address leaves on Escape: opening, open, gone and signed out.
+  useEscape(() => {
+    if (friendId && !overlayOpen()) closeFriendSetlist();
+  });
 
-  const area = userId ? { userId, rows: shared.rows, friends, songs, ready: shared.ready, judged: shared.judged, offline: shared.offline, query, mark: mark ?? null, onOpen: setOpened } : null;
-  if (area && openFriend) return <SharedSetlistsArea {...area} onClose={closeShared} open={{ kind: "friend", setlist: openFriend }} />;
+  const area = userId ? { userId, rows: shared.rows, friends, songs, ready: shared.ready, judged: shared.judged, offline: shared.offline, query, mark: mark ?? null, onOpen: (key: string) => openFriendSetlist(key.slice("friend/".length)) } : null;
+  if (area && openFriend) return <SharedSetlistsArea {...area} onClose={closeFriendSetlist} open={{ kind: "friend", setlist: openFriend }} />;
 
   const openBuilder = (target: BuilderTarget, trigger: HTMLElement | null) => {
     returnFocusRef.current = trigger;
@@ -1055,7 +1064,13 @@ export function SetlistList({
         </button>
         {userId ? <button ref={sharedByMeBtnRef} type="button" className="setlists-new-btn shared-by-me-btn" onClick={() => setSharedByMeFor(userId)}>{SHARED.sharedByMe}</button> : null}
       </div>
-      {!userId && mark ? (
+      {userId ? (
+        friendId ? (
+          <p className="shared-setlists-note shared-setlists-gone" role="status">
+            That setlist isn&apos;t shared with you any more. {BACK_TO_SETLISTS}
+          </p>
+        ) : null
+      ) : mark || friendId ? (
         <p className="shared-setlists-note setlists-sign-in" role="status">
           {SHARED.signIn}{" "}
           <button type="button" className="account-link" onClick={onSignIn}>
@@ -1133,7 +1148,7 @@ export function SetlistList({
         </div>
       )}
       </div>
-      {area ? <SharedSetlistsArea {...area} onClose={closeShared} open={null} /> : null}
+      {area ? <SharedSetlistsArea {...area} onClose={closeFriendSetlist} open={null} /> : null}
       {userId && sharedByMeFor === userId ? <SharedByMeSheet key={userId} userId={userId} onBandChanged={shared.refresh} onClose={closeSharedByMe} /> : null}
       {builder ? (
         <SetlistBuilder

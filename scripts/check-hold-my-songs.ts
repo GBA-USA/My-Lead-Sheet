@@ -212,8 +212,11 @@ try {
     for (let i = 0; i < 3 && (await menuCount()) > 0; i++) await key("Escape", 27);
     await site.evaluate(`document.querySelector(".send-song-sheet .account-close")?.click()`);
     if (await site.evaluate<boolean>(`!!document.querySelector(".song-editor")`)) await key("Escape", 27);
-    // A band song opened from search: Back to the list.
-    await site.evaluate(`[...document.querySelectorAll(".search-open button")].find((b) => b.textContent.trim() === "Back")?.click()`);
+    // A band song opened from search has its own address: the phone's Back returns to the list.
+    if (await site.evaluate<boolean>(`!!document.querySelector(".search-open")`)) {
+      await site.evaluate("history.back()");
+      await until(`location.hash === "#/songs" && !document.querySelector(".search-open") && !!document.querySelector("input.search-box")`, "the phone's Back returns to My Songs");
+    }
     // The search stays across pages, and a search that matches nothing lists no rows: clear it before waiting for rows.
     if ((await hash()) !== "#/songs") await site.evaluate(`location.hash = "#/songs"`);
     await until(`location.hash === "#/songs" && !!document.querySelector("input.search-box")`, "the My Songs search box").catch(async (error) => {

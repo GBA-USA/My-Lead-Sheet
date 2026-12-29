@@ -256,7 +256,8 @@ try {
       }
       return actions;
     })()`);
-    await site.evaluate(`[...document.querySelectorAll(".shared-setlist-open button")].find((b) => b.textContent.trim() === "Back")?.click()`);
+    await site.evaluate("history.back()");
+    await app.until(`!document.querySelector(".shared-setlist-open") && !!${ROW}`, "the phone's Back returns to the setlists", 15000);
     const row = { ...measured, actions };
     assert.ok(row.name.w >= 180, `the name button is ${Math.round(row.name.w)}px wide`);
     assert.equal(row.lines, 1, `"${SET_NAME}" takes ${row.lines} lines`);

@@ -287,7 +287,7 @@ try {
     await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === "Mustang Sally" && !!document.querySelector(".chart")`, "the band's Mustang Sally sheet");
     const held = (await bandKeys()).filter((key) => key.startsWith(`${blue.bandId}/`));
     assert.deepEqual([await site.evaluate<string>(`document.querySelector(".search-open")?.dataset.ref ?? ""`)], held, "the open sheet is the band song's ref");
-    await app.click("Back");
+    await site.evaluate("history.back()");
     await app.until(`!!${box("Search songs")}`, "back on My Songs");
   });
 

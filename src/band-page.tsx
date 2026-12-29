@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { BandInviteSheet } from "./band-invite";
 import { BandLibraryTab } from "./band-library";
 import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
@@ -13,19 +13,17 @@ import { downloadPack, packsOnPhone, settleEndedPacks, type GigPack } from "./gi
 import { GigCard, newGigId, PastGigCard, planAgainHref } from "./gig-plan";
 import type { GigList, GigView } from "./gig-plan-model";
 import { HoldConfirm, HoldMenu, useHoldMenu, type HoldItem } from "./hold-menu";
-import { useGigRefresh } from "./hooks";
+import { useEscape, useGigRefresh } from "./hooks";
 import { publishBandName } from "./nav-title";
 import { NextGigCard } from "./next-gig-card";
 import { allOnPhone, clearBand, heldFor, holdBandSongs, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
 import { Room } from "./room";
-import { BAND_MENU_SECTIONS, bandMenuHref, bandPlanHref, bandSongHref, gigHref, parseHash, type BandSection } from "./route";
+import { BAND_MENU_SECTIONS, bandMenuHref, bandPlanHref, bandSongHref, closeBandSettings, gigHref, openBandSettings, overlayOpen, parseHash, type BandSection } from "./route";
 import { ApiError, api } from "./sign-in-methods";
 import { read, READ_TIMEOUT_MS, within } from "./within";
 import "./friends.css";
 // Kept last: higher up, this import reorders the main chunk and costs 0.7 KB gzipped.
 import { DotsIcon } from "./controls";
-
-type PageView = { name: "band" } | { name: "settings" };
 
 const SECTION_LABELS: Record<BandSection, string> = { setlists: "Setlists", chat: "Chat", members: "Members", songs: "Songs", gigs: "Gigs" };
 const MENU_SECTIONS_ATTR = BAND_MENU_SECTIONS.map((key) => SECTION_LABELS[key]).join(",");
@@ -57,12 +55,22 @@ type PageProps = {
  * reachable at their addresses. `onGone` lands on Bands with the words once the player is out.
  */
 export function BandPage(props: PageProps) {
+  const latest = useRef(props);
+  latest.current = props;
+  // One listener for the page's life, so it runs before that of any menu opened later and still sees the menu open.
+  const leave = useCallback(() => {
+    const { section, invite, bandId } = latest.current;
+    if (section !== "members" || invite || overlayOpen()) return;
+    const route = parseHash(window.location.hash);
+    if (route.name === "band" && route.settings) closeBandSettings(bandId);
+    else window.location.replace(bandMenuHref(bandId, "setlists"));
+  }, []);
+  useEscape(leave);
   return props.me ? <BandScreen {...props} me={props.me} /> : <SignInToBands onSignIn={props.onSignIn} />;
 }
 
 function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, onMessage, onSignedOut, onGone }: PageProps & { me: string }) {
   const titleId = useId();
-  const [view, setView] = useState<PageView>({ name: "band" });
   const [shownSection, setShownSection] = useState<BandSection>(section);
   const [band, setBand] = useState<BandView | null>(null);
   const [library, setLibrary] = useState<BandLibrary | null>(null);
@@ -81,13 +89,6 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   const [dead, setDead] = useState(false);
   const isAdmin = band?.role === "admin";
 
-  const go = (next: PageView) => {
-    setError("");
-    setNotice("");
-    setConfirming(null);
-    setView(next);
-  };
-
   /** True when the invite sheet opened on top of this mounted band page (e.g. menu Invite), so closing pops back cleanly. */
   const pushedInvite = useRef(false);
   const prevInvite = useRef(Boolean(openInvite));
@@ -100,19 +101,21 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
 
   const rawHash = window.location.hash;
   const route = parseHash(rawHash);
+  const view = route.name === "band" && route.settings ? "settings" : "band";
   const openSetlist = route.name === "band" ? route.setlistId : undefined;
   const isMenuInvite = Boolean(openInvite) && (rawHash.includes("?") ? new URLSearchParams(rawHash.slice(rawHash.indexOf("?") + 1)).get("s") === "invite" : false);
   const [prevOpenInvite, setPrevOpenInvite] = useState(Boolean(openInvite));
   if (!isMenuInvite && shownSection !== section) {
     setShownSection(section);
   }
+  const clearWords = () => {
+    setError("");
+    setNotice("");
+    setConfirming(null);
+  };
   if (Boolean(openInvite) !== prevOpenInvite) {
     setPrevOpenInvite(Boolean(openInvite));
-    if (openInvite) {
-      setError("");
-      setNotice("");
-      setConfirming(null);
-    }
+    if (openInvite) clearWords();
   }
 
   const closeInvite = () => {
@@ -288,8 +291,8 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
 
   /** The band as it is now, on open (including invite) and each time the page comes back from Invite or settings, so Members shows who joined meanwhile. */
   useEffect(() => {
-    if ((view.name === "band" && !openInvite) || !band) reread().catch(loaded);
-  }, [view.name, openInvite]);
+    if ((view === "band" && !openInvite) || !band) reread().catch(loaded);
+  }, [view, openInvite]);
 
   /** Back in view after the phone was put down, so a role or setlist changed meanwhile shows before a tap. */
   useEffect(() => {
@@ -347,11 +350,6 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   const chatEntry = inbox.chats?.find((c) => c.roomId === bandId);
   const loading = <p className="account-note">Loading…</p>;
   const cannotReach = <p className="account-note">{OFFLINE}</p>;
-  const backToBand = (
-    <button type="button" className="account-link" onClick={() => go({ name: "band" })}>
-      Back
-    </button>
-  );
   const backToBands = (
     <button type="button" className="account-secondary" onClick={() => window.location.replace("#/bands")}>
       Back to bands
@@ -416,7 +414,14 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
         ))}
       </ul>
       {isAdmin ? (
-        <button type="button" className="account-secondary" onClick={() => go({ name: "settings" })}>
+        <button
+          type="button"
+          className="account-secondary"
+          onClick={() => {
+            clearWords();
+            openBandSettings(bandId);
+          }}
+        >
           Band settings
         </button>
       ) : null}
@@ -579,27 +584,6 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     members: () => (band ? members(band) : cannotReach),
   };
 
-  const bodies: Record<PageView["name"], () => ReactNode> = {
-    band: () => (
-      <>
-        <div className="band-status-slot" />
-        <LiveBanner me={me} bandId={bandId} gigs={bannerGigs} reload={loadGigs} />
-        <h3 className="band-section-head">{SECTION_LABELS[shownSection]}</h3>
-        {sections[shownSection]()}
-        {band ? null : tryAgain}
-      </>
-    ),
-    settings: () =>
-      band ? (
-        <>
-          <BandSettings band={band} busy={busy || !isAdmin} onScrollWithLeader={(on) => change("/api/bands/settings", { bandId, scrollWithLeader: on })} />
-          {backToBand}
-        </>
-      ) : (
-        loading
-      ),
-  };
-
   const retryBand = () => {
     setError("");
     reread().catch(loaded);
@@ -621,7 +605,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
 
   if (dead) {
     return (
-      <section className="band-page" data-band={bandId} data-view={view.name}>
+      <section className="band-page" data-band={bandId} data-view={view}>
         <p className="account-note">{MESSAGES["no-band"]}</p>
         {backToBands}
       </section>
@@ -629,7 +613,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   }
   if (!band && !cached) {
     return (
-      <section className="band-page" data-band={bandId} data-view={view.name}>
+      <section className="band-page" data-band={bandId} data-view={view}>
         <Status notice={notice} error={error} />
         {error ? (
           <>
@@ -644,12 +628,24 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     );
   }
   return (
-    <section className="band-page" data-band={bandId} data-view={view.name} data-section={shownSection} data-sections={MENU_SECTIONS_ATTR} aria-labelledby={titleId}>
+    <section className="band-page" data-band={bandId} data-view={view} data-section={shownSection} data-sections={MENU_SECTIONS_ATTR} aria-labelledby={titleId}>
       <header className="band-page-top">
         <h2 id={titleId}>{name}</h2>
       </header>
       <Status notice={notice} error={error} />
-      {bodies[view.name]()}
+      {view === "band" ? (
+        <>
+          <div className="band-status-slot" />
+          <LiveBanner me={me} bandId={bandId} gigs={bannerGigs} reload={loadGigs} />
+          <h3 className="band-section-head">{SECTION_LABELS[shownSection]}</h3>
+          {sections[shownSection]()}
+          {band ? null : tryAgain}
+        </>
+      ) : band ? (
+        <BandSettings band={band} busy={busy || !isAdmin} onScrollWithLeader={(on) => change("/api/bands/settings", { bandId, scrollWithLeader: on })} />
+      ) : (
+        loading
+      )}
       {inviteSheet}
     </section>
   );

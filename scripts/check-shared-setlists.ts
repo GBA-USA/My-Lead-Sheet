@@ -790,7 +790,7 @@ try {
         note: root.querySelector(".account-note")?.textContent.trim() ?? "",
       };
     })()`);
-    assert.deepEqual(view.buttons.map((b) => b.name), ["Live", "Back"], "read-only: Live and Back, no Edit, Delete or rename");
+    assert.deepEqual(view.buttons.map((b) => b.name), ["Live"], "read-only: Live only, no Back, Edit, Delete or rename");
     assert.equal(view.inputs, 0, "read-only: nothing to type in");
     for (const box of view.buttons) assert.ok(box.w >= 44 && box.h >= 44, `${box.name} is ${box.w}x${box.h}`);
     assert.deepEqual(view.songs, ["Fire Away", "Neon Moon"], "its songs in order");

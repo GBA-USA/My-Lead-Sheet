@@ -141,7 +141,7 @@ const matches = (texts: string[], query: string) => {
 /** The section of rows, or the one setlist `open`. */
 export function SharedSetlistsArea({ userId, rows, friends, songs, ready, judged, offline, query, mark, open, onOpen, onClose, onSaved, onChanged }: SharedAreaProps) {
   if (open?.kind === "band") return h(BandOpen, { key: sharedKey(open.row), row: open.row, userId, onClose, onSaved, onChanged });
-  if (open) return h(FriendOpen, { setlist: open.setlist, songs, onBack: onClose });
+  if (open) return h(FriendOpen, { setlist: open.setlist, songs });
   return h(SharedSetlists, { userId, rows, friends, ready, judged, offline, query, mark, onOpen });
 }
 
@@ -237,9 +237,9 @@ function SharedRow({ item, userId, first, toMarked, onOpen }: { item: SharedItem
   );
   const count = plural(songs, "song");
   const open = () => {
-    if (typeof live === "string") return onOpen(key);
-    // The setlist is another page, so this one's history entry says which row gets focus on the way back.
+    // The setlist has its own address, so this entry says which row gets focus on the way back.
     history.replaceState({ ...history.state, sharedRow: key }, "");
+    if (typeof live === "string") return onOpen(key);
     openBandSetlist(live.bandId, live.setlist.setlistId);
   };
   return h(
@@ -294,8 +294,7 @@ function SharedRow({ item, userId, first, toMarked, onOpen }: { item: SharedItem
 }
 
 /** A friend's setlist: read-only, with Live. An older copy under Mine can change; a saved link is read-only there too. */
-function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[]; onBack: () => void }) {
-  useEscape(onBack);
+function FriendOpen({ setlist, songs }: { setlist: Setlist; songs: Song[] }) {
   const count = setlist.songRefs.length;
   return h(
     "div",
@@ -325,7 +324,6 @@ function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[
           { type: "button", className: "account-primary", disabled: count === 0, onClick: () => window.location.assign(`#/live/${setlist.id}/0`) },
           "Live",
         ),
-        h("button", { type: "button", className: "account-link", onClick: onBack }, "Back"),
       ),
     ),
   );

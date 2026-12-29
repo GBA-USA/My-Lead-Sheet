@@ -481,7 +481,7 @@ try {
     await app.shot(shots && `${shots}/live-sheet.png`);
   });
 
-  await check("band Live with a song not on this phone keeps an enabled Next that reaches the next song", async () => {
+  await check("band Live with no answer and a song not on this phone keeps an enabled Next that reaches the next song, and Try again brings the song", async () => {
     // Re-pin (band-page-setlists): Shared with me mark link is #/setlists?band=<id>.
     const setlists = `document.querySelectorAll(".shared-setlists[data-ready=true] .shared-setlist-row")`;
     await go(`#/setlists?band=${bandId}`, `[...(${setlists} ?? [])].some((b) => b.textContent.includes("Friday set"))`, "the Friday set row");
@@ -498,13 +498,25 @@ try {
       } finally { db.close(); }
     })()`);
     assert.ok(had, "the second song was on this phone before the check took it off");
-    await go(`#/live/band/${bandId}/${setlistId}/0`, `document.querySelector(".sheet .sheet-name")?.textContent === ${js(TITLES[0])} && !!document.querySelector(".live-nav")`, "band Live at the first song");
-    await app.click("Next", `document.querySelector(".live-nav")`);
-    await app.until(`location.hash === ${js(`#/live/band/${bandId}/${setlistId}/1`)} && (document.querySelector(".missing")?.textContent ?? "").includes("That song isn't on this phone.")`, "the missing-song words on the second song");
-    await app.until(`!!document.querySelector(".live-nav [aria-label='Next song']:not([disabled])")`, `an enabled Next on the missing song (bar: ${js(await text(".live-nav"))})`, 5000);
-    assert.match(await text(".live-nav .live-count"), /Friday set · 2\/3$/, "the bar counts the band setlist");
-    await app.click("Next", `document.querySelector(".live-nav")`);
-    await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === ${js(TITLES[2])}`, "Next past the missing song reaches the third song");
+    // Re-pin (band-song-open): the server supplies a song this phone lacks, so the missing-song words need a library
+    // read that fails, on a page load that has not read the band yet.
+    await site.send("Network.setBlockedURLs", { urls: ["*/api/bands/library"] });
+    try {
+      await site.send("Page.navigate", { url: "about:blank" });
+      await site.send("Page.navigate", { url: `${origin}/#/live/band/${bandId}/${setlistId}/0` });
+      await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === ${js(TITLES[0])} && !!document.querySelector(".live-nav")`, "band Live at the first song", 15000);
+      await app.click("Next", `document.querySelector(".live-nav")`);
+      await app.until(`location.hash === ${js(`#/live/band/${bandId}/${setlistId}/1`)} && (document.querySelector(".missing")?.textContent ?? "").includes("That song isn't on this phone.")`, "the missing-song words on the second song");
+      await app.until(`!!document.querySelector(".live-nav [aria-label='Next song']:not([disabled])")`, `an enabled Next on the missing song (bar: ${js(await text(".live-nav"))})`, 5000);
+      assert.match(await text(".live-nav .live-count"), /Friday set · 2\/3$/, "the bar counts the band setlist");
+      await app.click("Next", `document.querySelector(".live-nav")`);
+      await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === ${js(TITLES[2])}`, "Next past the missing song reaches the third song");
+    } finally {
+      await site.send("Network.setBlockedURLs", { urls: [] });
+    }
+    await app.click("Prev", `document.querySelector(".live-nav")`);
+    await app.click("Try again", `document.querySelector(".missing")`);
+    await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === ${js(TITLES[1])}`, "the second song from the server", 15000);
   });
 
   // t951u: the leader ends a live gig and the gold "You're leading" strip goes the same moment, on Bands and My Songs,

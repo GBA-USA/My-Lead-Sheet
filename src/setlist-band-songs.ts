@@ -1,9 +1,11 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { Owner } from "./account";
 import { songFromSent } from "./band-library-model";
-import { bandSong } from "./band-setlist-view";
+import { bandSong } from "./band-play";
 import { allOnPhone, heldFor, onPhoneChange, phoneGeneration } from "./phone-db";
 import { bandSongHref, type Route } from "./route";
-import { songByRef } from "./storage";
+import { songRights } from "./song-version";
+import { loadSongData, songByRef, withSongData } from "./storage";
 import type { Song, SongRef } from "./types";
 
 const NONE: Song[] = [];
@@ -46,6 +48,29 @@ export function useHeldBandSongs(userId: string | null): Song[] {
 
 /** An own song by ref, else a band song this phone holds: what a row of an own setlist shows. */
 export const setlistSong = (songs: Song[], held: Song[], ref: SongRef): Song | undefined => songByRef(songs, ref) ?? songByRef(held, ref);
+
+/**
+ * The song on screen as this player has it: over a band song, the length, tempo and time signature they gave it. A gig
+ * plays the band's. `originals` holds the song without them, for Song timing. `songData` changes when any are saved.
+ */
+export function useMemberSong(song: Song | undefined, owner: Owner, gig: boolean, stored: Song[], songData: unknown): { song: Song | undefined; originals: Song[] } {
+  return useMemo(() => {
+    if (!song || songByRef(stored, song.ref) || gig || !songRights(song, owner).keepsSettings) return { song, originals: stored };
+    return { song: withSongData(song, loadSongData(song.ref)), originals: [...stored, song] };
+  }, [song, owner, gig, stored, songData]);
+}
+
+const numbered: SongRef[] = [];
+
+/**
+ * The id the metronome tells songs apart by, so each opens fresh. Every band song's own id is 0, so each gets a number
+ * below it. A gig's songs stay 0: the band's click runs on from one to the next.
+ */
+export function metronomeId(song: Song, gig: boolean): number {
+  if (gig || song.id !== 0) return song.id;
+  if (!numbered.includes(song.ref)) numbered.push(song.ref);
+  return -1 - numbered.indexOf(song.ref);
+}
 
 /** Where a band song's row in an own setlist opens: the band song, never `#/song/0`. */
 export const heldSongHref = (ref: SongRef) => bandSongHref(ref.slice(0, ref.indexOf("/")), ref.slice(ref.indexOf("/") + 1));

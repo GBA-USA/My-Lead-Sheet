@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AccountSheet, googleReturn, useAccount, useOnline, usePreviewEntry } from "./account";
 import { backupOff, backupOn, syncBackup, type BackupResult } from "./backup";
-import { BandPlayMissing, useBandPlay } from "./band-setlist-view";
+import { BandPlayMissing, BandSongNotes, SharedKeyControls, liveSource, useBandPlay } from "./band-play";
 import { BandPage, BandsSheet, BandsTab, PlanGigScreen, type BandLanding } from "./bands";
 import { goneWords, openDm, queueOwner, useInbox } from "./chat";
 import { readPayload, type CodeScreen } from "./code-link";
@@ -35,9 +35,8 @@ import { LeadSheet } from "./sheet";
 import type { Account } from "./sign-in-methods";
 import { FOLDS, SongChromeRoom, SongChromeSlot, useSongChrome } from "./song-chrome";
 import { SongEditors, type SongEdit } from "./song-editor-loader";
-import { BandSongNotes } from "./song-notes";
 import { useSongPage } from "./song-page";
-import { GigStageBar, stageSetOf, useGigTitle } from "./stage-bar"; import { notOwnSong, useHeldBandSongs } from "./setlist-band-songs";
+import { GigStageBar, stageSetOf, useGigTitle } from "./stage-bar"; import { metronomeId, notOwnSong, useHeldBandSongs, useMemberSong } from "./setlist-band-songs";
 import { SongScales, useSongTextSize } from "./song-text-size";
 import { loadLibrary, loadPersonal, loadSongData, localRef, madeHere, savePersonal, songByRef, withSongData } from "./storage";
 import { TakeBar, useFollowTempo, VersionExit } from "./teach";
@@ -135,7 +134,6 @@ export function App() {
   const under = screenHash(hash);
   const parsed = parseHash(under), guestHome = guest.me !== null && parsed.name !== "gig", route: Route = guestHome ? { name: "missing", from: "songs", link: false } : parsed;
   const inbox = useInbox(me, route.name, endSession);
-  const bandRoute = route.name === "band-song" || route.name === "band-live";
   const gigRoute = route.name === "gig" ? route : null;
   const onStage = gigRoute !== null;
   // The session-ended sign-in opens by itself once there is a signal, after any gig or live screen; it closes when the signal drops.
@@ -155,11 +153,11 @@ export function App() {
   }, [invite, account, checking, entering, accountOpen, holdSheet]);
 
   const back = backHref(route);
-  const play = useBandPlay(route, owner ?? null), held = useHeldBandSongs(owner ?? null);
+  const play = useBandPlay(route, owner, { mine: library.setlists, signal, ended, onEnded: endSession }), source = liveSource(library, useHeldBandSongs(owner ?? null), route, play);
   const { live, pack, position, following, sink, unread } = useGigStage({ me: onStage ? gigMe : me, route: gigRoute, personal, setPersonal });
-  const stage = onStage || liveRoute ? stageSetOf(route, library, play, pack, position, held) : null;
+  const stage = onStage || liveRoute ? stageSetOf(route, source.library, play, pack, position, source.held) : null;
   const stageCanMove = !gigRoute || position.canMove;
-  const activeSong = route.name === "song" ? songByRef(library.songs, localRef(route.id)) : route.name === "band-song" ? play.song : stage?.song;
+  const { song: activeSong, originals } = useMemberSong(route.name === "song" ? songByRef(library.songs, localRef(route.id)) : route.name === "band-song" ? play.song : stage?.song, owner, onStage, library.songs, songData);
   const text = useSongTextSize(owner ?? null, activeSong?.ref ?? null, library.songs), notOwn = notOwnSong(route, library.songs, activeSong);
 
   const performance = useScrolling(activeSong?.ref ?? null);
@@ -171,10 +169,11 @@ export function App() {
     setTeaching,
     setSongData,
     setEditing,
-    storedSongs: stored.songs,
+    storedSongs: notOwn ? originals : stored.songs,
   };
-  const { songVersion, draft, shownSong, shownLibrary, followed, setFollowed, teach, finishTake, discardTake, stopTake, retempo, setSongBpm, saveData } = useSongPage(activeSong ?? null, owner, personal, liveRoute, under, library, later);
-  const metronome = useMetronome(activeSong?.id ?? null, activeSong ? activeSong.tempo : null, {
+  const { songVersion, draft, shownSong, shownLibrary, followed, setFollowed, teach, finishTake, discardTake, stopTake, retempo, setSongBpm, saveData } = useSongPage(activeSong ?? null, owner, personal, liveRoute, under, onStage, library, later);
+  const Controls = songVersion.sharedKey ? SharedKeyControls : SongControls;
+  const metronome = useMetronome(activeSong ? metronomeId(activeSong, onStage) : null, activeSong ? activeSong.tempo : null, {
     bpm: followed ?? draft?.bpm ?? null,
     setBpm: (bpm) => { setFollowed(null); songVersion.set({ bpm }); },
   });
@@ -265,7 +264,8 @@ export function App() {
             song={activeSong ? (gigTitle?.title ?? APP_NAME) : null} />
           {activeSong ? <TextSizeButtons {...text.steps} /> : null}
           {gigRoute ? gigRoute.index !== null && <LiveExit ended={live.strip?.key === "ended"} /> : activeSong ? (
-            <OverflowMenu label="More" size="shell" open={menu === "shell"} onToggle={() => toggleMenu("shell")} onClose={closeMenu} onSongData={notOwn ? undefined : () => setEditing("timing")} {...(!notOwn && (route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>
+            <OverflowMenu label="More" size="shell" open={menu === "shell"} onToggle={() => toggleMenu("shell")} onClose={closeMenu}
+              onSongData={notOwn && !songVersion.keeps ? undefined : () => setEditing("timing")} {...(!notOwn && (route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>
               {notOwn ? null : sendSong.item(activeSong, closeMenu)}
             </OverflowMenu>
           ) : null}
@@ -275,7 +275,7 @@ export function App() {
         {gigTitle?.keyLine}
 
         {activeSong && shownSong && draft && !onStage ? (
-          <SongControls
+          <Controls
             keyLabel={displayKeyLabel(shownSong, draft.semitones)}
             onTransposeDown={() => songVersion.set((current) => ({ semitones: current.semitones - 1 }))}
             onTransposeUp={() => songVersion.set((current) => ({ semitones: current.semitones + 1 }))}
@@ -328,7 +328,7 @@ export function App() {
         />
       ) : null}
 
-      <SongEditors editing={editing} song={activeSong} songs={stored.songs} userId={account?.userId ?? null} owner={owner} files={dropped} onSongData={saveData} onTempo={retempo} onClose={() => setEditing(null)} />
+      <SongEditors editing={editing} song={activeSong} songs={later.storedSongs} userId={account?.userId ?? null} owner={owner} files={dropped} onSongData={saveData} onTempo={retempo} onClose={() => setEditing(null)} />
 
       {sheet}
 
@@ -386,7 +386,7 @@ export function App() {
         {gigRoute && gigRoute.index === null && !holding ? (
           <GigViewScreen key={`${gigMe}/${gigRoute.gigId}`} me={gigMe} bandId={gigRoute.bandId} gigId={gigRoute.gigId} pack={pack} position={position} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} />
         ) : null}
-        {!holding && (route.name === "live" || bandRoute || (gigRoute && gigRoute.index !== null)) ? (
+        {!holding && (route.name === "live" || play.on || (gigRoute && gigRoute.index !== null)) ? (
           shownSong ? (
             <LeadSheet
               notes={<BandSongNotes route={route} me={owner ?? null} pack={pack} />}
@@ -398,8 +398,8 @@ export function App() {
             />
           ) : gigRoute ? (
             <GigSongMissing bandId={gigRoute.bandId} gigId={gigRoute.gigId} pack={pack} />
-          ) : bandRoute ? (
-            <BandPlayMissing play={play} back={back ?? "#/bands"} />
+          ) : play.on ? (
+            <BandPlayMissing play={play} back={back ?? "#/bands"} onSignIn={() => setAccountOpen(true)} />
           ) : (
             <div className="missing">
               <p>{stage?.count === 0 ? "This setlist is empty." : "That setlist isn't in this library."}</p>

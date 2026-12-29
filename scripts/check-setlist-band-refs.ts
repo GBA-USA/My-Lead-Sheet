@@ -300,7 +300,8 @@ try {
     const named = (items: typeof band, text: string) => items.find((item) => item.text === text);
     assert.ok(!named(band, "Edit") || named(band, "Edit")!.disabled, `Edit not offered (${js(band)})`);
     assert.ok(!named(band, "Delete") || named(band, "Delete")!.disabled, `Delete not offered (${js(band)})`);
-    assert.ok(!named(band, "Song timing"), `no Song timing (${js(band)})`);
+    // Re-pin (band-song-open): Song timing on a band song is the member's own length and tempo, so it is offered.
+    assert.equal(named(band, "Song timing")?.disabled, false, `Song timing offered (${js(band)})`);
     assert.ok(!band.some((item) => item.text.startsWith("Send to a friend")), `no Send to a friend (${js(band)})`);
     assert.ok(!(await s.evaluate<boolean>(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim().startsWith("Send to a friend"))`)), "no Send button on the sheet");
     // The own song beside it keeps the owner's items, so the menu above is the band song's, not Live's.

@@ -4,7 +4,7 @@ import { BandLibraryTab } from "./band-library";
 import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
 import { linkedRows, settleBand } from "./band-add";
 import { BandSetlists } from "./band-setlists";
-import { dropSetlists, holdSetlists, LiveBanner } from "./band-setlist-view";
+import { dropSetlists, holdSetlists, LiveBanner } from "./band-play";
 import { BandSettings } from "./band-settings";
 import { OFFLINE, type BandView, type Member } from "./bands-model";
 import { message, MESSAGES, SignInToBands, Status, unreachable, type BandLanding } from "./bands-sheet";

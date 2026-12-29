@@ -509,7 +509,7 @@ function HeldBandRow({ song, held, onOpen, userId, rows, load, notify }: RowMenu
     if (open) load();
   }, [open, load]);
   const found = rows.find((item) => item.band.bandId === held.bandId && item.item.songId === held.songId)?.item;
-  const item: BandSong = found ?? { ...held, sharedBy: "", sharedByName: "", sharedAt: 0, rev: 0, canSendOn: true };
+  const item: BandSong = found ?? held;
   const band = { bandId: held.bandId, name: held.bandName };
   const stopped = () => {
     notify(SONG_HOLD.stopped(held.song.title, held.bandName));

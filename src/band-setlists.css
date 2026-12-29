@@ -152,3 +152,54 @@
   color: var(--text-dim);
   font-size: 13px;
 }
+
+.band-setlist-songs li:has(> .band-setlist-song) {
+  position: relative;
+  padding: 8px 0;
+}
+
+/* The tap target lies over the whole row. The row's text stays outside it, so its length is no control (check:setlist-song-length L9). */
+.band-setlist-songs li > .band-setlist-song {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.band-setlist-songs li:has(> .band-setlist-song:active) {
+  background: var(--accent-wash);
+}
+
+.band-setlist-song:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.key-readout.is-shared {
+  margin: 0;
+}
+
+.key-shared-from {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+/* The folded bar keeps the key alone. */
+.song-chrome-bar[data-folded="song"] .key-shared-from {
+  display: none;
+}
+
+.band-play-missing :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin-right: 24px;
+}

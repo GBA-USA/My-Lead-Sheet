@@ -670,9 +670,11 @@ export function useGigStage({ me, route, personal, setPersonal, deps }: { me: st
   const hold = useHold(waiting && kept < 0 ? `${gigId}/${waiting}` : null, HOLD_SONG_MS[waiting ?? "song"]);
   const place = playing ?? (kept >= 0 ? { index: kept, canMove: false, goTo: () => {} } : own);
   // The sheet is in the band's key from its first frame. Until the session's state is here that is the key a reload kept, or the pack's.
+  // A gig that hasn't started has no session, so its songs are as written.
+  const packKeys = following || waiting === "song" || pack?.gig.status === "live" ? pack?.keys : undefined;
   const songId = route && route.index !== null ? pack?.songs[place.index]?.songId : undefined;
   const ref = route && songId ? bandSongRef(route.bandId, songId) : null;
-  const semitones = songId === undefined ? undefined : state ? semitonesOf(state, songId) : kept >= 0 ? keptAt!.semitones : pack?.keys && (pack.keys[songId] ?? 0);
+  const semitones = songId === undefined ? undefined : state ? semitonesOf(state, songId) : kept >= 0 ? keptAt!.semitones : packKeys && (packKeys[songId] ?? 0);
   useLayoutEffect(() => {
     if (ref === null || semitones === undefined) return;
     shareKey({ ref, semitones, from: "live" });

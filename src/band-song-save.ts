@@ -52,16 +52,17 @@ export function outcomeOf(reply: Reply, sent: readonly string[]): Outcome {
   return { kind: REASONS[reason] ?? "refused" };
 }
 
-/** Sends the chart for the row at rev `base`. No answer in time is no answer, though the save may still land. */
+/** Sends the chart for the row at rev `base`. No headers in time, or then no body, is no answer, though the save may still land. */
 async function sendChart({ bandId, row: { songId } }: BandEdit, base: number, chordpro: string): Promise<Reply> {
   let current: WireBandSong | undefined;
   const send = async (input: string, init: RequestInit) => {
-    const response = await fetch(input, init);
+    const reply = await within(fetch(input, init), READ_TIMEOUT_MS);
+    const response = new Response(await within(reply.text(), READ_TIMEOUT_MS), { status: reply.status });
     if (response.status === 409) current = ((await response.clone().json().catch(() => null)) as { current?: WireBandSong } | null)?.current;
     return response;
   };
   try {
-    const row = await within(api<WireBandSong>("/api/bands/library/edit-song", { bandId, songId, base, song: { chordpro } }, send), READ_TIMEOUT_MS);
+    const row = await api<WireBandSong>("/api/bands/library/edit-song", { bandId, songId, base, song: { chordpro } }, send);
     // A network's own sign-in page answers 200 with no row in it.
     return typeof row.rev === "number" ? { row } : { status: 0, reason: "offline" };
   } catch (caught) {

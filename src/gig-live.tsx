@@ -1,5 +1,5 @@
 /** The live gig on screen: the strip, Join gig and the click question, and the hooks App runs for the gig sheet. */
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import type { LocalMs } from "./band-time";
 import type { BandView } from "./bands-model";
 import type { ChatEntry } from "./chat-model";
@@ -18,10 +18,9 @@ import {
   asksClick,
   bandStep,
   gridAt,
-  scrollFrom,
   holdScreen,
   liveGig,
-  scrollPace,
+  moveScroll,
   stripOf,
   unreadOnStage,
   type ClickAnswer,
@@ -36,7 +35,7 @@ import { followBand, stopMetronome } from "./metronome-audio";
 import { shareBandClick, type MetronomeState } from "./metronome-view";
 import type { PersonalDefaults } from "./personal-settings-model";
 import { heldFor } from "./phone-db";
-import { ownPace, showSpeed, useBandScroll, useScrollSpeed } from "./hooks";
+import { ownPace, shared, showSpeed, shownRate, useBandScroll } from "./hooks";
 import { gigHref, parseHash, type Route } from "./route";
 import { scrollMotion, type Motion } from "./scroll-timing";
 import { ApiError, api } from "./sign-in-methods";
@@ -164,14 +163,8 @@ export const requestLive = (gig: GigPlan) => takeIn?.(gig);
 
 /** The live gig on this phone's stage, as the stage menu reads it. App hands the bar only an account's session, so a guest's comes from here. */
 export type StageLive = { gig: GigPlan; session: LiveGig; me: string; names: Record<string, string>; asks: LineupAsk[]; leave(): void };
-let stageLive: StageLive | null = null;
-const stageListeners = new Set<() => void>();
-const stageLiveNow = () => stageLive;
-const onStageLive = (listener: () => void) => {
-  stageListeners.add(listener);
-  return () => void stageListeners.delete(listener);
-};
-export const useStageLive = () => useSyncExternalStore(onStageLive, stageLiveNow, stageLiveNow);
+const stageLive = shared<StageLive | null>(null);
+export const useStageLive = stageLive.use;
 
 const NO_ASKS: LineupAsk[] = [];
 
@@ -667,12 +660,14 @@ export function useGigStage({ me, route, personal, setPersonal, deps }: { me: st
   const place = playing ?? (kept >= 0 ? { index: kept, canMove: false, goTo: () => {} } : own);
   const { names, lineupAsks: asks = NO_ASKS } = live;
   useLayoutEffect(() => {
-    stageLive = following && me ? { gig: following.gig, session: following.session, me, names, asks, leave: live.leave } : null;
-    for (const listener of stageListeners) listener();
+    stageLive.set(following && me ? { gig: following.gig, session: following.session, me, names, asks, leave: live.leave } : null);
   }, [following?.session, me, names, asks]);
   const unread = (chats: readonly ChatEntry[] | null | undefined, offStage: number) => (live.joined ? unreadOnStage(chats ?? [], Date.now(), live.joined.gig.bandId) : offStage);
   return { live, pack: hold ? undefined : pack, position: place, following, sink, unread };
 }
+
+/** The leader's count-in: one bar at `bpm`, and the speed the scroll goes at when the band's setting starts it too. */
+export const countInAt = (song: Song | null, bpm: number): OpBody => ({ kind: "countIn", bpm, beatsPerBar: parseInt(song?.timeSignature ?? "", 10) || 4, bars: 1, version: null, rate: shownRate() });
 
 /**
  * While this phone follows the gig on screen, the metronome clicks the band's grid on this phone's speaker delay, and
@@ -709,11 +704,10 @@ export function useBandFollow(following: Following | null, sink: PrefsSink, metr
   }, [session]);
 
   const leading = !!view?.leading && state !== null;
-  const [speed] = useScrollSpeed();
   const counting = state !== null && state.click[state.click.length - 1].value !== null;
   useEffect(() => {
     if (!session || !leading) return;
-    if (metronome.playing && !counting && metronome.bpm) session.tap({ kind: "countIn", bpm: metronome.bpm, beatsPerBar: parseInt(song?.timeSignature ?? "", 10) || 4, bars: 1, version: null, rate: speed * ownPace() });
+    if (metronome.playing && !counting && metronome.bpm) session.tap(countInAt(song, metronome.bpm));
     if (!metronome.playing && counting) session.tap({ kind: "stop" });
   }, [session, leading, metronome.playing]);
 
@@ -724,16 +718,18 @@ export function useBandFollow(following: Following | null, sink: PrefsSink, metr
   }, [session, bandScrolls, song?.ref, leading]);
 
   // The band's rate counts from the song's own pace, at the click's tempo while the click runs. The leader's percent is
-  // read back from it, so a phone that takes the lead shows the speed the band is at.
+  // read back from it, so a phone that takes the lead shows the speed the band is at. One that stops leading goes back to 100%.
   const { bpm } = metronome;
   const bandRate = (state && latest(state.scroll)?.rate) ?? null;
-  const base = () => ownPace() * (bpm ? ((state && latest(state.click)?.bpm) ?? bpm) / bpm : 1);
+  const clickBpm = state && latest(state.click)?.bpm;
+  const base = () => ownPace() * (clickBpm && bpm ? clickBpm / bpm : 1);
   useEffect(() => {
-    if (leading && bandRate !== null) showSpeed(Math.round((bandRate / base()) * 1000) / 1000);
+    if (!leading) showSpeed(1);
+    else if (bandRate !== null) showSpeed(Math.round((bandRate / base()) * 1000) / 1000);
   }, [leading, bandRate, song?.ref]);
   const motion = useMemo(() => {
     let made: Motion | undefined;
-    return () => (made ??= song ? scrollMotion(song, null, null, bpm, 100) : { kind: "pace", pxPerSec: 0 });
+    return () => song && (made ??= scrollMotion(song, null, null, bpm, 100));
   }, [song, bpm]);
   const now = useRef({ base, motion });
   now.current = { base, motion };
@@ -743,9 +739,10 @@ export function useBandFollow(following: Following | null, sink: PrefsSink, metr
         session && {
           leading,
           step: () => bandStep(session.view().state, session.bandNow()),
-          moved: (fromSec: number) => scrollFrom(session, fromSec),
-          pace: (speed: number) => scrollPace(session, speed * now.current.base()),
+          moved: (fromSec: number) => moveScroll(session, { fromSec }),
+          pace: (speed: number) => moveScroll(session, { rate: speed * now.current.base() }),
           end: () => void session.tap({ kind: "scrollStop" }),
+          base: () => now.current.base(),
           motion: () => now.current.motion(),
         },
       [session, leading],

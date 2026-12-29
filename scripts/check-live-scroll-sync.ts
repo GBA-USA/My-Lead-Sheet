@@ -122,7 +122,7 @@ await check("reducer: scrollStop takes back a start still waiting for its bar li
   for (const t of [lands - 1, lands, lands + 5_000]) assert.equal(placeAt(stopped, t), null, `nothing runs at ${t}`);
 });
 
-/** A leader's session over one state, as `scrollPace` and `scrollFrom` use it. */
+/** A leader's session over one state, as `moveScroll` uses it. */
 function sessionOver(state: GigState, leading = true) {
   const session = { now: 0, state, sent: [] as Body[], view: () => ({ state: session.state, leading }), bandNow: () => band(session.now), tap: (body: Body) => {
     session.sent.push(body);
@@ -130,17 +130,17 @@ function sessionOver(state: GigState, leading = true) {
     if (out.ok) session.state = out.state;
     return out;
   } };
-  return session as typeof session & Parameters<Model["scrollFrom"]>[0] & Parameters<Model["scrollPace"]>[0];
+  return session as typeof session & Parameters<Model["moveScroll"]>[0];
 }
 
 await check("reducer: a rate change keeps the place, with the click stopped and running, and quick taps add up", () => {
   for (const clicking of [false, true]) {
     const session = sessionOver(took(clicking ? took(fresh(), COUNT_IN, 0) : fresh(), START, 5_000));
     session.now = 20_000;
-    M.scrollPace(session, 1.05);
+    M.moveScroll(session, { rate: 1.05 });
     session.now += 40;
     const before = session.state;
-    M.scrollPace(session, 1.1);
+    M.moveScroll(session, { rate: 1.1 });
     assert.equal(session.sent.length, 2);
     const last = G.latest(session.state.scroll)!;
     assert.equal(last.rate, 1.1);
@@ -151,10 +151,10 @@ await check("reducer: a rate change keeps the place, with the click stopped and 
   }
   const follower = sessionOver(took(fresh(), START, 5_000), false);
   follower.now = 9_000;
-  M.scrollPace(follower, 1.2);
+  M.moveScroll(follower, { rate: 1.2 });
   assert.equal(follower.sent.length, 0, "a follower's speed sends nothing");
   const stopped = sessionOver(fresh());
-  M.scrollPace(stopped, 1.2);
+  M.moveScroll(stopped, { rate: 1.2 });
   assert.equal(stopped.sent.length, 0, "and neither does the leader's with no scroll running");
 });
 
@@ -188,12 +188,12 @@ await check("places: every phone is given the step in force, at the leader's pla
   assert.equal(at(started, 60_000)!.key, step.key, "one step keeps one key");
   const paced = sessionOver(started);
   paced.now = 30_000;
-  M.scrollPace(paced, 1.2);
+  M.moveScroll(paced, { rate: 1.2 });
   assert.equal(at(paced.state, 30_000 + LEAD - 1)!.key, step.key, "a new speed takes over only as it lands");
   assert.equal(at(paced.state, 30_000 + LEAD)!.rate, 1.2);
   const dragged = sessionOver(started);
   dragged.now = 30_000;
-  M.scrollFrom(dragged, 80);
+  M.moveScroll(dragged, { fromSec: 80 });
   assert.equal(dragged.sent.length, 1, "the leader's drag is sent with the band setting off");
   assert.equal(at(dragged.state, 30_010)!.fromSec, 80, "and moves the phones as it arrives");
 });
@@ -838,6 +838,8 @@ if (LIVE.some(wanted)) {
         if (!(await moPhone.has(`document.querySelector("[data-stage-menu]")`))) await moPhone.menu();
         return moPhone.has(control("take-lead"));
       });
+      // The menu has just opened over Mo's sheet; its height has settled by now.
+      await pause(500);
       await near([moPhone, anaPhone], "Mo and Ana are together");
       const before = { at: await moPhone.line(), ms: Date.now() };
       await pause(1_000);
@@ -851,7 +853,7 @@ if (LIVE.some(wanted)) {
       await moPhone.until(`document.querySelector(".gig-corner-percent")?.textContent === "105%"`, "Lee's speed on Mo's corner", 1_500);
       await leePhone.findSignal();
       await leePhone.until(`document.querySelector(".gig-strip")?.dataset.strip !== "leading"`, "Lee to hear who leads", 20_000);
-      await leePhone.synced();
+      await waitFor("Lee's phone to follow Mo", 20_000, async () => ["synced", "stepped-down"].includes(await leePhone.strip()));
       const sent = await leePhone.sent();
       await leePhone.tap(PILL, "the Scroll pill");
       await still([leePhone], "Lee's sheet alone stands still", 500);

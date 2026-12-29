@@ -1,6 +1,6 @@
 import { adoptLead, bandAt as onLine, bandNow as estimate, beatTime, confidence, leadMs, snap, type BandMs, type Confidence, type Grid, type Line, type LinkRoute, type LocalMs } from "./band-time";
 import { isMuted, unread, type ChatEntry } from "./chat-model";
-import { latest, position, snapOn, startGig, type GigState, type Op, type Outcome, type RouteChoice, type Scroll, type SongKey, type Timeline, type UserId } from "./gig-state";
+import { latest, position, runningScroll, snapOn, startGig, type GigState, type Op, type Outcome, type RouteChoice, type Scroll, type SongKey, type Timeline, type UserId } from "./gig-state";
 import { KEEPING_THE_BEAT, gigSync } from "./leader-fanout";
 import { LOST_AFTER_MS, linkToLeader, type GigLinks } from "./links/attempt";
 import { NOT_ON_LINEUP_CLOSE, type Link } from "./links/link";
@@ -36,33 +36,25 @@ const placeOf = (scroll: Scroll, t: number) => scroll.fromSec + (scroll.rate * (
  * put where the leader is. A jump on its way, as the leader's drag makes, is given early. Null while the scroll is stopped.
  */
 export function bandStep(state: GigState | null, t: BandMs | null): (BandStep & { rate: number }) | null {
-  if (!state || t === null || !position(state, t).scroll) return null;
-  const running = state.scroll.filter((step) => step.at <= t).pop()!.value!;
+  const running = state && t !== null && runningScroll(state, t);
+  if (!running) return null;
   const next = latest(state.scroll);
-  const jumps = next && next.startAt > t && Math.abs(placeOf(running, next.startAt) - next.fromSec) > CARRIED_SEC;
-  const { fromSec, startAt, rate } = jumps ? next : running;
-  const step = { fromSec, startAt, rate };
+  const step = next && next.startAt > t && Math.abs(placeOf(running, next.startAt) - next.fromSec) > CARRIED_SEC ? next : running;
   return { key: JSON.stringify(step), ...step };
 }
 
 /**
- * The place the leader dragged the chart to, `fromSec` plan seconds in, becomes the band's: its running scroll starts
- * again from there. Nothing is sent from any other phone, or while the band's scroll is stopped.
+ * The leader moves the band's running scroll: to the place the chart was dragged to, `fromSec` plan seconds in, or to a
+ * new `rate`, which takes over at the place the scroll will have reached, so no chart jumps or waits. Nothing is sent
+ * from any other phone, or while the band's scroll is stopped.
  */
-export function scrollFrom(session: Pick<LiveGig, "view" | "tap">, fromSec: number): void {
-  const { state, leading } = session.view();
-  const running = state && latest(state.scroll);
-  if (leading && running) session.tap({ kind: "scrollStart", version: running.version, rate: running.rate, fromSec });
-}
-
-/** The leader's new speed for the band's scroll. It takes over at the place the scroll will have reached, so no chart jumps or waits. True when the band has it. */
-export function scrollPace(session: Pick<LiveGig, "view" | "tap" | "bandNow">, rate: number): boolean {
+export function moveScroll(session: Pick<LiveGig, "view" | "tap" | "bandNow">, change: { fromSec: number } | { rate: number }): void {
   const { state, leading } = session.view();
   const running = state && latest(state.scroll);
   const now = session.bandNow();
-  if (!leading || !running || now === null) return false;
+  if (!leading || !running || now === null) return;
   const lands = snapOn(state.click, "scroll", (now + leadMs([])) as BandMs);
-  return session.tap({ kind: "scrollStart", version: running.version, rate, fromSec: position(state, lands).scroll?.planSec ?? running.fromSec }).ok;
+  session.tap({ kind: "scrollStart", version: running.version, rate: running.rate, fromSec: position(state, lands).scroll?.planSec ?? running.fromSec, ...change });
 }
 
 /** Unread messages for the gear badge. While a gig is live every band thread is quiet on stage, and DMs still count (PLAN.md 8.3). */

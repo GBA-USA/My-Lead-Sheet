@@ -140,7 +140,7 @@ export function startGig(plan: {
   };
 }
 
-const runningScroll = (state: GigState, t: BandMs) => {
+export const runningScroll = (state: GigState, t: BandMs) => {
   const scroll = valueAt(state.scroll, t);
   return scroll && t >= scroll.startAt ? scroll : null;
 };
@@ -243,19 +243,20 @@ function move(state: GigState, op: Move, now: BandMs, lead: number): Change {
 }
 
 /** `reduce` runs on the leader's phone, the admin's setBackup included; only takeOver and accept run on the taker's. So each (epoch, leader) has one writer. */
+const led = (state: GigState, by: UserId) => by === state.leader;
 const MAY: Record<Op["kind"], (state: GigState, by: UserId) => boolean> = {
-  goTo: (s, by) => by === s.leader,
-  section: (s, by) => by === s.leader,
-  countIn: (s, by) => by === s.leader,
-  tempo: (s, by) => by === s.leader,
-  stop: (s, by) => by === s.leader,
-  scrollStart: (s, by) => by === s.leader,
-  scrollStop: (s, by) => by === s.leader,
-  reorder: (s, by) => by === s.leader,
-  undo: (s, by) => by === s.leader,
-  handOff: (s, by) => by === s.leader,
-  setLineup: (s, by) => by === s.leader,
-  end: (s, by) => by === s.leader,
+  goTo: led,
+  section: led,
+  countIn: led,
+  tempo: led,
+  stop: led,
+  scrollStart: led,
+  scrollStop: led,
+  reorder: led,
+  undo: led,
+  handOff: led,
+  setLineup: led,
+  end: led,
   setBackup: (s, by) => by === s.leader || by === s.admin,
   accept: (s, by) => by === s.handoff?.to,
   takeOver: (s, by) => by !== s.leader && (by === s.admin || by === s.backup),

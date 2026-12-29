@@ -849,6 +849,7 @@ try {
       for (const type of ["rawKeyDown", "keyUp"]) await site.send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: back ? 8 : 0 });
       return at();
     };
+    await app.until(`!!${ADD(side)}`, "+ Add setlist once the band view has answered", 10000);
     await site.evaluate(`${ADD(side)}.focus()`);
     await openSheet(side);
     await settle();

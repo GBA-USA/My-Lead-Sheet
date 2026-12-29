@@ -67,11 +67,11 @@ async function band(admin: Player, name: string, members: Player[]) {
 async function share(who: { call: Player["call"] }, bandId: string, songs: SongContent[], name: string) {
   const songIds: string[] = [];
   for (const song of songs) {
-    const shared = await who.call("/api/bands/library/share-song", { bandId, song, choice: "public", localId: null });
+    const shared = await who.call("/api/bands/library/share-song", { bandId, song, choice: "public" });
     assert.equal(shared.status, 200, `${song.title} is shared (${js(shared.body)})`);
     songIds.push(shared.body.songId);
   }
-  const set = await who.call("/api/bands/library/share-setlist", { bandId, name, songIds, tags: [], choice: "public", localId: null });
+  const set = await who.call("/api/bands/library/share-setlist", { bandId, name, songIds, tags: [], choice: "public" });
   assert.equal(set.status, 200, `${name} is shared (${js(set.body)})`);
   return set.body.setlistId as string;
 }

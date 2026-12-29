@@ -136,6 +136,10 @@ await check("link-unit: only a server answer moves a link", async () => {
   const row = { setlistId: "setlist_op", name: "New", songIds: ["s2"], rev: 4 };
   const twice = settleRead({ ...read, mine: [...mine, { ...mine[0], id: 10 }], library: { songs: [], setlists: [row] } });
   assert.deepEqual([twice.writes[0].name, twice.writes[0].refs, twice.writes[1], twice.unlinked], ["New", ["band_a/s2"], { id: 10, gone: true }, []]);
+  // A song the creator added in the band from another of their setlists there comes back as its own song too.
+  const other: Entry = { id: 7, name: "Other", songRefs: ["band_a/s3"], band: link("linked", { setlistId: "setlist_b", own: { s3: 3 } }) };
+  const both = settleRead({ ...read, mine: [mine[0], other], library: { songs: [], setlists: [{ ...row, songIds: ["s3", "s1"] }, { ...row, setlistId: "setlist_b", songIds: ["s3"] }] } });
+  assert.deepEqual(both.writes[0].band?.own, { s3: 3, s1: 1 });
 });
 
 await check("legacy-unit: a row with linkedFrom links by ids, and a difference is kept aside", async () => {

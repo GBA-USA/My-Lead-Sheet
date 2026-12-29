@@ -29,16 +29,15 @@ type OwnRow = Pick<Setlist, "id" | "copy" | "band">;
 /**
  * The step's two lists, pure. `band`: every band setlist once. `mine`: each own setlist once, leaving out the built-in
  * samples (every phone has them), a friend's saved link (not this account's to share), one another account left on this
- * phone (`foreign`) and one that is this band's setlist already (its row is in `band`). Judged by ids and links only.
+ * phone (`foreign`) and one whose band row is in `band`. An own setlist whose add has landed stays until the list it is
+ * in was read again, so it is never in neither. Judged by ids and links only.
  */
 // eslint-disable-next-line react-refresh/only-export-components -- check:import-setlist bundles the pure lists from this file by name
 export function setlistGroups<B extends GroupRow, O extends OwnRow>({
-  bandId,
   bandSetlists,
   own,
   foreign,
 }: {
-  bandId: string;
   bandSetlists: B[];
   own: O[];
   foreign: Iterable<number>;
@@ -48,7 +47,7 @@ export function setlistGroups<B extends GroupRow, O extends OwnRow>({
   const left = new Set(foreign);
   const seenOwn = new Set<number>();
   const mine = own
-    .filter((item) => !isBuiltInSetlist(item.id) && !isSavedLink(item) && !left.has(item.id) && !(item.band?.state === "linked" && item.band.bandId === bandId))
+    .filter((item) => !isBuiltInSetlist(item.id) && !isSavedLink(item) && !left.has(item.id) && !seenBand.has(item.band?.setlistId ?? ""))
     .filter((item) => !seenOwn.has(item.id) && Boolean(seenOwn.add(item.id)));
   return { band, mine };
 }
@@ -155,7 +154,7 @@ export function GigSetlistPick({
   const [sharing, setSharing] = useState(false);
   const sharingRef = useRef(false);
 
-  const groups = setlistGroups({ bandId, bandSetlists: library.setlists, own: own.setlists, foreign: leftSetlistIds() });
+  const groups = setlistGroups({ bandSetlists: library.setlists, own: own.setlists, foreign: leftSetlistIds() });
   const { band } = groups;
   const mine = created ? groups.mine : [];
   // Once its add lands it is no longer under Mine, and the question stays up until the gig has the band's library.

@@ -71,10 +71,15 @@ export function refsOutOfBand(setlist: Setlist, ownSongs: ReadonlySet<number>): 
 }
 
 /** Which own song each band song came from, for an add whose reply was lost: a row nobody changed since holds them in the entry's order. */
-function ownByOrder(setlist: Setlist, row: BandSetlist): Record<string, number> | undefined {
-  if (row.rev !== 1 || row.songIds.length !== setlist.songRefs.length) return undefined;
+function ownByOrder(setlist: Setlist, row: BandSetlist): Record<string, number> {
+  if (row.rev !== 1 || row.songIds.length !== setlist.songRefs.length) return {};
   return Object.fromEntries(setlist.songRefs.flatMap((ref, at) => (localSongId(ref) === null ? [] : [[row.songIds[at], localSongId(ref)!]])));
 }
+
+type Own = Record<string, number>;
+/** The own songs behind a row's songs, from every one this account is known to have shared into the band. */
+const ownIn = (row: BandSetlist, known: Own): Own => Object.fromEntries(row.songIds.flatMap((id) => (known[id] === undefined ? [] : [[id, known[id]]])));
+const linkedFrom = (library: WireBandLibrary): Own => Object.fromEntries(library.songs.flatMap((song) => (song.linkedFrom === undefined ? [] : [[song.songId, song.linkedFrom]])));
 
 const MAX_NAME = 60;
 const MINE = " · mine";
@@ -86,8 +91,8 @@ const MINE = " · mine";
 export function legacyLink(bandId: string, row: BandSetlist, library: WireBandLibrary, mine: readonly Setlist[]): LinkWrite | null {
   const entry = mine.find((item) => item.id === row.linkedFrom);
   if (!entry || entry.band || isSavedLink(entry)) return null;
-  const bandSongOf = new Map(library.songs.flatMap((song) => (song.linkedFrom === undefined ? [] : [[song.linkedFrom, song.songId] as const])));
-  const own = Object.fromEntries([...bandSongOf].filter(([, songId]) => row.songIds.includes(songId)).map(([id, songId]) => [songId, id]));
+  const known = linkedFrom(library);
+  const bandSongOf = new Map(Object.entries(known).map(([songId, id]) => [id, songId]));
   const ids = entry.songRefs.map((ref) => {
     const id = localSongId(ref);
     if (id !== null) return bandSongOf.get(id) ?? ref;
@@ -97,7 +102,7 @@ export function legacyLink(bandId: string, row: BandSetlist, library: WireBandLi
   const same = entry.name.trim() === row.name && [...new Set(ids)].join("\n") === row.songIds.join("\n");
   return {
     id: entry.id,
-    band: { bandId, setlistId: row.setlistId, state: "linked", own },
+    band: { bandId, setlistId: row.setlistId, state: "linked", own: ownIn(row, known) },
     name: row.name,
     refs: rowRefs(bandId, row),
     ...(same ? {} : { aside: entry.name.trim().slice(0, MAX_NAME - MINE.length) + MINE }),
@@ -130,6 +135,7 @@ export function settle({
   const writes: LinkWrite[] = [];
   const unlinked: string[] = [];
   const linked = new Set<string>();
+  const known: Own = Object.assign(linkedFrom(library), ...mine.map(({ band }) => (band?.bandId === bandId ? band.own : null)));
   for (const entry of mine) {
     if (entry.band?.bandId !== bandId) continue;
     const { setlistId } = entry.band;
@@ -140,9 +146,8 @@ export function settle({
       unlinked.push(entry.name);
     } else if (row && linked.has(setlistId)) writes.push({ id: entry.id, gone: true });
     else if (row) {
-      const own = next.own ?? ownByOrder(entry, row);
       linked.add(setlistId);
-      writes.push({ id: entry.id, band: { ...next, ...(own ? { own } : {}) }, name: row.name, refs: rowRefs(bandId, row) });
+      writes.push({ id: entry.id, band: { ...next, own: { ...(next.own ? {} : ownByOrder(entry, row)), ...ownIn(row, known) } }, name: row.name, refs: rowRefs(bandId, row) });
     }
   }
   const taken = new Set<number>();

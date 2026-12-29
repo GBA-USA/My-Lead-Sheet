@@ -8,8 +8,8 @@ import { openSite } from "./chrome.ts";
 
 /**
  * check:hold-my-songs — the hold menu on My Songs rows (src/library-lists.tsx, src/hold-menu.tsx). A half-second hold,
- * the menu key or a right-click on a song opens Add to setlist, Share to band, Send to a friend, Edit, Stop sharing
- * (while a band holds it) and Delete; a built-in song has no Edit or Delete, and a friend's saved link has Add to
+ * the menu key or a right-click on a song opens Add to setlist, Share to band, Send to a friend, Edit and Delete, and the
+ * same while a band holds a copy, which is the band's own; a built-in song has no Edit or Delete, and a friend's saved link has Add to
  * setlist and Remove link only. A band song that search finds gets the Band Songs menu. A swipe opens nothing and the
  * lift after a hold opens nothing; a tap still opens the song. Every case runs signed in; a signed-out phone sees only
  * the sign-in wall (check:signin-wall). Real Worker (Miniflare) and headless Edge/Chrome, with CDP touch for every
@@ -30,21 +30,16 @@ const LIBRARY_KEY = "leadSheetsLibraryV2";
 const MENU = {
   link: ["Add to setlist", "Remove link"],
   own: ["Add to setlist", "Share to band", "Send to a friend", "Edit", "Delete"],
-  shared: ["Add to setlist", "Share to band", "Send to a friend", "Edit", "Stop sharing", "Delete"],
   builtIn: ["Add to setlist", "Share to band", "Send to a friend"],
   band: ["Open", "Share in chat", "Add to a setlist"],
 };
 const WORDS = {
   deleteAsk: "Delete Porch Song? It leaves My Songs and your setlists.",
-  deleteBarn: "Delete Barn Song? It leaves My Songs and your setlists. It also stops sharing with Porch Band.",
+  deleteBarn: "Delete Barn Song? It leaves My Songs and your setlists.",
   removeAsk: "Remove the link to Dana Tune? It leaves My Songs and your setlists.",
   shareOffline: "Couldn't share right now. Check your connection and try again.",
   sharePrivate: "This was shared with you privately.",
   shared: "Shared Porch Song as Public.",
-  stopAsk: "Stop sharing Porch Song with Porch Band?",
-  stopOffline: "Couldn't stop sharing right now. Check your connection and try again.",
-  stopNotYours: "Only the person who shared this can stop sharing it.",
-  stopped: "Stopped sharing Porch Song with Porch Band.",
   added: "Added Porch Song to Worship Set.",
 };
 
@@ -303,7 +298,6 @@ try {
       bandId: porch,
       song: { chordpro: "{title: Porch Light}\n{artist: Terry}\n\n[G]Leave the porch light [C]on\n" },
       choice: "public",
-      localId: 1,
       shareId: "porch-light",
     }),
     "Terry shares Porch Light",
@@ -506,35 +500,12 @@ try {
     }
   });
 
-  await check("Stop sharing offline, with no answer or refused: plain words, Try again, still shared; then it lands", async () => {
+  await check("a song a band holds has the same menu: the band's copy is the band's, so My Songs has no Stop sharing", async () => {
     try {
-      await openMenu("Porch Song");
-      await until(`!!(${menuButton("Stop sharing")})`, "Stop sharing once a band holds it", 15000);
-      assert.deepEqual(await menuItems(), MENU.shared, "a shared song's menu");
-      const before = (await calls()).unshare;
-      await pick("Stop sharing");
-      assert.ok((await menuText()).includes(WORDS.stopAsk), `Stop sharing asks first (${await menuText()})`);
-      await offline(true);
-      await pick("Yes, stop");
-      await until(`(document.querySelector(".hold-menu")?.textContent ?? "").includes(${js(WORDS.stopOffline)})`, "the offline words");
-      await offline(false);
-      await site.evaluate(`window.__mode.unshare = "refuse"`);
-      await pick("Try again");
-      await until(`(document.querySelector(".hold-menu")?.textContent ?? "").includes(${js(WORDS.stopNotYours)})`, "the refusal words");
-      await site.evaluate(`window.__mode.unshare = "hang"`);
-      await pick("Try again");
-      await settle(READ_TIMEOUT_MS + 1500);
-      assert.ok((await menuText()).includes(WORDS.stopOffline), `no answer reads as no signal (${await menuText()})`);
-      assert.equal(await terryCount("Porch Song"), 1, "still shared");
-      await site.evaluate(`window.__mode.unshare = "pass"`);
-      await site.evaluate(`(() => { const b = ${menuButton("Try again")}; b.click(); b.click(); })()`);
-      await until(`document.querySelectorAll(".hold-menu").length === 0`, "the stop lands and the menu closes", 15000);
-      assert.equal(await note(), WORDS.stopped, "My Songs says so");
-      assert.equal((await calls()).unshare - before, 4, "one request per try");
-      assert.equal(await terryCount("Porch Song"), 0, "Porch Band no longer holds Porch Song");
+      assert.equal(await terryCount("Porch Song"), 1, "Porch Band holds Porch Song");
       await openMenu("Porch Song");
       await settle(1500);
-      assert.deepEqual(await menuItems(), MENU.own, "no Stop sharing once no band holds it");
+      assert.deepEqual(await menuItems(), MENU.own, "the menu once the bands' songs were read");
     } finally {
       await tidy();
     }
@@ -585,7 +556,6 @@ try {
       await openMenu("Porch Song");
       await pick("Delete");
       assert.ok((await menuText()).includes(WORDS.deleteAsk), `Delete asks first (${await menuText()})`);
-      assert.ok(!(await menuText()).includes("stops sharing"), "no band holds it, so no stops-sharing line");
       await pick("Cancel");
       assert.equal(await menuCount(), 0, "Cancel closes the menu");
       assert.ok(await site.evaluate<boolean>(`!!(${songRow("Porch Song")})`), "Porch Song stays in My Songs");
@@ -609,9 +579,9 @@ try {
       assert.equal(await terryCount("Barn Song"), 1, "Porch Band holds Barn Song");
       await site.evaluate(`window.__noReload = "barn"`);
       await openMenu("Barn Song");
-      await until(`!!(${menuButton("Stop sharing")})`, "Barn Song shows as shared", 15000);
       await pick("Delete");
-      assert.ok((await menuText()).includes(WORDS.deleteBarn), `Delete names the band (${await menuText()})`);
+      assert.ok((await menuText()).includes(WORDS.deleteBarn), `Delete asks first (${await menuText()})`);
+      assert.ok(!(await menuText()).includes("Porch Band"), "Delete says nothing of the band, whose copy stays");
       await pick("Delete");
       await until(`!(${songRow("Barn Song")})`, "Barn Song leaves My Songs");
       assert.equal(await songIdOf("Barn Song"), null, "Barn Song leaves this phone's library");
@@ -623,7 +593,8 @@ try {
         "the open Setlists page shows no Barn Song",
       );
       assert.equal(await site.evaluate<string>(`window.__noReload ?? ""`), "barn", "no reload");
-      await waitFor("Porch Band to lose Barn Song", async () => (await terryCount("Barn Song")) === 0);
+      await settle(2500);
+      assert.equal(await terryCount("Barn Song"), 1, "Porch Band keeps its copy");
     } finally {
       await tidy();
     }

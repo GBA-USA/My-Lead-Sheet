@@ -23,7 +23,7 @@ import { leaveScreen } from "./nav-shell.ts";
  * P9  &invite=1 opens invite view via nav-band helpers and closes back.
  * P10 Members shows Creator on one row; all member actions work.
  * P11 removed/gone/signed-out/account-switch words unchanged.
- * P12 owner rename in Mine shows on return, once its share-follow finishes.
+ * P12 owner rename in the band shows in Mine, the same setlist.
  * P13 Shared with me unchanged.
  * R1  coming back to the page (visibilitychange) reads the library again: a rename and a new setlist show.
  * R2  an older library read landing after a newer one never puts old rows back.
@@ -134,17 +134,17 @@ try {
   const dana = await passwordPlayer(base, origin, "Dana Drums", "danadrums");
 
   const tides = await makeBand(terry, "The Low Tides", [mike]);
-  const s1 = (await terry.call("/api/bands/library/share-song", { bandId: tides.bandId, song: chart("Harbor Lights", "Terry Bass", "Harbor lights are low"), choice: "public", localId: null })).body.songId as string;
-  const s2 = (await terry.call("/api/bands/library/share-song", { bandId: tides.bandId, song: chart("Salt Road", "Terry Bass", "Down the salt road home"), choice: "public", localId: null })).body.songId as string;
+  const s1 = (await terry.call("/api/bands/library/share-song", { bandId: tides.bandId, song: chart("Harbor Lights", "Terry Bass", "Harbor lights are low"), choice: "public" })).body.songId as string;
+  const s2 = (await terry.call("/api/bands/library/share-song", { bandId: tides.bandId, song: chart("Salt Road", "Terry Bass", "Down the salt road home"), choice: "public" })).body.songId as string;
   // Share Zebra Set FIRST, then Alpha Set AFTER a small pause so server order (shared_at) is Zebra Set, Alpha Set (non-alphabetical).
-  const zebraSet = (await terry.call("/api/bands/library/share-setlist", { bandId: tides.bandId, name: "Zebra Set", songIds: [s1, s2], tags: [], choice: "public", localId: null })).body.setlistId as string;
+  const zebraSet = (await terry.call("/api/bands/library/share-setlist", { bandId: tides.bandId, name: "Zebra Set", songIds: [s1, s2], tags: [], choice: "public" })).body.setlistId as string;
   await settle(25);
-  const alphaSet = (await terry.call("/api/bands/library/share-setlist", { bandId: tides.bandId, name: "Alpha Set", songIds: [s1], tags: [], choice: "public", localId: null })).body.setlistId as string;
+  const alphaSet = (await terry.call("/api/bands/library/share-setlist", { bandId: tides.bandId, name: "Alpha Set", songIds: [s1], tags: [], choice: "public" })).body.setlistId as string;
   const emptyBand = await makeBand(terry, "Empty Band");
   const bigBand = await makeBand(terry, "Big Band");
-  const bigSong = (await terry.call("/api/bands/library/share-song", { bandId: bigBand.bandId, song: chart("Big Tune", "Terry Bass", "Thirty sets tonight"), choice: "public", localId: null })).body.songId as string;
+  const bigSong = (await terry.call("/api/bands/library/share-song", { bandId: bigBand.bandId, song: chart("Big Tune", "Terry Bass", "Thirty sets tonight"), choice: "public" })).body.songId as string;
   for (let i = 1; i <= 30; i += 1) {
-    const r = await terry.call("/api/bands/library/share-setlist", { bandId: bigBand.bandId, name: `Set ${String(i).padStart(2, "0")}`, songIds: [bigSong], tags: [], choice: "public", localId: null });
+    const r = await terry.call("/api/bands/library/share-setlist", { bandId: bigBand.bandId, name: `Set ${String(i).padStart(2, "0")}`, songIds: [bigSong], tags: [], choice: "public" });
     assert.equal(r.status, 200, `Big Band set ${i}`);
   }
   await terry.call("/api/chat/send", { roomId: tides.bandId, msgId: crypto.randomUUID().replace(/-/g, ""), text: "Soundcheck at six" });
@@ -351,8 +351,8 @@ try {
     await app.until(`location.hash === "#/bands" && (document.querySelector(".bands-notice")?.textContent ?? "").includes("You left Leave Check.")`, "Leave band works", 15000);
   });
 
-  await check("P12 owner rename in Mine shows on return", async () => {
-    // Sam creates an own setlist in Mine, shares it with Sam's Trio via builder, verifies it on #/band/<id>, renames in Mine, and returns immediately.
+  await check("P12 a setlist shared from Mine is the band's, and the owner's rename in the band shows in Mine", async () => {
+    // Sam creates an own setlist in Mine, shares it with Sam's Trio via builder, verifies it on #/band/<id>, renames it there, and finds the new name in Mine.
     await go("#/setlists");
     await app.until(`!!document.querySelector(".setlists-actions")`, "Setlists page", 15000);
     await app.click("+ New setlist");
@@ -365,7 +365,7 @@ try {
     await site.evaluate(`[...document.querySelectorAll(".setlist-builder button")].find((b) => b.textContent.trim().startsWith("Sam's Trio")).click()`);
     await app.click("Public", `document.querySelector(".setlist-builder")`);
     await app.click("Share", `document.querySelector(".setlist-builder")`);
-    await app.until(`(document.querySelector(".setlist-builder-shares")?.textContent ?? "").includes("Shared with Sam's Trio")`, "Porch Original shared with Sam's Trio", 20000);
+    await app.until(`(document.querySelector(".setlist-builder .setlist-from")?.textContent ?? "").trim() === "In Sam's Trio"`, "Porch Original in Sam's Trio", 20000);
     await site.evaluate(`document.querySelector(".setlist-builder-close").click()`);
     await app.until(`!document.querySelector(".setlist-builder")`, "builder closed");
 
@@ -373,23 +373,22 @@ try {
     await app.until(`${page(samsBand)}.querySelectorAll(".band-setlists .band-setlist-row").length === 1`, "Porch Original on band page", 15000);
     assert.deepEqual((await setlistRows(samsBand)).map((r) => r.name), ["Porch Original"], "initial setlist name on band page");
 
-    // Rename in Mine and return straight away before share-follow debounce finishes, so useShareView finish triggers refresh.
-    await go("#/setlists");
-    await app.until(`[...document.querySelectorAll(".setlist-name-btn")].some((b) => b.textContent.trim() === "Porch Original")`, "Porch Original in Mine", 15000);
-    await site.evaluate(`[...document.querySelectorAll(".setlist-name-btn")].find((b) => b.textContent.trim() === "Porch Original").click()`);
-    await app.until(`!!document.querySelector(".setlist-builder .setlist-builder-name")`, "builder open for rename", 15000);
+    const open = `${page(samsBand)}?.querySelector(".shared-setlist-open")`;
+    await site.evaluate(`${page(samsBand)}.querySelector('.band-setlist-row[data-name="Porch Original"]').click()`);
+    await app.until(`[...(${open}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Edit")`, "Edit for the owner", 15000);
+    await app.click("Edit", open);
     await site.evaluate(`(() => {
-      const el = document.querySelector(".setlist-builder .setlist-builder-name");
+      const el = [...${open}.querySelectorAll("label")].find((l) => l.textContent.trim() === "Setlist name").control;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "Porch Renamed");
       el.dispatchEvent(new Event("input", { bubbles: true }));
-      el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     })()`);
-    await app.until(`document.querySelector(".setlist-builder h2")?.textContent.trim() === "Porch Renamed"`, "renamed in Mine", 10000);
-    await site.evaluate(`document.querySelector(".setlist-builder-close").click()`);
-    await app.until(`!document.querySelector(".setlist-builder")`, "builder closed");
+    await settle();
+    await app.click("Save", open);
+    await app.until(`!!${open}?.textContent.includes("Saved Porch Renamed.")`, "the save's words", 15000);
 
-    await go(`#/band/${samsBand}`);
-    await app.until(`[...(${page(samsBand)}?.querySelectorAll(".band-setlists .band-setlist-name") ?? [])].some((n) => n.textContent.trim() === "Porch Renamed")`, "renamed setlist appears on band page after share-follow finishes", 20000);
+    await go("#/setlists");
+    await app.until(`[...document.querySelectorAll(".setlists-mine .setlist-name-btn")].some((b) => b.textContent.trim() === "Porch Renamed")`, "the new name in Mine", 20000);
+    assert.equal(await site.evaluate<boolean>(`[...document.querySelectorAll(".setlists-mine .setlist-name-btn")].some((b) => b.textContent.trim() === "Porch Original")`), false, "one setlist, not two");
   });
 
   await check("P13 Shared with me unchanged", async () => {
@@ -406,9 +405,9 @@ try {
   // ---- Reads that land late, fail or never answer (R), on a band of their own so no other case's row counts move.
   const backBand = await makeBand(terry, "Back Again");
   await ok("/api/bands/join", { code: backBand.code }, "Sam joins Back Again");
-  const backSong = (await terry.call("/api/bands/library/share-song", { bandId: backBand.bandId, song: chart("Ferry Bell", "Terry Bass", "Ring the ferry bell"), choice: "public", localId: null })).body.songId as string;
+  const backSong = (await terry.call("/api/bands/library/share-song", { bandId: backBand.bandId, song: chart("Ferry Bell", "Terry Bass", "Ring the ferry bell"), choice: "public" })).body.songId as string;
   const shareSet = async (name: string) => {
-    const reply = await terry.call("/api/bands/library/share-setlist", { bandId: backBand.bandId, name, songIds: [backSong], tags: [], choice: "public", localId: null });
+    const reply = await terry.call("/api/bands/library/share-setlist", { bandId: backBand.bandId, name, songIds: [backSong], tags: [], choice: "public" });
     assert.equal(reply.status, 200, `Terry shares ${name}`);
     return reply.body.setlistId as string;
   };
@@ -551,7 +550,7 @@ try {
 
   await check("G2 a setlist its sharer holds only in the band: Edit on the band page renames it and the row follows", async () => {
     const own = (await ok("/api/bands/create", { name: "Sam Solo" }, "Sam creates Sam Solo")).bandId as string;
-    await ok("/api/bands/library/share-setlist", { bandId: own, name: "Old Porch", songIds: [], tags: [], choice: "public", localId: null }, "Sam shares Old Porch");
+    await ok("/api/bands/library/share-setlist", { bandId: own, name: "Old Porch", songIds: [], tags: [], choice: "public" }, "Sam shares Old Porch");
     const open = `${page(own)}.querySelector(".shared-setlist-open")`;
     await goBand(own);
     await app.until(`!!${page(own)}.querySelector('.band-setlist-row[data-name="Old Porch"]')`, "Old Porch row", 15000);
@@ -574,7 +573,7 @@ try {
    * Then the signal is back: the band answers and its library read is held in `__lib`. */
   const openThenSignal = async (bandName: string, setName: string, beforeSignal: (open: string) => Promise<void>) => {
     const own = (await ok("/api/bands/create", { name: bandName }, `Sam creates ${bandName}`)).bandId as string;
-    await ok("/api/bands/library/share-setlist", { bandId: own, name: setName, songIds: [], tags: [], choice: "public", localId: null }, `Sam shares ${setName}`);
+    await ok("/api/bands/library/share-setlist", { bandId: own, name: setName, songIds: [], tags: [], choice: "public" }, `Sam shares ${setName}`);
     const row = `${page(own)}?.querySelector('.band-setlist-row[data-name="${setName}"]')`;
     const open = `${page(own)}?.querySelector(".shared-setlist-open")`;
     const editShown = `[...(${open}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Edit")`;
@@ -672,7 +671,7 @@ try {
   };
   /** Shares `setName`, opens it on the band page and types `typed` in its editor. */
   const editOnPage = async (setName: string, typed: string) => {
-    const setlistId = (await ok("/api/bands/library/share-setlist", { bandId: pairBand, name: setName, songIds: [], tags: [], choice: "public", localId: null }, `Sam shares ${setName}`)).setlistId as string;
+    const setlistId = (await ok("/api/bands/library/share-setlist", { bandId: pairBand, name: setName, songIds: [], tags: [], choice: "public" }, `Sam shares ${setName}`)).setlistId as string;
     const row = `${page(pairBand)}?.querySelector('.band-setlist-row[data-name="${setName}"]')`;
     await goBand(pairBand);
     await app.until(`!!${row}`, `${setName} row`, 15000);

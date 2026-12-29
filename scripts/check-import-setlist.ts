@@ -19,7 +19,7 @@ import { type BandSectionName, bandPageReady, bandSectionSelected, openBandSecti
  * account's own setlists on the phone that are not yet in this band: no built-in sample, no friend's saved link, no row
  * another account left, rows `li[data-own]`) and "Create a new setlist" (`new`, a "+ New setlist" button). A group with
  * no rows is not shown. A band row opens the form at once. A Mine row asks once, "Private" or "Public", shares that
- * setlist with the band through the builder's share (share-sync), then opens the form from the band's copy. A failed
+ * setlist with the band through the builder's share (src/band-add.ts), then opens the form from the band's copy. A failed
  * share keeps the step open with plain words in `[role=alert]` and plans nothing. "+ New setlist" opens the setlist
  * builder; its Save stores the setlist under Setlists, and the new setlist is the Mine pick when the builder closes.
  * A non-admin never sees the step. An admin who did not create the band gets only the band group and plain words that
@@ -67,7 +67,7 @@ async function check(name: string, run: () => Promise<void> | void) {
 
 // ---------------------------------------------------------------- The groups, as a pure function, over seeded lists
 
-type OwnSetlist = { id: number; name: string; songRefs: string[]; copy?: Record<string, unknown> };
+type OwnSetlist = { id: number; name: string; songRefs: string[]; copy?: Record<string, unknown>; band?: { bandId: string; setlistId: string; state: "adding" | "linked" } };
 type BandRow = {
   setlistId: string;
   name: string;
@@ -76,10 +76,9 @@ type BandRow = {
   sharedBy: string;
   sharedAs: "private" | "public";
   rev: number;
-  localId?: number | null;
 };
 type Groups = { band: BandRow[]; mine: OwnSetlist[] };
-type GroupsInput = { me: string; bandSetlists: BandRow[]; own: OwnSetlist[]; foreign: number[] };
+type GroupsInput = { bandSetlists: BandRow[]; own: OwnSetlist[]; foreign: number[] };
 
 async function loadGroups(): Promise<(input: GroupsInput) => Groups> {
   const bundled = await build({
@@ -108,9 +107,8 @@ await check("seeded 500+ loop: each setlist is listed once, in one group", async
     return (state >>> 16) % n;
   };
   const builtIn = new Set(seed.setlists.map((item) => item.id));
-  const me = "u_me";
   let runs = 0;
-  const sawEveryShape = { builtIn: 0, link: 0, foreign: 0, sharedByMe: 0, oldRow: 0, duplicate: 0 };
+  const sawEveryShape = { builtIn: 0, link: 0, foreign: 0, inBand: 0, landed: 0, duplicate: 0 };
   for (let run = 0; run < 600; run += 1) {
     const own: OwnSetlist[] = [];
     for (const id of builtIn) if (next(2)) own.push({ id, name: `Built-in ${id}`, songRefs: [] });
@@ -126,50 +124,52 @@ await check("seeded 500+ loop: each setlist is listed once, in one group", async
             : undefined;
       own.push({ id, name: `Own ${id}`, songRefs: [`local/${next(5) + 1}`], ...(copy ? { copy } : {}) });
     }
+    // A link goes on every entry with the id, since a phone holds one setlist per id.
+    for (const id of new Set(own.map((item) => item.id))) {
+      if (builtIn.has(id) || next(2)) continue;
+      // The row it names is one of this band's below, or not read yet.
+      const band = { bandId: "band_here", setlistId: `set_${run}_${next(7)}`, state: next(3) ? ("linked" as const) : ("adding" as const) };
+      for (const item of own) if (item.id === id) item.band = band;
+    }
     const foreign = [...new Set(own.filter(() => next(5) === 0).map((item) => item.id))];
     const rows: BandRow[] = [];
     const rowCount = next(7);
     for (let i = 0; i < rowCount; i += 1) {
-      const mine = next(2) === 0;
-      const shape = next(4);
-      const localId = shape === 0 ? null : shape === 1 ? undefined : own.length && next(3) ? own[next(own.length)].id : 900 + next(12);
-      const row: BandRow = {
+      rows.push({
         setlistId: `set_${run}_${i}`,
         name: `Band ${i}`,
         songIds: [],
         tags: [],
-        sharedBy: mine ? me : `u_other${next(3)}`,
+        sharedBy: next(2) ? "u_me" : `u_other${next(3)}`,
         sharedAs: next(2) ? "public" : "private",
         rev: 1,
-      };
-      if (localId !== undefined) row.localId = localId;
-      rows.push(row);
+      });
     }
-    const { band, mine } = setlistGroups({ me, bandSetlists: rows, own, foreign });
+    const { band, mine } = setlistGroups({ bandSetlists: rows, own, foreign });
     runs += 1;
 
     const bandIds = band.map((row) => row.setlistId);
     assert.deepEqual([...bandIds].sort(), rows.map((row) => row.setlistId).sort(), `run ${run}: the band group lists every band setlist`);
     assert.equal(new Set(bandIds).size, bandIds.length, `run ${run}: no band setlist twice`);
 
-    const sharedHere = new Set(rows.filter((row) => row.sharedBy === me && typeof row.localId === "number").map((row) => row.localId as number));
+    const linkedHere = new Set(own.filter((item) => rows.some((row) => row.setlistId === item.band?.setlistId)).map((item) => item.id));
     const eligible = new Set(
       own
         .filter(
-          (item) => !builtIn.has(item.id) && !(item.copy?.link === true && item.copy?.from) && !foreign.includes(item.id) && !sharedHere.has(item.id),
+          (item) => !builtIn.has(item.id) && !(item.copy?.link === true && item.copy?.from) && !foreign.includes(item.id) && !linkedHere.has(item.id),
         )
         .map((item) => item.id),
     );
     const mineIds = mine.map((item) => item.id);
     assert.equal(new Set(mineIds).size, mineIds.length, `run ${run}: no own setlist twice in Mine (${js(mineIds)})`);
     assert.deepEqual([...mineIds].sort(), [...eligible].sort(), `run ${run}: Mine lists each own setlist not yet in the band, once`);
-    for (const id of mineIds) assert.ok(!sharedHere.has(id), `run ${run}: own setlist ${id} is in the band group, so not in Mine`);
+    for (const id of mineIds) assert.ok(!linkedHere.has(id), `run ${run}: own setlist ${id} is in the band group, so not in Mine`);
 
     if (own.some((item) => builtIn.has(item.id))) sawEveryShape.builtIn += 1;
     if (own.some((item) => item.copy?.link)) sawEveryShape.link += 1;
     if (foreign.length) sawEveryShape.foreign += 1;
-    if (sharedHere.size) sawEveryShape.sharedByMe += 1;
-    if (rows.some((row) => row.localId === null || !("localId" in row))) sawEveryShape.oldRow += 1;
+    if (linkedHere.size) sawEveryShape.inBand += 1;
+    if (own.some((item) => item.band && !linkedHere.has(item.id))) sawEveryShape.landed += 1;
     if (new Set(own.map((item) => item.id)).size < own.length) sawEveryShape.duplicate += 1;
   }
   assert.ok(runs >= 500, `${runs} seeded runs`);
@@ -196,7 +196,7 @@ try {
   await site.send("Network.enable");
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `(() => {
-      window.__calls = { plan: 0, shareSetlist: 0, follows: 0, readsFailed: 0 };
+      window.__calls = { plan: 0, shareSetlist: 0, readsFailed: 0 };
       // Deep fix of PR #214: each path in __hold never answers (exact pathname match), counted in __calls.held;
       // __refusePlan makes gig/plan answer 403 not-allowed.
       window.__calls.held = 0;
@@ -236,7 +236,7 @@ try {
         headers.delete("content-length");
         return new Response(body, { status: reply.status, headers });
       };
-      // A follow reads /api/bands, then each band's library once; any other library read is the step's own.
+      // Setlists' own sync reads /api/bands, then each band's library once; any other library read is the step's own.
       let followReads = 0;
       window.__armRead = (how) => { followReads = 0; window.__readFails = how; };
       const refuse = (how) => how === "hang"
@@ -263,7 +263,6 @@ try {
           if (window.__shareFails) return refuse(window.__shareFails);
         }
         if (path === "/api/bands") {
-          window.__calls.follows += 1;
           const reply = await fetchNext(input, init);
           const body = await reply.clone().json().catch(() => ({}));
           followReads = Array.isArray(body.bands) ? body.bands.length : 0;
@@ -288,7 +287,7 @@ try {
     site.evaluate<Reply>(
       `fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,
     );
-  const calls = () => site.evaluate<{ plan: number; shareSetlist: number; follows: number; readsFailed: number }>("({ ...window.__calls })");
+  const calls = () => site.evaluate<{ plan: number; shareSetlist: number; readsFailed: number }>("({ ...window.__calls })");
   const hash = () => site.evaluate<string>("location.hash");
   const page = (bandId: string, view = "band") => `document.querySelector(${js(`.band-page[data-band="${bandId}"][data-view="${view}"]`)})`;
   const onPage = (bandId: string, view = "band") =>
@@ -398,11 +397,11 @@ try {
   async function share(who: Player, bandId: string, songs: SongContent[], name: string) {
     const songIds: string[] = [];
     for (const song of songs) {
-      const shared = await who.call("/api/bands/library/share-song", { bandId, song, choice: "public", localId: null });
+      const shared = await who.call("/api/bands/library/share-song", { bandId, song, choice: "public" });
       assert.equal(shared.status, 200, `${song.title} is shared (${js(shared.body)})`);
       songIds.push(shared.body.songId);
     }
-    const set = await who.call("/api/bands/library/share-setlist", { bandId, name, songIds, tags: [], choice: "public", localId: null });
+    const set = await who.call("/api/bands/library/share-setlist", { bandId, name, songIds, tags: [], choice: "public" });
     assert.equal(set.status, 200, `${name} is shared (${js(set.body)})`);
     return set.body.setlistId as string;
   }
@@ -601,7 +600,7 @@ try {
   });
 
   // More own setlists for the error branches, stored as the phone stores them now. Mixed set holds a song from The Low
-  // Tides, so The Blue Notes can't take it (share-sync shareBlock "other-band").
+  // Tides, so The Blue Notes can't take it (src/band-add.ts shareBlock "other-band").
   const tidesSong = (await bandLibrary(terry, tides.bandId)).songs[0].songId;
   const ERRORS = [
     { name: "Gate set", songIds: [seed.songs[11].id] },
@@ -661,7 +660,7 @@ try {
       await site.evaluate(`window.__shareFails = "signed-out"`);
       await app.click("Public", ask(blue.bandId));
       await app.until(
-        `${step(blue.bandId)}?.querySelector("[role=alert]")?.textContent.trim() === "Sign in again to share."`,
+        `${step(blue.bandId)}?.querySelector("[role=alert]")?.textContent.trim() === "You're signed out. Sign in and try again."`,
         "the signed-out words",
         30000,
       );
@@ -715,7 +714,7 @@ try {
       await atForm(blue.bandId, name);
       const after = await calls();
       assert.equal(after.shareSetlist - before.shareSetlist, 1, "one share request in all");
-      assert.equal(after.follows, atRetry.follows, "Try again runs no second share run");
+      assert.equal(after.shareSetlist, atRetry.shareSetlist, "Try again sends no second share");
       assert.equal(await bandRows(name), 1, `the band has ${name} once`);
       const row = await bandSetlist(terry, blue.bandId, name);
       assert.ok((await hash()).endsWith(`?setlist=${row!.setlistId}`), "the plan points at the band's row");

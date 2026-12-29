@@ -71,7 +71,7 @@ export function useGigTitle(set: StageSet | null, song: Song | null | undefined,
   return {
     title: narrow ? `${set.index + 1}/${set.count}` : `${set.index + 1} of ${set.count} · ${keyAndBpm}`,
     keyLine: (
-      <div className="gig-line">
+      <div className="gig-key-row">
         <p className="gig-key-line" aria-hidden={!narrow}>{keyAndBpm}</p>
         <GigIcon song={song} />
       </div>

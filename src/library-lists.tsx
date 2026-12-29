@@ -951,16 +951,18 @@ function BandTag({ setlist, bandName, userId }: { setlist: Setlist; bandName: st
       <p className="setlist-from" role="status">
         {busy ? BAND.adding(bandName) : BAND.notYet(bandName)}
       </p>
-      {problem ? (
-        <p className="account-error" role="alert">
-          {problem}
-        </p>
-      ) : null}
-      {userId ? (
-        <button type="button" className="account-secondary setlist-try-again" disabled={busy} onClick={() => void again()}>
-          {BAND.tryAgain}
-        </button>
-      ) : null}
+      <div className="shared-setlists-note">
+        {problem ? (
+          <p className="account-error" role="alert">
+            {problem}
+          </p>
+        ) : null}
+        {userId ? (
+          <button type="button" className="account-secondary" disabled={busy} onClick={() => void again()}>
+            {BAND.tryAgain}
+          </button>
+        ) : null}
+      </div>
     </>
   );
 }

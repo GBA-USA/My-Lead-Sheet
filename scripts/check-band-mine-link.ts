@@ -571,7 +571,7 @@ try {
 
   await check("widths: Mine and the band's setlists fit 360 to 1280 px in both themes, 44 px tap boxes", async () => {
     const bad: string[] = [];
-    const measure = async (label: string, area: string) => {
+    const measure = async (label: string, area: string, show?: string) => {
       for (const width of [360, 390, 768, 884, 1024, 1280]) {
         await site.send("Emulation.setDeviceMetricsOverride", { width, height: width < 700 ? 844 : 900, deviceScaleFactor: 1, mobile: width < 1024 });
         for (const theme of ["day", "stage"]) {
@@ -583,11 +583,12 @@ try {
                 const box = el.getBoundingClientRect();
                 if (!box.width) continue;
                 if (box.height < 43.5 || box.width < 43.5) out.push("small: " + el.textContent.trim().slice(0, 24) + " " + Math.round(box.width) + "x" + Math.round(box.height));
-                if (box.right > innerWidth + 1 || box.left < -1) out.push("off screen: " + el.textContent.trim().slice(0, 24));
+                if (box.right > innerWidth + 1 || box.left < 8) out.push("off screen or on its edge: " + el.textContent.trim().slice(0, 24));
               }
               return out;
             })()`)).map((what) => `${label} @${width} ${theme}: ${what}`),
           );
+          if (shots && show) await site.evaluate(`${show}.scrollIntoView({ block: "center" })`);
           if (shots && (width === 390 || width === 1280)) await app.shot(join(shots, `${label}-${width}-${theme}.png`));
         }
       }
@@ -601,7 +602,7 @@ try {
     await problem(OFFLINE);
     await one.openSetlists();
     assert.equal(await one.tag("Plain set"), "Adding to Porch Band. No answer yet.");
-    await measure("mine", ".setlists-mine");
+    await measure("mine", ".setlists-mine", one.SECTION("Gig set"));
     await site.evaluate(`void (window.__refuse = null)`);
     await one.openBand(porch);
     await measure("band", ".band-page");

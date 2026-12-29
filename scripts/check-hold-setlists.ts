@@ -480,6 +480,8 @@ try {
   await check("menu key and right-click open the menu; Escape and an outside tap close it, focus back on the row", async () => {
     try {
       await openSetlists();
+      // useHold drops a contextmenu within a second of a hold as that hold's echo, and the case above held this row.
+      await settle(1100);
       await site.evaluate(`${mineRow("Porch Set")}.focus()`);
       await key("ContextMenu", 93);
       await until(`document.querySelectorAll(".hold-menu").length === 1`, "the menu from the menu key", 3000);

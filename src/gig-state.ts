@@ -130,10 +130,9 @@ export function startGig(plan: {
   keys?: SongKeys;
   now: BandMs;
 }): GigState {
-  const { now, order, keys = {}, ...rest } = plan;
+  const { now, order, ...rest } = plan;
   return {
     ...rest,
-    keys,
     claim: claimOf(plan, plan.leader),
     backup: plan.backup === plan.leader ? null : plan.backup,
     rev: 0,
@@ -151,8 +150,8 @@ export function startGig(plan: {
   };
 }
 
-/** The band's key for `song`: semitones from the song as written. */
-export const semitonesOf = (state: GigState, song: SongKey): number => state.keys?.[song] ?? 0;
+/** The band's key for `song`, in a session or a gig's pack: semitones from the song as written. */
+export const semitonesOf = ({ keys }: Pick<GigState, "keys">, song: SongKey): number => keys?.[song] ?? 0;
 
 export const runningScroll = (state: GigState, t: BandMs) => {
   const scroll = valueAt(state.scroll, t);

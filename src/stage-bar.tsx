@@ -151,7 +151,7 @@ const MESSAGES: Record<Refusal, string> = {
   "same-target": "Already there",
   "unknown-song": "That song isn't in tonight's set",
   "changes-songs": "That order adds or drops a song",
-  "out-of-range": "That's as far as the key goes",
+  "out-of-range": "The key stops there",
   "not-running": "The click isn't running",
   "song-pending": "The next song is on its way",
   "too-late": "Too late to undo",
@@ -459,9 +459,9 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
   };
   // A hold steps the song it was pressed on, from the key every phone shows it in.
   const playing = where?.song.key;
-  const rekey = (step: 1 | -1) => () => {
+  const rekey = (song: SongKey, step: 1 | -1) => () => {
     const held = fresh();
-    if (held && playing) act({ kind: "key", song: playing, semitones: semitonesOf(held, playing) + step });
+    if (held) act({ kind: "key", song, semitones: semitonesOf(held, song) + step });
   };
   // The leader's Scroll pill is the band's: it starts every phone from the place on this screen, and stops every phone.
   const bandPill = scroll && {
@@ -495,11 +495,11 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
       )}
       {!locked && song && playing ? (
         <span className="drawer-tempo" role="group" aria-label="Key">
-          <button {...hold("key-down", rekey(-1), { "data-stage": "key-down", "aria-label": "Key down" })}>−</button>
-          <span className="drawer-bpm drawer-key" data-stage-key="">
+          <button {...hold("key-down", rekey(playing, -1), { "data-stage": "key-down", "aria-label": "Key down" })}>−</button>
+          <span data-stage-key="">
             {titleKey(displayKeyLabel(song, semitonesOf(state, playing)))}
           </span>
-          <button {...hold("key-up", rekey(1), { "data-stage": "key-up", "aria-label": "Key up" })}>+</button>
+          <button {...hold("key-up", rekey(playing, 1), { "data-stage": "key-up", "aria-label": "Key up" })}>+</button>
         </span>
       ) : null}
     </div>

@@ -415,7 +415,7 @@ const SHOWN = `((el) => !!el && el.getClientRects().length > 0 && getComputedSty
 const control = (stage: string) => `document.querySelector('[data-stage=${js(stage)}]')`;
 const HANDLE = `document.querySelector("[data-stage-handle]")`;
 /** Anything on a stage that could change a key. */
-const KEY_CONTROLS = `[...document.querySelectorAll('[data-stage^="key"], [aria-label*="ranspose"], .transpose, .key-readout, .drawer-key')]`;
+const KEY_CONTROLS = `[...document.querySelectorAll('[data-stage^="key"], [aria-label*="ranspose"], .transpose, .key-readout')]`;
 /** The session this phone's stage bar holds, from React's own tree, so a case can force a change no control offers. */
 const SESSION = `(() => {
   const bar = document.querySelector(".live-nav");

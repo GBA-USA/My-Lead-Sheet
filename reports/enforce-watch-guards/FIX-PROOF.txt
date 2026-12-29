@@ -1,0 +1,3 @@
+CHECK=check:one-copy
+CLASS=other
+WHY=Guard change, no product code: check:one-copy exits 0 at base and at head on a clean tree, so the plain check cannot tell them apart. The proof is a planted hit. reports/enforce-watch-guards/proof/guards-proof.mjs plants one hit per row in a temp copy: at 77db4cbf (rows as at base) each only prints WATCH and exits 0 (7 expectations fail), at head each prints FAIL and exits 1 (all met). The four moved usage cases are proven by proof/usage-bites.mjs (7 of 7 mutants red).

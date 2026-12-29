@@ -7,8 +7,8 @@ import { OFFLINE, type BandView } from "./bands-model";
 import { HoldConfirm, HoldMenu, useHoldMenu, type HoldItem } from "./hold-menu";
 import { useEscape, useStored } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
-import { holdSharedSetlists, type SharedSetlist } from "./phone-db";
-import { useHeldBandSongs } from "./setlist-band-songs";
+import { holdSharedSetlists } from "./phone-db";
+import { closeBandSetlist, openBandSetlist } from "./route";
 import type { SharedSetlistsArea as Area } from "./shared-setlists";
 import { ApiError } from "./sign-in-methods";
 import { isBuiltInSetlist, isSavedLink, loadLibrary } from "./storage";
@@ -20,6 +20,8 @@ type AreaProps = ComponentProps<typeof Area>;
 const WORDS = {
   empty: "No setlists yet.",
   offlineEmpty: "No setlists of this band are on this phone.",
+  setlistGone: "That setlist isn't in the band any more.",
+  notOnPhone: "That setlist isn't on this phone.",
   opening: "Opening this setlist…",
   notLoaded: "This setlist couldn't load. Check your connection and try again.",
   edit: "Edit",
@@ -63,11 +65,6 @@ function OpenNote({ open, onClose, failed }: Pick<AreaProps, "open" | "onClose">
         <p className={failed ? "account-error" : "account-note"} role={failed ? "alert" : "status"}>
           {failed ? WORDS.notLoaded : WORDS.opening}
         </p>
-        <div className="account-row">
-          <button type="button" className="account-link" onClick={onClose}>
-            Back
-          </button>
-        </div>
       </div>
     </div>
   );
@@ -124,7 +121,7 @@ type MenuProps = {
   setlist: BandSetlist;
   bandId: string;
   bandName: string;
-  /** Opens the band's setlist, whose own Edit changes it. */
+  /** Opens the band's setlist with Edit on. */
   onEdit: () => void;
   /** Whether a setlist in Mine is this row, so removing it leaves that one. */
   inMine: boolean;
@@ -203,21 +200,24 @@ export type BandSetlistsProps = {
   bandId: string;
   bandName: string;
   setlists: BandSetlist[];
+  /** The setlist the address opens. */
+  openId?: string;
   offline: boolean;
-  onChanged?: () => void;
+  /** The server holds this row, newer than the page's or new to it. */
+  onSaved: (row: BandSetlist) => void;
+  /** Reads the band's library again. True once that read landed. */
+  onChanged?: () => Promise<boolean>;
 };
 
 /**
  * The band page's Setlists section: the band's setlists in server order, each showing its name, song count and updated
- * date, and opening SharedSetlistsArea's read-only view on tap. Online rows are held on the phone so offline opens
- * show them under the offline note. The band's creator also adds their own setlists here. Edit and Remove follow the row's
+ * date, and opening at its own address on tap. An address naming a setlist that is not here shows the list and says so,
+ * once a read sent after it was opened has answered. Online rows are held on the phone so offline opens show them under the offline note. The band's creator also adds their own setlists here. Edit and Remove follow the row's
  * own `canEdit`, the server's answer, on every phone and with no signal.
  */
-export function BandSetlists({ me, bandId, bandName, setlists, offline, onChanged }: BandSetlistsProps) {
-  const [openId, setOpenId] = useState<string | null>(null);
+export function BandSetlists({ me, bandId, bandName, setlists, openId, offline, onSaved, onChanged }: BandSetlistsProps) {
   const [notice, setNotice] = useState("");
   const [own] = useStored(loadLibrary);
-  const held = useHeldBandSongs(me);
   const band = useBandView(bandId, setlists, offline);
   const created = band?.created === true;
   // With no signal the band view is unknown. Only a creator may change a row here, so one says who sees + Add setlist.
@@ -227,8 +227,19 @@ export function BandSetlists({ me, bandId, bandName, setlists, offline, onChange
     if (!offline && bandName) holdSharedSetlists(me, bandId, bandName, setlists).catch(() => {});
   }, [me, bandId, bandName, offline, setlists]);
 
-  const rows: SharedSetlist[] = setlists.map((setlist) => ({ bandId, bandName, setlist }));
-  const openRow = openId ? rows.find((row) => row.setlist.setlistId === openId) ?? null : null;
+  const opened = setlists.find((setlist) => setlist.setlistId === openId);
+  const missing = openId && !opened ? openId : null;
+  /** The missing setlist a read asked for, and whether that read answered. */
+  const [asked, setAsked] = useState<{ id: string; answered: boolean } | null>(null);
+  useEffect(() => {
+    if (!missing || offline || !onChanged) return;
+    let live = true;
+    onChanged().then((answered) => live && setAsked({ id: missing, answered }));
+    return () => {
+      live = false;
+    };
+  }, [missing, offline]);
+  const missingWords = !missing ? "" : offline ? WORDS.notOnPhone : asked?.id !== missing ? "" : asked.answered ? WORDS.setlistGone : OFFLINE;
 
   // Judged by ids only: a setlist another account left on this phone is not this one's to show or add.
   const left = leftSetlistIds();
@@ -236,11 +247,11 @@ export function BandSetlists({ me, bandId, bandName, setlists, offline, onChange
   const sharerOf = (setlist: BandSetlist) =>
     !band?.createdBy || setlist.sharedBy === band.createdBy ? "" : (band.members.find((member) => member.userId === setlist.sharedBy)?.name ?? WORDS.gone);
 
-  if (openRow) {
+  if (opened) {
     return (
       <SharedSetlistsArea
         userId={me}
-        rows={rows}
+        rows={[]}
         friends={[]}
         songs={[]}
         ready
@@ -248,13 +259,14 @@ export function BandSetlists({ me, bandId, bandName, setlists, offline, onChange
         offline={offline}
         query=""
         mark={null}
-        open={{ kind: "band", row: openRow }}
+        open={{ kind: "band", row: { bandId, bandName, setlist: opened } }}
         onOpen={() => {}}
         onClose={() => {
-          setOpenId(null);
-          onChanged?.();
+          closeBandSetlist(bandId);
+          void onChanged?.();
         }}
-        onChanged={onChanged}
+        onSaved={onSaved}
+        onChanged={() => void onChanged?.()}
       />
     );
   }
@@ -262,6 +274,11 @@ export function BandSetlists({ me, bandId, bandName, setlists, offline, onChange
   return (
     <>
       {offline ? <p className="account-note">{OFFLINE}</p> : null}
+      {missingWords ? (
+        <p className="account-note band-setlist-missing" role="status">
+          {missingWords}
+        </p>
+      ) : null}
       {setlists.length === 0 ? <p className="account-note band-setlists-empty">{offline ? WORDS.offlineEmpty : WORDS.empty}</p> : null}
       {mayAdd ? (
         <BandAssign
@@ -270,12 +287,15 @@ export function BandSetlists({ me, bandId, bandName, setlists, offline, onChange
           bandName={bandName}
           mine={mine.filter((item) => !isBuiltInSetlist(item.id))}
           songs={own.songs}
-          held={held}
           offline={offline}
           onOpen={() => setNotice("")}
           onAdded={(words) => {
             setNotice(words);
-            onChanged?.();
+            void onChanged?.();
+          }}
+          onCreated={(row) => {
+            onSaved(row);
+            openBandSetlist(bandId, row.setlistId, true);
           }}
         />
       ) : null}
@@ -287,11 +307,11 @@ export function BandSetlists({ me, bandId, bandName, setlists, offline, onChange
       {setlists.length > 0 ? (
         <ul className="band-setlists">
           {setlists.map((setlist) => {
-            const open = () => {
+            const open = (edit = false) => {
               setNotice("");
-              setOpenId(setlist.setlistId);
+              openBandSetlist(bandId, setlist.setlistId, edit);
             };
-            if (!setlist.canEdit) return <PlainRow key={setlist.setlistId} setlist={setlist} sharer={sharerOf(setlist)} onOpen={open} />;
+            if (!setlist.canEdit) return <PlainRow key={setlist.setlistId} setlist={setlist} sharer={sharerOf(setlist)} onOpen={() => open()} />;
             return (
               <OwnRow
                 key={setlist.setlistId}
@@ -299,13 +319,13 @@ export function BandSetlists({ me, bandId, bandName, setlists, offline, onChange
                 bandId={bandId}
                 bandName={bandName}
                 sharer={sharerOf(setlist)}
-                onOpen={open}
-                onEdit={open}
+                onOpen={() => open()}
+                onEdit={() => open(true)}
                 inMine={mine.some((item) => item.band?.setlistId === setlist.setlistId)}
                 onRemoved={() => {
                   setNotice(WORDS.removed(setlist.name));
                   unlinkRow(me, setlist.setlistId);
-                  onChanged?.();
+                  void onChanged?.();
                 }}
               />
             );

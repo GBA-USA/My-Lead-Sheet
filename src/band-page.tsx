@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { BandInviteSheet } from "./band-invite";
 import { BandLibraryTab } from "./band-library";
 import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
@@ -18,7 +18,7 @@ import { publishBandName } from "./nav-title";
 import { NextGigCard } from "./next-gig-card";
 import { allOnPhone, clearBand, heldFor, holdBandSongs, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
 import { Room } from "./room";
-import { BAND_MENU_SECTIONS, bandMenuHref, bandPlanHref, bandSongHref, gigHref, type BandSection } from "./route";
+import { BAND_MENU_SECTIONS, bandMenuHref, bandPlanHref, bandSongHref, gigHref, parseHash, type BandSection } from "./route";
 import { ApiError, api } from "./sign-in-methods";
 import { read, READ_TIMEOUT_MS, within } from "./within";
 import "./friends.css";
@@ -99,6 +99,8 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   }, [openInvite]);
 
   const rawHash = window.location.hash;
+  const route = parseHash(rawHash);
+  const openSetlist = route.name === "band" ? route.setlistId : undefined;
   const isMenuInvite = Boolean(openInvite) && (rawHash.includes("?") ? new URLSearchParams(rawHash.slice(rawHash.indexOf("?") + 1)).get("s") === "invite" : false);
   const [prevOpenInvite, setPrevOpenInvite] = useState(Boolean(openInvite));
   if (!isMenuInvite && shownSection !== section) {
@@ -227,19 +229,44 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     const raw = await read<WireBandLibrary>("/api/bands/library", { bandId });
     if (seq < libraryReads.current.landed) return;
     libraryReads.current.landed = seq;
-    const next: BandLibrary = { ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
+    for (const [setlistId, saved] of savedRows.current) if (seq > saved.sent) savedRows.current.delete(setlistId);
+    const setlists = withSaved(raw.setlists);
+    const next: BandLibrary = { ...raw, setlists, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
     setRawSongs(raw.songs);
+    shown.current = { ...next, wire: raw.songs };
     setLibrary(next);
     holdSetlists(me, bandId, next);
     if (!alive.current) return;
-    const words = settleBand(me, { bandId, name: "this band" }, raw, asked);
+    const words = settleBand(me, { bandId, name: "this band" }, { ...raw, setlists }, asked);
     if (words) setNotice(words);
   };
-  /** The page's own library read. It never rejects: a failure shows the offline view while no library has landed, and leaves the rows alone after. */
+  /** The page's own library read, true once it landed. It never rejects: a failure shows the offline view while no library has landed, and leaves the rows alone after. */
   const refreshLibrary = () =>
-    reloadLibrary().catch((caught) => {
-      if (libraryReads.current.landed === 0) loaded(caught);
-    });
+    reloadLibrary().then(
+      () => true,
+      (caught) => {
+        if (libraryReads.current.landed === 0) loaded(caught);
+        return false;
+      },
+    );
+
+  /** The rows this page saved or made, each with the last read sent before it, so a read that left earlier and lands later never puts the older row back. */
+  const savedRows = useRef(new Map<string, { row: BandSetlist; sent: number }>());
+  const shown = useRef<(BandLibrary & { wire: WireBandLibrary["songs"] }) | null>(null);
+  const withSaved = (setlists: BandSetlist[]) => {
+    const saved = [...savedRows.current.values()].map(({ row }) => row);
+    const rows = setlists.map((there) => saved.find((row) => row.setlistId === there.setlistId && row.rev >= there.rev) ?? there);
+    return [...rows, ...saved.filter((row) => !setlists.some((there) => there.setlistId === row.setlistId))];
+  };
+  const onSaved = (row: BandSetlist) => {
+    savedRows.current.set(row.setlistId, { row, sent: libraryReads.current.sent });
+    if (!shown.current || !alive.current) return;
+    shown.current = { ...shown.current, setlists: withSaved(shown.current.setlists) };
+    setLibrary(shown.current);
+    holdSetlists(me, bandId, shown.current);
+    // Mine follows with no read. Nothing is unlinked here, since no read said a row is gone.
+    settleBand(me, { bandId, name: "this band" }, { ...shown.current, songs: shown.current.wire }, new Set());
+  };
 
   /**
    * The band's gigs and the packs this phone holds for them, set together so a card never pairs a gig with a pack it lacks.
@@ -466,6 +493,10 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   const held = Object.values(packs).filter((pack) => pack.gig.bandId === bandId && pack.gig.status !== "ended");
   const offlineSetlistItems: BandSetlist[] = (cachedSetlists ?? []).map((row) => row.setlist);
   const live = band ? library : null;
+  const setlists = live?.setlists ?? offlineSetlistItems;
+  /** Over an open setlist the banner tells of that setlist's sessions alone. Kept between renders, since the banner tells one read from the next by the list. */
+  const reading = shownSection === "setlists" && setlists.some((row) => row.setlistId === openSetlist) ? openSetlist : undefined;
+  const bannerGigs = useMemo(() => (reading && gigs ? gigs.filter(({ gig }) => gig.setlistId === reading) : gigs), [gigs, reading]);
   const nextGigBlock =
     band && gigs ? (
       <NextGigCard
@@ -496,7 +527,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
       ) : (
         <>
           {/* One position with and without a signal: a second one would remount it and lose an open setlist's edits. */}
-          <BandSetlists me={me} bandId={bandId} bandName={name} setlists={live?.setlists ?? offlineSetlistItems} offline={!live} onChanged={live ? refreshLibrary : undefined} />
+          <BandSetlists me={me} bandId={bandId} bandName={name} setlists={setlists} openId={openSetlist} offline={!live} onSaved={onSaved} onChanged={live ? refreshLibrary : undefined} />
           {band && !library ? readLibraryAgain : null}
         </>
       ),
@@ -552,7 +583,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     band: () => (
       <>
         <div className="band-status-slot" />
-        <LiveBanner me={me} bandId={bandId} gigs={gigs} reload={loadGigs} />
+        <LiveBanner me={me} bandId={bandId} gigs={bannerGigs} reload={loadGigs} />
         <h3 className="band-section-head">{SECTION_LABELS[shownSection]}</h3>
         {sections[shownSection]()}
         {band ? null : tryAgain}

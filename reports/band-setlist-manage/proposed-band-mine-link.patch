@@ -1,0 +1,22 @@
+diff --git a/scripts/check-band-mine-link.ts b/scripts/check-band-mine-link.ts
+index 73126ac4..89357897 100644
+--- a/scripts/check-band-mine-link.ts
++++ b/scripts/check-band-mine-link.ts
+@@ -305,7 +305,7 @@ try {
+     await phone.openBand(bandId);
+     await phone.app.until(`!!${ROW(phone, bandId, name)}?.classList.contains("hold-menu-row")`, `${name} as a row Sam may change`);
+     await phone.menu(ROW(phone, bandId, name), "Edit");
+-    await phone.app.until(`[...(${phone.page(bandId)}?.querySelectorAll(".band-setlist-view button") ?? [])].some((b) => b.textContent.trim() === "Edit")`, `Edit on ${name}, opened`);
++    await phone.app.until(`[...(${phone.page(bandId)}?.querySelectorAll(".band-setlist-view button") ?? [])].some((b) => b.textContent.trim() === "Done")`, `${name}, opened with Edit on`);
+   };
+   const SHEET = `document.querySelector(".band-assign[role=dialog]")`;
+   const PICK = (name: string) => `[...(${SHEET}?.querySelectorAll(".band-assign-row") ?? [])].find((b) => b.querySelector(".band-assign-name").textContent.trim() === ${js(name)})`;
+@@ -428,7 +428,7 @@ try {
+     assert.deepEqual([entry.name, entry.songRefs], ["Renamed set", [...there.songIds].reverse().map((id) => `${porch}/${id}`)]);
+     assert.equal((await one.mine()).filter((item) => item.band?.setlistId === there.setlistId).length, 1);
+     await site.evaluate(`${one.SECTION("Renamed set")}.querySelector(".setlist-name-btn").click()`);
+-    await app.until(`location.hash.startsWith(${js(`#/band/${porch}`)}) && !!${ROW(one, porch, "Renamed set")}`, "the band's setlists");
++    await app.until(`location.hash === ${js(`#/band/${porch}?s=setlists&set=${there.setlistId}`)} && !!${one.page(porch)}?.querySelector(".band-setlist-name-edit")`, "the band's setlist, with Edit on");
+     assert.equal(await site.evaluate(`!!document.querySelector(".setlist-builder")`), false, "no builder on this phone's copy");
+     assert.equal(await one.calls(`${LIBRARY}/edit-setlist`), 0);
+   });

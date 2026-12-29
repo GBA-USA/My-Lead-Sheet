@@ -48,7 +48,7 @@ export function CodeOfferButton({ offer, busy, onShow }: { offer: CodeOffer; bus
 }
 
 /** Show my code for a band setlist. It opens only for the band's members, which the server checks each time. */
-export function BandSetlistCode({ bandId, bandName, setlist, onBack, onError }: { bandId: string; bandName: string; setlist: BandSetlist; onBack: () => void; onError: (error: unknown) => void }) {
+export function BandSetlistCode({ bandId, bandName, setlist, onHide, onError }: { bandId: string; bandName: string; setlist: BandSetlist; onHide: () => void; onError: (error: unknown) => void }) {
   return (
     <>
       <p className="account-note">Only members of {bandName} can open this code.</p>
@@ -56,11 +56,11 @@ export function BandSetlistCode({ bandId, bandName, setlist, onBack, onError }: 
         request={{ kind: "band-setlist", bandId, setlistId: setlist.setlistId }}
         words={`${setlist.name} · ${bandName}`}
         share
-        onStopped={onBack}
+        onStopped={onHide}
         onError={onError}
       />
-      <button type="button" className="account-link" onClick={onBack}>
-        Back
+      <button type="button" className="account-link" onClick={onHide}>
+        Hide code
       </button>
     </>
   );

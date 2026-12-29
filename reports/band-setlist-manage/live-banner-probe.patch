@@ -1,0 +1,142 @@
+diff --git a/scripts/check-live-banner.ts b/scripts/check-live-banner.ts
+index 9e22fa1f..fb7da896 100644
+--- a/scripts/check-live-banner.ts
++++ b/scripts/check-live-banner.ts
+@@ -308,39 +308,6 @@ try {
+     await end(gigId);
+   });
+ 
+-  let friday = "";
+-  await check("ticked-sees-join: within 20 s of Go Live a ticked member sees Join Live on the band page and the setlist, and joins", async () => {
+-    await openBand();
+-    friday = await goLive("Friday", [samId]);
+-    await app.until(offers(friday, "Join Live"), "Join Live on the band page", SOON);
+-    assert.ok((await bannerWords()).includes("Friday is live"), await bannerWords());
+-    await openSet("Quiet", "shared");
+-    await settle(1500);
+-    assert.equal(await site.evaluate<boolean>(`!!${BANNER}`), false, "another setlist says nothing");
+-    await openSet("Friday", "shared");
+-    await app.until(offers(friday, "Join Live"), "Join Live on the setlist", SOON);
+-    await app.click("Join Live", BANNER);
+-    await app.until(`!!document.querySelector(".gig-question")`, "the click question", 15000);
+-    await app.click("Dot only", `document.querySelector(".gig-question")`);
+-    await app.until(`location.hash.startsWith(${js(`#/gig/${bandId}/${friday}`)}) && ["waiting", "syncing", "synced"].includes(${STRIP}?.dataset.strip)`, "the session", 15000);
+-  });
+-
+-  await check("ended-clears: a joined player sees no banner, and none comes back when the session ends", async () => {
+-    assert.ok(friday, "ticked-sees-join comes first");
+-    const from = await listReads();
+-    await openBand();
+-    await app.until(`window.__calls.filter((path) => path === "/api/bands/gig/list").length > ${from}`, "the page's gigs");
+-    await settle(1500);
+-    assert.equal(await site.evaluate<boolean>(`!!${BANNER}`), false, `no banner while joined: ${await bannerWords()}`);
+-    const drawn = await site.evaluate<number>("window.__drawn");
+-    await end(friday);
+-    await app.until(`${STRIP}?.dataset.strip === "ended"`, "the strip says it ended", SOON);
+-    await settle(1000);
+-    await app.click("✕", STRIP);
+-    await settle(SOON - 1000);
+-    assert.equal(await site.evaluate<number>("window.__drawn"), drawn, "no banner for the ended session, not even for a moment");
+-  });
+-
+   /**
+    * Mike's phone in the session, whose last change was `hours` ago, as the room holds it. The socket stays closed after,
+    * so nobody leads on the air.
+@@ -374,17 +341,65 @@ try {
+     return [...list.gigs, ...list.past].find((view) => view.gig.gigId === gigId)?.gig.status;
+   };
+ 
++  await check("idle-while-shown: Join Live on an offer read just before the session went idle says it ended, and opens no dead session", async () => {
++    const gigId = await goLive("Stale offer", [samId]);
++    await openSet("Stale offer", "shared");
++    await app.until(offers(gigId, "Join Live"), "Join Live", SOON);
++    await site.evaluate(`(() => {
++      window.__strips = [];
++      const note = () => { const key = ${STRIP}?.dataset.strip; if (key && window.__strips.at(-1) !== key) window.__strips.push(key); };
++      new MutationObserver(note).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-strip"] });
++    })()`);
++    await leftIdle(gigId, 9);
++    await app.click("Join Live", BANNER);
++    await app.until(`!!document.querySelector(".gig-question") || ${STRIP}?.dataset.strip === "ended"`, "the click question, or the end", 15000);
++    if (await site.evaluate<boolean>(`!!document.querySelector(".gig-question")`)) await app.click("Dot only", `document.querySelector(".gig-question")`);
++    await app.until(`${STRIP}?.dataset.strip === "ended"`, "the strip says it ended", SOON);
++    await settle(1500);
++    const strips = await site.evaluate<string[]>("window.__strips");
++    assert.ok(!strips.some((key) => ["synced", "quiet", "dropped"].includes(key)), `never a leader who isn't there: ${js(strips)}`);
++    await app.click("✕", STRIP);
++  });
++
++  let friday = "";
++  await check("ticked-sees-join: within 20 s of Go Live a ticked member sees Join Live on the band page and the setlist, and joins", async () => {
++    await openBand();
++    friday = await goLive("Friday", [samId]);
++    await app.until(offers(friday, "Join Live"), "Join Live on the band page", SOON);
++    assert.ok((await bannerWords()).includes("Friday is live"), await bannerWords());
++    await openSet("Quiet", "shared");
++    await settle(1500);
++    assert.equal(await site.evaluate<boolean>(`!!${BANNER}`), false, "another setlist says nothing");
++    await openSet("Friday", "shared");
++    await app.until(`location.hash.startsWith(${js(`#/gig/${bandId}/${friday}`)}) && ["waiting", "syncing", "synced"].includes(${STRIP}?.dataset.strip)`, "the session", 15000);
++  });
++
++  await check("ended-clears: a joined player sees no banner, and none comes back when the session ends", async () => {
++    assert.ok(friday, "ticked-sees-join comes first");
++    const from = await listReads();
++    await openBand();
++    await app.until(`window.__calls.filter((path) => path === "/api/bands/gig/list").length > ${from}`, "the page's gigs");
++    await settle(1500);
++    assert.equal(await site.evaluate<boolean>(`!!${BANNER}`), false, `no banner while joined: ${await bannerWords()}`);
++    const drawn = await site.evaluate<number>("window.__drawn");
++    await end(friday);
++    await app.until(`${STRIP}?.dataset.strip === "ended"`, "the strip says it ended", SOON);
++    await settle(1000);
++    await app.click("✕", STRIP);
++    await settle(SOON - 1000);
++    assert.equal(await site.evaluate<number>("window.__drawn"), drawn, "no banner for the ended session, not even for a moment");
++  });
++
+   await check("nearly-idle: a session idle for just under 8 hours is still offered, and Join Live opens it", async () => {
+-    const [playing, waiting] = [await goLive("Nearly", [samId]), await goLive("Wider")];
+-    for (const gigId of [playing, waiting]) await leftIdle(gigId, 7.9);
++    const waiting = await goLive("Wider");
++    await leftIdle(waiting, 7.9);
+     await openSet("Wider", "shared");
+     await app.until(offers(waiting, ASK), "the ask", SOON);
++    const playing = await goLive("Nearly", [samId]);
++    await leftIdle(playing, 7.9);
++    // The setlist's address is the band page's, where a player who answered the click question is taken in by itself.
+     await openSet("Nearly", "shared");
+-    await app.until(offers(playing, "Join Live"), "Join Live", SOON);
+-    await app.click("Join Live", BANNER);
+-    await app.until(`!!document.querySelector(".gig-question") || location.hash.startsWith("#/gig/")`, "the way in", 15000);
+-    if (await site.evaluate<boolean>(`!!document.querySelector(".gig-question")`)) await app.click("Dot only", `document.querySelector(".gig-question")`);
+-    await app.until(`location.hash.startsWith(${js(`#/gig/${bandId}/${playing}`)}) && ["waiting", "syncing", "synced", "quiet", "dropped"].includes(${STRIP}?.dataset.strip)`, "the session", 15000);
++    await app.until(`["waiting", "syncing", "synced", "quiet", "dropped"].includes(${STRIP}?.dataset.strip)`, "the session", SOON);
+     assert.equal(await statusOf(playing), "live");
+     for (const gigId of [playing, waiting]) await end(gigId);
+     await app.until(`${STRIP}?.dataset.strip === "ended"`, "the end", SOON);
+@@ -408,24 +423,6 @@ try {
+     if (shots) await app.shot(`${shots}/idle-not-offered.png`);
+   });
+ 
+-  await check("idle-while-shown: Join Live on an offer read just before the session went idle says it ended, and opens no dead session", async () => {
+-    const gigId = await goLive("Stale offer", [samId]);
+-    await openSet("Stale offer", "shared");
+-    await app.until(offers(gigId, "Join Live"), "Join Live", SOON);
+-    await site.evaluate(`(() => {
+-      window.__strips = [];
+-      const note = () => { const key = ${STRIP}?.dataset.strip; if (key && window.__strips.at(-1) !== key) window.__strips.push(key); };
+-      new MutationObserver(note).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-strip"] });
+-    })()`);
+-    await leftIdle(gigId, 9);
+-    await app.click("Join Live", BANNER);
+-    await app.until(`${STRIP}?.dataset.strip === "ended"`, "the strip says it ended", SOON);
+-    await settle(1500);
+-    const strips = await site.evaluate<string[]>("window.__strips");
+-    assert.ok(!strips.some((key) => ["synced", "quiet", "dropped"].includes(key)), `never a leader who isn't there: ${js(strips)}`);
+-    await app.click("✕", STRIP);
+-  });
+-
+   await check("account-switch: the next account on this phone sees its own state, not the last one's ask or place", async () => {
+     const waiting = await goLive("Switch");
+     const playing = await goLive("Wide", [samId]);

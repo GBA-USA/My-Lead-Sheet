@@ -356,15 +356,15 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
   const renamed = await mike.call("/api/bands/library/edit-setlist", { bandId, setlistId: legacy, base: 1, name: "Sunday Worship", songIds: bandSet.songIds.slice(1), tags: ["Church"] });
   assert.deepEqual([renamed.status, renamed.body.error, (renamed.body = await site.evaluate(`fetch("/api/bands/library/edit-setlist", { method: "POST", headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ bandId, setlistId: legacy, base: 1, name: "Sunday Worship", songIds: bandSet.songIds.slice(1), tags: ["Church"] }))} }).then((r) => r.json())`)).name], [403, "not-yours", "Sunday Worship"], "Mike, now an admin, is refused, so Sam makes the same edit from his other phone meanwhile");
   await typeShared("Setlist name", " (late)");
-  await app.click("Save", `document.querySelector(".shared-setlist-open")`);
-  await app.until(`/changed it first/.test(document.querySelector(".shared-setlist-open [role=alert]")?.textContent ?? "")`, "the changed-first message");
-  await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Sunday Worship"`, "the latest in the view", 15000);
-  assert.deepEqual(await app.texts(".shared-setlist-open .band-setlist-view h3"), ["Sunday Worship"], "Sam's stale edit is not saved, and Sam sees Mike's version");
+  // The setlist's name is a field on its own screen, and Enter saves it (cook band-setlist-manage).
+  const nameField = `document.querySelector(".shared-setlist-open .band-setlist-name-edit input")`;
+  await site.evaluate(`${nameField}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`);
+  await app.until(`/changed it first/.test(document.querySelector(".shared-setlist-open .band-setlist-saving [role=status]")?.textContent ?? "")`, "the changed-first message");
+  await app.until(`${nameField}?.value === "Sunday Worship"`, "the latest in the name field", 15000);
+  assert.equal(await site.evaluate<string>(`${nameField}.value`), "Sunday Worship", "Sam's stale edit is not saved, and Sam sees Mike's version");
   assert.equal((await library(mike, bandId)).setlists.find((item) => item.setlistId === legacy)!.name, "Sunday Worship", "the server kept Mike's edit");
-  await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
-  await app.click("Move down", `document.querySelector(".band-library-edit li")`);
-  await app.click("Save", `document.querySelector(".shared-setlist-open")`);
-  await app.until(`/Saved Sunday Worship/.test(document.querySelector(".shared-setlist-saved")?.textContent ?? "")`, "the notice Saved Sunday Worship");
+  await site.evaluate(`document.querySelector(".band-setlist-edit .band-setlist-handle").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))`);
+  await app.until(`document.querySelector(".shared-setlist-open .band-setlist-saving [role=status]")?.textContent.trim() === "Saved"`, "Saved in the bar");
   const saved = (await library(mike, bandId)).setlists.find((item) => item.setlistId === legacy)!;
   assert.deepEqual([saved.rev, saved.songIds], [3, [renamed.body.songIds[1], renamed.body.songIds[0], ...renamed.body.songIds.slice(2)]], "an edit from the latest rev moves the song");
   // The band Setlists tab's filters went with the tab (pin list F): no Church tag chip, no Shared by me chip.

@@ -536,8 +536,8 @@ try {
     assert.deepEqual(view.songs, ["Harbor Fog", "Pier Lights"], "the songs in order");
     for (const word of ["Edit", "Delete", "Rename", "Plan a gig", "Remove"]) assert.ok(!view.buttons.some((b) => b.startsWith(word)), `no ${word} button (${js(view.buttons)})`);
     assert.equal(view.inputs, 0, "nothing to type into");
-    assert.ok(view.buttons.includes("Live") && view.buttons.includes("Back"), `Live and Back are offered (${js(view.buttons)})`);
-    assert.equal(view.hash, "#/setlists", "the view stays on the Setlists tab");
+    assert.ok(view.buttons.includes("Live") && !view.buttons.includes("Back"), `Live is offered, and no Back (${js(view.buttons)})`);
+    assert.equal(view.hash, `#/band/${tidesId}?s=setlists&set=${baySetId}`, "the view has the setlist's address in its band");
 
     await app.click("Live", `document.querySelector(".shared-setlist-open")`);
     await app.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Play Solo")`, "the Live sheet");
@@ -550,8 +550,8 @@ try {
     await waitShared(SAM_ROWS, "shared rows again");
     await tapAt(rowSelector("Bay Set"), "mouse");
     await app.until(openView, "the view again");
-    await app.click("Back", `document.querySelector(".shared-setlist-open")`);
-    await app.until(`!document.querySelector(".shared-setlist-open") && document.activeElement?.matches(${js(rowSelector("Bay Set"))})`, "Back returns to the list with focus on the row");
+    await s.evaluate("history.back()");
+    await app.until(`!document.querySelector(".shared-setlist-open") && document.activeElement?.matches(${js(rowSelector("Bay Set"))})`, "the phone's Back returns to the list with focus on the row");
   });
 
   // ---------------------------------------------------------------------------------------------- S12
@@ -584,17 +584,17 @@ try {
       assert.equal(await s.evaluate<boolean>("window.__noReload === true"), true, "the page never reloaded");
 
       // The signal drops again once the code is in: opening a row still shows the real view, never the stand-in note, and
-      // Back and Escape both return to the list. The section's stand-in above is the only failure state a player can reach.
+      // the phone's Back and Escape both return to the list. The section's stand-in above is the only failure state a player can reach.
       await s.send("Network.setBlockedURLs", { urls: ["*/assets/shared-setlists-*"] });
       const standIn = `(() => {
         const open = document.querySelector(".shared-setlist-open");
         return !!open?.querySelector("[role=alert], [role=status]") && /Opening this setlist|couldn't load/.test(open.textContent);
       })()`;
-      for (const leave of ["Back", "Escape"]) {
+      for (const leave of ["the phone's Back", "Escape"]) {
         await tapAt(rowSelector("Bay Set"), "mouse");
         await app.until(openView, `the Bay Set view opens with the code blocked (${leave})`);
         assert.equal(await s.evaluate<boolean>(standIn), false, `no Opening or couldn't-load note in the open view (${leave})`);
-        if (leave === "Back") await app.click("Back", `document.querySelector(".shared-setlist-open")`);
+        if (leave !== "Escape") await s.evaluate("history.back()");
         else {
           await s.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
           await s.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
@@ -645,7 +645,7 @@ try {
           for (const box of boxes) assert.ok(box.name && box.w >= 44 && box.h >= 44, `${at}: ${box.name || "a nameless button"} is ${box.w}x${box.h}`);
           const over = await s.evaluate<number>(`document.documentElement.scrollWidth - innerWidth`);
           assert.ok(over <= 0, `${at}: the open view has no sideways scroll (${over} px)`);
-          await app.click("Back", `document.querySelector(".shared-setlist-open")`);
+          await s.evaluate("history.back()");
           await app.until(`!document.querySelector(".shared-setlist-open")`, "back to the list");
           seenWidths.add(width);
         }

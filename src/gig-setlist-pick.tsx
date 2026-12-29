@@ -1,24 +1,14 @@
 import { useId, useRef, useState, type ComponentProps } from "react";
+import { ADD_WORDS, addToBand, BLOCKED_WORDS, leftSetlistIds, shareBlock } from "./band-add";
 import { CHOICES, plural } from "./band-library";
 import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary } from "./band-library-model";
 import { CloseMark } from "./close-mark";
 import { useEscape, useStored } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
-import { BLOCKED_WORDS, requestFollow, shareBlock, type FollowResult } from "./share-sync";
 import type { ShareChoice } from "./share-rule";
 import { ApiError } from "./sign-in-methods";
-import {
-  backupAccount,
-  isBuiltInSetlist,
-  isSavedLink,
-  LIBRARY_KEY,
-  leftByOthers,
-  loadLibrary,
-  ownLibraryItems,
-  readRaw,
-  SETLIST_ROW,
-} from "./storage";
+import { isBuiltInSetlist, isSavedLink, loadLibrary } from "./storage";
 import type { Setlist } from "./types";
 import { read } from "./within";
 import "./band-library.css";
@@ -27,49 +17,40 @@ import "./band-library.css";
  * Plan a gig's first step (import-setlist): which setlist the gig points at. "Shared with this band" lists every band
  * setlist; "Mine" lists this account's own setlists on the phone that are not in the band yet; "Create a new setlist"
  * opens the setlist builder, which stores the new setlist under Setlists. A band row is the pick at once. A Mine row asks
- * once, Private or Public, shares it through share-sync's `requestFollow` (the builder's own share), then is the pick by
- * the band row that share made. The gig always points at a band setlist; nothing here copies one. Once a share has
- * landed, a retry only reads the band's library again: the share is never sent twice. Only the band's creator may share
+ * once, Private or Public, adds it to the band (src/band-add.ts, as the builder does), then is the pick by the band row
+ * the add returned. The gig always points at a band setlist. Once an add has landed, a retry only reads the band's
+ * library again: the add is never sent twice. Only the band's creator may share
  * a setlist into it, so an admin who did not create the band sees the band's setlists and the words saying why.
  */
 
-type GroupRow = Pick<BandSetlist, "setlistId" | "sharedBy"> & { localId?: number | null };
-type OwnRow = Pick<Setlist, "id" | "copy">;
+type GroupRow = Pick<BandSetlist, "setlistId">;
+type OwnRow = Pick<Setlist, "id" | "copy" | "band">;
 
 /**
  * The step's two lists, pure. `band`: every band setlist once. `mine`: each own setlist once, leaving out the built-in
  * samples (every phone has them), a friend's saved link (not this account's to share), one another account left on this
- * phone (`foreign`) and one this account already shared into this band (its band row is in `band`). Judged by ids only.
+ * phone (`foreign`) and one that is this band's setlist already (its row is in `band`). Judged by ids and links only.
  */
 // eslint-disable-next-line react-refresh/only-export-components -- check:import-setlist bundles the pure lists from this file by name
 export function setlistGroups<B extends GroupRow, O extends OwnRow>({
-  me,
+  bandId,
   bandSetlists,
   own,
   foreign,
 }: {
-  me: string;
+  bandId: string;
   bandSetlists: B[];
   own: O[];
-  foreign: readonly number[];
+  foreign: Iterable<number>;
 }): { band: B[]; mine: O[] } {
   const seenBand = new Set<string>();
   const band = bandSetlists.filter((row) => !seenBand.has(row.setlistId) && Boolean(seenBand.add(row.setlistId)));
-  const inBand = new Set(band.filter((row) => row.sharedBy === me && typeof row.localId === "number").map((row) => row.localId as number));
   const left = new Set(foreign);
   const seenOwn = new Set<number>();
   const mine = own
-    .filter((item) => !isBuiltInSetlist(item.id) && !isSavedLink(item) && !left.has(item.id) && !inBand.has(item.id))
+    .filter((item) => !isBuiltInSetlist(item.id) && !isSavedLink(item) && !left.has(item.id) && !(item.band?.state === "linked" && item.band.bandId === bandId))
     .filter((item) => !seenOwn.has(item.id) && Boolean(seenOwn.add(item.id)));
   return { band, mine };
-}
-
-/** Own setlist ids another account left on this phone, as share-sync reads them, so Mine never offers one. */
-function leftSetlistIds(): number[] {
-  const prefix = `${SETLIST_ROW}.`;
-  return [...leftByOthers(ownLibraryItems(readRaw(LIBRARY_KEY)), backupAccount()).keys()]
-    .filter((key) => key.startsWith(prefix))
-    .map((key) => Number(key.slice(prefix.length)));
 }
 
 const WORDS = {
@@ -84,12 +65,9 @@ const WORDS = {
   blocked: (name: string, why: string) => `${name} can't be shared: ${why}`,
   sharing: "Sharing…",
   cancel: "Cancel",
-  offline: "Can't reach the server. Check your connection and try again.",
-  refused: "The band didn't take the share. Try again later.",
   notCreator: "Only a band's creator can share setlists to it.",
   noneYet: "No setlist in this band yet.",
-  signedOut: "Sign in again to share.",
-  switched: "You switched accounts. Nothing was shared.",
+  refused: "The band didn't take the share. Try again later.",
   landed: (name: string, band: string) => `${name} is shared with ${band}.`,
   unread: "The band's setlists didn't load. Check your connection and tap Try again.",
   unreadSignedOut: "Sign in again to plan from it.",
@@ -98,13 +76,6 @@ const WORDS = {
   opening: "Opening the setlist builder…",
   close: "Close",
 } as const;
-
-/** The builder's share words, by how the share ended. */
-const SHARE_WORDS: Partial<Record<FollowResult["outcome"], string>> = {
-  offline: WORDS.offline,
-  "signed-out": WORDS.signedOut,
-  switched: WORDS.switched,
-};
 
 type BuilderProps = ComponentProps<typeof Builder>;
 
@@ -183,13 +154,13 @@ export function GigSetlistPick({
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
   const sharingRef = useRef(false);
-  /** Own setlist ids this step has shared into the band. The `library` prop predates the share, so Mine still lists them. */
-  const [landed, setLanded] = useState<readonly number[]>([]);
 
-  const groups = setlistGroups({ me, bandSetlists: library.setlists, own: own.setlists, foreign: leftSetlistIds() });
+  const groups = setlistGroups({ bandId, bandSetlists: library.setlists, own: own.setlists, foreign: leftSetlistIds() });
   const { band } = groups;
   const mine = created ? groups.mine : [];
-  const asked = mode.name === "ask" ? (mine.find((item) => item.id === mode.id) ?? null) : null;
+  // Once its add lands it is no longer under Mine, and the question stays up until the gig has the band's library.
+  const asked = mode.name === "ask" ? (own.setlists.find((item) => item.id === mode.id) ?? null) : null;
+  const landed = asked?.band?.state === "linked" && asked.band.bandId === bandId;
   const block = asked ? shareBlock(asked, own.songs, bandId) : null;
 
   const pickOwn = (id: number) => {
@@ -222,28 +193,26 @@ export function GigSetlistPick({
     if (words) setError(words);
   };
 
-  /** Reads the band's library fresh and plans from the row this setlist's share made. */
-  const openShared = async (setlist: Setlist): Promise<string | null> => {
+  /** Reads the band's library fresh and plans from the row the add returned. */
+  const openAdded = async (setlistId: string): Promise<string | null> => {
     try {
       const raw = await read<WireBandLibrary>("/api/bands/library", { bandId });
       const fresh: BandLibrary = { ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
-      const row = fresh.setlists.find((item) => item.sharedBy === me && item.localId === setlist.id);
-      if (!row) return WORDS.refused;
-      onPicked(row.setlistId, fresh);
+      if (!fresh.setlists.some((item) => item.setlistId === setlistId)) return WORDS.refused;
+      onPicked(setlistId, fresh);
       return null;
     } catch (error) {
       return error instanceof ApiError && error.status === 401 ? WORDS.unreadSignedOut : WORDS.unread;
     }
   };
 
-  /** requestFollow never throws; the gig waits for the band's row. */
+  /** `addToBand` never throws; the gig waits for the band's row. */
   const share = (setlist: Setlist, choice: ShareChoice) =>
     run(async () => {
-      const result = await requestFollow(me, { setlistId: setlist.id, bandId, choice });
-      if (!result.shared[setlist.id]?.some((item) => item.bandId === bandId))
-        return result.refusal === "not-creator" ? WORDS.notCreator : (SHARE_WORDS[result.outcome] ?? WORDS.refused);
-      setLanded((ids) => [...ids, setlist.id]);
-      return openShared(setlist);
+      const answer = await addToBand(me, { bandId, name: bandName }, setlist.id, choice);
+      if (answer.kind === "added") return openAdded(answer.row.setlistId);
+      if (answer.kind === "blocked") return WORDS.blocked(setlist.name, BLOCKED_WORDS[answer.reason]);
+      return answer.why === "not-creator" ? WORDS.notCreator : ADD_WORDS[answer.why];
     });
 
   const closeBuilder = () => {
@@ -289,10 +258,10 @@ export function GigSetlistPick({
       ) : null}
       {asked ? (
         <div className="gig-setlist-ask band-library-share">
-          {landed.includes(asked.id) ? (
+          {landed ? (
             <>
               <p className="codes-words">{WORDS.landed(asked.name, bandName)}</p>
-              <button type="button" className="band-library-choice" disabled={sharing} onClick={() => void run(() => openShared(asked))}>
+              <button type="button" className="band-library-choice" disabled={sharing} onClick={() => void run(() => openAdded(asked.band!.setlistId))}>
                 {WORDS.retry}
               </button>
             </>

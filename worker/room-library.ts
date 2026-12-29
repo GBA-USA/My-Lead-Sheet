@@ -106,7 +106,9 @@ function sharedFields(sql: SqlStorage, row: Shared, { userId }: Caller, names: M
     rev: row.rev,
     sharedAs: storeOf(sql)(row.share_id)!.choice,
     canSendOn: allowed(holding(sql, row, userId), userId, "public").ok,
-    localId: row.shared_by === userId ? row.local_id : null,
+    // Always null, so the share-follow of a phone still on an older build plans no write.
+    localId: null,
+    ...(row.shared_by === userId && row.local_id !== null ? { linkedFrom: row.local_id } : {}),
   };
 }
 
@@ -281,12 +283,12 @@ export type StoredBandSetlist = BandSetlist & { canEdit: boolean; keys: SetlistK
 export type StoredBandLibrary = { songs: StoredBandSong[]; setlists: StoredBandSetlist[]; aliases: Record<string, string> };
 
 /** `sentId` is the phone's own id for this share, so a retry after a lost reply gets the band song it already made. */
-export type SongShare = { song: SongContent; print: string; localId: number | null; choice: ShareChoice; sentId: string | null };
+export type SongShare = { song: SongContent; print: string; choice: ShareChoice; sentId: string | null };
 export type SongChange = { song: SongContent; print: string };
 /** `keys` is absent when the phone sent none, as an older app does. An edit then keeps the stored ones. */
 export type SetlistFields = { name: string; songIds: string[]; tags: string[]; keys?: SetlistKeys };
 /** `shareId` is the phone's own id for this share, so a retry after a lost reply gets the setlist it already made. */
-export type SetlistShare = SetlistFields & { localId: number | null; choice: ShareChoice; shareId?: string };
+export type SetlistShare = SetlistFields & { choice: ShareChoice; shareId?: string };
 
 /** Every user id here is trusted: only the Directory calls these, after it has checked the session and the share rule. */
 export const bandLibrary = {
@@ -330,13 +332,12 @@ export const bandLibrary = {
     const songId = newId("song");
     const shareId = adopt(band.sql, `${band.bandId}/${songId}`, userId, from, share.choice);
     band.sql.exec(
-      `INSERT INTO band_songs (song_id, share_id, song, print, shared_by, local_id, shared_at, updated_by, updated_at, rev, sent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+      `INSERT INTO band_songs (song_id, share_id, song, print, shared_by, shared_at, updated_by, updated_at, rev, sent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
       songId,
       shareId,
       songText(share.song),
       share.print,
       userId,
-      share.localId,
       now,
       userId,
       now,
@@ -360,7 +361,7 @@ export const bandLibrary = {
     bandSongsOnly(band.sql, fields.songIds);
     const shareId = adopt(band.sql, `${band.bandId}/${setlistId}`, userId, from, fields.choice);
     band.sql.exec(
-      `INSERT INTO band_setlists (setlist_id, share_id, name, song_ids, tags, song_keys, shared_by, local_id, shared_at, updated_by, updated_at, rev) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      `INSERT INTO band_setlists (setlist_id, share_id, name, song_ids, tags, song_keys, shared_by, shared_at, updated_by, updated_at, rev) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       setlistId,
       shareId,
       fields.name,
@@ -368,7 +369,6 @@ export const bandLibrary = {
       JSON.stringify(fields.tags),
       JSON.stringify(fields.keys ?? {}),
       userId,
-      fields.localId,
       now,
       userId,
       now,
@@ -732,7 +732,6 @@ export function songIn(value: unknown): SongContent {
   return parsed;
 }
 
-const localIdIn = (value: unknown) => (Number.isSafeInteger(value) ? (value as number) : null);
 const idIn = (value: unknown) => {
   if (typeof value !== "string" || value.length > 64) throw new Refused("bad-request");
   return value;
@@ -893,7 +892,7 @@ export const LIBRARY_ROUTES: Record<string, Route> = {
     const print = await printOf(song);
     const sentId = c.body.shareId === undefined ? null : idIn(c.body.shareId);
     const from = await guardContent(c, userId, print, choice, c.body.copyId === undefined ? null : idIn(c.body.copyId), null);
-    const item = await fromRoom(roomOf(c, bandId).shareSong(userId, { song, print, localId: localIdIn(c.body.localId), choice, sentId }, from, c.now, chartStamp(song) !== "[]"));
+    const item = await fromRoom(roomOf(c, bandId).shareSong(userId, { song, print, choice, sentId }, from, c.now, chartStamp(song) !== "[]"));
     const { alreadyInBand, ...stored } = item;
     const body = shapeBandSong(stored, wantsChordPro(c.request));
     return { body: alreadyInBand ? { ...body, alreadyInBand } : body };
@@ -904,7 +903,7 @@ export const LIBRARY_ROUTES: Record<string, Route> = {
     const userId = signedIn(c).user_id;
     await requireCreator(c, bandId, userId);
     const shareId = c.body.shareId === undefined ? undefined : shareIdIn(c.body.shareId);
-    const fields = { ...keyedSetlistIn(c.body), localId: localIdIn(c.body.localId), choice: choiceIn(c.body), shareId };
+    const fields = { ...keyedSetlistIn(c.body), choice: choiceIn(c.body), shareId };
     return { body: await fromRoom(roomOf(c, bandId).shareSetlist(userId, fields, c.now)) };
   },
 

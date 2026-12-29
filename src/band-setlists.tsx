@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
-import { BandAssign, BandSetlistBuilder } from "./band-assign";
+import { leftSetlistIds, unlinkRow } from "./band-add";
+import { BandAssign } from "./band-assign";
 import { plural } from "./band-library";
 import type { BandSetlist } from "./band-library-model";
 import { OFFLINE, type BandView } from "./bands-model";
@@ -8,10 +9,9 @@ import { useEscape, useStored } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import { holdSharedSetlists, type SharedSetlist } from "./phone-db";
 import { useHeldBandSongs } from "./setlist-band-songs";
-import { requestFollow } from "./share-sync";
 import type { SharedSetlistsArea as Area } from "./shared-setlists";
 import { ApiError } from "./sign-in-methods";
-import { isBuiltInSetlist, isSavedLink, leftByOthers, LIBRARY_KEY, loadLibrary, ownLibraryItems, readRaw, SETLIST_ROW } from "./storage";
+import { isBuiltInSetlist, isSavedLink, loadLibrary } from "./storage";
 import { read } from "./within";
 import "./band-setlists.css";
 
@@ -25,7 +25,7 @@ const WORDS = {
   edit: "Edit",
   remove: "Remove from this band",
   ask: (name: string, band: string) => `Remove ${name} from ${band}? It stays in your Setlists.`,
-  askLast: (name: string, band: string) => `Remove ${name} from ${band}? It isn't in your Setlists, so this deletes it.`,
+  askLast: (name: string, band: string) => `Remove ${name} from ${band}? This deletes it for everyone in the band.`,
   yes: "Yes, remove",
   removing: "Removing…",
   tryAgain: "Try again",
@@ -123,13 +123,15 @@ type MenuProps = {
   setlist: BandSetlist;
   bandId: string;
   bandName: string;
-  /** Opens the builder on the Mine copy; missing when this phone's Mine has none. */
-  onEdit?: () => void;
+  /** Opens the band's setlist, whose own Edit changes it. */
+  onEdit: () => void;
+  /** Whether a setlist in Mine is this row, so removing it leaves that one. */
+  inMine: boolean;
   onRemoved: () => void;
 };
 
-/** The creator's own row: a tap opens it, and a hold, the menu key or a right-click offers Edit and Remove. */
-function OwnRow({ onOpen, ...props }: MenuProps & { onOpen: () => void }) {
+/** A row the server says this account may change: a tap opens it, and a hold, the menu key or a right-click offers Edit and Remove. */
+function OwnRow({ onOpen, sharer, ...props }: MenuProps & { onOpen: () => void; sharer: string }) {
   const { setlist } = props;
   const { open, setRow, row, tap, rowNode, close, dismiss } = useHoldMenu<HTMLButtonElement>();
   return (
@@ -143,31 +145,26 @@ function OwnRow({ onOpen, ...props }: MenuProps & { onOpen: () => void }) {
         {...row}
         onClick={tap(onOpen)}
       >
-        <RowWords setlist={setlist} sharer="" />
+        <RowWords setlist={setlist} sharer={sharer} />
       </button>
       {open ? <RowMenu {...props} row={rowNode} close={close} dismiss={dismiss} /> : null}
     </li>
   );
 }
 
-function RowMenu({ setlist, bandId, bandName, onEdit, onRemoved, row, close, dismiss }: MenuProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
+function RowMenu({ setlist, bandId, bandName, onEdit, inMine, onRemoved, row, close, dismiss }: MenuProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const items: HoldItem[] = [
-    ...(onEdit
-      ? [
-          {
-            label: WORDS.edit,
-            onPick: () => {
-              // Focus is back on the row first, so the builder returns it there.
-              close();
-              onEdit();
-            },
-          },
-        ]
-      : []),
+    {
+      label: WORDS.edit,
+      onPick: () => {
+        dismiss();
+        onEdit();
+      },
+    },
     { label: WORDS.remove, danger: true, onPick: () => setAsking(true) },
   ];
   /** One run at a time: a second tap before `busy` paints sends nothing. A row already gone answers ok, so a retry after a lost reply is safe. */
@@ -189,7 +186,7 @@ function RowMenu({ setlist, bandId, bandName, onEdit, onRemoved, row, close, dis
   };
   const panel = asking ? (
     <HoldConfirm
-      ask={(onEdit ? WORDS.ask : WORDS.askLast)(setlist.name, bandName)}
+      ask={(inMine ? WORDS.ask : WORDS.askLast)(setlist.name, bandName)}
       yes={busy ? WORDS.removing : problem ? WORDS.tryAgain : WORDS.yes}
       busy={busy}
       problem={problem}
@@ -212,17 +209,18 @@ export type BandSetlistsProps = {
 /**
  * The band page's Setlists section: the band's setlists in server order, each showing its name, song count and updated
  * date, and opening SharedSetlistsArea's read-only view on tap. Online rows are held on the phone so offline opens
- * show them under the offline note. The band's creator also adds their own setlists here and takes them out again; the
- * server refuses both from anyone else.
+ * show them under the offline note. The band's creator also adds their own setlists here. Edit and Remove follow the row's
+ * own `canEdit`, the server's answer, on every phone and with no signal.
  */
 export function BandSetlists({ me, bandId, bandName, setlists, offline, onChanged }: BandSetlistsProps) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
   const [own] = useStored(loadLibrary);
   const held = useHeldBandSongs(me);
   const band = useBandView(bandId, setlists, offline);
   const created = band?.created === true;
+  // With no signal the band view is unknown. Only a creator may change a row here, so one says who sees + Add setlist.
+  const mayAdd = created || (offline && setlists.some((setlist) => setlist.canEdit));
 
   useEffect(() => {
     if (!offline && bandName) holdSharedSetlists(me, bandId, bandName, setlists).catch(() => {});
@@ -231,9 +229,9 @@ export function BandSetlists({ me, bandId, bandName, setlists, offline, onChange
   const rows: SharedSetlist[] = setlists.map((setlist) => ({ bandId, bandName, setlist }));
   const openRow = openId ? rows.find((row) => row.setlist.setlistId === openId) ?? null : null;
 
-  // Judged by ids only: a setlist another account left on this phone is not this one's to show, edit or add.
-  const left = created ? leftByOthers(ownLibraryItems(readRaw(LIBRARY_KEY)), me) : new Map<string, string>();
-  const mine = created ? own.setlists.filter((item) => !isSavedLink(item) && !left.has(`${SETLIST_ROW}.${item.id}`)) : [];
+  // Judged by ids only: a setlist another account left on this phone is not this one's to show or add.
+  const left = leftSetlistIds();
+  const mine = own.setlists.filter((item) => !isSavedLink(item) && !left.has(item.id));
   const sharerOf = (setlist: BandSetlist) =>
     !band?.createdBy || setlist.sharedBy === band.createdBy ? "" : (band.members.find((member) => member.userId === setlist.sharedBy)?.name ?? WORDS.gone);
 
@@ -264,7 +262,7 @@ export function BandSetlists({ me, bandId, bandName, setlists, offline, onChange
     <>
       {offline ? <p className="account-note">{OFFLINE}</p> : null}
       {setlists.length === 0 ? <p className="account-note band-setlists-empty">{offline ? WORDS.offlineEmpty : WORDS.empty}</p> : null}
-      {created ? (
+      {mayAdd ? (
         <BandAssign
           me={me}
           bandId={bandId}
@@ -272,7 +270,7 @@ export function BandSetlists({ me, bandId, bandName, setlists, offline, onChange
           mine={mine.filter((item) => !isBuiltInSetlist(item.id))}
           songs={own.songs}
           held={held}
-          rows={setlists}
+          offline={offline}
           onOpen={() => setNotice("")}
           onAdded={(words) => {
             setNotice(words);
@@ -292,28 +290,27 @@ export function BandSetlists({ me, bandId, bandName, setlists, offline, onChange
               setNotice("");
               setOpenId(setlist.setlistId);
             };
-            if (!created || setlist.sharedBy !== me) return <PlainRow key={setlist.setlistId} setlist={setlist} sharer={sharerOf(setlist)} onOpen={open} />;
-            const copy = mine.find((item) => item.id === setlist.localId);
+            if (!setlist.canEdit) return <PlainRow key={setlist.setlistId} setlist={setlist} sharer={sharerOf(setlist)} onOpen={open} />;
             return (
               <OwnRow
                 key={setlist.setlistId}
                 setlist={setlist}
                 bandId={bandId}
                 bandName={bandName}
+                sharer={sharerOf(setlist)}
                 onOpen={open}
-                onEdit={copy ? () => setEditing(copy.id) : undefined}
+                onEdit={open}
+                inMine={mine.some((item) => item.band?.setlistId === setlist.setlistId)}
                 onRemoved={() => {
                   setNotice(WORDS.removed(setlist.name));
+                  unlinkRow(me, setlist.setlistId);
                   onChanged?.();
-                  // Setlists' own "Shared with" words come from the follow, so it reads the bands again.
-                  void requestFollow(me);
                 }}
               />
             );
           })}
         </ul>
       ) : null}
-      {editing !== null ? <BandSetlistBuilder target={{ kind: "edit", id: editing }} setlists={mine} songs={own.songs} held={held} onClose={() => setEditing(null)} /> : null}
     </>
   );
 }

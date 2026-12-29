@@ -70,6 +70,7 @@ Do not add that plan to the repo. Where this file and that plan disagree, say so
 - A minter for `my-setlist` codes. That kind is refused on purpose; verify cooks check for `400 bad-kind`.
 - Deciding "same song" or "already shared" by comparing print, title or content. Use ids and lineage.
 - Copying a helper into a second file. Add it to its home and import it.
+- Deciding Edit, Added, Remove or a sync from a phone-made row id or from a copy in Mine. Use the row's `canEdit` and the setlist's `band` link (`src/band-add.ts`).
 
 ## Merge seams
 

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BandInviteSheet } from "./band-invite";
 import { BandLibraryTab } from "./band-library";
 import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
+import { linkedRows, settleBand } from "./band-add";
 import { BandSetlists } from "./band-setlists";
 import { dropSetlists, holdSetlists, LiveBanner } from "./band-setlist-view";
 import { BandSettings } from "./band-settings";
@@ -18,7 +19,6 @@ import { NextGigCard } from "./next-gig-card";
 import { allOnPhone, clearBand, heldFor, holdBandSongs, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
 import { Room } from "./room";
 import { BAND_MENU_SECTIONS, bandMenuHref, bandPlanHref, bandSongHref, gigHref, type BandSection } from "./route";
-import { useShareView } from "./share-sync";
 import { ApiError, api } from "./sign-in-methods";
 import { read, READ_TIMEOUT_MS, within } from "./within";
 import "./friends.css";
@@ -223,6 +223,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   const libraryReads = useRef({ sent: 0, landed: 0 });
   const reloadLibrary = async () => {
     const seq = ++libraryReads.current.sent;
+    const asked = linkedRows(me);
     const raw = await read<WireBandLibrary>("/api/bands/library", { bandId });
     if (seq < libraryReads.current.landed) return;
     libraryReads.current.landed = seq;
@@ -230,6 +231,9 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     setRawSongs(raw.songs);
     setLibrary(next);
     holdSetlists(me, bandId, next);
+    if (!alive.current) return;
+    const words = settleBand(me, { bandId, name: "this band" }, raw, asked);
+    if (words) setNotice(words);
   };
   /** The page's own library read. It never rejects: a failure shows the offline view while no library has landed, and leaves the rows alone after. */
   const refreshLibrary = () =>
@@ -271,15 +275,6 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, []);
-
-  /** When a share-follow run finishes (e.g. after renaming a setlist in Mine), read the band library again. */
-  const shareView = useShareView();
-  const wasShareBusy = useRef(shareView.busy);
-  useEffect(() => {
-    const finished = wasShareBusy.current && !shareView.busy && shareView.owner === me;
-    wasShareBusy.current = shareView.busy;
-    if (finished) void refreshLibrary();
-  }, [shareView.busy, shareView.owner, me]);
 
   const publishedName = band?.name ?? cached?.[0]?.bandName ?? cachedSetlists?.[0]?.bandName;
   useEffect(() => {

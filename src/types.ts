@@ -48,11 +48,19 @@ export type CopyMark = { id: string; canSendOn: boolean; from?: { name: string }
 /** Values entered on this device that replace the library's for one song. A missing field keeps the library's. */
 export type SongData = Partial<Pick<Song, "officialRuntimeSec" | "tempo" | "timeSignature">>;
 
+/**
+ * Set on an own setlist that is a band's setlist: Mine shows the band's row and keeps no version of its own. `setlistId`
+ * is the row's id, named by the phone before the first request, so a retry after a lost reply lands on the same row.
+ * `own` says which own song each band song was shared from, by id, so a setlist that leaves the band plays those again.
+ */
+export type BandLink = { bandId: string; setlistId: string; state: "adding" | "linked"; own?: Record<string, number> };
+
 export interface Setlist {
   id: number;
   name: string;
   songRefs: SongRef[];
   copy?: CopyMark;
+  band?: BandLink;
 }
 
 export interface Library {

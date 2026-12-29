@@ -99,9 +99,8 @@ export function BandSetlistView({
         <ol className="band-setlist-songs">
           {setlist.songIds.map((songId, index) => (
             <li key={songId}>
-              <button type="button" className="band-setlist-song" onClick={() => (window.location.hash = bandLiveHref(bandId, setlist.setlistId, index))}>
-                <SetlistSongLine song={listed(songId)} />
-              </button>
+              <SetlistSongLine song={listed(songId)} />
+              <button type="button" className="band-setlist-song" aria-label={`Open ${byId.get(songId)?.song.title ?? "this song"}`} onClick={() => (window.location.hash = bandLiveHref(bandId, setlist.setlistId, index))} />
             </li>
           ))}
         </ol>

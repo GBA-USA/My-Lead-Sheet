@@ -153,22 +153,25 @@
   font-size: 13px;
 }
 
-.band-setlist-songs li > .band-setlist-song {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 48px;
-  margin-left: 0;
+.band-setlist-songs li:has(> .band-setlist-song) {
+  position: relative;
   padding: 8px 0;
+}
+
+/* The tap target lies over the whole row. The row's text stays outside it, so its length is no control (check:setlist-song-length L9). */
+.band-setlist-songs li > .band-setlist-song {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
   border: 0;
+  border-radius: 8px;
   background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
   cursor: pointer;
 }
 
-.band-setlist-song:active {
+.band-setlist-songs li:has(> .band-setlist-song:active) {
   background: var(--accent-wash);
 }
 

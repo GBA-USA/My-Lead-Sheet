@@ -285,7 +285,10 @@ try {
     await phone.shows(line);
   };
 
-  await Promise.all([one.start(mona), two.start(theo), three.start(olive)]);
+  // One after another: three first page loads at once run past their time limit on a busy machine.
+  await one.start(mona);
+  await two.start(theo);
+  await three.start(olive);
 
   const readsOnly = async (phone: PhonePage, who: Player) => {
     for (const hash of [LIVE(0), SONG(paper)]) {

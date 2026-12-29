@@ -11,6 +11,7 @@
  * - G  the gig page says what is true while the gig is planned and once it is live.
  * - B  the leader's news clears "isn't answering" and "dropped", though their phone still answers no ping.
  * - L  a member who joins the band mid-gig asks, the leader lets them in with one tap, and only them; everyone else is refused.
+ * - J  Join gig, once offered to a player just let in, stays until they tap it or the gig ends.
  *
  * `GIG_SYNC_SHOTS=<folder>` keeps screenshots; `GIG_SYNC_CASES=D1,L1` runs some cases. A case may use what the one before
  * it left on the phones, so a short list names every case its own needs.
@@ -106,6 +107,7 @@ const mo = await player("Mo Diaz", "modiaz");
 const kit = await player("Kit Lark", "kitlark");
 const ray = await player("Ray Quill", "rayquill");
 const rex = await player("Rex Moon", "rexmoon");
+const joy = await player("Joy Fenn", "joyfenn");
 
 const bandId = ok(await ada.call("/api/bands/create", { name: "The Late Shift" }), "Ada makes the band").bandId as string;
 const code = ok(await ada.call("/api/codes", { kind: "band", bandId }), "Ada's invite").code as string;
@@ -126,7 +128,8 @@ const PAGE = `#/gig/${bandId}/${gigId}`;
 /**
  * Runs before the app on every load. `noDirect` keeps the leader's and the member's introductions from leaving, so no
  * direct link can open, as between two phones on networks with no path; `noPongs` loses the leader's answers to this
- * phone's pings while the Room's own messages still arrive. Every song drawn, strip shown and dot flash is written down.
+ * phone's pings while the Room's own messages still arrive. A path in `__hold` has its replies wait until it is taken out,
+ * and `__calls` lists the paths asked. Every song drawn, strip shown and dot flash is written down.
  */
 const HOOKS = `(() => {
   const flag = (name) => { try { return sessionStorage.getItem(name) === "1"; } catch { return false; } };
@@ -141,6 +144,16 @@ const HOOKS = `(() => {
       if (type !== "message") return super.addEventListener(type, listener, options);
       return super.addEventListener(type, (event) => { if (!(window.__noPongs && String(event.data).includes('"k":"pong"'))) { note(" < ", event.data); listener.call(this, event); } }, options);
     }
+  };
+  const realFetch = window.fetch;
+  window.__hold = new Set();
+  window.__calls = [];
+  window.fetch = async (input, init) => {
+    const path = new URL(input.url ?? input, location.href).pathname;
+    window.__calls.push(path);
+    const reply = await realFetch(input, init);
+    while (window.__hold.has(path)) await new Promise((done) => setTimeout(done, 20));
+    return reply;
   };
   const now = () => performance.timeOrigin + performance.now();
   window.__seen = [];
@@ -631,11 +644,48 @@ await check("L4 an admin lets a second late member in, one who never asked can't
   ok(await ray.call("/api/bands/gig/pack", gig), "Ray downloads the set");
 });
 
+await check("J1 Join gig, once offered to a player just let in, stays while the phone asks again which gigs are live", async () => {
+  const PACK = "/api/bands/gig/pack";
+  const LIVE = "/api/bands/gig/live";
+  const hold = (path: string) => member.evaluate(`void window.__hold.add(${js(path)})`);
+  const letGo = (path: string) => member.evaluate(`void window.__hold.delete(${js(path)})`);
+  const asked = (path: string) => member.evaluate<number>(`window.__calls.filter((each) => each === ${js(path)}).length`);
+  ok(await joy.call("/api/bands/join", { code }), "Joy joins the band by invite");
+  await member.signIn(joy);
+  await member.go(PAGE);
+  await member.tap(member.button(ASK), "the ask", 15_000);
+  await member.until(`document.querySelector(".gig-late") && !${member.button(ASK)}`, "Joy's phone to say the ask is in");
+  // The offer is drawn first, and the set lands after it: the order a slow server gives.
+  await hold(PACK);
+  ok(await ada.call("/api/bands/gig/admit", { ...gig, userId: joy.userId }), "Ada lets Joy in");
+  await member.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+  await member.until(member.button("Join gig"), "Join gig on Joy's strip");
+  await waitFor("Joy's phone to ask for the set", 10_000, async () => (await asked(PACK)) > 0);
+  await hold(LIVE);
+  const before = await asked(LIVE);
+  await letGo(PACK);
+  await waitFor("Joy's phone to ask again which gigs are live", 10_000, async () => (await asked(LIVE)) > before);
+  await pause(500);
+  const offered = await member.evaluate<boolean>(`!!${member.button("Join gig")}`);
+  await letGo(LIVE);
+  await pause(500);
+  const strips = (await member.seen()).map((s) => s.strip);
+  const since = strips.slice(strips.indexOf("join"));
+  assert.ok(offered && since.every((strip) => strip === "join"), `the strip from the first offer on: ${js(since)}`);
+  assert.ok(await member.evaluate<boolean>(`!!${member.button("Join gig")}`), "Join gig is still there to tap");
+});
+
 await check("L5 an ask on an ended gig is refused kindly", async () => {
   ok(await rex.call("/api/bands/join", { code }), "Rex joins the band");
   const ended = ok(await ada.call("/api/bands/gig/end", gig), "the gig ends");
   assert.deepEqual(await opened(), ended, "the ended gig reads as the end answered");
   assert.match(await refusal(rex, "/api/bands/gig/ask"), /^4\d\d gig-ended$/);
+});
+
+await check("J2 Join gig, never tapped, goes once the gig has ended", async () => {
+  assert.ok(await member.evaluate<boolean>(`!!${member.button("Join gig")}`), "Joy's phone still offers it");
+  await member.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+  await member.until(`!${member.button("Join gig")}`, "the offer gone from Joy's strip");
 });
 
 await Promise.all(sites.map((site) => site.close()));

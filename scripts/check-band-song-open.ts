@@ -551,9 +551,11 @@ try {
   });
 
   await check("states: a phone that cannot name its account yet says Opening, or with no signal that the song is not here, then shows the song", async () => {
+    // Held before Songs loads: an answer still on its way there would name the phone again after the mark is cleared.
+    await three.on.evaluate(`sessionStorage.setItem("__hang", "/api/me")`);
     await three.open("#/songs");
     await three.app.library();
-    await three.on.evaluate(`localStorage.setItem("leadSheetsSignedIn", "1"); sessionStorage.setItem("__hang", "/api/me")`);
+    await three.on.evaluate(`localStorage.setItem("leadSheetsSignedIn", "1")`);
     await three.open(SONG(third));
     await three.missing("Opening…");
     await three.offline(true);

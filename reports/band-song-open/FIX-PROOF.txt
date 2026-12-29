@@ -1,0 +1,14 @@
+CHECK=check:band-song-open
+CLASS=feature
+WHY=A song in a band setlist could not be tapped, a phone without the song showed nothing, and a band song kept none of a member's settings. The row now opens the song in the set, the server supplies it, and the setlist's key shows on every phone through src/shared-key.ts.
+  tool-logs = C:/Users/order/cooks/runs/My-Lead-Sheet_band-song-open_20261229-021830/tool-logs
+  BEFORE (branch point c929d682 source, check added): exit=1, 28 FAIL lines by name (tool-logs/20261229-022955-1772-new-base-red.log).
+  AFTER (final source): three runs side by side, exit=0 each, 31 ok lines each (tool-logs/20261229-034115-5581-final-green1.log, 20261229-034115-5582-final-green2.log, 20261229-034115-5583-final-green3.log).
+  MUTATION (on earlier commits of this cook):
+    locked return back in keepDraft: member-keeps red (tool-logs/20261229-030437-2165-bite-m1.log)
+    server read skipped: server-read red (tool-logs/20261229-030437-2167-bite-m2.log)
+    member's own key read in a setlist: setlist-key-shown red (tool-logs/20261229-031025-2334-bite-m3.log)
+    no set-aside on an account switch: account-switch red (tool-logs/20261229-031025-2336-bite-m4.log)
+    full settings read in a gig: gig-as-planned red (tool-logs/20261229-031025-2339-bite-m5.log)
+  NOT FROM THIS BRANCH: check:tab-retire, the same 7 cases red on the branch point (tool-logs/20261229-033255-4958-base-tab-retire.log). check:setlist-builder B4, red on the branch point too (tool-logs/20261229-033838-5378-base-sb-pair1.log).
+  PAPERWORK: EC-276, EC-277 and EC-278 in reports/band-song-open/EDGE-CASES-row.md.

@@ -1,0 +1,9 @@
+# Proposed EDGE-CASES.md rows for live-bar-slim
+
+`cooks/EDGE-CASES.md` is outside this worktree; CoS lands these rows.
+
+| id | Edge case | Where it bit | Test that must exist | Trigger (when a cook must pull this row) |
+|---|---|---|---|---|
+| EC-next | Follower `•••` button (`.stage-more`) also carries `.stage-btn` (`min-height: 56px`), which inflates the follower's `.live-nav` to 69 px even when `.stage-step` and `.scroll-pill` are 44 px. | live-bar-slim: caught in `src/stage.css` and fixed with `.stage-more { height: 44px; min-height: 44px; min-width: 44px; }`. | `check:live-bar-slim` `bar-height` on follower Band Live (`<= 58 px`) | any cook that resizes `.live-nav` or `.stage-btn` |
+| EC-next | `.app:has([data-stage-corners]) .sheet` in `src/gig-live.css` has the same specificity as `.app:has(> .live-nav) .sheet` in `src/sheet.css` (imported later), so shrinking `.live-nav` sheet padding drops leader bottom clearance below the 64 px corner pairs (56 px + 8 px gap). | live-bar-slim: fixed with `.app:has(> .live-nav[data-stage-corners]) .sheet` using `calc(var(--live-bar) + 24px + 2 * env(safe-area-inset-bottom))`. | `check:gig-corners` `C12` and `check:live-bar-slim` `sheet-end-clear` on leader | any cook that edits `.sheet` bottom padding or `.live-nav` height |
+| EC-next | `.live-count` with `line-height: normal` varies by font metrics across OSes (~14–15 px at 11 px font), pushing a 44 px + 12 px padding + 1 px border bar past 70 px; explicit `font-size: 11px; line-height: 12px;` + `1px` gap holds an exact 70 px across Inter, serif, and monospace without clipping descenders. | live-bar-slim: verified across Inter, serif, and monospace probes (`58 px` chrome + `12 px` caption = `70 px`). | `check:live-bar-slim` `bar-height` (`<= 70 px`) and `hit-areas` (`fontSize >= 11px`) | any cook that sizes a captioned bar against a tight pixel cap across OS fonts |

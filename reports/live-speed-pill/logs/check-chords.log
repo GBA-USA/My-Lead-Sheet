@@ -3,25 +3,13 @@
 > node --experimental-strip-types scripts/check-chords.ts
 
 ok   N10: built-in song sheet has no table and no Your bass notes heading at 360 px and 390 px
-node:fs:1193
-  binding.rmdir(path);
-          ^
-
-Error: ENOTEMPTY: directory not empty, rmdir '/tmp/check-chords-chrome-pQT5no/Default'
-    at Object.rmdirSync (node:fs:1193:11)
-    at _rmdirSync (node:internal/fs/rimraf:261:21)
-    at rimrafSync (node:internal/fs/rimraf:194:7)
-    at node:internal/fs/rimraf:254:9
-    at Array.forEach (<anonymous>)
-    at _rmdirSync (node:internal/fs/rimraf:251:7)
-    at rimrafSync (node:internal/fs/rimraf:194:7)
-    at rmSync (node:fs:1239:10)
-    at file:///agent/repos/My-Lead-Sheet/scripts/check-chords.ts:227:3
-    at process.processTicksAndRejections (node:internal/process/task_queues:103:5) {
-  errno: -39,
-  code: 'ENOTEMPTY',
-  syscall: 'rmdir',
-  path: '/tmp/check-chords-chrome-pQT5no/Default'
-}
-
-Node.js v22.24.0
+longest charts: East to West (76 columns), Fire Away (74 columns)
+rows below 13px/16.9px/19.5px/22.1px: 7
+  Brown Eyed Girl @320px x1 12.25px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+  Brown Eyed Girl @320px x1.3 12.15px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+  Brown Eyed Girl @390px x1.3 15.4px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+  Brown Eyed Girl @320px x1.5 12.25px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+  Brown Eyed Girl @390px x1.5 15.5px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+  Brown Eyed Girl @320px x1.7 12.35px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+  Brown Eyed Girl @390px x1.7 15.6px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+chords ok: 15584 chords over their notated syllables, no lyric word cut, chart at 13px x scale except lone units wider than the chart, across 15 songs x 4 widths x 4 text scales (240 views)

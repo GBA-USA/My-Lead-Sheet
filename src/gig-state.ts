@@ -56,6 +56,7 @@ type Move =
   | { kind: "tempo"; bpm: number }
   | { kind: "stop" }
   | { kind: "scrollStart"; version: string | null; rate: number; fromSec: number }
+  | { kind: "scrollStop" }
   | { kind: "reorder"; order: SongKey[] };
 
 type Control =
@@ -79,7 +80,6 @@ export type Refusal =
   | "changes-songs"
   | "not-running"
   | "song-pending"
-  | "scroll-off"
   | "too-late"
   | "not-on-lineup"
   | "offer-expired";
@@ -161,7 +161,7 @@ function waitingAfter(click: Timeline<Grid | null>, t: BandMs): BandMs | null {
 const FOLLOWS_WAITING: Record<SnapRule, boolean> = { song: false, section: false, countIn: false, stop: false, scroll: true, tempo: true };
 
 /** A grid starts at its step's `at`. A pending count-in or tempo before the candidate re-snaps on its own grid; a pending Stop does not, so the rule keeps counting the grid it stops. */
-function snapOn(click: Timeline<Grid | null>, rule: SnapRule, earliest: BandMs): BandMs {
+export function snapOn(click: Timeline<Grid | null>, rule: SnapRule, earliest: BandMs): BandMs {
   const from = (FOLLOWS_WAITING[rule] ? waitingAfter(click, earliest) : null) ?? earliest;
   let t = snap(rule, from, valueAt(click, from));
   for (const step of click) if (step.at > from && step.at <= t && step.value) t = snap(rule, step.at, step.value);
@@ -204,10 +204,10 @@ function move(state: GigState, op: Move, now: BandMs, lead: number): Change {
     case "countIn": {
       const t = at("countIn");
       const click: Grid = { bpm: op.bpm, beatsPerBar: op.beatsPerBar, startAt: t, firstBar: -op.bars };
-      const scroll = state.scrollAlong
-        ? { version: op.version, startAt: barTime(click, 0), fromSec: 0, rate: op.rate }
-        : null;
-      return { at: t, fields: { click: put(state.click, click, t, now), scroll: put(state.scroll, scroll, t, now) } };
+      const fields: Partial<Shown> = { click: put(state.click, click, t, now) };
+      // The band's setting: a count-in starts the scroll too. With it off, a scroll already running goes on as it was.
+      if (state.scrollAlong) fields.scroll = put(state.scroll, { version: op.version, startAt: barTime(click, 0), fromSec: 0, rate: op.rate }, t, now);
+      return { at: t, fields };
     }
     case "tempo": {
       const grid = latest(state.click);
@@ -225,11 +225,14 @@ function move(state: GigState, op: Move, now: BandMs, lead: number): Change {
       return { at: t, fields: { click: put(state.click, null, t, now), scroll: put(state.scroll, null, t, now) } };
     }
     case "scrollStart": {
-      if (!state.scrollAlong) return "scroll-off";
       const t = at("scroll");
       const scroll = { version: op.version, startAt: t, fromSec: op.fromSec, rate: op.rate };
       return { at: t, fields: { scroll: put(state.scroll, scroll, t, now) } };
     }
+    case "scrollStop":
+      // It takes back a start still waiting for its bar line too, and leaves the click.
+      if (!latest(state.scroll)) return "not-running";
+      return { at: earliest, fields: { scroll: put(state.scroll, null, earliest, now) } };
     case "reorder": {
       const same = op.order.length === order.length && new Set(op.order).size === order.length && order.every((key) => op.order.includes(key));
       if (!same) return "changes-songs";
@@ -247,6 +250,7 @@ const MAY: Record<Op["kind"], (state: GigState, by: UserId) => boolean> = {
   tempo: (s, by) => by === s.leader,
   stop: (s, by) => by === s.leader,
   scrollStart: (s, by) => by === s.leader,
+  scrollStop: (s, by) => by === s.leader,
   reorder: (s, by) => by === s.leader,
   undo: (s, by) => by === s.leader,
   handOff: (s, by) => by === s.leader,
@@ -298,7 +302,7 @@ function control(state: GigState, op: Control, by: UserId, now: BandMs): Partial
   }
 }
 
-const MOVES: Record<Move["kind"], true> = { goTo: true, section: true, countIn: true, tempo: true, stop: true, scrollStart: true, reorder: true };
+const MOVES: Record<Move["kind"], true> = { goTo: true, section: true, countIn: true, tempo: true, stop: true, scrollStart: true, scrollStop: true, reorder: true };
 const isMove = (op: Op): op is Op & Move => op.kind in MOVES;
 
 const opKey = ({ opId: _id, epoch: _epoch, ...rest }: Op) => JSON.stringify(rest);

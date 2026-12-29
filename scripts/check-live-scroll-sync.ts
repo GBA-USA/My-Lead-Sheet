@@ -137,14 +137,15 @@ await check("reducer: a rate change keeps the place, with the click stopped and 
   for (const clicking of [false, true]) {
     const session = sessionOver(took(clicking ? took(fresh(), COUNT_IN, 0) : fresh(), START, 5_000));
     session.now = 20_000;
-    const before = session.state;
     M.scrollPace(session, 1.05);
     session.now += 40;
+    const before = session.state;
     M.scrollPace(session, 1.1);
     assert.equal(session.sent.length, 2);
     const last = G.latest(session.state.scroll)!;
     assert.equal(last.rate, 1.1);
-    assert.ok(Math.abs(placeAt(session.state, last.startAt)! - placeAt(before, last.startAt)!) < 0.02, `no jump as it lands, click ${clicking}`);
+    const [due, got] = [placeAt(before, last.startAt)!, placeAt(session.state, last.startAt)!];
+    assert.ok(Math.abs(got - due) < 0.02, `no jump as it lands, click ${clicking} (due ${due}, got ${got})`);
     assert.ok(Math.abs(placeAt(session.state, last.startAt + 10_000)! - placeAt(before, last.startAt)! - 11) < 0.02, "then 11 s of song in 10 s");
     for (let t = session.now; t < last.startAt + 1_000; t += 10) assert.ok(placeAt(session.state, t + 10)! > placeAt(session.state, t)!, `it never stands still or goes back, click ${clicking}`);
   }
@@ -371,7 +372,9 @@ function walk(seed: number) {
       const to = phones.find((phone) => phone.me === "mo")!;
       if (from && from !== to && tap(from, { kind: "handOff", to: "mo" }).ok) handed = true;
     }
-    for (const phone of phones) if (phone.sync.state()?.handoff?.to === phone.me && chance(0.5)) tap(phone, { kind: "accept" });
+    // Mo takes the offer once the room has it too. One taken off a direct link that the room never heard of is refused
+    // there for good, which is so for every kind of change and older than the scroll's stop.
+    for (const phone of phones) if (phone.sync.state()?.handoff?.to === phone.me && (JSON.parse(row.state) as GigState).handoff?.to === phone.me && chance(0.5)) tap(phone, { kind: "accept" });
     if (step >= takeOverAt && !taken) {
       const taker = phones.find((phone) => phone.me === (seed % 2 ? "ana" : "sam"))!;
       if (!leads(taker)) taken = tap(taker, { kind: "takeOver" }).ok;
@@ -398,11 +401,12 @@ function walk(seed: number) {
     }
   };
   settle();
+  const atRoom = () => (JSON.parse(row.state) as GigState).leader;
+  const agreed = () => phones.every((phone) => phone.sync.state()?.leader === atRoom());
   now += 5_000;
 
-  const room = JSON.parse(row.state) as GigState;
-  const leader = phones.find((phone) => phone.me === room.leader)!;
-  assert.ok(leader && leads(leader), "the room's leader leads");
+  const leader = phones.find((phone) => phone.me === atRoom())!;
+  assert.ok(agreed() && leads(leader), `every phone and the room name one leader (${js(phones.map((phone) => [phone.me, phone.sync.state()?.leader, phone.sync.state()?.epoch]))}, room ${atRoom()})`);
   const truth = leader.sync.state()!;
   const running = placeAt(truth, now);
   for (const phone of phones) {
@@ -439,3 +443,484 @@ await check("walks: 500 random walks hold S1 (all phones agree), S2 (a follower 
   assert.ok(total.stops > 1_000, `stops are common (${total.stops})`);
   return `SEED=${seed} to ${seed + 499}, ${js(total)}`;
 });
+
+// ---------------------------------------------------------------- three phones
+
+const LIVE = ["start-all", "stop-all", "speed-all", "follower-pause", "follower-sends-nothing", "follower-alone", "next-song", "late-joiner", "count-in-setting", "no-signal-leader", "take-over", "solo-unchanged", "widths"];
+const newId = (kind: string) => `${kind}_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
+const today = new Date();
+const TODAY = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+const HOLD_MS = 700;
+/** The largest gap allowed between any two phones' places. */
+const NEAR_PX = 40;
+const WIDTHS = [360, 390, 768, 884, 1024, 1280];
+const THEMES = ["day", "stage"];
+/** The strips of a phone in the session. */
+const IN = ["leading", "syncing", "waiting", "synced"];
+
+/** Polls `probe` until it gives a value, for at most `ms`. */
+async function waitFor<T>(what: string, ms: number, probe: () => Promise<T | null | undefined | false> | T | null | undefined | false): Promise<T> {
+  let last = "";
+  for (const end = Date.now() + ms; Date.now() < end; await pause(50)) {
+    try {
+      const value = await probe();
+      if (value) return value;
+    } catch (error) {
+      last = error instanceof Error ? error.message : String(error);
+    }
+  }
+  throw new Error(`${what}: not within ${ms / 1000} s${last ? ` (${last})` : ""}`);
+}
+const ok = (reply: Reply, what: string) => {
+  assert.equal(reply.status, 200, `${what} (${reply.status} ${js(reply.body)})`);
+  return reply.body;
+};
+
+/** Records each change to a gig this page sends, with its op id, and lets a case cut every line the page has. */
+const LISTENER = `(() => {
+  window.__sent = [];
+  window.__lines = new Set();
+  for (const line of [WebSocket, RTCDataChannel]) {
+    const send = line.prototype.send;
+    line.prototype.send = function (data) {
+      const op = typeof data === "string" && data.match(/"op":\\{"kind":"(\\w+)".*?"opId":"([^"]+)"/);
+      if (op) window.__sent.push({ kind: op[1], opId: op[2] });
+      return send.call(this, data);
+    };
+  }
+  for (const name of ["WebSocket", "RTCPeerConnection"]) {
+    const Real = window[name];
+    window[name] = class extends Real { constructor(...args) { super(...args); window.__lines.add(this); } };
+  }
+  window.__cut = () => { for (const line of window.__lines) line.close(); window.__lines.clear(); };
+})();`;
+
+const PILL = `document.querySelector(".live-nav .scroll-pill")`;
+const PILL_ON = `${PILL}?.getAttribute("aria-pressed") === "true"`;
+const FASTER = `document.querySelector('.gig-corners [aria-label="Scroll faster"]')`;
+const SPEED = `document.querySelector('[aria-label="Scroll speed"]')`;
+const METRONOME = `document.querySelector(".gig-stage .song-chrome-bar .metronome-pill")`;
+const SHOWN = `((el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible")`;
+const control = (stage: string) => `document.querySelector('[data-stage=${js(stage)}]')`;
+const TITLE = `document.querySelector(".sheet-name")?.textContent`;
+
+if (LIVE.some(wanted)) {
+  let apiBase = "";
+  const sites: Site[] = await Promise.all(["lee", "mo", "ana"].map((who) => openSite(root, `check-live-scroll-sync-${who}`, () => apiBase, ["--autoplay-policy=no-user-gesture-required"])));
+  // Every phone opens the first site's address, so the Worker has the one origin a real one has.
+  const origin = sites[0].origin.replace("127.0.0.1", "localhost");
+  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
+  apiBase = base;
+
+  const player = async (name: string, handle: string) => {
+    const made = await passwordPlayer(base, origin, name, handle);
+    const call = made.call.bind(made);
+    return Object.assign(made, { post: async (path: string, body: object) => ok((await call(path, body, { "X-Song-Shape": "chordpro" })) as Reply, `${name}: ${path}`) });
+  };
+  type Player = Awaited<ReturnType<typeof player>>;
+  type Session = { bandId: string; gigId: string };
+
+  const phoneOn = async (site: Site, name: string) => {
+    await appPage(site);
+    await site.send("Network.enable");
+    await site.send("Page.addScriptToEvaluateOnNewDocument", { source: LISTENER });
+    const evaluate = <T>(expression: string) => site.evaluate<T>(expression);
+    const until = (expression: string, what: string, ms = 10_000) => waitFor(`${name}'s phone: ${what}`, ms, () => evaluate<boolean>(`!!(${expression})`));
+    const has = (expression: string) => evaluate<boolean>(`!!(${expression})`);
+    const button = (text: string, scope = "document") => `[...(${scope}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === ${js(text)} && !b.disabled)`;
+    const strip = () => evaluate<string>(`document.querySelector(".gig-strip")?.dataset.strip ?? ""`);
+    const signal = (offline: boolean) => site.send("Network.emulateNetworkConditions", { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    const phone = {
+      site, name, evaluate, until, has, button, strip,
+      go: (hash: string) => evaluate(`location.hash = ${js(hash)}`),
+      /** A real touch in the middle of the control, so one that is covered or off the screen takes no tap. */
+      async tap(target: string, what: string, ms = 10_000) {
+        await until(`${SHOWN}(${target})`, what, ms);
+        const at = await evaluate<{ x: number; y: number }>(`(() => { const r = ${target}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        await site.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+        await site.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      },
+      async hold(target: string, what: string) {
+        await until(target, what);
+        for (const type of ["pointerdown", "pointerup"]) {
+          await evaluate(`${target}?.dispatchEvent(new PointerEvent(${js(type)}, { bubbles: true, pointerId: 1, button: 0, isPrimary: true }))`);
+          await pause(HOLD_MS);
+        }
+      },
+      async loseSignal() {
+        await signal(true);
+        await evaluate("window.__cut()");
+      },
+      findSignal: () => signal(false),
+      size: (px: number) => site.send("Emulation.setDeviceMetricsOverride", { width: px, height: px < 700 ? 780 : px === 768 ? 1024 : 800, deviceScaleFactor: 1, mobile: px < 1100 }),
+      async signIn(who: Player) {
+        await site.send("Page.navigate", { url: `${origin}/#/songs` });
+        await until(`document.readyState === "complete" && document.querySelector("#root")?.childElementCount`, "the app", 20_000);
+        const post = (path: string, body: object) =>
+          evaluate<{ status: number; body: Json }>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
+        const { salt } = (await post("/api/auth/password/salt", { handle: who.handle })).body;
+        assert.equal((await post("/api/auth/password/sign-in", { handle: who.handle, key: await passwordKey("violet tram 42 lantern", salt) })).status, 200, `${who.name} signs in`);
+        await evaluate(`(window.__old = true, localStorage.setItem("leadSheetsSignedIn", ${js(who.userId)}), location.reload())`);
+        await until(`!window.__old && document.querySelector(".shell-header")`, "the app, signed in", 20_000);
+      },
+      /** Into the session the way a player goes: Join gig when it is offered, and Click out loud the first time. */
+      async into(gig: Session) {
+        await phone.go(`#/gig/${gig.bandId}/${gig.gigId}/0`);
+        let looked = 0;
+        await waitFor(`${name}'s phone in the session`, 25_000, async () => {
+          if (Date.now() - looked > 2_000) {
+            looked = Date.now();
+            await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+          }
+          await evaluate(`(${button("Click out loud")} ?? ${button("Join gig", `document.querySelector(".gig-strip")`)})?.click()`);
+          return IN.includes(await strip());
+        });
+        await until(`location.hash.startsWith(${js(`#/gig/${gig.bandId}/${gig.gigId}/`)}) && document.querySelector(".live-nav") && document.querySelector("#chord-section")`, "the gig's sheet");
+      },
+      synced: () => waitFor(`${name}'s phone to have the band's clock`, 20_000, async () => (await strip()) === "synced"),
+      /** How far down the sheet is, in pixels. */
+      place: () => evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`),
+      /** The changes this phone sent, one for each op id, in order. */
+      sent: async () => {
+        const all = await evaluate<{ kind: string; opId: string }[]>("window.__sent");
+        return all.filter((op, i) => all.findIndex((other) => other.opId === op.opId) === i).map((op) => op.kind);
+      },
+      async menu() {
+        await until(`${control("more")} || document.querySelector("[data-stage-handle]")`, "••• or the drawer");
+        if (!(await has(control("more")))) await phone.tap(`document.querySelector("[data-stage-handle]")`, "the drawer's handle");
+        await phone.tap(control("more"), "•••");
+        await until(`document.querySelector("[data-stage-menu]")`, "the menu");
+      },
+    };
+    return phone;
+  };
+  type Phone = Awaited<ReturnType<typeof phoneOn>>;
+
+  try {
+    const players = await Promise.all([["Lee Orr", "leeorr"], ["Mo Diaz", "modiaz"], ["Ana Lowe", "analowe"]].map(([name, handle]) => player(name, handle)));
+    const [lee, mo, ana] = players;
+    const bandId = (await ana.post("/api/bands/create", { name: "The Late Shift" })).bandId as string;
+    const code = (await ana.post("/api/codes", { kind: "band", bandId })).code as string;
+    for (const who of [lee, mo]) await who.post("/api/bands/join", { code });
+    const songIds: string[] = [];
+    // Long and quick enough that a phone at another speed is past the 40 px limit within seconds.
+    for (const title of ["Porch Light Waltz", "Harbor Bell"]) {
+      const chordpro = [`{title: ${title}}`, "{artist: The Late Shift}", "{key: F#m}", "{tempo: 120}", "{time: 4/4}", "{duration: 2:00}", "{start_of_verse: Verse}", ...Array.from({ length: 120 }, () => "[F#m]amber [D]bicycle [C#m]canvas"), "{end_of_verse}"].join("\n");
+      songIds.push((await ana.post("/api/bands/library/share-song", { bandId, song: { chordpro }, choice: "public", localId: null })).songId);
+    }
+    const setlistId = (await ana.post("/api/bands/library/share-setlist", { bandId, name: "Tonight", songIds, tags: [], choice: "public", localId: null })).setlistId as string;
+
+    const phones = await Promise.all(sites.map((site, i) => phoneOn(site, ["Lee", "Mo", "Ana"][i])));
+    const [leePhone, moPhone, anaPhone] = phones;
+    await Promise.all(phones.map((phone, i) => phone.signIn(players[i])));
+
+    let session: Session | null = null;
+    where = async () => (await Promise.all(phones.map(async (phone) => `${phone.name}: ${await phone.evaluate("location.hash.slice(-2)")} strip=${await phone.strip()} at ${Math.round(await phone.place().catch(() => -1))} pill=${await phone.has(PILL_ON)} sent=${js(await phone.sent())}`))).join(" · ");
+    /** A session of the case's own: the last one ended, each page started over, and Lee live with the named phones. */
+    const live = async (joining: Phone[] = [moPhone, anaPhone], setting = false) => {
+      if (session) await ana.post("/api/bands/gig/end", session).catch(() => {});
+      await Promise.all(phones.map(async (phone) => {
+        await phone.findSignal();
+        await phone.go("#/songs");
+        await phone.evaluate(`(window.__old = true, location.reload())`);
+        await phone.until(`!window.__old && document.querySelector(".shell-header")`, "the app again", 20_000);
+      }));
+      await ana.post("/api/bands/settings", { bandId, scrollWithLeader: setting });
+      const gigId = newId("gig");
+      await lee.post("/api/bands/gig/go-live", { bandId, gigId, setlistId, date: TODAY, lineup: players.map((who) => who.userId) });
+      const gig = (session = { bandId, gigId });
+      await Promise.all([leePhone, ...joining].map((phone) => phone.into(gig)));
+      await waitFor("Lee to lead", 10_000, async () => (await leePhone.strip()) === "leading");
+      await Promise.all(joining.map((phone) => phone.synced()));
+      return gig;
+    };
+
+    const places = (of: Phone[] = phones) => Promise.all(of.map((phone) => phone.place()));
+    const spread = (at: number[]) => Math.max(...at) - Math.min(...at);
+    const moving = (of: Phone[], what: string, ms = 1_000) =>
+      waitFor(what, ms, async () => {
+        const from = await places(of);
+        await pause(120);
+        return (await places(of)).every((at, i) => at > from[i] + 1);
+      });
+    /** Every one of them stands still within `ms`, then for `keep` ms more. */
+    const still = async (of: Phone[], what: string, keep: number, ms = 1_000) => {
+      const at = await waitFor(what, ms, async () => {
+        const from = await places(of);
+        await pause(150);
+        const next = await places(of);
+        return next.every((px, i) => Math.abs(px - from[i]) < 1) && next;
+      });
+      for (const end = Date.now() + keep; Date.now() < end; await pause(200)) assert.ok((await places(of)).every((px, i) => Math.abs(px - at[i]) < 1), `${what}, and stays so (${js(at)} then ${js(await places(of))})`);
+      return at;
+    };
+    const near = async (of: Phone[], what: string) => {
+      const at = await places(of);
+      assert.ok(spread(at) < NEAR_PX, `${what} (${js(at.map(Math.round))})`);
+      return Math.round(spread(at));
+    };
+    const scroll = () => leePhone.tap(PILL, "the Scroll pill");
+
+    await check("start-all: Lee taps Scroll and within 1 s all three sheets move, with the band setting off", async () => {
+      await live();
+      assert.deepEqual(await places(), [0, 0, 0], "every sheet starts at its top");
+      await scroll();
+      await moving(phones, "all three sheets move");
+      for (const phone of phones) await phone.until(PILL_ON, "the pill reads On", 1_000);
+      assert.deepEqual(await leePhone.sent(), ["scrollStart"], "one start went out");
+    });
+
+    await check("stop-all: Lee taps again and within 1 s all three stand still, for 5 s", async () => {
+      await live();
+      await scroll();
+      await moving(phones, "all three sheets move");
+      await pause(1_500);
+      await scroll();
+      const at = await still(phones, "all three stand still", 5_000);
+      assert.ok(spread(at) < NEAR_PX, `near each other (${js(at)})`);
+      for (const phone of phones) assert.ok(!(await phone.has(PILL_ON)), `${phone.name}'s pill reads Off`);
+      assert.deepEqual(await leePhone.sent(), ["scrollStart", "scrollStop"]);
+      // And on again, from the place on screen.
+      await scroll();
+      await moving(phones, "all three move again");
+      assert.ok((await places()).every((px, i) => px >= at[i] - 2 && px < at[i] + 200), "from where they stopped");
+    });
+
+    await check("speed-all: at Lee's 120% the three places agree within 40 px after 10 s, and through 30 s", async () => {
+      await live();
+      await scroll();
+      await moving(phones, "all three sheets move");
+      for (let i = 0; i < 4; i += 1) await leePhone.tap(FASTER, "Scroll faster");
+      await leePhone.until(`document.querySelector(".gig-corner-percent")?.textContent === "120%"`, "120% on the corner", 1_500);
+      assert.deepEqual(await leePhone.sent(), ["scrollStart", "scrollStart", "scrollStart", "scrollStart", "scrollStart"], "each tap sent one change");
+      const from = { at: await leePhone.place(), ms: Date.now() };
+      let widest = 0;
+      let atTen = 0;
+      for (const end = Date.now() + 30_000; Date.now() < end; await pause(250)) {
+        const gap = spread(await places());
+        widest = Math.max(widest, gap);
+        if (!atTen && Date.now() - from.ms >= 10_000) atTen = Math.max(0.1, gap);
+      }
+      const pxPerSec = ((await leePhone.place()) - from.at) / ((Date.now() - from.ms) / 1000);
+      assert.ok(atTen < NEAR_PX && widest < NEAR_PX, `gap ${atTen.toFixed(1)} px at 10 s, ${widest.toFixed(1)} px at most in 30 s`);
+      assert.ok((pxPerSec * 0.2 * 10) / 1.2 > NEAR_PX * 1.5, `a phone left at 100% would show within 10 s (${pxPerSec.toFixed(0)} px/s)`);
+      return `gap ${atTen.toFixed(1)} px at 10 s, ${widest.toFixed(1)} px at most in 30 s, at ${pxPerSec.toFixed(0)} px/s`;
+    });
+
+    for (const name of ["follower-pause", "follower-sends-nothing"].filter(wanted).slice(0, 1)) {
+      let sent: string[] | null = null;
+      await check(`${name}: Mo's tap stops Mo's sheet alone, and the next one puts it back within 40 px of Lee's in 1 s`, async () => {
+        await live();
+        await scroll();
+        await moving(phones, "all three sheets move");
+        assert.ok(!(await moPhone.has(SPEED)), "a follower has no speed control while the band's scroll runs");
+        await moPhone.tap(PILL, "the Scroll pill");
+        await still([moPhone], "Mo's sheet stands still", 0);
+        await moPhone.until(`!(${PILL_ON})`, "the pill reads Off", 1_000);
+        await moving([leePhone, anaPhone], "Lee's and Ana's go on");
+        // A new speed leaves Mo's pause alone.
+        await leePhone.tap(FASTER, "Scroll faster");
+        await still([moPhone], "Mo's sheet stays put", 3_000);
+        await moPhone.tap(PILL, "the Scroll pill");
+        await pause(900);
+        await near(phones, "Mo is back at Lee's place");
+        await moving(phones, "all three sheets move");
+        await moPhone.until(PILL_ON, "the pill reads On", 1_000);
+        // And a pause ends with Lee's next start.
+        await moPhone.tap(PILL, "the Scroll pill");
+        await scroll();
+        await still(phones, "all stand still", 500, 1_500);
+        await scroll();
+        await moving(phones, "Lee's next start takes Mo's phone along");
+        sent = await moPhone.sent();
+      });
+      await check("follower-sends-nothing: across follower-pause Mo's phone sent no change", () => {
+        assert.deepEqual(sent, []);
+      });
+    }
+
+    await check("follower-alone: with the band's scroll stopped Mo's pill scrolls Mo's sheet alone, and Lee's next start takes over", async () => {
+      await live();
+      await moPhone.tap(PILL, "the Scroll pill");
+      await moving([moPhone], "Mo's sheet moves");
+      await still([leePhone, anaPhone], "Lee's and Ana's stand still", 2_500);
+      await scroll();
+      await moving(phones, "all three sheets move");
+      await near(phones, "Mo is at Lee's place");
+      assert.deepEqual(await moPhone.sent(), []);
+    });
+
+    await check("next-song: Lee taps Next while the scroll runs, and every phone opens the next song at its top and stands still", async () => {
+      await live();
+      await scroll();
+      await moving(phones, "all three sheets move");
+      await pause(2_000);
+      await leePhone.tap(FASTER, "Scroll faster");
+      await leePhone.tap(`document.querySelector('.live-nav [aria-label="Next song"]')`, "Next");
+      for (const phone of phones) await phone.until(`${TITLE} === "Harbor Bell"`, "the next song", 3_000);
+      assert.deepEqual(await still(phones, "the next song stands still", 2_000), [0, 0, 0], "at its top");
+      for (const phone of phones) assert.ok(!(await phone.has(PILL_ON)), `${phone.name}'s pill reads Off`);
+      await scroll();
+      await moving(phones, "the next song scrolls too");
+      await near(phones, "together");
+      assert.equal(await leePhone.evaluate(`document.querySelector(".gig-corner-percent")?.textContent`), "", "back at 100%");
+    });
+
+    await check("late-joiner: Ana opens the session 10 s into the scroll, lands within 40 px of Lee's place and keeps pace", async () => {
+      const gig = await live([moPhone]);
+      await scroll();
+      await moving([leePhone, moPhone], "the two sheets move");
+      await pause(10_000);
+      await anaPhone.into(gig);
+      await anaPhone.synced();
+      await anaPhone.until(PILL_ON, "the pill reads On", 2_000);
+      await pause(300);
+      const landed = await near(phones, "Ana lands at Lee's place");
+      let widest = 0;
+      for (const end = Date.now() + 5_000; Date.now() < end; await pause(250)) widest = Math.max(widest, spread(await places()));
+      assert.ok(widest < NEAR_PX, `and keeps pace (${widest} px)`);
+      return `${landed} px as she lands, ${widest.toFixed(1)} px at most after`;
+    });
+
+    await check("count-in-setting: with the setting on a count-in starts the scroll on all three, and with it off it does not", async () => {
+      await live(undefined, true);
+      await leePhone.tap(METRONOME, "the metronome");
+      await moving(phones, "all three sheets move after the count-in", 5_000);
+      await near(phones, "together");
+      await live();
+      await leePhone.tap(METRONOME, "the metronome");
+      for (const phone of phones) await phone.until(`document.querySelector(".beat-pill")`, "the click");
+      assert.deepEqual(await still(phones, "nothing scrolls", 4_000), [0, 0, 0]);
+      // The click still runs as Lee starts the scroll, so it starts on a bar line, and a stop leaves the click going.
+      await scroll();
+      await moving(phones, "all three sheets move", 3_500);
+      await scroll();
+      await still(phones, "all stand still", 1_000);
+      for (const phone of phones) assert.ok(await phone.has(`document.querySelector(".beat-pill")`), `${phone.name}'s click goes on`);
+    });
+
+    await check("no-signal-leader: the followers go on while Lee has no signal, and Lee's stop lands once on return and stays", async () => {
+      await live();
+      await scroll();
+      await moving(phones, "all three sheets move");
+      await leePhone.loseSignal();
+      await pause(2_000);
+      await moving([moPhone, anaPhone], "Mo's and Ana's go on");
+      await leePhone.tap(FASTER, "Scroll faster");
+      await scroll();
+      await still([leePhone], "Lee's own sheet stands still", 0);
+      await moving([moPhone, anaPhone], "Mo's and Ana's still go on, together");
+      await near([moPhone, anaPhone], "together");
+      await leePhone.findSignal();
+      await still(phones, "all stand still once Lee is back", 6_000, 20_000);
+      for (const phone of phones) assert.ok(!(await phone.has(PILL_ON)), `${phone.name}'s pill reads Off`);
+      assert.deepEqual((await leePhone.sent()).filter((kind) => kind === "scrollStop"), ["scrollStop"], "one stop, by its op id");
+      for (const phone of [moPhone, anaPhone]) assert.deepEqual(await phone.sent(), [], `${phone.name} sent nothing`);
+    });
+
+    await check("take-over: Lee drops, Mo, the backup, takes the lead mid-scroll, the scroll goes on from the same place, and Lee's later tap sends nothing", async () => {
+      await live();
+      await leePhone.menu();
+      await leePhone.tap(control("change-backup"), "Change backup");
+      await leePhone.tap(`document.querySelector('[data-stage-backup=${js(mo.userId)}]')`, "Mo");
+      await leePhone.evaluate(`document.querySelector("[data-stage-handle][aria-expanded=true]")?.click()`);
+      await scroll();
+      await moving(phones, "all three sheets move");
+      await leePhone.tap(FASTER, "Scroll faster");
+      await leePhone.loseSignal();
+      await waitFor("Mo is told Lee dropped", 45_000, async () => {
+        if (!(await moPhone.has(`document.querySelector("[data-stage-menu]")`))) await moPhone.menu();
+        return moPhone.has(control("take-lead"));
+      });
+      await near([moPhone, anaPhone], "Mo and Ana are together");
+      const before = { at: await moPhone.place(), ms: Date.now() };
+      await pause(1_000);
+      const pace = ((await moPhone.place()) - before.at) / (Date.now() - before.ms);
+      await moPhone.hold(control("take-lead"), "Take the lead");
+      await waitFor("Mo to lead", 5_000, async () => (await moPhone.strip()) === "leading");
+      await pause(1_000);
+      const due = before.at + pace * (Date.now() - before.ms);
+      const at = await places([moPhone, anaPhone]);
+      assert.ok(at.every((px) => Math.abs(px - due) < NEAR_PX), `the scroll went on from the same place (${js(at)}, due ${due})`);
+      await moPhone.until(`document.querySelector(".gig-corner-percent")?.textContent === "105%"`, "Lee's speed on Mo's corner", 1_500);
+      await leePhone.findSignal();
+      await leePhone.until(`document.querySelector(".gig-strip")?.dataset.strip !== "leading"`, "Lee to hear who leads", 20_000);
+      await leePhone.synced();
+      const sent = await leePhone.sent();
+      await leePhone.tap(PILL, "the Scroll pill");
+      await still([leePhone], "Lee's sheet alone stands still", 500);
+      await moving([moPhone, anaPhone], "Mo's and Ana's go on");
+      assert.deepEqual(await leePhone.sent(), sent, "Lee's tap sent nothing");
+      await moPhone.tap(PILL, "Mo's Scroll pill");
+      await still(phones, "Mo's stop stops everyone", 2_000);
+      assert.deepEqual((await moPhone.sent()).slice(-2), ["takeOver", "scrollStop"]);
+    });
+
+    await check("solo-unchanged: solo Live and a plain song scroll on this phone alone, at its own speed, and send nothing", async () => {
+      await live();
+      for (const [hash, scope] of [[`#/live/band/${bandId}/${setlistId}/0`, ".live-nav"], [`#/band/${bandId}/song/${songIds[0]}`, ".app"]]) {
+        const pill = `[...document.querySelectorAll('${scope} button')].find((b) => /^Scroll(: (On|Off))?$/.test(b.textContent.trim()) && ${SHOWN}(b))`;
+        await anaPhone.go(hash);
+        await anaPhone.until(`${TITLE} === "Porch Light Waltz" && ${pill}`, `the Scroll pill at ${hash}`);
+        await anaPhone.tap(pill, "the Scroll pill");
+        await moving([anaPhone], `the sheet moves at ${hash}`, 4_000);
+        await anaPhone.tap(pill, "the Scroll pill");
+        await still([anaPhone], "it stops", 500);
+      }
+      await still([leePhone, moPhone], "the session's sheets stand still", 500);
+      assert.deepEqual(await anaPhone.sent(), []);
+    });
+
+    await check("widths: at six widths in day and stage the leader has the pill and the speed steps, a follower the pill alone, and nothing is cut or covered", async () => {
+      await live([moPhone]);
+      await scroll();
+      const wrong: string[] = [];
+      for (const [phone, role] of [[leePhone, "leader"], [moPhone, "follower"]] as const) {
+        for (const theme of THEMES) {
+          await phone.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+          for (const px of WIDTHS) {
+            await phone.size(px);
+            await pause(350);
+            await phone.until(PILL_ON, "the pill reads On", 1_000);
+            const bad = await phone.evaluate<string[]>(`(() => {
+              const bad = [];
+              const controls = [${PILL}, ...document.querySelectorAll('.gig-corners button'), ...document.querySelectorAll('.live-nav > button')].filter(${SHOWN});
+              for (const el of controls) {
+                const box = el.getBoundingClientRect();
+                const name = el.getAttribute("aria-label") ?? el.textContent.trim();
+                if (box.left < 0 || box.right > innerWidth || box.bottom > innerHeight) bad.push(name + " is off the screen");
+                if (box.width < 44 || box.height < 44) bad.push(name + " is " + box.width + " by " + box.height + " px");
+                if (!el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))) bad.push(name + " is covered");
+              }
+              if (document.documentElement.scrollWidth > innerWidth) bad.push("the page is wider than the screen");
+              if (!!${SPEED} !== ${role === "leader"}) bad.push(${role === "leader"} ? "no speed steps" : "speed steps");
+              return bad;
+            })()`);
+            if (bad.length) wrong.push(`the ${role} at ${px} px in ${theme}: ${bad.join("; ")}`);
+            if (SHOTS && (px === 390 || px === 1280)) {
+              const { data } = await phone.site.send("Page.captureScreenshot", { format: "png" });
+              writeFileSync(join(SHOTS, `${role}-${px}-${theme}.png`), Buffer.from(data, "base64"));
+            }
+          }
+        }
+        await phone.size(390);
+      }
+      assert.deepEqual(wrong, []);
+    });
+
+    await check("start-all: no page errors", async () => {
+      for (const phone of phones) assert.deepEqual(await phone.evaluate<string[]>("window.__errors"), [], `${phone.name}'s phone`);
+    });
+  } catch (error) {
+    failed += 1;
+    console.log(`FAIL setup: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+  } finally {
+    await Promise.all(sites.map((site) => site.close()));
+    await worker.dispose();
+  }
+}
+
+if (failed) {
+  console.error(`${failed} check(s) failed`);
+  process.exit(1);
+}

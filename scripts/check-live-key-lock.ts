@@ -747,14 +747,23 @@ if (LIVE.some(wanted)) {
       await moPhone.tap(`document.querySelector('[data-live-exit] [data-exit="go"]:not([disabled])')`, "Leave in the question");
       await moPhone.until(`!document.querySelector(".live-nav")`, "off the stage");
       await moPhone.go(`#/band/${bandId}/song/${songIds[0]}`);
-      await waitFor("Mo's own key", 10_000, async () => {
+      // The song comes from the band read, which the app gives 15 s before it says the song isn't here. The case is about the
+      // key, so it waits longer than that and says how long the page took.
+      const from = Date.now();
+      await waitFor("Mo's own key", 25_000, async () => {
         const { song, sheet } = await moPhone.seen();
         return song === PORCH.title && sheet === "F major";
+      }).catch(async (error: Error) => {
+        const page = await moPhone.evaluate<string>(`document.querySelector(".missing")?.textContent ?? "no words"`);
+        const reads = await moPhone.evaluate<string>(`JSON.stringify({ now: Math.round(performance.now()), reads: performance.getEntriesByType("resource").filter((r) => /bands\\/(library|open)$/.test(r.name)).map((r) => [r.name.split("/").pop(), Math.round(r.startTime), Math.round(r.duration), r.responseStatus]) })`);
+        throw new Error(`${error.message}; the page says "${page}", band reads [name, start, ms, status] ${reads}`);
       });
+      const took = Date.now() - from;
       await allShow(PORCH.title, 4, 1_000, [leePhone, anaPhone]);
       await moPhone.into(session);
       await moPhone.synced();
       await allShow(PORCH.title, 4, 5_000);
+      return `Mo's page took ${took} ms`;
     });
 
     await check("take-over: Lee drops, Mo, the backup, takes the lead, the keys stay, and Mo's change reaches all three", async () => {

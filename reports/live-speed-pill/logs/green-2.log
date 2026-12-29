@@ -1,0 +1,19 @@
+
+> lead-sheets@0.1.0 check:live-speed-pill
+> tsc -p worker && node --experimental-strip-types scripts/check-live-speed-pill.ts
+
+ok   unit
+ok   corner-markup
+ok   chip-size
+ok   opens
+ok   closes-itself
+ok   steps-work
+ok   chip-shows-change
+ok   keyboard
+ok   lyrics-clear
+ok   take
+ok   reduced-motion
+ok   widths
+ok   editor-note
+ok   corner-pair-same
+live-speed-pill: all checks passed

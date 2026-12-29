@@ -1,0 +1,148 @@
+
+> lead-sheets@0.1.0 check:stage
+> node --experimental-strip-types scripts/check-stage.ts
+
+ok   the tap sent one goTo to song 2 (sent [{"kind":"goTo","key":"s_brown","opId":"terry-my82iqen-2","epoch":0}])
+ok   the move lands on the next bar line at least the lead ahead (lands 3856.400146484375 ms after the tap)
+ok   the chip names the beat it lands on: "On 1 ▸" (saw "On 1 ▸")
+ok   before the landing the leader's chart is still song 1 ("1 of 3 · E major · ~60 bpm")
+ok   Sam's phone flips to song 2 at the landing, not before
+ok   Sam's phone holds the same landing time
+ok   after the landing the leader's chart is song 2 ("2 of 3 · G major · ~60 bpm")
+ok   once the move has landed and nothing is left to say, the bar has no note row
+ok   a tap on Next moves the band and the chip names the beat it lands on
+ok   the first Next is still on its way when the second tap lands
+ok   the two taps sent goTo song 2 then song 3 (sent ["s_brown","s_reason"])
+ok   nothing is refused (row "NowUndo")
+ok   with a move to the last song on its way, Next is disabled
+ok   the leader's chart lands on song 3 ("3 of 3 · F# major · ~60 bpm")
+ok   Sam's phone lands on song 3 ("s_reason")
+ok   Next, Next inside one bar steps from the move already on its way: the band goes two songs on
+ok   Prev is enabled with a move to song 3 on its way
+ok   the Next is still on its way when Prev lands
+ok   Prev sent goTo song 2, the song the band is on, not song 1 (sent ["s_brown","s_reason","s_brown"])
+ok   the leader's chart stays on song 2 ("2 of 3 · G major · ~60 bpm")
+ok   Sam's phone stays on song 2 ("s_brown")
+ok   Next, Prev inside one bar on song 2 takes back the move: the band stays on song 2
+ok   the refused Next says "You're not leading now" (row "You're not leading now")
+ok   and nothing went to the band
+ok   a Prev or Next the gig refuses says why on the bar's note row
+ok   the stage bar shows Previous song
+ok   the stage bar shows Next song
+ok   the stage bar shows Scroll: Off
+ok   the stage bar shows undo
+ok   all 4 stage bar targets are at least 56 px tall (too small: [])
+ok   the stage bar sits in the bottom half of the 844 px screen ({"x":0,"y":699,"width":390,"height":145})
+ok   every stage bar target is at least 56 px tall
+ok   at 360 px, with nothing pending, Prev and Next are whole (cut: [], labels ["Prev","Next"])
+ok   at 360 px the pending move shows its chip and Undo
+ok   at 360 px, with Next pending, Prev and Next are whole (cut: [])
+ok   at 390 px, with nothing pending, Prev and Next are whole (cut: [], labels ["Prev","Next"])
+ok   at 390 px the pending move shows its chip and Undo
+ok   at 390 px, with Next pending, Prev and Next are whole (cut: [])
+ok   Prev and Next show their whole label at 360 and 390 wide, with nothing pending and with a move pending
+ok   at 360 px the pending move shows its chip and Undo on the note row
+ok   at 360 px the note row sits above Prev, Scroll and Next (row bottom 700, buttons top 708)
+ok   at 360 px Prev, Scroll and Next stay in order on one line, sharing a row top ([["Prev",12,708],["Scroll: Off",123,708],["Next",245,708]])
+ok   at 360 px the note row spans the bar's content width (row 336, bar less padding 336)
+ok   at 390 px the pending move shows its chip and Undo on the note row
+ok   at 390 px the note row sits above Prev, Scroll and Next (row bottom 764, buttons top 772)
+ok   at 390 px Prev, Scroll and Next stay in order on one line, sharing a row top ([["Prev",12,772],["Scroll: Off",138,772],["Next",260,772]])
+ok   at 390 px the note row spans the bar's content width (row 366, bar less padding 366)
+ok   at 768 px the pending move shows its chip and Undo on the note row
+ok   at 768 px the note row sits above Prev, Scroll and Next (row bottom 944, buttons top 952)
+ok   at 768 px Prev, Scroll and Next stay in order on one line, sharing a row top ([["Prev",12,952],["Scroll: Off",327,952],["Next",449,952]])
+ok   at 768 px the note row spans the bar's content width (row 744, bar less padding 744)
+ok   at 1024 px the pending move shows its chip and Undo on the note row
+ok   at 1024 px the note row sits above Prev, Scroll and Next (row bottom 1286, buttons top 1294)
+ok   at 1024 px Prev, Scroll and Next stay in order on one line, sharing a row top ([["Prev",12,1294],["Scroll: Off",455,1294],["Next",577,1294]])
+ok   at 1024 px the note row spans the bar's content width (row 1000, bar less padding 1000)
+ok   at 1280 px the pending move shows its chip and Undo on the note row
+ok   at 1280 px the note row sits above Prev, Scroll and Next (row bottom 720, buttons top 728)
+ok   at 1280 px Prev, Scroll and Next stay in order on one line, sharing a row top ([["Prev",12,728],["Scroll: Off",583,728],["Next",705,728]])
+ok   at 1280 px the note row spans the bar's content width (row 1256, bar less padding 1256)
+ok   at 1440 px the pending move shows its chip and Undo on the note row
+ok   at 1440 px the note row sits above Prev, Scroll and Next (row bottom 820, buttons top 828)
+ok   at 1440 px Prev, Scroll and Next stay in order on one line, sharing a row top ([["Prev",12,828],["Scroll: Off",663,828],["Next",785,828]])
+ok   at 1440 px the note row spans the bar's content width (row 1416, bar less padding 1416)
+ok   with the chip and Undo showing, the note row spans the bar above Prev · Scroll · Next at phone, tablet and computer widths
+ok   Undo shows after the tap
+ok   Undo sent an undo op for the goTo (sent ["countIn","goTo","undo"])
+ok   the undo was sent before the landing
+ok   Sam's phone never flips: still song 1 after the landing time
+ok   Sam's phone holds no step to song 2
+ok   the leader's chart never flips ("1 of 3 · E major · ~60 bpm")
+ok   Undo is gone once the move is undone
+ok   Undo within 5 s before the landing cancels and no phone flips
+ok   with no click the move lands after the lead, and Undo is gone after it lands
+ok   5 s on, no Undo is offered
+ok   Undo shows for at most 5 s and is gone once the move has landed
+ok   no section op before Next lands turns song 2 (0 wrong)
+ok   a section op held in the last beat before Next lands never turns song 2 (reducer sweep)
+ok   stage-bar.tsx exports stageMenu(state, me, heard)
+ok   leader: Hand off and Change backup; admin: Change backup and Take the lead any time; backup: Take the lead once the leader dropped; member, guest, removed: none (all 19 rows)
+ok   the leading phone's slim bar has no ••• (Terry t849u)
+ok   the admin who isn't leading gets no stage bar
+ok   the admin's ••• has Change backup and Take the lead (["change-backup","take-lead","cancel"])
+ok   a member's ••• has Close only, with Leave on the top bar, and no stage bar (["cancel"])
+ok   the backup's ••• has no Take the lead while the leader is answering (["cancel"])
+ok   Hand off, Change backup and Take the lead appear only for the roles PLAN section 6 allows
+ok   the list offers the bandmates and No backup, not the leader
+ok   tapping Sam sends one setBackup to Sam (sent [{"kind":"setBackup","userId":"sam","opId":"ann-my82kaws-1","epoch":0}])
+ok   the list closes
+ok   Sam's phone holds Sam as the backup ("sam")
+ok   the menu names the new backup ("Change backup · Sam")
+ok   tapping the backup already picked sends nothing and closes the list (sent [{"kind":"setBackup","userId":"sam","opId":"ann-my82kaws-1","epoch":0}])
+ok   Escape closes the ••• menu
+ok   and sends nothing
+ok   the admin's Change backup sends the backup they tap and closes, and Escape closes the ••• menu
+ok   a tap on Take the lead sends nothing (sent [])
+ok   and the menu stays open
+ok   a hold sends one takeOver (sent [{"kind":"takeOver","opId":"ann-my82kcrl-1","epoch":0}])
+ok   the menu closes
+ok   the gig names Ann the leader
+ok   Ann's phone now has the stage bar
+ok   the admin's Take the lead in ••• takes the lead only on a hold and closes the menu
+ok   a refused wake lock says "Your screen may sleep"
+ok   at the phone's normal frame rate there is no Low Power Mode note
+ok   one slow 45 ms frame does not nag
+ok   three long stalls over the 50 ms cap do not nag either
+ok   a run of 30 ms frames says "Turn off Low Power Mode for tight timing"
+ok   the note is on the bar's one-line row ("Turn off Low Power Mode for tight timing")
+ok   back at the normal frame rate the note goes away
+ok   and the row goes with it
+ok   a held wake lock says nothing
+ok   a refused wake lock says 'Your screen may sleep' and a frame interval over 20 ms says 'Turn off Low Power Mode for tight timing'
+ok   Prev and Next are there and disabled ([{"disabled":true,"text":"Prev"},{"disabled":true,"text":"Next"}])
+ok   a click on the disabled Next sends nothing
+ok   a gig with one song disables Prev and Next
+ok   with the click stopped the move lands one lead (150 ms) after the tap (150 ms)
+ok   the chip says "Now" (saw ["Now",null])
+ok   no grid shows the chip as 'Now'
+ok   with nothing to say the bar has no note row
+ok   the stage bar says "Your phone isn't reaching anyone" (saw "Your phone isn't reaching anyone")
+ok   on the bar's one-line row
+ok   the leader's own chart moves to song 2 ("2 of 3 · G major · ~60 bpm")
+ok   Sam's phone, out of reach, stays on song 1
+ok   nothing was sent while out of reach
+ok   back in reach, Sam's phone shows song 3 ({"key":"s_reason","index":2})
+ok   the band got the latest state once, no duplicate ([2])
+ok   the note goes once the room is back
+ok   a leader who lost every route sees 'Your phone isn't reaching anyone', and the controls still move the leader's own chart
+ok   while out, Sam's phone does not have the move
+ok   back, Sam's phone is on song 2 (1 of 1)
+ok   a follower phone that drops out and comes back shows the band's song
+ok   before joining, no stage bar
+ok   leading the live gig, the stage bar is up
+ok   it is the StageBar: Prev, Scroll: Off and Next, each 64 px ({"nav":true,"buttons":[{"label":"Previous song","text":"Prev","height":64},{"label":null,"text":"Scroll: Off","height":64},{"label":"Next song","text":"Next","height":64}]})
+ok   once the gig has ended, no stage bar
+ok   the gig stage bar shows only while this phone leads a live gig, and it is the slim Prev · Scroll · Next bar
+ok   signed out, #/live/1/0's bar has the base markup
+ok   and the base sizes ([64,64,64], bar 83 px past its count line, count {"fontSize":"12px","lineHeight":"normal"})
+ok   and the same sizes in serif, as another phone's font would give ([64,64,64], bar 83 px past its count line, count {"fontSize":"12px","lineHeight":"normal"})
+ok   and the same sizes in monospace, as another phone's font would give ([64,64,64], bar 83 px past its count line, count {"fontSize":"12px","lineHeight":"normal"})
+ok   with no gig there is no stage bar
+ok   while this phone leads a gig, #/live/1/0 still has the base bar
+ok   and no stage bar
+ok   the existing Live buttons are unchanged outside a gig
+check:stage passed

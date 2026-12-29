@@ -1,0 +1,10 @@
+CHECK=check:back-sweep
+CLASS=feature
+WHY=A friend's setlist and Band settings now have their own addresses, so phone Back, the menu and Escape leave them and their Back buttons are gone.
+  logs = C:/Users/order/cooks/runs/My-Lead-Sheet_band-back-sweep-finish_20261229-114343/tool-logs
+  BEFORE (base b505953a): both unit cases red, recorded in REPORT.md by the first run. The live cases were not run on the base.
+  AFTER: exit=0, 11 ok, three times (20261229-115514-2960-sweep-fix3.log, 20261229-115921-1317-final-sweep2.log, 20261229-120003-1362-final-sweep3.log).
+  MUTATION: 4 of 4 mutants red. Table and logs in FINISH.md.
+  RE-PINNED: check:shared-setlists S8, ["Live", "Back"] to ["Live"].
+  REPIN-NEEDED: src/gig-plan.tsx:443 still shows Back and is outside the sweep's page list.
+  PAPERWORK: EC-284 in reports/band-back-sweep/EDGE-CASES-row.md.

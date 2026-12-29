@@ -209,7 +209,10 @@ try {
 
   await app.signUp("Sam Rivera");
   await app.library();
+  // The running app keeps its library in memory, so it reads the kept setlist on the next load.
   await seedFriendSetlist(site);
+  await site.send("Page.reload");
+  await app.library();
 
   const appCall = (path: string, body: object) =>
     site.evaluate<{ status: number; body: any }>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
@@ -226,8 +229,8 @@ try {
   const settingsHref = `#/band/${ownBandId}/settings`;
   const membersHref = `#/band/${ownBandId}?s=members`;
   const openSetlistHref = `#/band/${ownBandId}?s=setlists&set=${encodeURIComponent(ownSet.setlistId)}`;
-  const gigId = `gig_${Buffer.from(crypto.getRandomValues(new Uint8Array(12))).toString("base64url")}`;
-  const samId = (await appCall("/api/me", {})).body.account.userId as string;
+  const gigId = `gig_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
+  const samId = await site.evaluate<string>(`fetch("/api/me").then((r) => r.json()).then((me) => me.account.userId)`);
   const gigDate = new Date(Date.now() + 86400_000 * 3).toISOString().slice(0, 10);
   const planned = await appCall("/api/bands/gig/plan", { bandId: ownBandId, setlistId: ownSet.setlistId, gigId, name: "Friday Gig", date: gigDate, lineup: [samId], leader: samId });
   assert.equal(planned.status, 200, "Sam plans a gig");
@@ -300,15 +303,54 @@ try {
     }
   });
 
+  await check("escape-owner: a tapped friend row gets focus back, and Escape over an open menu closes only the menu (EC-77, EC-153)", async () => {
+    const row = `document.querySelector('.shared-setlist-row[data-key="friend/${FRIEND_SETLIST_ID}"]')`;
+    for (const way of ["phone-back", "escape"] as const) {
+      await go("#/setlists", `!!${row}`, "the friend's row in Setlists");
+      await site.evaluate(`${row}.click()`);
+      await app.until(`location.hash === ${js(FRIEND_HREF)} && !!document.querySelector(".shared-setlist-open .band-setlist-view")`, "the friend's setlist from its row");
+      if (way === "phone-back") await site.evaluate("history.back()");
+      else await pressEscape(site);
+      await app.until(`location.hash === "#/setlists" && document.activeElement === ${row}`, `focus back on the row after ${way}`);
+    }
+
+    const menuOpen = `document.querySelector(".nav-menu-btn")?.getAttribute("aria-expanded") === "true"`;
+    for (const [target, ready] of [
+      [FRIEND_HREF, `!!document.querySelector(".shared-setlist-open .band-setlist-view")`],
+      [settingsHref, `document.querySelector(".band-page")?.dataset.view === "settings"`],
+      [membersHref, bandSectionSelected(ownBandId, "Members")],
+    ]) {
+      await go(target, ready, target);
+      await site.evaluate(`document.querySelector(".nav-menu-btn").click()`);
+      await app.until(menuOpen, `the menu open over ${target}`);
+      await pressEscape(site);
+      await app.until(`!(${menuOpen})`, `Escape closes the menu over ${target}`);
+      assert.equal(await hash(), target, "Escape over the menu stays on the page");
+    }
+
+    const otherMembers = `#/band/${otherBandId}?s=members`;
+    await go(otherMembers, `!!document.querySelector(".band-member-more")`, "a member's ⋮");
+    await site.evaluate(`document.querySelector(".band-member-more").click()`);
+    await app.until(`!!document.querySelector(".hold-menu")`, "the member's menu");
+    await pressEscape(site);
+    await app.until(`!document.querySelector(".hold-menu")`, "Escape closes the member's menu");
+    assert.equal(await hash(), otherMembers, "Escape over a member's menu stays on Members");
+  });
+
   await check("plan-gig: no Back on a healthy screen (Setlist step and form), and phone Back leaves it", async () => {
+    const planAGig = async () => {
+      const bandPage = `document.querySelector(${js(`.band-page[data-band="${ownBandId}"]`)})`;
+      await app.until(`[...(${bandPage}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Plan a gig" && !b.disabled)`, "the Plan a gig button");
+      await app.click("Plan a gig", bandPage);
+    };
     await go(`#/band/${ownBandId}?s=gigs`, bandSectionSelected(ownBandId, "Gigs"), "Gigs");
-    await app.click("Plan a gig", `document.querySelector(${js(`.band-page[data-band="${ownBandId}"]`)})`);
+    await planAGig();
     await app.until(`location.hash.includes("/plan/") && !!document.querySelector(".plan-gig .gig-setlist-pick")`, "Plan a gig Setlist step");
     assert.deepEqual(await site.evaluate<string[]>(FIND_PLAN_BACK), [], "no Back on healthy Setlist step");
     await site.evaluate("history.back()");
     await app.until(`!location.hash.includes("/plan/")`, "phone Back leaves Plan a gig Setlist step");
 
-    await app.click("Plan a gig", `document.querySelector(${js(`.band-page[data-band="${ownBandId}"]`)})`);
+    await planAGig();
     await app.until(`!!document.querySelector(".plan-gig .gig-setlist-pick [data-group=band] button")`, "Plan a gig Setlist rows");
     await site.evaluate(`document.querySelector(".plan-gig .gig-setlist-pick [data-group=band] button").click()`);
     await app.until(`!!document.querySelector(".plan-gig form")`, "Plan a gig form");
@@ -352,9 +394,15 @@ try {
 
   await check("sheets-keep-steps: Setlist builder, Import and sign-in keep their step-back buttons inside [role=dialog]", async () => {
     // Setlist builder Back button inside dialog
-    await go("#/setlists", `!!document.querySelector(".setlists-new-btn")`, "Setlists");
-    await app.click("+ New setlist");
-    await app.until(`!!document.querySelector('[role="dialog"] .setlist-builder-back[aria-label="Back"]')`, "setlist builder Back button inside dialog");
+    const nameBtn = `[...document.querySelectorAll(".setlists-mine section.setlist")].find((el) => el.getAttribute("aria-label") === "Dana Set")?.querySelector(".setlist-name-btn")`;
+    await go("#/setlists", `!!${nameBtn}`, "Dana Set in Mine");
+    await site.evaluate(`${nameBtn}.click()`);
+    await app.until(`!!document.querySelector('[role="dialog"].setlist-builder')`, "the setlist builder");
+    await app.click("+ Add songs", `document.querySelector(".setlist-builder")`);
+    const stepBack = `document.querySelector('[role="dialog"] .setlist-builder-back[aria-label="Back"]')`;
+    await app.until(`!!${stepBack}`, "setlist builder Back button inside dialog");
+    await site.evaluate(`${stepBack}.click()`);
+    await app.until(`!!document.querySelector('[role="dialog"].setlist-builder') && !${stepBack}`, "the builder's Back steps to its songs and keeps the sheet open");
     await site.evaluate(`document.querySelector('[role="dialog"] [aria-label="Close"]')?.click()`);
     await app.until(`!document.querySelector(".setlist-builder")`, "setlist builder closed");
 

@@ -141,7 +141,7 @@ const matches = (texts: string[], query: string) => {
 /** The section of rows, or the one setlist `open`. */
 export function SharedSetlistsArea({ userId, rows, friends, songs, ready, judged, offline, query, mark, open, onOpen, onClose, onSaved, onChanged }: SharedAreaProps) {
   if (open?.kind === "band") return h(BandOpen, { key: sharedKey(open.row), row: open.row, userId, onClose, onSaved, onChanged });
-  if (open) return h(FriendOpen, { setlist: open.setlist, songs, onBack: onClose });
+  if (open) return h(FriendOpen, { setlist: open.setlist, songs });
   return h(SharedSetlists, { userId, rows, friends, ready, judged, offline, query, mark, onOpen });
 }
 
@@ -294,11 +294,7 @@ function SharedRow({ item, userId, first, toMarked, onOpen }: { item: SharedItem
 }
 
 /** A friend's setlist: read-only, with Live. An older copy under Mine can change; a saved link is read-only there too. */
-function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[]; onBack: () => void }) {
-  useEscape(() => {
-    if (document.querySelector('.nav-menu-btn[aria-expanded="true"], [aria-expanded="true"][aria-haspopup="menu"], [role="dialog"], [role="alertdialog"], .hold-menu')) return;
-    onBack();
-  });
+function FriendOpen({ setlist, songs }: { setlist: Setlist; songs: Song[] }) {
   const count = setlist.songRefs.length;
   return h(
     "div",

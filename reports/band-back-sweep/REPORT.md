@@ -1,3 +1,5 @@
+> **Superseded in part, Dec 29 2026.** The finish pass ran everything marked UNPROVEN below, edited the source to meet the size cap and re-pinned `check:shared-setlists`. Current results are in [FINISH.md](FINISH.md). `REPIN-NEEDED src/gig-plan.tsx:443` still stands.
+
 # HANDOFF
 GOAL: No page shows a Back button. A friend's setlist and Band settings get their own addresses, so the phone's Back, the menu button and Escape each leave them. Plan a gig loses its Back on a healthy screen. Step-back buttons inside popup sheets stay.
 DECIDED: Cook 14 of 14, wave 5. Antigravity, gemini-helium-high. after=band-setlist-manage, band-song-owner-edit. Build Dec 26 PLAN 4.3 and 5.8 as written. "Everywhere" means every page. Brian and Terry locked this on Dec 28, so the cook is no longer optional. Merge waits for the operator's review.

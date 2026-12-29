@@ -104,7 +104,7 @@ const EDIT_WORDS = {
   "not-kept": "This phone couldn't keep a copy of your changes. Save before you leave this page.",
   changed: "This song changed since you opened it here: it was saved in another tab or window. Replace with mine puts your version in its place. Cancel keeps the saved one and drops yours.",
   kept: "You have changes to this song that you haven't saved.",
-  bandChanged: "Someone in the band changed it first. The latest is below, and your text is still here. Replace with mine puts your version in its place. Cancel keeps the latest and drops yours.",
+  bandChanged: "Someone in the band changed it first. The latest is above, and your text is still here. Replace with mine puts your version in its place. Cancel keeps the latest and drops yours.",
   typedOn: "Saved. What you typed since isn't saved yet.",
   originalChart: "You are editing the Original. Your version keeps its own words and chords.",
 };

@@ -265,7 +265,7 @@ export function App() {
           {activeSong ? <TextSizeButtons {...text.steps} /> : null}
           {gigRoute ? gigRoute.index !== null && <LiveExit ended={live.strip?.key === "ended"} /> : activeSong ? (
             <OverflowMenu label="More" size="shell" open={menu === "shell"} onToggle={() => toggleMenu("shell")} onClose={closeMenu}
-              onSongData={notOwn && !songVersion.keeps ? undefined : () => setEditing("timing")} {...(!notOwn && (route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>
+              onSongData={notOwn && !songVersion.keeps ? undefined : () => setEditing("timing")} {...(play.edit ? { onEdit: () => setEditing("chart") } : !notOwn && (route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>
               {notOwn ? null : sendSong.item(activeSong, closeMenu)}
             </OverflowMenu>
           ) : null}
@@ -328,7 +328,7 @@ export function App() {
         />
       ) : null}
 
-      <SongEditors editing={editing} song={activeSong} songs={later.storedSongs} userId={account?.userId ?? null} owner={owner} files={dropped} onSongData={saveData} onTempo={retempo} onClose={() => setEditing(null)} />
+      <SongEditors editing={editing} song={activeSong} songs={later.storedSongs} userId={account?.userId ?? null} owner={owner} files={dropped} band={play.edit} onSongData={saveData} onTempo={retempo} onSignedOut={endSession} onSignIn={() => setAccountOpen(true)} onClose={() => setEditing(null)} />
 
       {sheet}
 

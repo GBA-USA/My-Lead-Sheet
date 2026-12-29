@@ -788,6 +788,10 @@ if (LIVE.some(wanted)) {
       const gig = await planned("Friday");
       const pack = await mo.post("/api/bands/gig/pack", gig);
       assert.deepEqual(pack.keys, keys, "the pack carries the keys");
+      // The strip of the gig just ended stays until the player closes it, and holds back the next gig's Start.
+      const close = `document.querySelector('.gig-strip[data-strip="ended"] [aria-label="Close"]')`;
+      if ((await leePhone.strip()) === "ended") await leePhone.tap(close, "Close on the ended gig");
+      await leePhone.until(`!${close}`, "the ended gig's strip gone");
       await leePhone.go(`#/gig/${bandId}/${gig.gigId}`);
       await leePhone.tap(`(${leePhone.button("Get ready")} ?? document.querySelector(".gig-count"))`, "Get ready, or the set already here", 15_000);
       const start = leePhone.button("Hold to start the gig", `document.querySelector(".gig-strip")`);

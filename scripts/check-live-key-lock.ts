@@ -395,7 +395,11 @@ const ok = (reply: Reply, what: string) => {
 /** Every painted frame's song, key in the title and first chord, as the player sees them, while they change. */
 const FRAMES = `(() => {
   window.__frames = [];
-  const look = () => {
+  window.__stall = 0;
+  let last = 0;
+  const look = (t) => {
+    window.__stall = Math.max(window.__stall, t - last);
+    last = t;
     const seen = window.__shown?.();
     if (seen?.song && JSON.stringify(window.__frames.at(-1)) !== JSON.stringify(seen)) window.__frames.push(seen);
     requestAnimationFrame(look);
@@ -582,13 +586,20 @@ if (LIVE.some(wanted)) {
         if (js(seen) !== js(due(phone, song, semitones))) throw new Error(`it shows ${js(seen)}, due ${js(due(phone, song, semitones))}`);
         return true;
       })));
-    /** One hold on the leader's step. The time counts from the half second the hold takes. */
+    /**
+     * One hold on the leader's step. The time counts from the half second the hold takes. A miss says whether the change
+     * came late or never, and the longest this phone went without a frame, since the hold is timed by frames.
+     */
     const step = async (phone: Phone, way: "key-up" | "key-down", song: string, to: number, of: Phone[] = phones) => {
       await phone.openDrawer();
+      await phone.evaluate("void (window.__stall = 0)");
       await phone.press(control(way), "pointerdown");
       await pause(500);
       const from = Date.now();
-      await allShow(song, to, 1_000, of);
+      await allShow(song, to, 1_000, of).catch(async (error: Error) => {
+        const late = await allShow(song, to, 5_000, of).then(() => `all in the new key ${Date.now() - from} ms after the hold`, () => "never in the new key");
+        throw new Error(`${error.message}; ${late}, and ${phone.name}'s page went ${Math.round(await phone.evaluate<number>("window.__stall"))} ms without a frame`);
+      });
       const took = Date.now() - from;
       await phone.press(control(way), "pointerup");
       return took;

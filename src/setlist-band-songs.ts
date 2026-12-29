@@ -60,6 +60,18 @@ export function useMemberSong(song: Song | undefined, owner: Owner, gig: boolean
   }, [song, owner, gig, stored, songData]);
 }
 
+const numbered: SongRef[] = [];
+
+/**
+ * The id the metronome tells songs apart by, so each opens fresh. Every band song's own id is 0, so each gets a number
+ * below it. A gig's songs stay 0: the band's click runs on from one to the next.
+ */
+export function metronomeId(song: Song, gig: boolean): number {
+  if (gig || song.id !== 0) return song.id;
+  if (!numbered.includes(song.ref)) numbered.push(song.ref);
+  return -1 - numbered.indexOf(song.ref);
+}
+
 /** Where a band song's row in an own setlist opens: the band song, never `#/song/0`. */
 export const heldSongHref = (ref: SongRef) => bandSongHref(ref.slice(0, ref.indexOf("/")), ref.slice(ref.indexOf("/") + 1));
 

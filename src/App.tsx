@@ -36,7 +36,7 @@ import type { Account } from "./sign-in-methods";
 import { FOLDS, SongChromeRoom, SongChromeSlot, useSongChrome } from "./song-chrome";
 import { SongEditors, type SongEdit } from "./song-editor-loader";
 import { useSongPage } from "./song-page";
-import { GigStageBar, stageSetOf, useGigTitle } from "./stage-bar"; import { notOwnSong, useHeldBandSongs, useMemberSong } from "./setlist-band-songs";
+import { GigStageBar, stageSetOf, useGigTitle } from "./stage-bar"; import { metronomeId, notOwnSong, useHeldBandSongs, useMemberSong } from "./setlist-band-songs";
 import { SongScales, useSongTextSize } from "./song-text-size";
 import { loadLibrary, loadPersonal, loadSongData, localRef, madeHere, savePersonal, songByRef, withSongData } from "./storage";
 import { TakeBar, useFollowTempo, VersionExit } from "./teach";
@@ -173,7 +173,7 @@ export function App() {
   };
   const { songVersion, draft, shownSong, shownLibrary, followed, setFollowed, teach, finishTake, discardTake, stopTake, retempo, setSongBpm, saveData } = useSongPage(activeSong ?? null, owner, personal, liveRoute, under, onStage, library, later);
   const Controls = songVersion.sharedKey ? SharedKeyControls : SongControls;
-  const metronome = useMetronome(activeSong?.id ?? null, activeSong ? activeSong.tempo : null, {
+  const metronome = useMetronome(activeSong ? metronomeId(activeSong, onStage) : null, activeSong ? activeSong.tempo : null, {
     bpm: followed ?? draft?.bpm ?? null,
     setBpm: (bpm) => { setFollowed(null); songVersion.set({ bpm }); },
   });
@@ -264,7 +264,8 @@ export function App() {
             song={activeSong ? (gigTitle?.title ?? APP_NAME) : null} />
           {activeSong ? <TextSizeButtons {...text.steps} /> : null}
           {gigRoute ? gigRoute.index !== null && <LiveExit ended={live.strip?.key === "ended"} /> : activeSong ? (
-            <OverflowMenu label="More" size="shell" open={menu === "shell"} onToggle={() => toggleMenu("shell")} onClose={closeMenu} onSongData={notOwn && !songVersion.keeps ? undefined : () => setEditing("timing")} {...(!notOwn && (route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>
+            <OverflowMenu label="More" size="shell" open={menu === "shell"} onToggle={() => toggleMenu("shell")} onClose={closeMenu}
+              onSongData={notOwn && !songVersion.keeps ? undefined : () => setEditing("timing")} {...(!notOwn && (route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>
               {notOwn ? null : sendSong.item(activeSong, closeMenu)}
             </OverflowMenu>
           ) : null}

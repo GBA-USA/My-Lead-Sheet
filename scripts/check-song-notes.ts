@@ -433,7 +433,8 @@ try {
 
     await check("the strip is absent for a song the library no longer has", async () => {
       await site.evaluate(`location.hash = ${js(`#/band/${bandId}/song/${goneSong}`)}`);
-      await app.until(`document.body.textContent.includes("That song isn't on this phone.")`, "the missing song words", 15000);
+      // Re-pin (band-song-open): the phone asks the server, so it says the band no longer has the song.
+      await app.until(`/That song isn't in .+ any more\\./.test(document.querySelector(".missing")?.textContent ?? "")`, "the missing song words", 15000);
       await settle(1500);
       assert.equal(await site.evaluate<boolean>(`!!${strip}`), false, "no strip");
       assert.equal(await site.evaluate<boolean>(`!!document.querySelector("#sheet-scroll [role=alert]")`), false, "and no error");

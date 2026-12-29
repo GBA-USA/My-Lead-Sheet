@@ -274,6 +274,12 @@ export function findVersion(versions: readonly StoredVersion[], wanted: StoredVe
 
 const NONE: ScrollVersions = { versions: [], selected: null };
 
+/**
+ * A song's versions as a gig plays them: the timing each phone scrolls by, as taught or learned here, and no other
+ * setting. Kept in a gig, a leader's own tempo would be the band's count-in.
+ */
+const forGig = ({ versions, selected }: ScrollVersions): ScrollVersions => ({ versions: versions.map(({ name, bpm, marks, tempo, learned }) => ({ name, bpm, marks, tempo, learned })), selected });
+
 type Patch = Partial<Draft> | ((draft: Draft) => Partial<Draft>);
 
 /**
@@ -331,7 +337,7 @@ function renamed(visit: Visit, keeper: Owner): Visit {
  * leaving a song whose draft differs asks the question over the page it went to. A move to a Live sheet never asks;
  * the change stays and asks when the song is next left. A pick of another version asks first. Tapping outside the
  * question, or a move off the page it was asked over, keeps the change for later; an account change closes it. A song that
- * keeps nothing (`songRights`, and any song of a `gig`, which plays as the band planned it) holds the draft, and any version
+ * keeps nothing (`songRights`, and any song of a `gig`, see `forGig`) holds the draft, and any version
  * picked, only until the player leaves it, and never asks. Every change the controls make goes through `set`.
  * A shared key (src/shared-key.ts) is laid over the draft as shown. The player's own key stays under it as it was.
  * The page is the screen's address, so a song that loads after the page shows keeps the question; it defaults to the song.
@@ -344,7 +350,7 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const keeper = keeps ? owner : undefined;
   const sharedKey = useSharedKey(ref);
   if (owner !== undefined && memory.size > 0) flushMemory(owner);
-  const [stored, setStored] = useStored(() => (ref == null || gig ? NONE : loadScrollVersions(ref)), gig ? null : ref);
+  const [stored, setStored] = useStored(() => (ref == null ? NONE : gig ? forGig(loadScrollVersions(ref)) : loadScrollVersions(ref)), gig ? `gig ${ref}` : ref);
   const [slot, setVisit] = useState(() => opened(ref, keeper, keeps, stored));
   const [question, setQuestion] = useState<Asked | null>(null);
   const seen = useRef<Asked | null>(null);

@@ -534,7 +534,7 @@ try {
   const sam = await passwordPlayer(base, origin, "Sam Rivera", "samrivera");
   const mike = await passwordPlayer(base, origin, "Mike Bass", "mikebass");
 
-  await test("X10 locked songs: a friend's copy and a band song never ask and keep nothing, while the player's own song asks", async () => {
+  await test("X10 locked songs: a friend's copy never asks and keeps nothing, a band song asks and keeps the change as the member's, and so does the player's own song", async () => {
     const terry = await passwordPlayer(base, origin, "Terry Keys", "terrykeys");
     const bandId = (await terry.call("/api/bands/create", { name: "The Porch Lights" })).body.bandId as string;
     const code = (await terry.call("/api/codes", { kind: "band", bandId })).body.code as string;
@@ -550,17 +550,31 @@ try {
     await back();
     await asked("leaving the player's own song");
     await answer("Don't save");
-    const locked = [
-      { name: "the friend's copy", hash: `#/song/${COPY}` },
-      { name: "the band song", hash: `#/band/${bandId}/song/${songId}` },
+    // Re-pin (band-song-open): a band song's chart is still locked, and a member's own settings on it are kept, so
+    // leaving it asks. The friend's copy keeps every assert it had.
+    const songs = [
+      { name: "the friend's copy", hash: `#/song/${COPY}`, keeps: false },
+      { name: "the band song", hash: `#/band/${bandId}/song/${songId}`, keeps: true },
     ];
-    for (const song of locked) {
+    for (const song of songs) {
       const versionsBefore = await keysLike("leadSheetsScrollVersions");
       await go(song.hash, `!!document.querySelector(".sheet .sheet-name") && !!document.querySelector(".controls .key-name")`);
       const was = await keyName();
       await keyUp();
-      expect((await keyName()) !== was, `Key plus does nothing on ${song.name}`);
+      const moved = await keyName();
+      expect(moved !== was, `Key plus does nothing on ${song.name}`);
       await back();
+      if (song.keeps) {
+        await asked(`leaving ${song.name}`);
+        await answer("Save");
+        expect((await stored(`leadSheetsScrollVersions.${bandId}/${songId}`)) !== null, `Save kept nothing for ${song.name}`);
+        await go(song.hash, `!!document.querySelector(".sheet .sheet-name") && !!document.querySelector(".controls .key-name")`);
+        expect((await keyName()) === moved, `${song.name} opens in ${await keyName()}, not ${moved}`);
+        await back();
+        expect((await dialogs()) === 0, `leaving ${song.name} unchanged asked`);
+        expect((await keysLike("leadSheetsSongDraft")).length === 0, `${song.name} left a draft after Save: ${js(await keysLike("leadSheetsSongDraft"))}`);
+        continue;
+      }
       expect((await dialogs()) === 0, `leaving ${song.name} asked`);
       expect((await keysLike("leadSheetsSongDraft")).length === 0, `${song.name} stored a draft: ${js(await keysLike("leadSheetsSongDraft"))}`);
       expect(js(await keysLike("leadSheetsScrollVersions")) === js(versionsBefore), `${song.name} wrote a versions key`);

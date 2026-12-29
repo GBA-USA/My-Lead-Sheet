@@ -68,10 +68,11 @@ async function askBand(userId: string, bandId: string, stillHere: () => boolean)
       known ??
         read<{ name: string }>("/api/bands/open", { bandId }).then(
           (band) => band.name,
-          () => undefined,
+          (error) => (error instanceof ApiError && error.status === 403 ? null : undefined),
         ),
     ]);
-    if (!stillHere()) return { state: "failed" };
+    // A gig guest whose pass opens the band's setlists may read the library and not the band: its songs play in the gig alone.
+    if (!stillHere() || bandName === null) return { state: "failed" };
     // First, so nothing another account left on this phone is there when the song shows.
     await claimPhone(userId).catch(() => {});
     holdSetlists(userId, bandId, { ...library, bandName });

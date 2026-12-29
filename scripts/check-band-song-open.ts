@@ -431,6 +431,22 @@ try {
     await asWritten(one, "Olive");
   });
 
+  await check("gig-as-planned: on the gig stage the song is as the band planned it, in none of the member's own settings", async () => {
+    const day = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+    const gigId = (await ok(olive, "/api/bands/gig/plan", { bandId: porch, setlistId: harbor, name: "Friday", date: day })).gig.gigId as string;
+    await two.go(`#/band/${porch}?s=gigs`, `[...(document.querySelector(${js(`.band-page [data-gig="${gigId}"]`)})?.querySelectorAll(".gig-card-lineup li") ?? [])].some((li) => li.textContent.includes("Mona Lane") && li.textContent.includes("Downloaded ✓"))`, "the gig on Mona's phone");
+    await two.leaveTo(`#/gig/${porch}/${gigId}/2`);
+    await two.shows(THIRD.title);
+    await settle(300);
+    const gig = await two.on.evaluate<{ meta: string; chords: string[]; title: string }>(`({ meta: document.querySelector(".sheet .meta").textContent, chords: [...document.querySelectorAll(".sheet .chord")].map((el) => el.textContent.trim()).filter(Boolean), title: document.querySelector(".shell-header").textContent })`);
+    assert.ok(gig.meta.includes(`Key: ${keyOf(8, 0)} `), `the key as written (${gig.meta})`);
+    assert.ok(gig.title.includes(String(THIRD.tempo)), `the band's tempo (${gig.title})`);
+    assert.ok(gig.chords.length > 0 && gig.chords.every((chord) => /^[A-G(N]/.test(chord)), `chords, not numbers (${js(gig.chords.slice(0, 6))})`);
+    await two.leaveTo(SONG(third));
+    await two.shows(THIRD.title);
+    assert.equal(await two.key(), keyOf(8, 2), "outside the gig her own key is still hers");
+  });
+
   await check("song-timing: a member's own length and tempo from More stay on that member's phone", async () => {
     await two.open(SONG(ids[0]));
     await two.shows(FIRST.title);

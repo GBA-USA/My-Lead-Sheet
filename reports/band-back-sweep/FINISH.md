@@ -6,6 +6,8 @@
 
 ## Still open
 
+**Closed Dec 29 2026.** The button below is gone and its screen is in the sweep. See [GIG-SONG.md](GIG-SONG.md). The text below is as written before that.
+
 `REPIN-NEEDED src/gig-plan.tsx:443`: `GigSong`, a band song opened from a My Songs search result, still shows a Back button outside a dialog. `check:back-sweep` does not open that screen, so its green result does not cover it. Until that button goes, "no page shows a Back button" is not true. When it goes, add that screen to the sweep's page list.
 
 ## What this pass changed
@@ -57,4 +59,4 @@ Each mutant ran the whole check in a scratch worktree, since removed.
 | `check:screens` | exit=0 | PASS | 20261229-115341-2857-screens.log |
 | Extra, for the Escape and helper edits: `band-members-menu`, `band-header-menu`, `nav-hamburger`, `one-copy` | exit=0 each | PASS | 20261229-120225-1663, 20261229-120412-1838, 20261229-120256-1794, 20261229-120045-1430 |
 | Import and sign-in sheets keep their step back | source text only; the setlist builder's was tapped live | UNPROVEN live | 20261229-120003-1362-final-sweep3.log |
-| No page anywhere shows Back | `src/gig-plan.tsx:443` still does | FAIL, REPIN-NEEDED | source read, not in the sweep |
+| No page anywhere shows Back | `src/gig-plan.tsx:443` still does | FAIL here, fixed in [GIG-SONG.md](GIG-SONG.md) | source read, not in the sweep |

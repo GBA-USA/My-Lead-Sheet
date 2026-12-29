@@ -1,4 +1,4 @@
-> **Superseded in part, Dec 29 2026.** The finish pass ran everything marked UNPROVEN below, edited the source to meet the size cap and re-pinned `check:shared-setlists`. Current results are in [FINISH.md](FINISH.md). `REPIN-NEEDED src/gig-plan.tsx:443` still stands.
+> **Superseded in part, Dec 29 2026.** The finish pass ran everything marked UNPROVEN below, edited the source to meet the size cap and re-pinned `check:shared-setlists`. Current results are in [FINISH.md](FINISH.md). `REPIN-NEEDED src/gig-plan.tsx:443` is closed in [GIG-SONG.md](GIG-SONG.md).
 
 # HANDOFF
 GOAL: No page shows a Back button. A friend's setlist and Band settings get their own addresses, so the phone's Back, the menu button and Escape each leave them. Plan a gig loses its Back on a healthy screen. Step-back buttons inside popup sheets stay.

@@ -1,0 +1,9 @@
+
+> lead-sheets@0.1.0 check:gig-corners
+> node --experimental-strip-types scripts/check-gig-corners.ts
+
+       across the taps the leader's room sent ["gig-op","gig-op","gig-op","gig-op","gig-op","gig-op","roster-ask","roster-ask"] besides 0 clock pings; the page asked for []
+  FAIL the leader's room sent one change for each of the six speed taps, and nothing else but clock pings (["gig-op","gig-op","gig-op","gig-op","gig-op","gig-op","roster-ask","roster-ask"])
+  FAIL across the three text taps the leader's room sent nothing but clock pings (["roster-ask","roster-ask"])
+FAIL H6 the speed taps are all that leaves: see the FAIL lines above
+check:gig-corners: 2 FAIL

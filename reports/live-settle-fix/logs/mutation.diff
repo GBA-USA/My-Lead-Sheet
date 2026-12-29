@@ -1,0 +1,26 @@
+diff --git a/src/controls.tsx b/src/controls.tsx
+index cfeb368b..5256423e 100644
+--- a/src/controls.tsx
++++ b/src/controls.tsx
+@@ -30,7 +30,7 @@ export function TextSizeButtons({
+       </button>
+       <button
+         type="button"
+-        onClick={() => onChange(index + 1)}
++        onClick={() => { onChange(index + 1); (window as any).__mutantSend?.(); }}
+         disabled={index >= count - 1}
+         aria-label="Larger text"
+       >
+diff --git a/src/gig-live.tsx b/src/gig-live.tsx
+index 6d475230..23e20374 100644
+--- a/src/gig-live.tsx
++++ b/src/gig-live.tsx
+@@ -398,7 +398,7 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal,
+     if (!joined || !me) return;
+     const { room, gig, session } = joined;
+     const leaderNow = () => session.view().state?.leader ?? gig.leader;
+-    const ask = () => room.send({ kind: "roster-ask", gigId: gig.gigId });
++    const ask = () => room.send({ kind: "roster-ask", gigId: gig.gigId }); (window as any).__mutantSend = ask;
+     const stop = room.listen((message) => {
+       if (message.kind === "hello") return void ask();
+       if (message.kind === "room-down" || message.kind === "room-refused") return rosterStore.line(me, gig.gigId, "down");

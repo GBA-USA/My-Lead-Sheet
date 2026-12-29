@@ -17,16 +17,16 @@ import { bandPageReady, openBandSection } from "./nav-band.ts";
  *
  * A1 the button is the creator's only.          A2 the sheet's rows, counts and order; no saved link.
  * A3 one tap, one share, on both phones.        A4 Edit from the row menu opens the band row, the one Mine shows.
- * A5 Remove from this band; Mine keeps it, plain.  A6 Create new: save adds, close without saving adds nothing.
+ * A5 Remove from this band; Mine keeps it, plain.  A6 Create new: a name makes the band row alone, closing adds nothing.
  * A7 one setlist is in one band.                A8 Added, blocked words, double tap.
  * A9 offline, lost reply and refusals in words. A10 a member's direct share is refused.
  * A11 the empty band's words.                   A12 a row shared before the creator rule, and band-only rows.
  * A13 an account switch with the sheet open.    A14 Shared with me and the builder's own share view are as before.
  * A15 each refused remove and its retry.       A16 a refused add is plain again, an unclear one is tried again.
- * A17 the builder's code held, then blocked.    A18 a row whose sharer left the band.
+ * A17 Create new needs no builder code.         A18 a row whose sharer left the band.
  * A19 an add refused after its sheet closed.   A20 a first band view read that failed is tried again.
  * A21 the sheet's keyboard and backdrop, Edit.  A22 the "Added" and "Removed" line goes on the next step.
- * A23 a remove whose reply never comes.        A24 a setlist carries its link while its add is on the way.
+ * A23 a remove whose reply never comes.        A24 a create on its way makes nothing in Mine and lands once.
  * A25 Edit names a band's song by its title.    A26 an Added row shows the band's songs, not this phone's.
  * A27 a setlist another band holds is not Added to a band Sam is no longer in.
  * WORDS every line the two files can say was on a screen in this run.
@@ -284,12 +284,20 @@ try {
   const mineNames = async () => (JSON.parse(await mineRaw()).setlists as { name: string }[]).map((row) => row.name);
   type Mine = { id: number; name: string; songIds: number[]; refs?: string[]; band?: { bandId: string; setlistId: string; state: string } };
   const mineOf = async (id: number) => (JSON.parse(await mineRaw()).setlists as Mine[]).find((row) => row.id === id)!;
+  /** The name field of the open setlist, there while Edit is on. */
+  const NAME_FIELD = (bandId: string) => `[...(${VIEW(bandId)}?.querySelectorAll("label") ?? [])].find((l) => l.textContent.trim() === "Setlist name")?.control`;
+  /** The open setlist has no Back of its own: the phone's Back leaves it. */
+  const leaveView = async (bandId: string) => {
+    await site.evaluate("void history.back()");
+    await app.until(`!${VIEW(bandId)}`, "the band's setlists after the phone's Back", 15000);
+  };
   /** The band setlist opened on the band page. */
   const VIEW = (bandId: string) => `${sam.page(bandId)}?.querySelector(".shared-setlist-open")`;
   const viewed = (bandId: string, name: string) =>
-    app.until(`${VIEW(bandId)}?.querySelector("h3")?.textContent.trim() === ${js(name)} && [...${VIEW(bandId)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Edit")`, `${name} opened, with Edit`, 15000);
+    app.until(`${NAME_FIELD(bandId)}?.value === ${js(name)} && [...${VIEW(bandId)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Done")`, `${name} opened, with Edit on`, 15000);
+  const NEW_NAME = `${SHEET}?.querySelector("form input")`;
   const nameIn = (value: string) =>
-    site.evaluate(`(() => { const el = ${BUILDER}.querySelector(".setlist-builder-name"); el.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${js(value)}); el.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    site.evaluate(`(() => { const el = ${NEW_NAME}; el.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${js(value)}); el.dispatchEvent(new Event("input", { bubbles: true })); })()`);
   const network = (off: boolean) => site.send("Network.emulateNetworkConditions", { offline: off, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   /** Sam's library as stored, changed in place, then loaded again. */
   const stock = async (change: string) => {
@@ -445,29 +453,40 @@ try {
     }
     await app.click("Edit", `document.querySelector(".hold-menu")`);
     await viewed(porch, "Bar set");
-    await app.click("Edit", VIEW(porch));
+    const landed = async (what: string, fits: (row: { name: string; songIds: string[] }) => boolean) => {
+      for (const end = Date.now() + 15000; ; await settle(100)) {
+        const row = (await lib(porch, sam)).setlists.find((item) => item.setlistId === before.setlistId)!;
+        if (fits(row)) return row;
+        assert.ok(Date.now() < end, `${what} on the server`);
+      }
+    };
     await site.evaluate(`(() => {
-      const el = [...${VIEW(porch)}.querySelectorAll("label")].find((l) => l.textContent.trim() === "Setlist name").control;
+      const el = ${NAME_FIELD(porch)};
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "Late set");
       el.dispatchEvent(new Event("input", { bubbles: true }));
-      const pick = ${VIEW(porch)}.querySelector("select");
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(pick, pick.options[1].value);
-      pick.dispatchEvent(new Event("change", { bubbles: true }));
     })()`);
-    await app.until(`${VIEW(porch)}.querySelectorAll("form ol li").length === 2`, "two songs in the editor");
-    await site.evaluate(`[...${VIEW(porch)}.querySelectorAll("form ol li")][1].querySelector("button").click()`);
     await settle();
-    const titles = await site.evaluate<string[]>(`[...${VIEW(porch)}.querySelectorAll("form ol li > span:first-child")].map((el) => el.textContent.trim())`);
-    await app.click("Save", VIEW(porch));
-    await app.until(`!!${VIEW(porch)}?.textContent.includes("Saved Late set.")`, "the save's words", 15000);
-    await app.click("Back", VIEW(porch));
+    await site.evaluate(`${NAME_FIELD(porch)}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`);
+    await landed("the new name", (row) => row.name === "Late set");
+    const PICKER = `document.querySelector(".band-song-picker")`;
+    await app.click("+ Add songs", VIEW(porch));
+    await app.until(`!!${PICKER}?.querySelector('section[aria-label="In this band"] input')`, "the band's songs to add");
+    await site.evaluate(`${PICKER}.querySelector('section[aria-label="In this band"] input').click()`);
+    await settle();
+    await app.click("Add", PICKER);
+    await app.until(`${VIEW(porch)}.querySelectorAll(".band-setlist-edit li").length === 2`, "two songs in the setlist");
+    const added = await landed("the added song", (row) => row.songIds.length === 2);
+    await site.evaluate(`${VIEW(porch)}.querySelectorAll(".band-setlist-handle")[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }))`);
+    await landed("the new order", (row) => row.songIds[0] === added.songIds[1]);
+    const titles = await site.evaluate<string[]>(`[...${VIEW(porch)}.querySelectorAll(".band-setlist-edit-title")].map((el) => el.textContent.trim())`);
+    await leaveView(porch);
     await sam.untilRows(porch, ["Late set", "Porch set"], "Sam's band page after the edit");
     await mike.back();
     await mike.untilRows(porch, ["Late set", "Porch set"], "Mike's band page after the edit");
     await memberSite.evaluate(`${mike.page(porch)}.querySelector('.band-setlist-row[data-name="Late set"]').click()`);
     await mike.app.until(`${mike.page(porch)}.querySelectorAll(".band-setlist-songs li").length === 2`, "two songs on Mike's phone", 15000);
     const seen = await mike.app.texts(".band-page .band-setlist-songs li");
-    assert.equal(titles.length, 2, "the editor names both songs");
+    assert.equal(titles.length, 2, "Edit names both songs");
     assert.ok(seen[0].includes(titles[0]) && seen[1].includes(titles[1]), `Mike sees Sam's order (${js(titles)} / ${js(seen)})`);
     const after = (await lib(porch, sam)).setlists.find((row) => row.name === "Late set")!;
     assert.equal(after.setlistId, before.setlistId, "the same band row");
@@ -503,36 +522,40 @@ try {
     assert.ok(left.setlists[0].songIds.every((id) => left.songs.some((song) => song.songId === id)), "Late set keeps its songs");
   });
 
-  await check("A6 Create new: closing adds nothing; Save adds the new setlist", async () => {
+  await check("A6 Create new: closing adds nothing; a name makes the band's setlist, open with Edit on, and nothing in Mine", async () => {
     await fresh(porch);
     const before = await mineNames();
     await openSheet(porch);
     await forget();
     const create = `${SHEET}.querySelector("ul button")`;
-    const focused = (after: string) => app.until(`document.activeElement === ${SHEET}`, `the focus on the sheet after ${after}`);
+    const closed = (how: string) => app.until(`!${SHEET} && document.activeElement === ${ADD(porch)}`, `the sheet closed by ${how}, the focus on + Add setlist`);
     await site.evaluate(`${create}.click()`);
-    await app.until(`${BUILDER}?.querySelector("h2")?.textContent.trim() === "New setlist"`, "the builder", 15000);
+    await app.until(`!!${NEW_NAME} && document.activeElement === ${NEW_NAME}`, "the name field, in focus");
     await nameIn("Never saved");
-    await site.evaluate(`${BUILDER}.querySelector(".setlist-builder-close").click()`);
-    await app.until(`!${BUILDER} && !!${SHEET}`, "back on the sheet");
-    await focused("the builder's Close");
+    await site.evaluate(`${SHEET}.querySelector(".account-close").click()`);
+    await closed("Close");
+    await openSheet(porch);
     await site.evaluate(`${create}.click()`);
-    await app.until(`!!${BUILDER}`, "the builder again");
+    await app.until(`!!${NEW_NAME}`, "the name field again");
     await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
-    await app.until(`!${BUILDER} && !!${SHEET}`, "Escape goes back to the sheet, not past it");
-    await focused("Escape in the builder");
+    await closed("Escape");
     await settle(1500);
     assert.deepEqual(await mineNames(), before, "no empty setlist left in Mine");
     assert.equal((await sent(SHARE)).length, 0, "nothing was added");
+    await openSheet(porch);
     await site.evaluate(`${create}.click()`);
-    await app.until(`!!${BUILDER}`, "the builder a third time");
+    await app.until(`!!${NEW_NAME}`, "the name field a third time");
+    await app.click("Create", SHEET);
+    await problem("Give the setlist a name of up to 60 letters.");
     await nameIn("Friday set");
-    await app.click("Save", BUILDER);
-    await said("Added Friday set.");
-    assert.equal(await site.evaluate<boolean>(`!!${BUILDER} || !!${SHEET}`), false, "back on the band page");
+    await settle();
+    await app.click("Create", SHEET);
+    await viewed(porch, "Friday set");
+    assert.equal(await site.evaluate<boolean>(`!!${BUILDER} || !!${SHEET}`), false, "no sheet over it");
+    await leaveView(porch);
     await sam.untilRows(porch, ["Late set", "Friday set"], "Sam's band page");
     assert.equal((await sent(SHARE)).length, 1, "one share-setlist request");
-    assert.deepEqual(await mineNames(), [...before, "Friday set"], "one new setlist in Mine");
+    assert.deepEqual(await mineNames(), before, "nothing new in Mine");
   });
 
   await check("A7 a setlist that is one band's is off in another band's sheet and says why; once removed it can go there", async () => {
@@ -706,10 +729,10 @@ try {
       assert.deepEqual((await lib(porch)).setlists.map((row) => row.name), before, `${what}: the band is as it was`);
     }
     await site.evaluate(`${SHEET}.querySelector(".band-assign-new").click()`);
-    await app.until(`!!${BUILDER}`, "the builder", 15000);
-    await site.evaluate(`${BUILDER}.querySelector(".setlist-builder-close").click()`);
-    await app.until(`!${BUILDER} && !!${SHEET}`, "back on the sheet");
+    await app.until(`!!${NEW_NAME}`, "the name field");
     assert.equal(await site.evaluate<boolean>(`!!${SHEET}.querySelector("[role=alert]")`), false, "Create new clears the last refusal's words");
+    await closeSheet();
+    await openSheet(porch);
     const account = (id: string) =>
       site.evaluate(`(() => { const kept = JSON.parse(localStorage.getItem("leadSheetsBackupV2")); kept.account = ${js(id)}; localStorage.setItem("leadSheetsBackupV2", JSON.stringify(kept)); })()`);
     await forget();
@@ -737,40 +760,23 @@ try {
     assert.equal((await lib(porch, sam)).setlists.filter((row) => row.name === "Late set").length, 1, "one band row");
   });
 
-  await check("A17 the builder's code on its way or not loading says so, and leaving goes back to the sheet", async () => {
-    const NOTE = `[...document.querySelectorAll(".account-sheet[role=dialog]:not(.band-assign)")].at(-1)`;
-    const create = () => site.evaluate(`${SHEET}.querySelector("ul button").click()`);
-    const says = (role: string, words: string) => app.until(`(${NOTE}?.querySelector("[role=${role}]")?.textContent ?? "").trim() === ${js(words)}`, `"${words}"`, 15000);
+  await check("A17 Create new asks for the name with the builder's code blocked, and closing leaves the band page", async () => {
     const code = "*/assets/setlist-builder-*";
     await site.send("Network.setBypassServiceWorker", { bypass: true });
-    await site.send("Fetch.enable", { patterns: [{ urlPattern: code, requestStage: "Request" }] });
+    await site.send("Network.setBlockedURLs", { urls: [code] });
     try {
-      await site.send("Page.reload");
-      await app.library();
-      await sam.openBand(porch);
-      await openSheet(porch);
-      await create();
-      await says("status", "Opening the setlist builder…");
-      await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
-      await app.until(`!${NOTE} && !!${SHEET}`, "Escape goes back to the sheet, not past it");
-      await site.send("Network.setBlockedURLs", { urls: [code] });
-      await site.send("Fetch.disable");
       await keepSaid();
       await site.send("Page.reload");
       await app.library();
       await sam.openBand(porch);
       await openSheet(porch);
-      await create();
-      await says("alert", "The setlist builder couldn't load. Check your connection and try again.");
-      await site.evaluate(`${NOTE}.querySelector('[aria-label="Close"]').click()`);
-      await app.until(`!${NOTE} && !!${SHEET}`, "Close goes back to the sheet");
+      await site.evaluate(`${SHEET}.querySelector("ul button").click()`);
+      await app.until(`!!${NEW_NAME}`, "the name field with no builder code");
+      await closeSheet();
     } finally {
-      await site.send("Fetch.disable");
       await site.send("Network.setBlockedURLs", { urls: [] });
       await site.send("Network.setBypassServiceWorker", { bypass: false });
     }
-    await create();
-    await app.until(`!!${BUILDER}`, "the builder on the next tap", 15000);
   });
 
   await check("A18 a row whose sharer left the band says so, and the creator may still change it", async () => {
@@ -861,7 +867,7 @@ try {
     await viewed(side, "Porch set");
     const menuLeft = () => site.evaluate<boolean>(`!!document.querySelector(".hold-menu")`);
     assert.equal(await menuLeft(), false, "Edit closes the row menu");
-    await app.click("Back", VIEW(side));
+    await leaveView(side);
     await sam.untilRows(side, ["Porch set"], "back on the band page");
     assert.equal(await menuLeft(), false, "no row menu after the view");
   });
@@ -873,7 +879,7 @@ try {
     await sam.untilRows(side, ["Porch set", "Late set"], "Sam's band page");
     await site.evaluate(`${ITEM(side, "Porch set")}.click()`);
     await app.until(`!!${sam.page(side)}.querySelector(".shared-setlist-open h3")`, "Porch set's view", 15000);
-    await app.click("Back", `${sam.page(side)}.querySelector(".shared-setlist-open")`);
+    await leaveView(side);
     await sam.untilRows(side, ["Porch set", "Late set"], "back on the band page");
     assert.equal(await notice(), "", "no old Added line after opening a setlist");
     await remove(side, "Late set");
@@ -920,25 +926,30 @@ try {
     await closeSheet();
   });
 
-  await check("A24 a new setlist carries its band link while its add is on the way, so nothing else can change it, and lands once", async () => {
+  await check("A24 a new setlist whose create is on its way makes nothing in Mine, takes no second tap, and lands once", async () => {
     await fresh(porch);
     const before = (await lib(porch)).setlists.map((row) => row.name);
     await openSheet(porch);
     await site.evaluate(`${SHEET}.querySelector(".band-assign-new").click()`);
-    await app.until(`!!${BUILDER}`, "the builder", 15000);
+    await app.until(`!!${NEW_NAME}`, "the name field", 15000);
+    const mine = await mineNames();
     await nameIn("Loud set");
+    await settle();
     await forget();
     await site.evaluate(`void (window.__gate = ${js(SHARE)})`);
-    await app.click("Save", BUILDER);
-    await app.until(`window.__calls.some((c) => c.path === ${js(SHARE)})`, "the add in flight", 15000);
-    const held = (JSON.parse(await mineRaw()).setlists as Mine[]).find((row) => row.name === "Loud set")!;
-    assert.deepEqual([held.band?.bandId, held.band?.state], [porch, "adding"], "the link is written before the answer");
+    await app.click("Create", SHEET);
+    await app.until(`window.__calls.some((c) => c.path === ${js(SHARE)})`, "the create in flight", 15000);
+    const button = `${SHEET}.querySelector("form button")`;
+    await app.until(`${button}.disabled && ${button}.textContent.trim() === "Creating…"`, "the button says it is on its way");
+    await site.evaluate(`${button}.click(); ${SHEET}.querySelector("form").requestSubmit()`);
+    assert.deepEqual(await mineNames(), mine, "nothing in Mine while it is out");
     await site.evaluate(`window.__gate = null; window.__release(); void 0`);
-    await said("Added Loud set.");
+    await viewed(porch, "Loud set");
+    assert.equal((await sent(SHARE)).length, 1, "one create");
+    await leaveView(porch);
     const after = (await lib(porch)).setlists;
     assert.deepEqual(after.map((row) => row.name), [...before, "Loud set"]);
-    assert.deepEqual((await mineOf(held.id)).band?.setlistId, after.at(-1)!.setlistId, "the row has the id the link named");
-    assert.equal(held.band?.setlistId, after.at(-1)!.setlistId);
+    assert.deepEqual(await mineNames(), mine, "nothing in Mine once it landed");
   });
 
   await check("A25 Edit from the band page shows a band song by its title", async () => {
@@ -952,9 +963,8 @@ try {
     await menuOf(porch, "Band mix");
     await app.click("Edit", `document.querySelector(".hold-menu")`);
     await viewed(porch, "Band mix");
-    await app.until(`(${VIEW(porch)}?.querySelector(".band-setlist-songs li")?.textContent ?? "").includes(${js(title)})`, `the band song's title, ${title}`);
-    await app.click("Back", VIEW(porch));
-    await app.until(`!${VIEW(porch)}`, "the view to close");
+    await app.until(`(${VIEW(porch)}?.querySelector(".band-setlist-edit li")?.textContent ?? "").includes(${js(title)})`, `the band song's title, ${title}`);
+    await leaveView(porch);
   });
 
   await check("A26 a setlist in the band says Added alone and shows the band's songs, whatever was written into this phone's copy", async () => {

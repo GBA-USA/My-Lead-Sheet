@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { FieldCounter } from "./account";
-import { plural, titleOf } from "./band-library";
+import { LIBRARY_MESSAGES, plural, titleOf } from "./band-library";
 import type { BandSetlist, BandSong } from "./band-library-model";
 import { LiveBanner, bandSong, useBandPlay } from "./band-play";
 import { MAX_KEY, withKeyStep, withMove, withoutSong, type SetlistFields } from "./band-setlist-saver";
@@ -184,24 +184,35 @@ export function BandSetlistView({
   );
 }
 
-/** The setlist's name while Edit is on. Enter or leaving the field saves it, and so does leaving the screen. Escape puts it back. */
+/**
+ * The setlist's name while Edit is on. Enter or leaving the field saves it, and so does leaving the screen. Escape puts it
+ * back. A name typed before another phone's rename came in never saves over it: the field shows that name and says why.
+ */
 function NameField({ name, onSave }: { name: string; onSave: (name: string) => void }) {
   const id = useId();
   const [draft, setDraft] = useState(name);
+  /** The name the draft was typed over. */
   const [from, setFrom] = useState(name);
   const [problem, setProblem] = useState("");
-  // Another phone's rename shows, but never over a name being typed.
-  if (from !== name) {
+  if (from !== name && draft === from) {
     setFrom(name);
-    if (draft === from) setDraft(name);
+    setDraft(name);
   }
+  const start = (next: string) => {
+    setFrom(next);
+    setDraft(next);
+  };
   const commit = () => {
     const typed = named(draft);
     if (!typed.ok) {
       setProblem(typed.reason === "empty" ? "Give the setlist a name." : `Use ${MAX_SETLIST_NAME} characters or fewer.`);
-      return setDraft(name);
+      return start(name);
     }
-    setDraft(typed.name);
+    if (typed.name !== name && from !== name) {
+      setProblem(LIBRARY_MESSAGES.changed);
+      return start(name);
+    }
+    start(typed.name);
     if (typed.name !== name) onSave(typed.name);
   };
   // A tap on a button does not always take focus from the field, so a name still in it saves as the field goes.
@@ -209,7 +220,7 @@ function NameField({ name, onSave }: { name: string; onSave: (name: string) => v
   useEffect(() => {
     leave.current = () => {
       const typed = named(draft);
-      if (typed.ok && typed.name !== name) onSave(typed.name);
+      if (typed.ok && typed.name !== name && from === name) onSave(typed.name);
     };
   });
   useEffect(() => () => leave.current(), []);
@@ -233,7 +244,7 @@ function NameField({ name, onSave }: { name: string; onSave: (name: string) => v
           if (event.key === "Enter") commit();
           if (event.key !== "Escape" || draft === name) return;
           event.stopPropagation();
-          setDraft(name);
+          start(name);
         }}
       />
       <FieldCounter value={draft} max={MAX_SETLIST_NAME} />

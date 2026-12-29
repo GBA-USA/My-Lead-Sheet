@@ -310,7 +310,7 @@ if (process.env.PART === "unit") process.exit(failed > 0 ? 1 : 0);
 const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: ({ id: number; title: string; keyLabel: string } & Record<string, unknown>)[] };
 const songOf = (id: number) => seed.songs.find((item) => item.id === id)!;
 const content = (id: number, title?: string) => {
-  const { id: _id, ...song } = songOf(id);
+  const song = { ...songOf(id), id: undefined };
   return title ? { ...song, title } : song;
 };
 const keyOf = (id: number, semitones: number) => displayKeyLabel(songOf(id), semitones);
@@ -428,7 +428,10 @@ async function phoneOf(on: Site) {
     await app.until(`!!${button(words, within)} && !${button(words, within)}.disabled`, `the ${words} button`);
     await on.evaluate(`${button(words, within)}.click()`);
   };
+  /** From the list, so one already open starts over with Edit off. */
   const edit = async (setlistId: string) => {
+    await goTo(LIST());
+    await app.until(`!document.querySelector(".shared-setlist-open") && ${bandPageReady(porch)}`, "the band's setlists", 15000);
     await openSet(setlistId);
     await tap("Edit");
     await app.until(`!!${button("Done")}`, "Edit on");
@@ -490,7 +493,7 @@ try {
   const ok = async (who: Player, path: string, body: object) => {
     const reply = await call(who, path, body);
     assert.equal(reply.status, 200, `${path} answers 200 (${js(reply.body)})`);
-    return reply.body as Record<string, any>;
+    return reply.body as Record<string, unknown>;
   };
   porch = (await ok(olive, "/api/bands/create", { name: "Porch Band" })).bandId as string;
   for (const who of [mona, theo]) await ok(who, "/api/bands/join", { code: (await ok(olive, "/api/codes", { kind: "band", bandId: porch })).code });
@@ -503,7 +506,7 @@ try {
   const ids = idsOf(SET);
   const third = ids[2];
   const shareSet = async (name: string, more: object = {}) => (await ok(olive, `${LIBRARY}/share-setlist`, { bandId: porch, name, songIds: ids, tags: [], choice: "private", ...more })).setlistId as string;
-  const library = async (who = olive) => (await ok(who, LIBRARY, { bandId: porch })) as { setlists: Row[]; songs: { songId: string; song: object }[] };
+  const library = async (who = olive) => (await ok(who, LIBRARY, { bandId: porch })) as unknown as { setlists: Row[]; songs: { songId: string; song: object }[] };
   const stored = async (setlistId: string) => (await library()).setlists.find((row) => row.setlistId === setlistId)!;
   /** Olive's own write from somewhere else, as another editor's. */
   const writeElsewhere = async (setlistId: string, change: object) => {
@@ -824,7 +827,6 @@ try {
     });
 
     await check("no-signal: the new order stays on screen, over a look at the list too, and coming back online sends one request", async () => {
-      await four.goTo(LIST());
       await four.edit(set.Signal);
       await four.offline(true);
       try {
@@ -959,6 +961,23 @@ try {
       await four.tap(`Remove ${songOf(4).title}`);
       await four.says(WORDS.saved);
       assert.deepEqual((await stored(set.Editors)).songIds, idsOf([2, 8]), "the next change saves on top");
+    });
+
+    await check("two-editors, a name: one typed before another phone's rename came in never saves over it", async () => {
+      await one.edit(set.Editors);
+      await one.typeName("Typed First");
+      await writeElsewhere(set.Editors, { name: "Theirs" });
+      await one.comeBack();
+      await one.app.until(`!!document.querySelector(".band-setlist-view")`, "the setlist");
+      await settle(500);
+      assert.equal(await one.on.evaluate(`document.querySelector(".band-setlist-name-edit input").value`), "Typed First", "typing goes on");
+      await one.press("Enter");
+      await one.app.until(`(document.querySelector(".band-setlist-name-edit [role=alert]")?.textContent ?? "").startsWith(${js(WORDS.conflict)})`, "the conflict words");
+      assert.deepEqual([await one.on.evaluate(`document.querySelector(".band-setlist-name-edit input").value`), (await stored(set.Editors)).name, await one.edits()], ["Theirs", "Theirs", []]);
+      await one.typeName("Mine Now");
+      await one.press("Enter");
+      await one.says(WORDS.saved);
+      assert.equal((await stored(set.Editors)).name, "Mine Now");
     });
 
     await check("key-all-members: Mona and Theo open the song in the set after coming back into view, both in the new key", async () => {

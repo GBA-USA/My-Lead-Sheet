@@ -220,7 +220,9 @@
   z-index: 2;
   display: grid;
   gap: 4px;
-  padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+  /* As wide as the page, over .band-page's 16px sides. */
+  margin: 0 -16px;
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
   background: var(--bg);
   border-top: 1px solid var(--row-rule);
 }
@@ -265,7 +267,6 @@
   align-items: center;
   gap: 0 8px;
   padding: 8px 0;
-  background: var(--bg);
   border-bottom: 1px solid var(--row-rule);
 }
 
@@ -327,7 +328,7 @@
 }
 
 .band-setlist-key-name {
-  min-width: 48px;
+  min-width: 72px;
   text-align: center;
   font-weight: 700;
 }

@@ -789,14 +789,15 @@ if (LIVE.some(wanted)) {
 
     await check("own-timing: Mo's own version of the song and Ana's own scroll percent change nothing while the band's scroll runs", async () => {
       const ref = `${bandId}/${songIds[0]}`;
-      const plan = { bpm: 120, marks: [{ at: 0, progress: 0 }, { at: 40, progress: 0.7 }, { at: 120, progress: 1 }] };
-      const draft = { semitones: 0, bpm: 90, scrollPercent: 150, notation: "notes", plan };
-      const [mine, percent] = [`leadSheetsSongDraft.${ref}.${mo.userId}`, `leadSheetsScrollPercent.${ref}`];
-      await moPhone.evaluate(`localStorage.setItem(${js(mine)}, ${js(js(draft))})`);
+      // A band's song is read only, so what a phone has of its own is a saved version in use. A draft is never read there.
+      const marks = [{ at: 0, progress: 0 }, { at: 40, progress: 0.7 }, { at: 120, progress: 1 }];
+      const saved = { versions: [{ name: "Mo's way", bpm: 120, marks, semitones: 0, metronomeBpm: 90, scrollPercent: 150, notation: "notes" }], selected: 0 };
+      const [mine, percent] = [`leadSheetsScrollVersions.${ref}`, `leadSheetsScrollPercent.${ref}`];
+      await moPhone.evaluate(`localStorage.setItem(${js(mine)}, ${js(js(saved))})`);
       await anaPhone.evaluate(`localStorage.setItem(${js(percent)}, "150")`);
       try {
         await live();
-        assert.equal(await moPhone.evaluate(`JSON.parse(localStorage.getItem(${js(mine)}) ?? "{}").scrollPercent`), 150, "Mo's phone holds the version");
+        assert.equal(await moPhone.evaluate(`JSON.parse(localStorage.getItem(${js(mine)}) ?? "{}").versions?.[0].scrollPercent`), 150, "Mo's phone holds the version");
         await scroll();
         await moving(phones, "all three sheets move");
         let widest = 0;
@@ -805,12 +806,14 @@ if (LIVE.some(wanted)) {
         // Alone, Mo's version is Mo's again: the settings above do differ.
         await scroll();
         await still(phones, "all stand still", 0, 1_500);
-        const from = await moPhone.place();
-        await moPhone.tap(PILL, "the Scroll pill");
+        const own = [moPhone, anaPhone];
+        const from = await places(own);
+        for (const phone of own) await phone.tap(PILL, "the Scroll pill");
         await pause(3_000);
-        const own = ((await moPhone.place()) - from) / 3;
-        assert.ok(own > 75, `Mo's own pace is another one (${own.toFixed(0)} px/s)`);
-        return `${widest.toFixed(1)} px at most in 12 s`;
+        const [moPace, anaPace] = (await places(own)).map((px, i) => (px - from[i]) / 3);
+        assert.ok(moPace > 75, `Mo's own pace is another one (${moPace.toFixed(0)} px/s)`);
+        assert.ok(anaPace > 60, `and so is Ana's (${anaPace.toFixed(0)} px/s)`);
+        return `${widest.toFixed(1)} px at most in 12 s, then alone Mo at ${moPace.toFixed(0)} px/s and Ana at ${anaPace.toFixed(0)}`;
       } finally {
         await moPhone.evaluate(`localStorage.removeItem(${js(mine)})`);
         await anaPhone.evaluate(`localStorage.removeItem(${js(percent)})`);

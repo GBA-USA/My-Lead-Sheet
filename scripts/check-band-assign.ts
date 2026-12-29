@@ -557,7 +557,7 @@ try {
 
   const OFFLINE = "Can't reach the server. Check your connection and try again.";
   await check("A9 offline and refusals say so and change nothing; back online Try again makes one row, after a lost reply too", async () => {
-    await stock(`lib.setlists.push({ id: 905, name: "Rain set", songIds: [5] })`);
+    await stock(`lib.setlists.push({ id: 921, name: "Rain set", songIds: [5] })`);
     await fresh(porch);
     const before = (await lib(porch)).setlists;
     await openSheet(porch);
@@ -638,7 +638,7 @@ try {
     await mike.app.until(`!!document.querySelector(".song-list")`, "My Songs");
     await mike.go(`#/setlists?band=${old}`);
     await mike.app.until(`!!document.querySelector(${js(`.shared-setlists[data-ready=true] .shared-setlist-row[data-key^="${old}/"]`)})`, "Shared with me", 15000);
-    await stock(`lib.setlists.push({ id: 906, name: "Share set", songIds: [6] })`);
+    await stock(`lib.setlists.push({ id: 922, name: "Share set", songIds: [6] })`);
     await sam.go("#/setlists");
     await app.until(`[...document.querySelectorAll(".setlist-name-btn")].some((b) => b.textContent.trim() === "Quiet set")`, "Mine", 15000);
     await site.evaluate(`[...document.querySelectorAll(".setlist-name-btn")].find((b) => b.textContent.trim() === "Share set").click()`);
@@ -777,7 +777,8 @@ try {
     await mike.ok("/api/bands/leave", { bandId: old });
     await fresh(old);
     await ownRow(old, "Band only set");
-    assert.equal(await site.evaluate<string>(`${ITEM(old, "Mike's old set")}.querySelector(".band-setlist-by")?.textContent.trim() ?? ""`), "Shared by someone who left the band");
+    // The row follows its own canEdit; this line waits for the band's member list.
+    await app.until(`${ITEM(old, "Mike's old set")}?.querySelector(".band-setlist-by")?.textContent.trim() === "Shared by someone who left the band"`, "Shared by someone who left the band", 6000);
     assert.deepEqual(await menuOf(old, "Mike's old set"), ["Edit", "Remove from this band"]);
     await closeMenu();
   });

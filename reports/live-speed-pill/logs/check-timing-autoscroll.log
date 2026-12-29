@@ -25,18 +25,18 @@ ok   T13 an empty chart is timed over its length, and keeps the page speed witho
 ok   T14 teaching, a take, a taught version and a learned one are as they were
 ok   B1 the Min : Sec pair fits the sheet at five widths, day and stage
 ok   B2 an Android phone's number pad enters 3:53 with no colon
-     B3 No Half Steppin': bottom at 231.32 s, Scroll off at 233.02 s, 869 px in a 608 px window
+     B3 No Half Steppin': bottom at 231.32 s, Scroll off at 233.03 s, 869 px in a 608 px window
 ok   B3 the 3:53 song with no BPM reaches the bottom at 3:53
-     B4 360 px day: bottom at 20.03 s, Scroll off at 20.05 s, 3751 px in a 564 px window
-     B4 390 px stage: bottom at 20.03 s, Scroll off at 20.03 s, 3707 px in a 608 px window
-     B4 768 px day: bottom at 20.03 s, Scroll off at 20.05 s, 3504 px in a 782 px window
+     B4 360 px day: bottom at 20.02 s, Scroll off at 20.04 s, 3751 px in a 564 px window
+     B4 390 px stage: bottom at 20.03 s, Scroll off at 20.05 s, 3707 px in a 608 px window
+     B4 768 px day: bottom at 20.03 s, Scroll off at 20.03 s, 3504 px in a 782 px window
      B4 1024 px stage: bottom at 20.03 s, Scroll off at 20.03 s, 3704 px in a 582 px window
      B4 1280 px day: bottom at 20.03 s, Scroll off at 20.03 s, 3672 px in a 614 px window
 ok   B4 a 0:20 song takes 20 s at every width
-     B5 text size and rotation: bottom at 30.02 s, Scroll off at 30.03 s, 1675 px in a 608 px window
+     B5 text size and rotation: bottom at 30.03 s, Scroll off at 30.05 s, 1675 px in a 608 px window
 ok   B5 bigger text at 8 s and a turned phone at 16 s keep the line and the 0:30
-     B6 text size step 2: bottom at 19.99 s, Scroll off at 20.04 s, 426 px in a 364 px window
-     B6 text size step 5: bottom at 20.00 s, Scroll off at 20.03 s, 753 px in a 364 px window
+     B6 text size step 2: bottom at 19.98 s, Scroll off at 20.03 s, 426 px in a 364 px window
+     B6 text size step 5: bottom at 19.99 s, Scroll off at 20.03 s, 753 px in a 364 px window
 ok   B6 with the length blank, ten lines at 120 BPM and 200% take 20 s at two text sizes
 ok   B7 Chords only fills by the length alone, with no note that it can't
 timing-autoscroll: all checks passed

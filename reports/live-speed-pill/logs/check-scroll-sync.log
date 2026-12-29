@@ -2,23 +2,15 @@
 > lead-sheets@0.1.0 check:scroll-sync
 > node --experimental-strip-types scripts/check-scroll-sync.ts
 
-FAIL Live 360×800: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
-     the group has 1 buttons, not − , the speed and +
-FAIL Live 360×800, 34 px bottom inset: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
-     the group has 1 buttons, not − , the speed and +
-FAIL Live 390×844: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
-     the group has 1 buttons, not − , the speed and +
-FAIL Live 390×844, 34 px bottom inset: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
-     the group has 1 buttons, not − , the speed and +
-FAIL Live 412×915: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
-     the group has 1 buttons, not − , the speed and +
-FAIL Live 412×915, 34 px bottom inset: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
-     the group has 1 buttons, not − , the speed and +
-FAIL Live 1280×800: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
-     the group has 1 buttons, not − , the speed and +
-FAIL song page 390×844, 34 px bottom inset: with Scroll on, the − / + group keeps its bottom-right corner
-     the group sits 8 px from the right and 46 px from the bottom, not 12 and 46
-8 ux-scroll-sync check(s) failed
+ok   Live 360×800: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   Live 360×800, 34 px bottom inset: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   Live 390×844: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   Live 390×844, 34 px bottom inset: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   Live 412×915: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   Live 412×915, 34 px bottom inset: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   Live 1280×800: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   song page 390×844, 34 px bottom inset: with Scroll on, the − / + group keeps its bottom-right corner
+ux-scroll-sync: all checks passed
 ok   D2 grabbing the sheet without moving it keeps Scroll on: the place holds under the finger and goes on from there on release (stops [], held 0.00 px, then 11.17 px in 1 s, want 11.17)
 ok   D3 a manual scroll keeps Scroll on and goes on from the new top, above the chart and inside it (stops [], from 200 moved 11.17 px in 1 s, want 11.17; from 2600 the clock reads 143.29 s and moved 11.35 px, want 11.35)
 ok   D7 a teach take still stops when the sheet is grabbed or scrolled by hand (grab ["user"], scroll ["user"])
@@ -34,8 +26,7 @@ ok   the current lyric+chord line is at the vertical midpoint, with lines ahead 
 ok   chart above middle: sung line reaches and holds the middle
 ok   chart moved mid-scroll: sung line stays where an untouched scroll has it
 ok   plus and minus change the pace in small steps during playback without a jump
-FAIL the speed buttons are at least 48 px and reachable while scrolling
-     Scroll: On shows the speed group
+ok   the speed buttons are at least 44 px and reachable while scrolling
 ok   a learned song (Learn timings) keeps following its learned marks
 ok   a hand scroll, a still press and a drag keep a sung or learned scroll on, and it goes on from the new top at the song's pace
 ok   the live speed stays out of a Learn take: at 110%, a take's clock still runs on the song's time
@@ -43,4 +34,4 @@ ok   a bar has the beats of a time signature that stands for the whole song
 ok   every built-in song's own pace ends on its recorded length
 ok   Jumper's CHORUS — repeat holds its one bar line for a full chorus, not three bars
 ok   every built-in repeat or direction lasts as long as the music it stands for
-1 scroll-sync check(s) failed
+scroll-sync: all checks passed

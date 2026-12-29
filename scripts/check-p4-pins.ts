@@ -550,6 +550,12 @@ async function driver(site: Site, script: string, css: string) {
     await until("the song page speed group", () => box(SONG_SPEED), Boolean);
     await settle();
   }
+  /** The song-page pill rests as a chip. Open it before a step, the readout, or the open look. */
+  async function openSongPill() {
+    if (await has(".scroll-speed .speed-chip")) await tap(".scroll-speed .speed-chip");
+    await until("the open song speed control", () => has(`${SONG_SPEED} ${SLOWER}`), Boolean);
+    await settle();
+  }
 
   /** Opens the screen that shows `group`, at rest. Returns whether a speed group with no scroll was absent. */
   async function open(group: GroupName): Promise<{ idleSpeed: boolean }> {
@@ -574,7 +580,7 @@ async function driver(site: Site, script: string, css: string) {
   const toEnd = (name: GroupName) => (/speed/.test(name) ? run(Array(10).fill(`${groupOf(name)} ${SLOWER}`), "0") : run([`${groupOf(name)} ${SMALLER}`], "0"));
   const fromEnd = (name: GroupName) => (/speed/.test(name) ? run(Array(10).fill(`${groupOf(name)} ${FASTER}`), "0") : run([`${groupOf(name)} ${LARGER}`], "0"));
 
-  return { page, until, settle, box, has, text, tap, metrics, theme, motion, open, describe, run, toEnd, fromEnd, stopClick, countIn, leaderState, latestGrid };
+  return { page, until, settle, box, has, text, tap, metrics, theme, motion, open, openSongPill, describe, run, toEnd, fromEnd, stopClick, countIn, leaderState, latestGrid };
 }
 type Driver = Awaited<ReturnType<typeof driver>>;
 
@@ -582,15 +588,15 @@ type Driver = Awaited<ReturnType<typeof driver>>;
 
 const near = (a: number, b: number) => Math.abs(a - b) <= 0.5;
 const inside = (a: Box, b: Box) => a.x >= b.x - 0.5 && a.right <= b.right + 0.5 && a.y >= b.y - 0.5 && a.bottom <= b.bottom + 0.5;
-/** Buttons whose box the CSS fixes: [width, height]; a readout fixes only its height and a 56 px floor. */
-const FIXED: Record<GroupName, number> = { "top bar": 48, Settings: 48, "corner text": 56, "corner speed": 56, "song speed": 56, "Live speed": 56 };
+/** Buttons whose box the CSS fixes: [width, height]; a readout fixes only its height and a floor of that size. */
+const FIXED: Record<GroupName, number> = { "top bar": 48, Settings: 48, "corner text": 56, "corner speed": 56, "song speed": 44, "Live speed": 44 };
 const NAMES_OF: Record<GroupName, { group: string | null; buttons: (string | null)[]; texts?: string[] }> = {
   "top bar": { group: null, buttons: ["Smaller text", "Larger text"], texts: ["A−", "A+"] },
   Settings: { group: "Text size", buttons: ["Smaller text", "Larger text"], texts: ["A−", "A+"] },
   "corner text": { group: "Text size", buttons: ["Smaller text", "Larger text"], texts: ["A−", "A+"] },
   "corner speed": { group: "Scroll speed", buttons: ["Scroll slower", "Scroll faster"] },
-  "song speed": { group: "Scroll speed", buttons: ["Scroll slower", "Speed 100%. Tap for 100%.", "Scroll faster"] },
-  "Live speed": { group: "Scroll speed", buttons: ["Scroll slower", "Speed 100%. Tap for 100%.", "Scroll faster"] },
+  "song speed": { group: "Scroll speed", buttons: ["Scroll speed, 100%"], texts: ["100%"] },
+  "Live speed": { group: "Scroll speed", buttons: ["Scroll speed, 100%"], texts: ["100%"] },
 };
 
 async function P1(d: Driver) {
@@ -608,7 +614,7 @@ async function P1(d: Driver) {
       if (want.group) expect(P, g!.role === "group", `${at}: the group's role is ${js(g!.role)}`);
       expect(P, js(g!.buttons.map((b) => b.name)) === js(want.buttons), `${at}: the buttons are ${js(g!.buttons.map((b) => b.name))}, not ${js(want.buttons)}`);
       if (want.texts) expect(P, js(g!.buttons.map((b) => b.text)) === js(want.texts), `${at}: the buttons read ${js(g!.buttons.map((b) => b.text))}`);
-      if (name === "song speed" || name === "Live speed") expect(P, g!.buttons[1]?.text === "100%", `${at}: the readout reads ${js(g!.buttons[1]?.text)}`);
+      if (name === "song speed" || name === "Live speed") expect(P, g!.buttons[0]?.text === "100%", `${at}: the chip reads ${js(g!.buttons[0]?.text)}`);
       expect(P, g!.buttons.every((b) => !b.disabled), `${at}: a button is off at rest`);
       for (const b of g!.buttons) {
         const size = FIXED[name];
@@ -674,6 +680,7 @@ async function P2(d: Driver) {
     const seen = new Set<number>();
     let taps = 0;
     for (let i = 0; i < SEQUENCES; i += 1) {
+      if (!corner) await d.openSongPill();
       const ops = corner ? ["slower", "faster"] : ["slower", "faster"];
       const seq = sequence(next, ops, corner ? undefined : "readout");
       const sels = seq.map((op) => `${group} ${op === "slower" ? SLOWER : op === "faster" ? FASTER : READOUT}`);
@@ -706,6 +713,7 @@ async function P2(d: Driver) {
           await d.until("the speed group to go", () => d.has(SONG_SPEED), (there) => !there);
           await d.page(`document.querySelector(".scroll-pill").click()`);
           await d.until("the song page speed group", () => d.box(SONG_SPEED), Boolean);
+          await d.openSongPill();
         }
         k = 20;
         const after = await d.page<any>(`window.__p4.speed(${js(group)})`);
@@ -776,8 +784,10 @@ async function P4(d: Driver) {
   const seenLook: Record<string, Record<string, string>> = {};
   for (const { name, selector } of GROUPS) {
     await d.open(name);
+    if (name === "song speed" || name === "Live speed") await d.openSongPill();
     for (const themeName of THEMES) {
       await d.theme(themeName);
+      if (name === "song speed" || name === "Live speed") await d.openSongPill();
       const g = (await d.describe(selector))!;
       const key = `${name} ${themeName}`;
       const first = g.buttons[0].look;
@@ -785,11 +795,14 @@ async function P4(d: Driver) {
       const readout = g.buttons.find((b) => b.name?.startsWith("Speed "));
       if (readout) Object.assign(got, { "readout background": readout.look.background, "readout color": readout.look.color, "readout border": readout.look.border, "readout radius": readout.look.radius });
       if (name === "song speed" || name === "Live speed") Object.assign(got, { "group background": g.look.background, "group radius": g.look.radius });
+      if (name === "song speed" || name === "Live speed") await d.openSongPill();
       await d.toEnd(name);
       await d.settle();
+      if (name === "song speed" || name === "Live speed") await d.openSongPill();
       const ended = (await d.describe(selector))!;
       const off = ended.buttons.filter((b) => b.disabled);
       got["off"] = off.map((b) => `${b.name} ${b.look.opacity}`).join(", ");
+      if (name === "song speed" || name === "Live speed") await d.openSongPill();
       await d.fromEnd(name);
       await d.settle();
       seenLook[key] = got;

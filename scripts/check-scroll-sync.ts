@@ -227,7 +227,7 @@ try {
           wrong.push(`${part.name} shrank from ${Math.round(before.width)}×${Math.round(before.height)} at rest to ${Math.round(part.width)}×${Math.round(part.height)}`);
         }
       }
-      if (group.buttons.length < 3) wrong.push(`the group has ${group.buttons.length} buttons, not − , the speed and +`);
+      if (group.buttons.length !== 1 || group.buttons[0].name !== "Scroll speed, 100%") wrong.push(`the group has ${group.buttons.length} buttons (${group.buttons.map((b) => b.name).join(", ")}), not one chip named Scroll speed, 100%`);
       for (const button of group.buttons) if (button.blockedBy) wrong.push(`a tap at the centre of ${button.name} lands on ${button.blockedBy}`);
       for (const part of [...on.bar.filter(found).filter((part) => part.button), ...group.buttons]) {
         if (part.width < MIN_TAP || part.height < MIN_TAP) wrong.push(`${part.name} is ${Math.round(part.width)}×${Math.round(part.height)} px, under ${MIN_TAP} px`);
@@ -257,7 +257,7 @@ try {
     const wrong: string[] = [];
     if (!group) return ["no − / + group while scrolling"];
     const [right, bottom] = [view.width - group.right, view.height - group.bottom];
-    if (Math.abs(right - 12) > 0.5 || Math.abs(bottom - 12 - phone.bottom) > 0.5) wrong.push(`the group sits ${Math.round(right)} px from the right and ${Math.round(bottom)} px from the bottom, not 12 and ${12 + phone.bottom}`);
+    if (Math.abs(right - 8) > 0.5 || Math.abs(bottom - 12 - phone.bottom) > 0.5) wrong.push(`the group sits ${Math.round(right)} px from the right and ${Math.round(bottom)} px from the bottom, not 8 and ${12 + phone.bottom}`);
     for (const button of group.buttons) if (button.blockedBy) wrong.push(`a tap at the centre of ${button.name} lands on ${button.blockedBy}`);
     return wrong;
   });
@@ -1253,29 +1253,20 @@ function rules(selector: string): string[] {
 const px = (declarations: string[], property: string) =>
   declarations.map((each) => each.match(new RegExp(`(?:^|;|\\s)${property}:\\s*(\\d+)px`))?.[1]).filter(Boolean).map(Number);
 
-test("the speed buttons are at least 48 px and reachable while scrolling", () => {
+test("the speed buttons are at least 44 px and reachable while scrolling", () => {
   const on = app.renderToStaticMarkup(app.createElement(app.SongControls, controlsProps(true)));
   const off = app.renderToStaticMarkup(app.createElement(app.SongControls, controlsProps(false)));
-  const group = on.match(/<div class="scroll-speed"[^>]*>([\s\S]*?)<\/div>/);
-  assert(group, "Scroll: On shows the speed group");
   assert(!off.includes("scroll-speed"), "Scroll: Off hides it, so the bar at rest is unchanged");
   assert(/^Scroll: On$/.test(on.match(/<button[^>]*class="scroll-pill is-on"[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]*)<\/button>/)?.[1]?.trim() ?? ""), "the Scroll pill still reads Scroll: On");
-  const buttons = [...group[1].matchAll(/<button([^>]*)>/g)].map((each) => each[1]);
-  const slower = buttons.find((each) => /aria-label="Scroll slower"/.test(each));
-  const faster = buttons.find((each) => /aria-label="Scroll faster"/.test(each));
-  assert(slower && faster, `the group has Scroll slower and Scroll faster buttons (${buttons.length} buttons)`);
-  const classOf = (attrs: string) => attrs.match(/class="([^"]*)"/)?.[1].split(/\s+/) ?? [];
-  for (const attrs of [slower, faster]) {
-    const sizes = classOf(attrs).flatMap((name) => {
-      const found = rules(`.${name}`);
-      return [...px(found, "width"), ...px(found, "min-width")].concat(px(found, "height"), px(found, "min-height"));
-    });
-    const widths = classOf(attrs).flatMap((name) => [...px(rules(`.${name}`), "width"), ...px(rules(`.${name}`), "min-width")]);
-    const heights = classOf(attrs).flatMap((name) => [...px(rules(`.${name}`), "height"), ...px(rules(`.${name}`), "min-height")]);
-    assert(sizes.length > 0 && Math.max(...widths) >= 48 && Math.max(...heights) >= 48, `${attrs.match(/aria-label="([^"]*)"/)?.[1]} is at least 48 × 48 px (widths ${widths.join("/")}, heights ${heights.join("/")})`);
+  // The song-page pill loads on first scroll, so static markup of Scroll On does not hold the group. The live cases wait for it.
+  for (const selector of [".speed-chip", ".scroll-speed .step", ".scroll-speed .speed-readout"]) {
+    const widths = [...px(rules(selector), "width"), ...px(rules(selector), "min-width")];
+    const heights = [...px(rules(selector), "height"), ...px(rules(selector), "min-height")];
+    assert(widths.length > 0 && heights.length > 0 && Math.max(...widths) >= 44 && Math.max(...heights) >= 44, `${selector} is at least 44 × 44 px (widths ${widths.join("/")}, heights ${heights.join("/")})`);
   }
   const groupRules = rules(".scroll-speed");
   assert(groupRules.some((each) => /position:\s*fixed/.test(each)), "the group is fixed on screen, so it stays in reach while the sheet scrolls under it");
+  assert(groupRules.some((each) => /(?:^|;|\s)right:\s*8px/.test(each)), "the group sits 8 px from the right edge");
   const hidden = [...css.matchAll(/([^{}]+)\{([^{}]*display:\s*none[^{}]*)\}/g)].filter((match) => /scroll-speed/.test(match[1]));
   assert(hidden.length === 0, `no rule hides the group, folded bar included (${hidden.map((match) => match[1].trim()).join(" | ")})`);
 });

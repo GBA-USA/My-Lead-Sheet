@@ -2,28 +2,17 @@
 > lead-sheets@0.1.0 check:p4-pins
 > node --experimental-strip-types scripts/check-p4-pins.ts
 
-seed 828004020
-       P2 corner speed: 3495 taps in 500 sequences, seed 828004020
-       P2 song speed: 1 taps in 500 sequences, seed 828004020
-       P3 top bar: 3617 taps in 500 sequences, seed 828004020
-       P3 Settings: 3515 taps in 500 sequences, seed 828004020
-       P3 corner text: 3614 taps in 500 sequences, seed 828004020
-FAIL P1 boxes and names: song speed at 360 px: the buttons are ["Scroll speed, 100%"], not ["Scroll slower","Speed 100%. Tap for 100%.","Scroll faster"]
-       song speed at 360 px: the readout reads undefined
-       song speed at 360 px: Scroll speed, 100% is 44 x 44, not 56 x 56
-       Live speed at 360 px: the buttons are ["Scroll speed, 100%"], not ["Scroll slower","Speed 100%. Tap for 100%.","Scroll faster"]
-       Live speed at 360 px: the readout reads undefined
-       Live speed at 360 px: Scroll speed, 100% is 44 x 44, not 56 x 56
-FAIL P2 speed taps: song speed, seed 828004020, sequence 0 tap 0 (faster): shows {"missing":".scroll-speed[role=\"group\"] [aria-label=\"Scroll faster\"]"}, not {"status":null,"readout":"105%","label":"Speed 105%. Tap for 100%.","slowerOff":false,"fasterOff":false}
-       song speed, seed 828004020: the loop never reached both 50% and 150% ([21])
+seed 896002378
+       P2 corner speed: 3506 taps in 500 sequences, seed 896002378
+       P2 song speed: 3459 taps in 500 sequences, seed 896002378
+       P3 top bar: 3674 taps in 500 sequences, seed 896002378
+       P3 Settings: 3505 taps in 500 sequences, seed 896002378
+       P3 corner text: 3586 taps in 500 sequences, seed 896002378
+ok   P1 boxes and names
+ok   P2 speed taps
 ok   P3 text taps
-FAIL P4 look: song speed stage: background is "rgba(0, 0, 0, 0)", not "rgb(47, 123, 255)"
-       song speed stage: color is "rgb(234, 246, 255)", not "rgb(6, 20, 44)"
-       song speed stage: border is "0px none rgb(234, 246, 255) 0px 0px 0px", not "0px none rgb(6, 20, 44) 0px 0px 0px"
-       song speed stage: radius is "999px", not "50%"
-       song speed stage: readout background is undefined, not "rgba(0, 0, 0, 0)"
-       song speed stage: readout color is undefined, not "rgb(234, 246, 255)"
+ok   P4 look
 ok   P5 one speed-steps component
 ok   P6 one size rule set
 ok   P7 no dead field
-check:p4-pins: 3 FAIL
+check:p4-pins passed

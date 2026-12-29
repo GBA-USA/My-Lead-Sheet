@@ -63,8 +63,8 @@ dist/assets/inter-cyrillic-ext-400-normal-BQZuk6qB.woff2             10.23 kB
 dist/assets/inter-cyrillic-ext-800-normal-BZOjs1Xv.woff2             10.44 kB
 dist/assets/inter-cyrillic-ext-600-normal-Dfes3d0z.woff2             10.48 kB
 dist/assets/inter-cyrillic-ext-700-normal-BjwYoWNd.woff2             10.50 kB
-dist/assets/ibm-plex-mono-latin-ext-500-normal-CZ70TYgx.woff         11.77 kB
 dist/assets/ibm-plex-mono-latin-ext-400-normal-D3D2R8hC.woff         11.77 kB
+dist/assets/ibm-plex-mono-latin-ext-500-normal-CZ70TYgx.woff         11.77 kB
 dist/assets/ibm-plex-mono-latin-400-normal-CvHOgSBP.woff             13.14 kB
 dist/assets/ibm-plex-mono-latin-500-normal-CB9ihrfo.woff             13.16 kB
 dist/assets/inter-cyrillic-ext-400-normal-DQukG94-.woff              13.34 kB
@@ -120,4 +120,4 @@ dist/assets/index-BYm7VvlS.js                                       847.28 kB �
 - Using dynamic import() to code-split the application
 - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
-✓ built in 4.21s
+✓ built in 4.08s

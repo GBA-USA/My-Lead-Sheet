@@ -32,9 +32,9 @@ import { leaveScreen } from "./nav-shell.ts";
  * R5  no read ever answers: the same, past the 15 s read limit.
  * R6  the signal comes back with a setlist open, the band answering before the library: the view, the
  *     editor and its typed text stay (390 and 360 px), also when that library read then fails.
- * R7  a save refused because another phone saved first: the open setlist shows that phone's name, and Edit + Save works.
- * R8  a save that landed with its answer lost: Try again is refused and the open setlist shows the landed name.
- * R9  the library refreshes behind an open editor after another phone saved: Save, or Try again after a lost
+ * R7  a save refused because another phone saved first: the name field shows that phone's name, and the next name saves.
+ * R8  a save that landed with its answer lost: Try again reads Saved, with no conflict words.
+ * R9  the library refreshes behind an open editor after another phone saved: Enter, or Try again after a lost
  *     answer, is refused and never overwrites that phone's change.
  * G1  &invite=1 for a member who can't invite.  G2 the sharer's Edit of a band-only setlist.
  * G3  the open view's code can't load.
@@ -119,6 +119,31 @@ try {
     site.evaluate<{ name: string; meta: string; id: string }[]>(
       `[...(${page(bandId)}?.querySelectorAll(".band-setlists .band-setlist-row") ?? [])].map((b) => ({ name: b.querySelector(".band-setlist-name")?.textContent.trim() ?? "", meta: b.querySelector(".band-setlist-meta")?.textContent.trim() ?? "", id: b.dataset.setlist ?? "" }))`,
     );
+  // An open setlist has an address and no Back button; its name is a field with Edit on, and each change saves at once.
+  const setHref = (bandId: string, setlistId: string) => `#/band/${bandId}?s=setlists&set=${setlistId}`;
+  const phoneBack = async () => {
+    await site.evaluate("history.back()");
+    await settle();
+  };
+  const savedLine = (open: string) => `${open}?.querySelector(".band-setlist-saving [role=status]")?.textContent.trim() === "Saved"`;
+  const nameField = (open: string) => `[...(${open}?.querySelectorAll("label") ?? [])].find((l) => l.textContent.trim() === "Setlist name")?.control`;
+  const typedName = (open: string) => site.evaluate<string | null>(`${nameField(open)}?.value ?? null`);
+  const fillName = async (open: string, name: string) => {
+    await site.evaluate(`(() => {
+      const el = ${nameField(open)};
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${js(name)});
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await settle();
+  };
+  const pressEnter = async (open: string) => {
+    await site.evaluate(`${nameField(open)}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`);
+    await settle();
+  };
+  const enterName = async (open: string, name: string) => {
+    await fillName(open, name);
+    await pressEnter(open);
+  };
   const signOut = async () => {
     await app.openMenu();
     await app.until(`[...document.querySelectorAll(".settings [role=group][aria-label=Account] button")].some((b) => b.textContent.trim() === "Account")`, "Account row", 15000);
@@ -220,7 +245,7 @@ try {
     await app.until(`!!${page(tides.bandId)}.querySelector(".shared-setlist-open .band-setlist-view h3")`, "opened read-only setlist view", 15000);
     assert.equal(await site.evaluate<string>(`${page(tides.bandId)}.querySelector(".shared-setlist-open .band-setlist-view h3").textContent.trim()`), "Zebra Set", "setlist title");
     const buttons = await site.evaluate<string[]>(`[...${page(tides.bandId)}.querySelectorAll(".shared-setlist-open button")].map((b) => b.textContent.trim())`);
-    assert.ok(buttons.includes("Live") && buttons.includes("Back"), `Live and Back shown (${js(buttons)})`);
+    assert.ok(buttons.includes("Live") && !buttons.includes("Back"), `Live and no Back (${js(buttons)})`);
     assert.ok(!buttons.includes("Edit"), `non-sharer member gets no Edit (${js(buttons)})`);
     await app.click("Live", `${page(tides.bandId)}.querySelector(".shared-setlist-open")`);
     await app.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Play Solo")`, "the Live sheet");
@@ -377,14 +402,8 @@ try {
     await site.evaluate(`${page(samsBand)}.querySelector('.band-setlist-row[data-name="Porch Original"]').click()`);
     await app.until(`[...(${open}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Edit")`, "Edit for the owner", 15000);
     await app.click("Edit", open);
-    await site.evaluate(`(() => {
-      const el = [...${open}.querySelectorAll("label")].find((l) => l.textContent.trim() === "Setlist name").control;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "Porch Renamed");
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    })()`);
-    await settle();
-    await app.click("Save", open);
-    await app.until(`!!${open}?.textContent.includes("Saved Porch Renamed.")`, "the save's words", 15000);
+    await enterName(open, "Porch Renamed");
+    await app.until(savedLine(open), "Saved in the bar", 15000);
 
     await go("#/setlists");
     await app.until(`[...document.querySelectorAll(".setlists-mine .setlist-name-btn")].some((b) => b.textContent.trim() === "Porch Renamed")`, "the new name in Mine", 20000);
@@ -398,8 +417,9 @@ try {
     assert.equal(byLine, "Shared by Terry Bass · The Low Tides", "Shared with me row subtitle unchanged");
     await site.evaluate(`document.querySelector('.shared-setlist-row[data-name="Zebra Set"]').click()`);
     await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Zebra Set"`, "Shared with me opens read-only view", 15000);
-    await app.click("Back", `document.querySelector(".shared-setlist-open")`);
-    await app.until(`!document.querySelector(".shared-setlist-open") && !!document.querySelector(".shared-setlists")`, "Back returns to Shared with me", 15000);
+    assert.equal(await site.evaluate<string>("location.hash"), setHref(tides.bandId, zebraSet), "at the setlist's address in its band");
+    await phoneBack();
+    await app.until(`!document.querySelector(".shared-setlist-open") && !!document.querySelector(".shared-setlists")`, "the phone's Back returns to Shared with me", 15000);
   });
 
   // ---- Reads that land late, fail or never answer (R), on a band of their own so no other case's row counts move.
@@ -557,15 +577,9 @@ try {
     await site.evaluate(`${page(own)}.querySelector('.band-setlist-row[data-name="Old Porch"]').click()`);
     await app.until(`[...(${open}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Edit")`, "Edit for the sharer", 15000);
     await app.click("Edit", open);
-    await site.evaluate(`(() => {
-      const el = [...${open}.querySelectorAll("label")].find((l) => l.textContent.trim() === "Setlist name").control;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "New Porch");
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    })()`);
-    await settle();
-    await app.click("Save", open);
-    await app.until(`!!${open}?.textContent.includes("Saved New Porch.")`, "the save's words", 15000);
-    await app.click("Back", open);
+    await enterName(open, "New Porch");
+    await app.until(savedLine(open), "Saved in the bar", 15000);
+    await phoneBack();
     await app.until(`!${open} && !!${page(own)}.querySelector('.band-setlist-row[data-name="New Porch"]')`, "the row has the new name", 15000);
   });
 
@@ -582,8 +596,8 @@ try {
     // Once with a signal, so the view's code is on the phone.
     await site.evaluate(`${row}.click()`);
     await app.until(editShown, "the view opens with a signal", 15000);
-    await app.click("Back", open);
-    await app.until(`!${open} && !!${row}`, "Back to the rows", 15000);
+    await phoneBack();
+    await app.until(`!${open} && !!${row}`, "back to the rows", 15000);
     await settle(400);
     await offline(true);
     await site.evaluate(`window.__beforeReload = true; location.reload()`);
@@ -603,16 +617,9 @@ try {
     await app.until(`![...${page(own)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Try again")`, "the library lands", 10000);
     await settle(500);
   };
-  const nameField = (open: string) => `[...(${open}?.querySelectorAll("label") ?? [])].find((l) => l.textContent.trim() === "Setlist name")?.control`;
-  const typedName = (open: string) => site.evaluate<string | null>(`${nameField(open)}?.value ?? null`);
   const typeName = (name: string) => async (open: string) => {
-    await app.click("Edit", open);
-    await site.evaluate(`(() => {
-      const el = ${nameField(open)};
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${js(name)});
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    })()`);
-    await settle();
+    if (!(await site.evaluate<boolean>(`!!${nameField(open)}`))) await app.click("Edit", open);
+    await fillName(open, name);
     assert.equal(await typedName(open), name, "the name is typed");
   };
   const signalCase = (name: string, run: () => Promise<void>) =>
@@ -634,11 +641,10 @@ try {
       assert.equal(await typedName(open), typed, "the typed name once the band answers and the library has not");
       await libraryLands(own);
       assert.equal(await typedName(open), typed, "the typed name once the library lands");
-      // Free first: Save and Back read the library again.
       await freeReads();
-      await app.click("Save", open);
-      await app.until(`!!${open}?.textContent.includes(${js(`Saved ${typed}.`)})`, "the save's words", 15000);
-      await app.click("Back", open);
+      await pressEnter(open);
+      await app.until(savedLine(open), "Saved in the bar", 15000);
+      await phoneBack();
       await app.until(`!${open} && !!${page(own)}.querySelector('.band-setlist-row[data-name="${typed}"]')`, "the row has the typed name", 15000);
     });
   }
@@ -662,7 +668,8 @@ try {
   const REFUSED = "Someone in the band changed it first. This is the latest; make your change again.";
   const pairBand = (await ok("/api/bands/create", { name: "Sam Two Phones" }, "Sam creates Sam Two Phones")).bandId as string;
   const pairOpen = `${page(pairBand)}?.querySelector(".shared-setlist-open")`;
-  const pairHeading = `${pairOpen}?.querySelector(".band-setlist-view h3")?.textContent.trim()`;
+  /** In the bar's status line, or under the name field for a name typed before the other phone's came in. */
+  const refusedWords = `[...(${pairOpen}?.querySelectorAll(".band-setlist-saving [role=status], .band-setlist-name-edit [role=alert]") ?? [])].some((el) => el.textContent.includes(${js(REFUSED)}))`;
   const onServer = async (setlistId: string) =>
     (await ok("/api/bands/library", { bandId: pairBand }, "the band's library")).setlists.find((row: { setlistId: string }) => row.setlistId === setlistId) as { name: string; rev: number; songIds: string[]; tags: string[] };
   const otherPhoneSaves = async (setlistId: string, name: string) => {
@@ -680,7 +687,7 @@ try {
     await typeName(typed)(pairOpen);
     return setlistId;
   };
-  /** Tap Save, whose request lands on the server and whose answer never reaches the page. */
+  /** Enter in the name field: a save whose request lands on the server and whose answer never reaches the page. */
   const saveLosesAnswer = async (setlistId: string, typed: string) => {
     await site.evaluate(`(() => {
       const real = (window.__realFetch ??= window.fetch);
@@ -690,27 +697,25 @@ try {
         return reply;
       };
     })()`);
-    await app.click("Save", pairOpen);
+    await pressEnter(pairOpen);
     await app.until(`[...(${pairOpen}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Try again")`, "Try again after the lost answer", 15000);
     await freeReads();
     assert.equal((await onServer(setlistId)).name, typed, "the save landed on the server");
     assert.equal(await typedName(pairOpen), typed, "the editor keeps the typed name");
   };
   const refusedShowing = async (name: string) => {
-    await app.until(`!!${pairOpen}?.querySelector("[role=alert]")?.textContent.includes(${js(REFUSED)})`, "the refusal words", 15000);
-    await app.until(`${pairHeading} === ${js(name)}`, `the open setlist's heading reads ${name} under the refusal words`, 10000);
-    assert.equal(await site.evaluate<boolean>(`!!${pairOpen}?.querySelector("[role=alert]")?.textContent.includes(${js(REFUSED)})`), true, "the refusal words stay beside the latest name");
+    await app.until(refusedWords, "the refusal words", 15000);
+    await app.until(`${nameField(pairOpen)}?.value === ${js(name)}`, `the name field reads ${name} with the refusal words`, 10000);
+    assert.equal(await site.evaluate<boolean>(refusedWords), true, "the refusal words stay beside the latest name");
   };
-  /** Edit holds `shown`; a new name saves, and the row behind the view follows. */
+  /** The name field holds `shown`; a new name saves, and the row behind the view follows. */
   const editsAgain = async (setlistId: string, shown: string, next: string) => {
-    await app.click("Edit", pairOpen);
-    assert.equal(await typedName(pairOpen), shown, "Edit starts from the server's name");
-    await app.click("Cancel", pairOpen);
+    assert.equal(await typedName(pairOpen), shown, "the field starts from the server's name");
     await typeName(next)(pairOpen);
-    await app.click("Save", pairOpen);
-    await app.until(`!!${pairOpen}?.textContent.includes(${js(`Saved ${next}.`)})`, "the second save's words", 15000);
+    await pressEnter(pairOpen);
+    await app.until(`${savedLine(pairOpen)} && !${refusedWords}`, "Saved in the bar for the second save", 15000);
     assert.equal((await onServer(setlistId)).name, next, "the second save is on the server");
-    await app.click("Back", pairOpen);
+    await phoneBack();
     await app.until(`!${pairOpen} && !!${page(pairBand)}.querySelector('.band-setlist-row[data-name="${next}"]')`, "the row has the second save's name", 15000);
   };
   /** The page comes back into view and its library read lands behind the open editor. */
@@ -722,43 +727,45 @@ try {
     await settle(500);
     await freeReads();
   };
-  /** Taps `button` and waits for its answer, good or refused; the other phone's name must still be on the server. */
-  const neverOverwrites = async (button: string, setlistId: string, other: string) => {
-    await app.click(button, pairOpen);
-    await app.until(`!!${pairOpen}?.textContent.includes(${js(REFUSED)}) || !!${pairOpen}?.textContent.includes("Saved ")`, "an answer to the save", 15000);
+  /** Sends the save with `act` and waits for its answer, good or refused; the other phone's name must still be on the server. */
+  const neverOverwrites = async (act: () => Promise<void>, setlistId: string, other: string) => {
+    await act();
+    await app.until(`${refusedWords} || ${savedLine(pairOpen)}`, "an answer to the save", 15000);
     assert.equal((await onServer(setlistId)).name, other, "the other phone's change is still on the server");
     await refusedShowing(other);
   };
 
   for (const width of [390, 360]) {
-    await signalCase(`R7 ${width} px: a save refused because another phone saved first shows that phone's name, and Edit then saves`, async () => {
+    await signalCase(`R7 ${width} px: a save refused because another phone saved first shows that phone's name, and the next name saves`, async () => {
       await size(width);
       const other = `Other Phone ${width}`;
       const setlistId = await editOnPage(`Old Porch ${width}`, `Mine ${width}`);
       await otherPhoneSaves(setlistId, other);
-      await app.click("Save", pairOpen);
+      await pressEnter(pairOpen);
       await refusedShowing(other);
       await editsAgain(setlistId, other, `Second Try ${width}`);
     });
 
-    await signalCase(`R8 ${width} px: a save landed and its answer was lost, so Try again is refused and shows the landed name`, async () => {
+    await signalCase(`R8 ${width} px: a save landed and its answer was lost, so Try again reads Saved, never the conflict words`, async () => {
       await size(width);
       const landed = `Landed ${width}`;
       const setlistId = await editOnPage(`Lost Porch ${width}`, landed);
       await saveLosesAnswer(setlistId, landed);
+      const { rev } = await onServer(setlistId);
       await app.click("Try again", pairOpen);
-      await refusedShowing(landed);
+      await app.until(savedLine(pairOpen), "Saved in the bar", 15000);
+      assert.deepEqual([await site.evaluate<boolean>(refusedWords), await typedName(pairOpen), (await onServer(setlistId)).rev], [false, landed, rev], "no conflict words, the landed name, and nothing written twice");
       await editsAgain(setlistId, landed, `After Landed ${width}`);
     });
 
-    await signalCase(`R9 ${width} px: the library refreshes behind the open editor after another phone saved, and Save never overwrites it`, async () => {
+    await signalCase(`R9 ${width} px: the library refreshes behind the open editor after another phone saved, and Enter never overwrites it`, async () => {
       await size(width);
       const other = `Behind Phone ${width}`;
       const setlistId = await editOnPage(`Quiet Porch ${width}`, `Stale ${width}`);
       await otherPhoneSaves(setlistId, other);
       await refreshBehindEditor();
       assert.equal(await typedName(pairOpen), `Stale ${width}`, "the typed name stays through the refresh");
-      await neverOverwrites("Save", setlistId, other);
+      await neverOverwrites(() => pressEnter(pairOpen), setlistId, other);
       await editsAgain(setlistId, other, `Behind Again ${width}`);
     });
   }
@@ -768,10 +775,10 @@ try {
     await saveLosesAnswer(setlistId, "Twice Landed");
     await otherPhoneSaves(setlistId, "Twice Other");
     await refreshBehindEditor();
-    await neverOverwrites("Try again", setlistId, "Twice Other");
+    await neverOverwrites(() => app.click("Try again", pairOpen), setlistId, "Twice Other");
   });
 
-  await check("G3 the open view's code can't load: the note says so with Back, and it opens once the signal is back", async () => {
+  await check("G3 the open view's code can't load: the note says so, the phone's Back leaves it, and it opens once the signal is back", async () => {
     const tidesPage = page(tides.bandId);
     const tapZebra = `${tidesPage}.querySelector('.band-setlist-row[data-name="Zebra Set"]').click()`;
     const zebraRow = `!!${tidesPage}?.querySelector('.band-setlist-row[data-name="Zebra Set"]')`;
@@ -784,8 +791,9 @@ try {
       await site.evaluate(tapZebra);
       await app.until(`${tidesPage}.querySelector(".shared-setlist-open [role=alert]")?.textContent.trim() === "This setlist couldn't load. Check your connection and try again."`, "the couldn't-load note", 20000);
       await site.send("Network.setBlockedURLs", { urls: [] });
-      await app.click("Back", `${tidesPage}.querySelector(".shared-setlist-open")`);
-      await app.until(`!${tidesPage}.querySelector(".shared-setlist-open") && ${zebraRow}`, "Back returns to the rows", 15000);
+      assert.ok(!(await site.evaluate<string[]>(`[...${tidesPage}.querySelectorAll(".shared-setlist-open button")].map((b) => b.textContent.trim())`)).includes("Back"), "no Back button");
+      await phoneBack();
+      await app.until(`!${tidesPage}.querySelector(".shared-setlist-open") && ${zebraRow}`, "the phone's Back returns to the rows", 15000);
       await site.evaluate(tapZebra);
       await app.until(`${tidesPage}.querySelectorAll(".shared-setlist-open .band-setlist-songs li").length === 2`, "the setlist opens on the next tap", 15000);
     } finally {

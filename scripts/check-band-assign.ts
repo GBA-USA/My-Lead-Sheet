@@ -28,6 +28,7 @@ import { bandPageReady, openBandSection } from "./nav-band.ts";
  * A21 the sheet's keyboard and backdrop, Edit.  A22 the "Added" and "Removed" line goes on the next step.
  * A23 a remove whose reply never comes.        A24 a create on its way makes nothing in Mine and lands once.
  * A25 Edit names a band's song by its title.    A26 an Added row shows the band's songs, not this phone's.
+ * A28 an address for a setlist that is not here.
  * A27 a setlist another band holds is not Added to a band Sam is no longer in.
  * WORDS every line the two files can say was on a screen in this run.
  * UI  360/390/768/1024/1280 px, light and dark. `SHOTS=<dir>` also saves each state as a PNG.
@@ -915,7 +916,7 @@ try {
   });
 
   await check("UI the sheet with 32 setlists scrolls inside itself", async () => {
-    await stock(`for (let i = 1; i <= 26; i += 1) lib.setlists.push({ id: 1000 + i, name: i === 26 ? "Zydeco and swamp pop for the long Sunday afternoon porch party" : "Set " + i, songIds: [1] })`);
+    await stock(`for (let i = 1; i <= 27; i += 1) lib.setlists.push({ id: 1000 + i, name: i === 27 ? "Zydeco and swamp pop for the long Sunday afternoon porch party" : "Set " + i, songIds: [1] })`);
     await sam.openBand(porch);
     await openSheet(porch);
     assert.equal((await sheetRows()).length, 32, "32 own setlists");
@@ -995,6 +996,26 @@ try {
     assert.equal((await sent(SHARE)).length, 0, "nothing was sent");
     assert.deepEqual(await held(), before, "Porch Band is as it was");
     assert.equal((await mineOf(1001)).band, undefined);
+  });
+
+  await check("A28 an address naming a setlist that is not here says so over the band's rows, with and with no signal", async () => {
+    const names = (await lib(porch, sam)).setlists.map((row) => row.name);
+    const says = (words: string) => app.until(`${sam.page(porch)}?.querySelector(".band-setlist-missing")?.textContent.trim() === ${js(words)}`, `"${words}"`, 15000);
+    const gone = `#/band/${porch}?s=setlists&set=setlist_neverwasneverwas00`;
+    await fresh(porch);
+    await sam.go(gone);
+    await says("That setlist isn't in the band any more.");
+    await sam.untilRows(porch, names, "the band's rows under the words");
+    await sam.go("#/songs");
+    await app.until(`!!document.querySelector(".song-list")`, "My Songs");
+    await network(true);
+    try {
+      await sam.go(gone);
+      await says("That setlist isn't on this phone.");
+      await sam.untilRows(porch, names, "the rows this phone holds");
+    } finally {
+      await network(false);
+    }
   });
 
   await check("A13 an account switch with the sheet open shows and adds nothing of the first player's", async () => {

@@ -233,7 +233,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     const setlists = withSaved(raw.setlists);
     const next: BandLibrary = { ...raw, setlists, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
     setRawSongs(raw.songs);
-    shown.current = next;
+    shown.current = { ...next, wire: raw.songs };
     setLibrary(next);
     holdSetlists(me, bandId, next);
     if (!alive.current) return;
@@ -252,7 +252,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
 
   /** The rows this page saved or made, each with the last read sent before it, so a read that left earlier and lands later never puts the older row back. */
   const savedRows = useRef(new Map<string, { row: BandSetlist; sent: number }>());
-  const shown = useRef<BandLibrary | null>(null);
+  const shown = useRef<(BandLibrary & { wire: WireBandLibrary["songs"] }) | null>(null);
   const withSaved = (setlists: BandSetlist[]) => {
     const saved = [...savedRows.current.values()].map(({ row }) => row);
     const rows = setlists.map((there) => saved.find((row) => row.setlistId === there.setlistId && row.rev >= there.rev) ?? there);
@@ -264,6 +264,8 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     shown.current = { ...shown.current, setlists: withSaved(shown.current.setlists) };
     setLibrary(shown.current);
     holdSetlists(me, bandId, shown.current);
+    // Mine follows with no read. Nothing is unlinked here, since no read said a row is gone.
+    settleBand(me, { bandId, name: "this band" }, { ...shown.current, songs: shown.current.wire }, new Set());
   };
 
   /**

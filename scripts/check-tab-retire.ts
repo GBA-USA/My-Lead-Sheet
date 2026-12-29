@@ -26,19 +26,20 @@ const CASES = [
   "old links open Setlists marked",
   "gone setlist link has a way back",
   "Edit follows canEdit: on both of the sharer's rows, not on another player's",
-  "the sharer's Save refused as changed shows the changed words",
+  "the sharer's rename refused as changed shows the changed words",
   "no answer keeps the edits with Try again",
   "screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse",
   "a slow first sync never reads as gone",
-  "a good Save keeps its name when the follow-up read fails",
-  "a Save answered late keeps the newer rev on the phone",
-  "a Save answered after an account switch leaves the new account's rows",
+  "a good save keeps its name when the band's next read fails",
+  "a save answered late keeps the newer rev on the phone",
+  "a save answered after an account switch leaves the new account's rows",
   "signed out shows the sign-in wall with no close button and no band rows",
 ] as const;
 
-/** LIBRARY_MESSAGES.changed and OFFLINE, as the player reads them (src/band-library.tsx, src/bands-model.ts). */
+/** LIBRARY_MESSAGES.changed, as the player reads it (src/band-library.tsx). */
 const CHANGED = "Someone in the band changed it first. This is the latest; make your change again.";
-const OFFLINE = "Can't reach the server. Check your connection and try again.";
+/** The band page reads its library again when the app comes back into view. */
+const COME_BACK = `void document.dispatchEvent(new Event("visibilitychange"))`;
 const GONE = "That setlist isn't shared with you any more.";
 const BAND_NONE = "No setlists from that band are shared with you.";
 
@@ -118,7 +119,8 @@ try {
   };
   const viewButtons = () => s.evaluate<string[]>(`[...document.querySelectorAll(".shared-setlist-open button")].map((b) => b.textContent.trim())`);
   const back = async () => {
-    await app.click("Back", `document.querySelector(".shared-setlist-open")`);
+    assert.ok(!(await viewButtons()).includes("Back"), "no Back button");
+    await s.evaluate("history.back()");
     await app.until(`!document.querySelector(".shared-setlist-open") && ${sharedReady}`, "Shared with me again");
   };
   const setName = (text: string) =>
@@ -127,6 +129,15 @@ try {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${js(text)});
       field.dispatchEvent(new Event("input", { bubbles: true }));
     })()`);
+  // Edit is a switch on the setlist's own screen: Enter in the name field saves at once, and Done shows the name as a heading.
+  const editOn = async (what: string) => {
+    await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
+    await app.until(`!!document.querySelector(".shared-setlist-open .band-setlist-name-edit input")`, what);
+  };
+  const pressEnter = () => s.evaluate(`document.querySelector(".shared-setlist-open .band-setlist-name-edit input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`);
+  const savingWords = `(document.querySelector(".shared-setlist-open .band-setlist-saving [role=status]")?.textContent.trim() ?? "")`;
+  const saved = (what: string) => app.until(`${savingWords} === "Saved"`, what, 15000);
+  const done = () => app.click("Done", `document.querySelector(".shared-setlist-open")`);
   const nameField = () => s.evaluate<string>(`[...document.querySelectorAll(".shared-setlist-open label")].find((l) => l.textContent.trim() === "Setlist name")?.control.value ?? ""`);
   const serverSetlist = async (bandId: string, setlistId: string) =>
     ((await ok("/api/bands/library", { bandId }, "the band library")).setlists as { setlistId: string; name: string; rev: number; songIds: string[] }[]).find((item) => item.setlistId === setlistId)!;
@@ -262,29 +273,29 @@ try {
     assert.ok(!(await viewButtons()).includes("Edit"), "Mo Set offers no Edit");
     await back();
     await openRow("Legacy Set");
-    await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
-    await app.until(`!!document.querySelector(".shared-setlist-open .band-library-edit")`, "the setlist editor");
-    assert.equal(await nameField(), "Legacy Set", "the editor holds the setlist");
+    await editOn("the name field");
+    assert.equal(await nameField(), "Legacy Set", "the field holds the setlist's name");
     await setName("Legacy Set Two");
-    await app.click("Save", `document.querySelector(".shared-setlist-open")`);
-    await app.until(`!document.querySelector(".band-library-edit") && document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Set Two"`, "the saved name in the view", 15000);
+    await pressEnter();
+    await saved("Saved in the bar");
+    await done();
+    await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Set Two"`, "the saved name in the view", 15000);
     assert.equal((await serverSetlist(bandId, legacy)).name, "Legacy Set Two", "the server holds the new name");
     await back();
     await app.until(`${rowNames}.includes("Legacy Set Two")`, "the renamed row");
   });
 
-  await check("the sharer's Save refused as changed shows the changed words", async () => {
+  await check("the sharer's rename refused as changed shows the changed words", async () => {
     await go("#/setlists");
     await waitRows(["Legacy Set Two"], "the renamed row");
     await openRow("Legacy Set Two");
-    await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
-    await app.until(`!!document.querySelector(".shared-setlist-open .band-library-edit")`, "the setlist editor");
+    await editOn("the name field");
     await setName("Legacy Mine");
     const now = await serverSetlist(bandId, legacy);
     await ok("/api/bands/library/edit-setlist", { bandId, setlistId: legacy, base: now.rev, name: "Legacy Other", songIds: now.songIds, tags: [] }, "another phone of Pat's saves first");
-    await app.click("Save", `document.querySelector(".shared-setlist-open")`);
-    await app.until(`document.querySelector(".shared-setlist-open [role=alert]")?.textContent.includes(${js(CHANGED)})`, "the changed words", 15000);
-    await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Other"`, "the latest name in the view", 15000);
+    await pressEnter();
+    await app.until(`${savingWords}.includes(${js(CHANGED)})`, "the changed words", 15000);
+    assert.equal(await nameField(), "Legacy Other", "the latest name in the field");
     assert.equal((await serverSetlist(bandId, legacy)).name, "Legacy Other", "the refused save changed nothing");
     await back();
   });
@@ -293,8 +304,7 @@ try {
     await go("#/setlists");
     await waitRows(["Legacy Other"], "the latest row");
     await openRow("Legacy Other");
-    await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
-    await app.until(`!!document.querySelector(".shared-setlist-open .band-library-edit")`, "the setlist editor");
+    await editOn("the name field");
     await setName("Legacy Late");
     // The save never answers, and never leaves the phone, so the first try lands nothing.
     await s.evaluate(`(() => {
@@ -306,18 +316,20 @@ try {
         return real.call(this, input, init);
       };
     })()`);
-    await app.click("Save", `document.querySelector(".shared-setlist-open")`);
-    await app.until(`document.querySelector(".shared-setlist-open [role=alert]")?.textContent.includes(${js(OFFLINE)})`, "the offline words once the save times out", 25000);
-    assert.equal(await nameField(), "Legacy Late", "the edits stay in the editor");
-    assert.ok((await viewButtons()).includes("Try again"), "Try again is offered");
-    // A change made while the save hung is what Try again sends.
+    await pressEnter();
+    // A change made while the save hangs goes after it.
     await setName("Legacy Later");
+    await pressEnter();
+    await app.until(`${savingWords} === "No signal. Not saved yet."`, "the no-signal words once the save times out", 25000);
+    assert.equal(await nameField(), "Legacy Later", "the edits stay on screen");
+    assert.ok((await viewButtons()).includes("Try again"), "Try again is offered");
     await s.evaluate(`window.__hang = false`);
     await app.click("Try again", `document.querySelector(".shared-setlist-open")`);
-    await app.until(`!document.querySelector(".band-library-edit") && !!document.querySelector(".shared-setlist-open .band-setlist-view h3")`, "the view after Try again", 15000);
-    await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Later"`, "the view shows the name the editor held", 15000);
-    assert.equal(await s.evaluate<number>("window.__edits"), 2, "one hung save and one Try again");
-    assert.equal((await serverSetlist(bandId, legacy)).name, "Legacy Later", "the server holds the name the editor held at Try again");
+    await saved("Saved after Try again");
+    await done();
+    await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Later"`, "the view shows the last name typed", 15000);
+    assert.equal(await s.evaluate<number>("window.__edits"), 3, "one hung save, the same one again, then the change made meanwhile");
+    assert.equal((await serverSetlist(bandId, legacy)).name, "Legacy Later", "the server holds the last name typed");
     await s.evaluate(`window.fetch = window.__realFetch`);
     await back();
   });
@@ -445,9 +457,9 @@ try {
     }
   });
 
-  await check("a good Save keeps its name when the follow-up read fails", async () => {
+  await check("a good save keeps its name when the band's next read fails", async () => {
     // Every band library read on this phone fails as no signal, from before Setlists opens, so no sync is mid-flight and
-    // the save's follow-up read (`latest()`) cannot bring the new name. The server is read as Mo, off the page.
+    // the read on coming back into view cannot bring the new name. The server is read as Mo, off the page.
     const onServer = async () =>
       ((await mo.call("/api/bands/library", { bandId })).body.setlists as { setlistId: string; name: string }[]).find((item) => item.setlistId === legacy)!.name;
     await s.evaluate(`(() => {
@@ -464,8 +476,7 @@ try {
       await go("#/setlists");
       await waitRows(["Legacy Later"], "the row Try again saved");
       await openRow("Legacy Later");
-      await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
-      await app.until(`!!document.querySelector(".shared-setlist-open .band-library-edit")`, "the setlist editor");
+      await editOn("the name field");
       await setName("Legacy Kept");
       await s.evaluate(`window.__libraryFails = 0`);
       // Every title the view shows from Save on: the save's reply shows at once, so the old name never comes back.
@@ -477,27 +488,31 @@ try {
         });
         window.__titleWatch.observe(document.body, { subtree: true, childList: true, characterData: true });
       })()`);
-      await app.click("Save", `document.querySelector(".shared-setlist-open")`);
-      await app.until(`!document.querySelector(".band-library-edit") && window.__libraryFails > 0`, "the follow-up read after the save, failed", 15000);
+      await pressEnter();
+      await done();
+      await saved("Saved in the bar");
+      await s.evaluate(COME_BACK);
+      await app.until(`window.__libraryFails > 0`, "the read on coming back into view, failed", 15000);
       await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Kept"`, "the saved name in the view", 15000);
       const titles = await s.evaluate<string[]>(`(() => { window.__titleWatch.disconnect(); return window.__titles; })()`);
-      assert.ok(!titles.includes("Legacy Later"), `the old name never shows after Save (${js(titles)})`);
+      assert.ok(!titles.includes("Legacy Later"), `the old name never shows after the save (${js(titles)})`);
       await settle(400);
-      assert.equal(await s.evaluate<string>(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() ?? ""`), "Legacy Kept", "the view keeps the saved name once the follow-up read failed");
-      assert.ok((await s.evaluate<string>(`document.querySelector(".shared-setlist-saved")?.textContent ?? ""`)).includes("Saved Legacy Kept."), "the saved words");
+      assert.equal(await s.evaluate<string>(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() ?? ""`), "Legacy Kept", "the view keeps the saved name once the read failed");
+      assert.equal(await s.evaluate<string>(savingWords), "Saved", "the saved words");
       assert.equal(await onServer(), "Legacy Kept", "the server holds the saved name");
       await back();
-      await app.until(`${rowNames}.includes("Legacy Kept") && !${rowNames}.includes("Legacy Later")`, "the row shows the saved name with the follow-up read failed", 15000);
+      await app.until(`${rowNames}.includes("Legacy Kept") && !${rowNames}.includes("Legacy Later")`, "the row shows the saved name with the band's read failed", 15000);
       const after = await s.evaluate<string[]>(rowNames);
       for (const name of ["Mo Set", "Porch Set"]) assert.ok(after.includes(name), `the band's other row ${name} stays (${js(after)})`);
       // The next Edit opens the saved name and rev, so the sharer's own next save is not refused as changed.
       await openRow("Legacy Kept");
-      await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
-      await app.until(`!!document.querySelector(".shared-setlist-open .band-library-edit")`, "the setlist editor again");
-      assert.equal(await nameField(), "Legacy Kept", "the editor holds the saved name");
+      await editOn("the name field again");
+      assert.equal(await nameField(), "Legacy Kept", "the field holds the saved name");
       await setName("Legacy Kept Two");
-      await app.click("Save", `document.querySelector(".shared-setlist-open")`);
-      await app.until(`!document.querySelector(".band-library-edit") && document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Kept Two"`, "the second save in the view", 15000);
+      await pressEnter();
+      await saved("Saved in the bar again");
+      await done();
+      await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Kept Two"`, "the second save in the view", 15000);
       assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".shared-setlist-open [role=alert]")`), false, "the second save is not refused");
       assert.equal(await onServer(), "Legacy Kept Two", "the server holds the second save");
       await back();
@@ -540,29 +555,29 @@ try {
   const viewName = `document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim()`;
   const editRow = async (name: string, next: string) => {
     await openRow(name);
-    await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
-    await app.until(`!!document.querySelector(".shared-setlist-open .band-library-edit")`, "the setlist editor");
+    await editOn("the name field");
     await setName(next);
-    await app.click("Save", `document.querySelector(".shared-setlist-open")`);
+    await pressEnter();
     await app.until(`window.__editLanded`, `${next} on the server, its answer held`, 15000);
   };
 
-  await check("a Save answered late keeps the newer rev on the phone", async () => {
-    // Pat's save lands but its answer waits. Another phone of Pat's saves again, and a sync brings that newer rev onto
-    // this phone. Then every band library read fails, so the follow-up read cannot mend what the late answer writes.
+  await check("a save answered late keeps the newer rev on the phone", async () => {
+    // Pat's save lands but its answer waits. Another phone of Pat's saves again, and a read brings that newer rev onto
+    // this phone. Then every band library read fails, so no read can mend what the late answer writes.
     await s.evaluate(holdFirstEdit);
     try {
       await go("#/setlists");
       await waitRows(["Legacy Kept Two"], "the row the last save left");
       await editRow("Legacy Kept Two", "Legacy Slow");
-      await app.click("Cancel", `document.querySelector(".shared-setlist-open")`);
+      await done();
       const slow = await serverSetlist(bandId, legacy);
       assert.equal(slow.name, "Legacy Slow", "the held save is on the server");
       await ok("/api/bands/library/edit-setlist", { bandId, setlistId: legacy, base: slow.rev, name: "Legacy Newer", songIds: slow.songIds, tags: [] }, "another phone of Pat's saves after it");
-      await s.evaluate(`window.dispatchEvent(new Event("online"))`);
-      await app.until(`${viewName} === "Legacy Newer"`, "the newer rev on the phone, in the view", 15000);
+      await s.evaluate(`window.__libraryReads = 0; ${COME_BACK}`);
+      await app.until(`window.__libraryReads > 0`, "the newer rev on the phone", 15000);
+      await settle(400);
       await s.evaluate(`window.__failLibrary = true; window.__releaseEdit()`);
-      await app.until(`window.__libraryFails > 0`, "the follow-up read after the late answer, failed", 15000);
+      await app.until(`${viewName} === "Legacy Newer"`, "the newer rev in the view once the late answer is in", 15000);
       await settle(400);
       assert.equal(await s.evaluate<string>(`${viewName} ?? ""`), "Legacy Newer", "the view keeps the newer rev");
       await back();
@@ -570,12 +585,13 @@ try {
       assert.ok(names.includes("Legacy Newer") && !names.includes("Legacy Slow"), `the row keeps the newer rev (${js(names)})`);
       // The next Edit carries the newer rev, so the sharer's next save is not refused as changed.
       await openRow("Legacy Newer");
-      await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
-      await app.until(`!!document.querySelector(".shared-setlist-open .band-library-edit")`, "the setlist editor again");
-      assert.equal(await nameField(), "Legacy Newer", "the editor holds the newer name");
+      await editOn("the name field again");
+      assert.equal(await nameField(), "Legacy Newer", "the field holds the newer name");
       await setName("Legacy Last");
-      await app.click("Save", `document.querySelector(".shared-setlist-open")`);
-      await app.until(`!document.querySelector(".band-library-edit") && ${viewName} === "Legacy Last"`, "the next save in the view", 15000);
+      await pressEnter();
+      await saved("the next save");
+      await done();
+      await app.until(`${viewName} === "Legacy Last"`, "the next save in the view", 15000);
       assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".shared-setlist-open [role=alert]")`), false, "the next save is not refused");
       await back();
     } finally {
@@ -583,9 +599,9 @@ try {
     }
   });
 
-  await check("a Save answered after an account switch leaves the new account's rows", async () => {
+  await check("a save answered after an account switch leaves the new account's rows", async () => {
     // Pat's save lands but its answer waits while Pat signs out and Lee signs up on this phone, joins Tab Band and opens
-    // Setlists. The answer (and its follow-up read, as Lee) then arrives: Lee's rows stay, and nothing claims the phone for Pat.
+    // Setlists. The answer then arrives: Lee's rows stay, and nothing claims the phone for Pat.
     await s.evaluate(holdFirstEdit);
     try {
       await go("#/setlists");
@@ -598,9 +614,8 @@ try {
       await ok("/api/bands/join", { code: moSharedInvite }, "Lee joins Mo Shared");
       await go("#/setlists");
       await waitRows(["Legacy Switch", "Mo Set", "Porch Set"], "Lee's Shared with me");
-      console.log(`note the save's answer was held ${Date.now() - held} ms (the read gives up at 15000)`);
-      await s.evaluate(`window.__libraryReads = 0; window.__releaseEdit()`);
-      await app.until(`window.__libraryReads > 0`, "the late save's follow-up read", 15000);
+      console.log(`note the save's answer was held ${Date.now() - held} ms (the phone gives up at 15000)`);
+      await s.evaluate(`window.__releaseEdit()`);
       await settle(600);
       const names = await s.evaluate<string[]>(rowNames);
       for (const name of ["Legacy Switch", "Mo Set", "Porch Set"]) assert.ok(names.includes(name), `Lee's row ${name} stays (${js(names)})`);

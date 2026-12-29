@@ -131,7 +131,8 @@ try {
     await app.until(`!!${sharedView}`, `${name} open`, 15000);
   };
   const closeShared = async () => {
-    await app.click("Back", sharedView);
+    assert.ok(!(await buttonsIn(sharedView)).includes("Back"), "no Back button");
+    await site.evaluate("history.back()");
     await app.until(`!document.querySelector(".shared-setlist-open") && !!document.querySelector(".shared-setlists")`, "Shared with me again");
   };
   const phoneDb = <T>(work: string) =>

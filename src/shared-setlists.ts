@@ -229,10 +229,19 @@ function SharedRow({ item, userId, first, toMarked, onOpen }: { item: SharedItem
     (row: HTMLButtonElement | null) => {
       setRow(row);
       if (first) toMarked(row);
+      if (!row || history.state?.sharedRow !== key) return;
+      history.replaceState({ ...history.state, sharedRow: undefined }, "");
+      row.focus();
     },
-    [first, toMarked, setRow],
+    [first, key, toMarked, setRow],
   );
   const count = plural(songs, "song");
+  const open = () => {
+    if (typeof live === "string") return onOpen(key);
+    // The setlist is another page, so this one's history entry says which row gets focus on the way back.
+    history.replaceState({ ...history.state, sharedRow: key }, "");
+    openBandSetlist(live.bandId, live.setlist.setlistId);
+  };
   return h(
     "li",
     { className: "hold-menu-anchor" },
@@ -247,7 +256,7 @@ function SharedRow({ item, userId, first, toMarked, onOpen }: { item: SharedItem
         "aria-current": marked ? "true" : undefined,
         ref,
         ...menu.row,
-        onClick: menu.tap(() => (typeof live === "string" ? onOpen(key) : openBandSetlist(live.bandId, live.setlist.setlistId))),
+        onClick: menu.tap(open),
       },
       h("span", { className: "song-title" }, name),
       h("span", { className: "song-artist shared-setlist-count" }, count),
@@ -365,17 +374,21 @@ async function send(place: SavePlace, wire: Wire) {
   if (now?.saver.wire === wire) tell(now, event);
 }
 
-/** One `edit-setlist` and the server's answer. A 409 brings the row as it stands, which `ApiError` has no place for. */
+/**
+ * One `edit-setlist` and the server's answer. A 409 brings the row as it stands, which `ApiError` has no place for, so
+ * this sends for itself instead of through `read()`, and gives up as that does: on no headers, then on no body.
+ */
 async function ask({ userId, row: { bandId, setlist } }: SavePlace, { base, fields }: Wire): Promise<SaveEvent> {
   if (backupAccount() !== userId) return { kind: "unanswered", why: "signed-out" };
   let current: BandSetlist | undefined;
   const post = async (path: string, init: RequestInit) => {
-    const reply = await fetch(path, init);
-    if (reply.status === 409) current = ((await reply.clone().json()) as { current?: BandSetlist }).current;
-    return reply;
+    const reply = await within(fetch(path, init), READ_TIMEOUT_MS);
+    const body = await within(reply.text(), READ_TIMEOUT_MS);
+    if (reply.status === 409) current = (JSON.parse(body) as { current?: BandSetlist }).current;
+    return new Response(body, { status: reply.status });
   };
   try {
-    const row = await within(api<BandSetlist>("/api/bands/library/edit-setlist", { bandId, setlistId: setlist.setlistId, base, ...fields }, post), READ_TIMEOUT_MS);
+    const row = await api<BandSetlist>("/api/bands/library/edit-setlist", { bandId, setlistId: setlist.setlistId, base, ...fields }, post);
     return { kind: "landed", row };
   } catch (caught) {
     if (current) return { kind: "changed", current };
@@ -415,10 +428,12 @@ function useSaver(place: SavePlace): { saver: Saver; touched: boolean; change: (
       if (left && settled(left.saver)) saves.delete(key);
     };
   }, [key]);
-  // A library read reaches a setlist already changed here through its saver, which takes it only when nothing is on its way.
+  // A library read reaches a setlist already changed here through its saver, which takes it only when nothing is on its
+  // way. One that came in while a save was out is offered again once that save is done.
+  const idle = !save || settled(save.saver);
   useEffect(() => {
-    if (saves.has(key)) tell(place, { kind: "library", row: setlist });
-  }, [key, setlist]);
+    if (idle && saves.has(key)) tell(place, { kind: "library", row: setlist });
+  }, [key, setlist, idle]);
   return { saver: save?.saver ?? startSaver(setlist), touched: save !== undefined, change: (event) => tell(place, event) };
 }
 

@@ -318,7 +318,10 @@ async function limits() {
     for (let i = 0; i < 9; i++) {
       const phone = await newPhone(base, `Cap ${i}`);
       await fill(base, phone, await bandOf(phone, `Cap band ${i}`), ACCOUNT_CONNECTS);
-      for (let sync = 0; sync < ACCOUNT_BACKUPS; sync++) assert.equal((await postBackup(base, phone)).status, 200, "a later account's backup is admitted until the global cap");
+      for (let sent = 0; sent < ACCOUNT_BACKUPS; sent += 20) {
+        const replies = await Promise.all(Array.from({ length: 20 }, () => postBackup(base, phone)));
+        for (const reply of replies) assert.equal(reply.status, 200, "a later account's backup is admitted until the global cap");
+      }
     }
     assert.equal(minuteBucket(Date.now()), started, "the global cap was measured inside one minute");
     const late = await newPhone(base, "Global connect");
@@ -403,6 +406,7 @@ async function counter() {
   try {
     assert.equal((await admin(base, null)).status, 404, "a missing token is 404");
     assert.equal((await admin(base, "nope")).status, 404, "a wrong token is 404");
+    assert.equal((await admin(base, "x".repeat(TOKEN.length))).status, 404, "a wrong token of the right length is 404");
     const player = await newPhone(base, "Count");
     const room = await bandOf(player, "Count band");
     const { peer } = await joinRoom(base, player, room);

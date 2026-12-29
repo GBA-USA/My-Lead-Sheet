@@ -354,11 +354,11 @@ try {
     await answerMemberAsk(site, danaRow, "Remove from band");
     await app.until(`${page(samsBand)}.textContent.includes("Removed Dana Drums.") && ${page(samsBand)}.querySelectorAll(".bands-members li").length === 2`, "Remove works", 15000);
 
-    // Band settings opens and closes
+    // Band settings opens at its own address, and the phone's Back closes it to Members
     await app.click("Band settings", page(samsBand));
-    await app.until(`${page(samsBand)}?.dataset.view === "settings"`, "Band settings opens", 15000);
-    await app.click("Back", page(samsBand));
-    await app.until(`${page(samsBand)}?.dataset.view === "band"`, "Band settings closes", 15000);
+    await app.until(`location.hash === ${js(`#/band/${samsBand}/settings`)} && ${page(samsBand)}?.dataset.view === "settings"`, "Band settings opens at its address", 15000);
+    await site.evaluate("history.back()");
+    await app.until(`${page(samsBand)}?.dataset.view === "band" && ${bandSectionSelected(samsBand, "Members")}`, "the phone's Back returns to the band's Members", 15000);
 
     // Message Mike opens DM room
     await pickMemberAction(site, mikeRow, "Message");

@@ -312,14 +312,14 @@ try {
     await one.press("Save");
     await one.closed();
     await one.shows("Second line the owner rewrote");
-    await one.shows("Tempo: 124");
+    await one.shows("Tempo: ~124");
     const after = await rowOf(paper);
     assert.equal(after.rev, before.rev + 1, "the row's rev rose by one");
     assert.ok(words(after).includes("Second line the owner rewrote") && after.song.chordpro.includes("{tempo: 124}"), after.song.chordpro);
     assert.equal(await one.mySongs(), mine, "My Songs is unchanged");
     await two.back();
     await two.shows("Second line the owner rewrote");
-    await two.shows("Tempo: 124");
+    await two.shows("Tempo: ~124");
     assert.equal(await one.on.evaluate(`localStorage.getItem(${js(`leadSheetsSongDraft.${ref(paper)}.${mona.userId}`)})`), null, "no personal setting was made of the band's tempo");
     await one.go("#/bands");
     await settle(500);
@@ -346,7 +346,7 @@ try {
     const own = `leadSheetsSongData.${ref(paper)}`;
     await one.on.evaluate(`localStorage.setItem(${js(own)}, JSON.stringify({ tempo: 61 }))`);
     await one.open(LIVE(0));
-    await one.shows("Tempo: 61");
+    await one.shows("Tempo: ~61");
     await one.edit();
     assert.equal(await one.on.evaluate<string>(`${one.bpmField}.value`), "124", "the band's tempo is in the editor");
     await one.retype("Carry it under the water now", "Carry it across the water now");
@@ -357,7 +357,7 @@ try {
     assert.equal(await one.on.evaluate(`localStorage.getItem(${js(own)})`), js({ tempo: 61 }), "and Mona keeps hers");
     await one.on.evaluate(`localStorage.removeItem(${js(own)})`);
     await one.open(LIVE(0));
-    await one.shows("Tempo: 124");
+    await one.shows("Tempo: ~124");
   });
 
   await check("held-setting: a metronome that followed the band's old tempo follows the saved one", async () => {
@@ -368,7 +368,7 @@ try {
     await one.setField(one.bpmField, "98");
     await one.press("Save");
     await one.closed();
-    await one.shows("Tempo: 98");
+    await one.shows("Tempo: ~98");
     await one.app.until(`document.querySelector(".controls .metronome-bpm")?.textContent.trim() === "98 bpm"`, "the metronome at 98");
     await one.app.click("Chords", `document.querySelector(".controls")`);
     await one.go("#/bands");
@@ -382,7 +382,7 @@ try {
     await one.retype("Second line of the verse here", "Second line from the first phone");
     await elsewhere(river, "{tempo: 90}", "{tempo: 77}");
     await one.back();
-    await one.shows("Tempo: 77");
+    await one.shows("Tempo: ~77");
     const theirs = await rowOf(river);
     await one.press("Save");
     await one.says(WORDS.changed);
@@ -570,7 +570,7 @@ try {
     await elsewhere(river, "{tempo: 77}", "{tempo: 71}");
     const theirs = await rowOf(river);
     await one.open(SONG(river));
-    await one.shows("Tempo: 71");
+    await one.shows("Tempo: ~71");
     await one.app.until(`!!document.querySelector(".kept-note")`, "the note of an unsaved change");
     await one.app.click("Keep editing", `document.querySelector(".kept-note")`);
     await one.app.until(`!!${BOX}`, "the editor");

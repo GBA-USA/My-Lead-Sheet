@@ -469,13 +469,13 @@ try {
     assert.ok((await one.app.text(".sheet .meta")).includes(String(FIRST.tempo)), "Olive's phone has the band's tempo");
   });
 
-  await check("member-read-only: no Edit, Delete or Send in More, and a double tap on a lyric opens no editor", async () => {
-    for (const [phone, who] of [[two, "a member"], [one, "the owner"]] as const) {
+  await check("member-read-only: no Edit in More for a member, Edit for the sharer, no Delete or Send for either, and a double tap on a lyric opens no editor", async () => {
+    for (const [phone, who, may] of [[two, "a member", ["Song timing"]], [one, "the owner", ["Song timing", "Edit"]]] as const) {
       await phone.open(LIVE(2));
       await phone.shows(THIRD.title);
       await phone.tap(`.shell-header [aria-label="More"]`);
       const items = await phone.on.evaluate<string[]>(`[...document.querySelectorAll(".shell-header [role=menu] [role=menuitem]")].filter((el) => !el.disabled).map((el) => el.textContent.trim())`);
-      assert.deepEqual(items, ["Song timing"], `what ${who} may tap in More`);
+      assert.deepEqual(items, may, `what ${who} may tap in More`);
       await phone.on.evaluate(`document.body.click()`);
       await phone.on.evaluate(`document.querySelector(".sheet .lyrics").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }))`);
       await settle(400);

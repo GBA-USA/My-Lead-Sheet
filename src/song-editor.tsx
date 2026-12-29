@@ -1,12 +1,17 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { FieldCounter, type Owner } from "./account";
 import { content } from "./band-library";
+import { songFromSent } from "./band-library-model";
+import { bandSong, type BandEdit } from "./band-play";
+import { NOT_SAVED_WORDS, holdRow, useBandSave } from "./band-song-save";
 import { tempoChoices } from "./bpm-detect";
+import { songToChordPro } from "./chordpro";
 import { dropKeptEdit, loadKeptEdit, NEW_SONG, typedNew, useKeptEdit, useKeptEditElsewhere, type Form } from "./editor-draft";
 import { shieldTaps, trapTab, useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
+import { initialMetronomeBpm } from "./metronome";
 import { useMetronome } from "./metronome-view";
-import { parseHash, songHref } from "./route";
+import { parseHash, screenHash, songHref } from "./route";
 import { songYouHave } from "./search";
 import { YouHaveIt } from "./search-box";
 import { LeadSheet } from "./sheet";
@@ -19,8 +24,8 @@ import { leftOutParts } from "./import-safety";
 import type { Draft } from "./song-import-model";
 import { CAPO_VIEW, capoNote, readPaste, type CapoView, type Pasted } from "./song-paste";
 import { KEY_ROOTS, ownSong, parseSheet, sectionsToText, sheetProblem, type SongFacts, type SongMeta } from "./song-text";
-import { hasChart } from "./song-version";
-import { addOwnSong, loadLibrary, removeOwnSong, replaceOwnSong, saveSongData, songByRef, withSongData } from "./storage";
+import { hasChart, loadDraft, loadSongVersions } from "./song-version";
+import { addOwnSong, loadLibrary, loadSongData, removeOwnSong, replaceOwnSong, saveSongData, songByRef, withSongData } from "./storage";
 import type { ChartSection, Song, SongData, SongRef } from "./types";
 
 /** Which song sheet is open over the page: timing, a new song, the open song's chart, the Delete question, Import files, or a paste from the start panel. */
@@ -85,6 +90,10 @@ const formOf = (song?: Song): Form => ({
 const printOf = (song: Song | undefined) => (song ? JSON.stringify(content(song)) : "");
 /** The library's copy of a song as stored now, read past this page's copy: another tab may have saved it since. */
 const storedNow = (ref: SongRef) => songByRef(loadLibrary().songs, ref);
+const savedAs = (song: Song | undefined, over: string) => {
+  const form = formOf(song);
+  return { song, over, form, sections: parseSheet(form.chart).sections };
+};
 /** A change Save would store: a detail typed differently, or a chart that reads as other sections. */
 const changedFrom = (saved: Form, form: Form, savedSections: ChartSection[], sections: ChartSection[]) =>
   (Object.keys(saved) as (keyof Form)[]).some((field) => field !== "chart" && saved[field] !== form[field]) || JSON.stringify(savedSections) !== JSON.stringify(sections);
@@ -95,6 +104,8 @@ const EDIT_WORDS = {
   "not-kept": "This phone couldn't keep a copy of your changes. Save before you leave this page.",
   changed: "This song changed since you opened it here: it was saved in another tab or window. Replace with mine puts your version in its place. Cancel keeps the saved one and drops yours.",
   kept: "You have changes to this song that you haven't saved.",
+  bandChanged: "Someone in the band changed it first. The latest is below, and your text is still here. Replace with mine puts your version in its place. Cancel keeps the latest and drops yours.",
+  typedOn: "Saved. What you typed since isn't saved yet.",
   originalChart: "You are editing the Original. Your version keeps its own words and chords.",
 };
 
@@ -192,8 +203,11 @@ export function SongEditors({
   userId,
   owner,
   files = [],
+  band,
   onSongData,
   onTempo,
+  onSignedOut,
+  onSignIn,
   onClose,
 }: {
   editing: SongEdit | null;
@@ -205,9 +219,14 @@ export function SongEditors({
   owner: Owner;
   /** Files dropped on the page, for Import files to read first. */
   files?: File[];
+  /** The open song is a band's and its chart is this account's to change. Edit then changes the band's row. */
+  band?: BandEdit;
   onSongData: (song: Song, data: SongData) => void;
   /** The open song's tempo was saved; `song` is the song as it was. */
   onTempo: (song: Song, tempo: number | null) => void;
+  /** A save was answered 401. */
+  onSignedOut: () => void;
+  onSignIn: () => void;
   onClose: () => void;
 }) {
   // The pile belongs to the account that picked it. Another account, or none, closes the sheet with no question.
@@ -238,12 +257,54 @@ export function SongEditors({
   const [reopened, setReopened] = useState<SongRef | null>(null);
   const [dropped, setDropped] = useState(0);
   const ref = song?.ref ?? null;
+  const own = song?.ref.startsWith("local/") ?? false;
   useEffect(() => setReopened(null), [ref]);
-  const onSongPage = editing === null && ref !== null && reopened !== ref && parseHash(window.location.hash).name === "song";
+  /**
+   * The band song in Edit, as it was when Edit opened. The band goes on changing under it: the row, the order of the set
+   * that is up, or whether the song is in the band at all, and the save is still for this song. It lasts as long as More's
+   * Edit does, or the page whose note opened it, and only for the account it opened for.
+   */
+  const [opened, setOpened] = useState<{ band: BandEdit; at: string | null } | null>(null);
+  const page = screenHash(window.location.hash);
+  const bandOpen = opened && opened.band.owner === owner && (opened.at === null ? editing === "chart" : opened.at === page) ? opened.band : null;
+  if (opened && !bandOpen) {
+    setOpened(null);
+    setReopened(null);
+  }
+  const fromNote = editing === null && reopened !== null && reopened === band?.song.ref;
+  if (band && !opened && (editing === "chart" || fromNote)) setOpened({ band, at: fromNote ? page : null });
+  // Another account signed in over Edit: the first one's text leaves the screen, and stays kept as theirs.
+  const editor = useRef(owner);
+  useEffect(() => {
+    if (editor.current === owner) return;
+    editor.current = owner;
+    if (editing === "chart" && !own) onClose();
+  }, [owner]);
+  /** What is on screen now, for a save answered after the page moved on. */
+  const now = useRef({ ref, owner, onTempo });
+  now.current = { ref, owner, onTempo };
+  const place = parseHash(window.location.hash).name;
+  const onSongPage = editing === null && !bandOpen && ref !== null && reopened !== ref && (place === "song" || (place === "band-song" && band !== undefined));
   const elsewhere = useKeptEditElsewhere(owner, ref);
   /** The open song's kept edit, for the note. Read again when this page throws it away, and when another tab keeps, changes or removes it. */
   const kept = useMemo(() => (onSongPage && ref ? loadKeptEdit(owner, ref) : null), [onSongPage, ref, owner, dropped, elsewhere]);
-  if (editing === null && song && reopened === song.ref) {
+  if (bandOpen) {
+    const { song: chart, owner: editorOf } = bandOpen;
+    /** A metronome held at the band's tempo goes to the new one. One the player set, or a tempo of their own, stays. */
+    const followBand = (from: Song, tempo: number | null) => {
+      if (now.current.ref !== from.ref || now.current.owner !== editorOf || loadSongData(from.ref).tempo != null) return;
+      const { versions, selected } = loadSongVersions(from.ref);
+      const picked = selected === null ? null : versions[selected]?.bpm;
+      if (picked == null && loadDraft(editorOf, from.ref)?.bpm === initialMetronomeBpm(from.tempo)) now.current.onTempo(from, tempo);
+    };
+    const close = () => {
+      setOpened(null);
+      setReopened(null);
+      onClose();
+    };
+    return <SongEditor key={chart.ref} song={chart} songs={songs} owner={owner} band={bandOpen} signedIn={userId !== null} onBandTempo={followBand} onSignedOut={onSignedOut} onSignIn={onSignIn} onClose={close} />;
+  }
+  if (editing === null && own && song && reopened === song.ref) {
     return <SongEditor song={song} songs={songs} owner={owner} onTempo={(tempo) => onTempo(song, tempo)} onClose={() => setReopened(null)} />;
   }
   if (editing === null && song && kept) {
@@ -270,6 +331,8 @@ export function SongEditors({
     return <SongEditor songs={songs} owner={owner} onClose={closeNew} />;
   }
   if (!song) return null;
+  // A band's chart is never edited as an own song, whatever asked for it.
+  if (editing === "chart" && !own) return null;
   if (editing === "chart") return <SongEditor song={song} songs={songs} owner={owner} onTempo={(tempo) => onTempo(song, tempo)} onClose={onClose} />;
   if (typeof editing === "object" && editing !== null) {
     return <SongEditor song={song} songs={songs} owner={owner} initialPaste={editing.paste} onTempo={(tempo) => onTempo(song, tempo)} onClose={onClose} />;
@@ -302,7 +365,7 @@ function initialEditor(song: Song | undefined, initialPaste: string | undefined,
 
 /**
  * One screen to write a song or change one the player made: the details, then the chart as text, typed or pasted,
- * drawn below by the normal chart as it is typed. Nothing here talks to the server. A paste that leaves the title or
+ * drawn below by the normal chart as it is typed. Only a band's song is saved to the server (`band`). A paste that leaves the title or
  * artist blank asks the public song catalog for them, and what it finds waits as guesses the player taps.
  */
 function SongEditor({
@@ -312,7 +375,12 @@ function SongEditor({
   onSaved,
   initialPaste,
   owner,
+  band,
+  signedIn = true,
   onTempo,
+  onBandTempo,
+  onSignedOut,
+  onSignIn,
   onClose,
 }: {
   song?: Song;
@@ -327,7 +395,14 @@ function SongEditor({
    * song from `start`, such as a row of Import files, keeps none.
    */
   owner?: Owner;
+  /** `song` is this band's row, and Save changes that row and nothing of the player's own. */
+  band?: BandEdit;
+  signedIn?: boolean;
   onTempo?: (tempo: number | null) => void;
+  /** The band's row was saved; `song` is the band's song as it was. */
+  onBandTempo?: (song: Song, tempo: number | null) => void;
+  onSignedOut?: () => void;
+  onSignIn?: () => void;
   onClose: () => void;
 }) {
   const titleId = useId();
@@ -336,14 +411,11 @@ function SongEditor({
   const keptRef = song?.ref ?? (start ? null : NEW_SONG);
   const [initial] = useState(() => {
     const loaded = keptRef ? loadKeptEdit(owner, keptRef) : null;
-    const over = loaded?.kept.over ?? printOf(song && songByRef(songs, song.ref));
+    const over = loaded?.kept.over ?? printOf(band ? song : song && songByRef(songs, song.ref));
     return { ...initialEditor(song, initialPaste, start, loaded?.kept.form), over, raw: loaded?.raw ?? null };
   });
-  /** The song as saved when the editor opened, to tell a change from it. */
-  const [saved] = useState(() => {
-    const form = formOf(song);
-    return { form, sections: parseSheet(form.chart).sections };
-  });
+  /** The song as saved when the editor opened, or as this editor last saved it to the band, to tell a change from it. `over` is what a kept edit is over. */
+  const [saved, setSaved] = useState(() => savedAs(song, initial.over));
   const [form, setForm] = useState(() => initial.form);
   const [short, setShort] = useState(() => initial.short);
   const [wordsBelow, setWordsBelow] = useState(() => initial.wordsBelow);
@@ -376,7 +448,7 @@ function SongEditor({
   const unsaved = song
     ? form.chart.trim() !== "" && changedFrom(saved.form, form, saved.sections, parsed.sections)
     : keptRef !== null && typedNew(form);
-  const keeping = useKeptEdit(owner, keptRef, unsaved ? { form, over: initial.over } : null, initial.raw);
+  const keeping = useKeptEdit(owner, keptRef, unsaved ? { form, over: saved.over } : null, initial.raw);
   /** Cancel or Escape on a typed new song waits here for Keep draft or Discard; on a changed saved song, for Keep editing or Discard changes. */
   const [asking, setAsking] = useState(false);
   const askRef = useRef<HTMLDivElement>(null);
@@ -386,7 +458,16 @@ function SongEditor({
   const meta: SongMeta = { title: form.title, artist: form.artist, keyRoot: form.keyRoot, keyMode: form.keyMode, tempo, timeSignature: form.timeSignature };
   const guessLength = took && took.title === form.title && took.artist === form.artist ? took.lengthSec : null;
   const stored = (before?: Omit<Song, "ref" | "id">) => ({ ...ownSong(meta, parsed.sections, before), keyNote: form.keyNote, officialRuntimeSec: before?.officialRuntimeSec ?? guessLength });
-  const preview: Song = { ...stored(song && content(song)), title: form.title.trim() || "Untitled", ref: "draft/song", id: 0 };
+  /** The song this edit changes: what it says beside the fields here is kept. */
+  const before = band ? saved.song : song;
+  const next = stored(before && content(before));
+  const preview: Song = { ...next, title: form.title.trim() || "Untitled", ref: "draft/song", id: 0 };
+  // A kept edit over an older row than the band has now: someone saved since, unless it was this very change.
+  const [behind] = useState(() => band !== undefined && unsaved && initial.over !== printOf(song));
+  const bandSave = useBandSave(band, band ? songToChordPro(next) : "", behind);
+  const latest = band && bandSave.latest;
+  const [typedOn, setTypedOn] = useState(false);
+  const askSignIn = problem === NOT_SAVED_WORDS["signed-out"];
   const metronome = useMetronome(null, tempo);
   /** The paste's switches, while the box still holds what the paste put there. */
   const fresh = pasting && form.chart === shown(pasting) ? pasting : null;
@@ -461,6 +542,7 @@ function SongEditor({
     touched.current.add(field);
     setForm((current) => ({ ...current, [field]: next }));
     setProblem("");
+    setTypedOn(false);
     setHave(null);
     setAsking(false);
     // A detail the player is typing stays on the page.
@@ -544,6 +626,32 @@ function SongEditor({
     setWaiting((count) => count + 1);
   };
 
+  /** Sends the chart to the band's row. The band's answer decides what shows; the text stays here until it is saved. */
+  const saveBand = async (band: BandEdit, was: Song, replace: boolean) => {
+    if (!unsaved && !bandSave.unanswered && !latest) return bandSave.sending ? undefined : discard();
+    setProblem("");
+    setTypedOn(false);
+    const outcome = await bandSave.save(replace);
+    if (!outcome) return;
+    if ("row" in outcome) {
+      const { row } = outcome;
+      if (outcome.kind === "saved") onBandTempo?.(was, songFromSent(row.song).tempo);
+      holdRow(band, row);
+      if (outcome.kind !== "saved") return;
+      // Closed meanwhile or not, what is kept of this very text is saved now.
+      if (outcome.still) keeping.drop();
+      if (!outcome.open) return;
+      if (outcome.still) return onClose();
+      const song = bandSong(band.bandId, row.songId, songFromSent(row.song));
+      setSaved(savedAs(song, printOf(song)));
+      setTypedOn(true);
+      return;
+    }
+    if (!outcome.open) return;
+    setProblem(NOT_SAVED_WORDS[outcome.kind]);
+    if (outcome.kind === "signed-out") onSignedOut?.();
+  };
+
   const save = (anyway = false) => {
     const refusal = sheetProblem(meta, parsed.sections) ?? detailsProblem(form);
     if (refusal) {
@@ -554,6 +662,7 @@ function SongEditor({
       else if (refusal === BAD_BPM || refusal === BAD_TIME) setDetailsWanted(true);
       return;
     }
+    if (band && saved.song) return void saveBand(band, saved.song, anyway);
     const same = song || anyway ? undefined : songYouHave(songs, meta);
     if (same) return setHave(same);
     if (!song) {
@@ -566,7 +675,7 @@ function SongEditor({
       return;
     }
     // A song saved somewhere else since this edit began is not written over until the player says so.
-    if (!anyway && printOf(storedNow(song.ref)) !== initial.over) return setSavedElsewhere(true);
+    if (!anyway && printOf(storedNow(song.ref)) !== saved.over) return setSavedElsewhere(true);
     if (!replaceOwnSong(song.id, stored(content(song)))) return setProblem(NOT_SAVED);
     keeping.drop();
     // What Song timing held is now part of the song itself, so it no longer sits over the edit.
@@ -810,11 +919,25 @@ function SongEditor({
           )}
         </section>
 
-        {problem ? <p className="song-editor-problem" role="alert">{problem}</p> : null}
+        {latest ? (
+          <section className="song-editor-preview" aria-label="The latest in the band">
+            <h3>The latest in the band</h3>
+            <LeadSheet song={{ ...songFromSent(latest.song), ref: "draft/latest", id: 0 }} scale={1} semitones={0} notation="notes" metronome={metronome} />
+          </section>
+        ) : null}
+        {typedOn ? <p className="song-editor-hint" role="status">{EDIT_WORDS.typedOn}</p> : null}
+        {problem && !(askSignIn && signedIn) ? <p className="song-editor-problem" role="alert">{problem}</p> : null}
+        {askSignIn && !signedIn ? (
+          <div className="song-editor-paste-actions">
+            <button type="button" onClick={onSignIn}>
+              Sign in
+            </button>
+          </div>
+        ) : null}
         {have ? <YouHaveIt have={have} onAdd={() => save(true)} /> : null}
-        {savedElsewhere ? (
+        {savedElsewhere || latest ? (
           <div className="song-editor-paste-actions song-editor-capo" role="alert">
-            <span className="song-editor-problem">{EDIT_WORDS.changed}</span>
+            <span className="song-editor-problem">{latest ? EDIT_WORDS.bandChanged : EDIT_WORDS.changed}</span>
             <button type="button" onClick={() => save(true)}>
               Replace with mine
             </button>
@@ -855,8 +978,8 @@ function SongEditor({
               Edit text
             </button>
           ) : null}
-          <button type="submit" className="is-primary">
-            {short && wordsBelow ? "Add below the chart" : "Save"}
+          <button type="submit" className="is-primary" disabled={bandSave.sending}>
+            {bandSave.sending ? "Saving…" : short && wordsBelow ? "Add below the chart" : bandSave.unanswered ? "Try again" : "Save"}
           </button>
         </div>
       </form>

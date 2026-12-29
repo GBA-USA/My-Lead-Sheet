@@ -295,6 +295,8 @@ try {
   const plan = (bandId: string) => page(bandId, "plan");
   const step = (bandId: string) => `${plan(bandId)}?.querySelector(".gig-setlist-pick")`;
   const planText = (bandId: string) => site.evaluate<string>(`${plan(bandId)}?.textContent ?? ""`);
+  const buttonsIn = (bandId: string) =>
+    site.evaluate<string[]>(`[...(${plan(bandId)}?.querySelectorAll("button") ?? [])].map((b) => b.textContent.trim())`);
   const hasForm = (bandId: string) => site.evaluate<boolean>(`!!${plan(bandId)}?.querySelector("form")`);
   const openBand = async (bandId: string) => {
     await site.evaluate(`location.hash = "#/bands"`);
@@ -318,6 +320,13 @@ try {
     await app.until(`location.hash.startsWith(${js(`#/band/${bandId}/plan/gig_`)})`, "the Plan gig route", 15000);
     await onPage(bandId, "plan");
     await app.until(`!!${step(bandId)} && !${step(bandId)}.textContent.includes("Loading")`, "the Setlist step", 15000);
+  };
+  /** Leaves a healthy Setlist step with the phone's Back: the step has no Back to the band of its own. */
+  const leaveStep = async (bandId: string) => {
+    assert.ok(!(await buttonsIn(bandId)).includes("Back to the band"), "a healthy Setlist step has no Back to the band");
+    await site.evaluate("history.back()");
+    await app.until(`!location.hash.includes("/plan/")`, "the phone's Back leaves the Setlist step");
+    await onPage(bandId);
   };
   /** Bands > the band > Gigs > Plan a gig. */
   const planFromGigs = async (bandId: string) => {
@@ -856,6 +865,7 @@ try {
     assert.equal(await site.evaluate<boolean>(`!!${step(tides.bandId)}`), false, "no Setlist step");
     assert.equal(await hasForm(tides.bandId), false, "and no form");
     assert.ok(!(await planText(tides.bandId)).includes("Tides set"), "no setlist is offered");
+    assert.deepEqual(await buttonsIn(tides.bandId), ["Back to the band"], "Back to the band is the way out");
     assert.ok(tidesSet, "the band does have a setlist");
   });
 
@@ -1058,8 +1068,7 @@ try {
       await site.evaluate(`window.__beforeReload = true; [...${plan(blue.bandId)}.querySelectorAll("button")].find((b) => b.textContent.trim() === "Reload").click()`);
       await app.until(`!window.__beforeReload && document.readyState === "complete"`, "Reload", 15000);
       await atStep(blue.bandId);
-      await app.click("Back to the band", plan(blue.bandId));
-      await onPage(blue.bandId);
+      await leaveStep(blue.bandId);
     });
   }
 
@@ -1094,8 +1103,7 @@ try {
         await release();
         await app.click("Try again", plan(blue.bandId));
         await atStep(blue.bandId);
-        await app.click("Back to the band", plan(blue.bandId));
-        await onPage(blue.bandId);
+        await leaveStep(blue.bandId);
       } finally {
         await release();
         if (!(await hash()).startsWith(`#/band/${blue.bandId}`) || (await hash()).includes("/plan/")) {
@@ -1237,8 +1245,7 @@ try {
       assert.ok(!(await planText(blue.bandId)).includes(OFFLINE_WORDS), `no offline words (plan screen shows: ${js(await planText(blue.bandId))})`);
       await atStep(blue.bandId);
       await slow("/api/bands/library", null);
-      await app.click("Back to the band", plan(blue.bandId));
-      await onPage(blue.bandId);
+      await leaveStep(blue.bandId);
     } finally {
       await slow("/api/bands/library", null);
       if ((await hash()).includes("/plan/")) await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
@@ -1298,8 +1305,7 @@ try {
       await slow("/api/bands/library", null);
       await app.click("Try again", plan(blue.bandId));
       await atStep(blue.bandId);
-      await app.click("Back to the band", plan(blue.bandId));
-      await onPage(blue.bandId);
+      await leaveStep(blue.bandId);
     } finally {
       await slow("/api/bands/library", null);
       if ((await hash()).includes("/plan/")) await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
@@ -1360,8 +1366,7 @@ try {
       for (const path of ["/api/bands/open", "/api/bands/library", "/api/me"])
         assert.ok(paths.includes(path), `${path} was read through json() (read: ${js(paths)})`);
       assert.deepEqual(urls.filter((url) => !url), [], `every json() reply has a url (urls: ${js(urls)})`);
-      await app.click("Back to the band", plan(blue.bandId));
-      await onPage(blue.bandId);
+      await leaveStep(blue.bandId);
     } finally {
       await site.evaluate(`Response.prototype.json = window.__jsonNext; true`);
       if ((await hash()).includes("/plan/")) await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
@@ -1378,8 +1383,6 @@ try {
     assert.equal((await terry.call("/api/bands/make-admin", { bandId: made.bandId, userId: sam.userId })).status, 200, `Terry makes Sam an admin of ${name}`);
     return made.bandId;
   };
-  const buttonsIn = (bandId: string) =>
-    site.evaluate<string[]>(`[...(${plan(bandId)}?.querySelectorAll("button") ?? [])].map((b) => b.textContent.trim())`);
 
   await check("a non-creator admin's Setlist step offers only the band's setlists, says why, and plans from one", async () => {
     const owls = await nonCreatorAdmin("The Night Owls");

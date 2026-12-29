@@ -17,7 +17,7 @@ import type { Notation } from "./music";
 import type { SheetEdit } from "./quick-edit-model";
 import { useSavedLinks } from "./saved-links";
 import { allOnPhone, heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, fromName, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
-import { bandMenuHref, closeFriendSetlist, openBandSetlist, openFriendSetlist, overlayOpen, parseHash, setlistsHref, songHref, type SetlistMark } from "./route";
+import { bandMenuHref, closeFriendSetlist, openBandSetlist, openFriendSetlist, overlayOpen, parseHash, screenHash, setlistsHref, songHref, type SetlistMark } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
@@ -102,7 +102,7 @@ export function SongList({ songs, userId, onEdit, onSend, onImport, onSignIn }: 
   const [query, setQuery] = useState("");
   const [chips, setChips] = useState(NO_CHIPS);
   const [held, setHeld] = useState<CachedBandSong[]>([]);
-  const [open, setOpen] = useState<CachedBandSong | null>(null);
+  const [openRef, setOpenRef] = useState<SongRef | null>(null);
   useSavedLinks(userId);
   const searching = query !== "" || chips.key !== null || chips.band !== null || chips.timed;
 
@@ -140,10 +140,24 @@ export function SongList({ songs, userId, onEdit, onSend, onImport, onSignIn }: 
     };
   }, [onImport]);
 
+  // A tapped result has its own address over the results, so the phone's Back, Escape and the menu's My Songs leave it.
+  // It shows while the phone holds the song. A reload drops the search, so there the address shows My Songs.
+  const heldHref = (ref: SongRef | null) => `#/songs?open=${ref}`;
+  const open = screenHash(window.location.hash) === heldHref(openRef) && held.find((item) => bandSongRef(item.bandId, item.songId) === openRef);
+  const openHeld = (ref: SongRef) => {
+    setOpenRef(ref);
+    // After a reload the address may already be this song's. Put the results under it first, so Back always has them.
+    history.replaceState(null, "", "#/songs");
+    window.location.hash = heldHref(ref);
+  };
+  useEscape(() => {
+    if (open && !overlayOpen()) history.back();
+  });
+
   if (open) {
     return (
-      <div className="search-open" data-ref={bandSongRef(open.bandId, open.songId)}>
-        <GigSong bandId={open.bandId} item={{ ...open, bandTiming: null }} onBack={() => setOpen(null)} />
+      <div className="search-open" data-ref={openRef}>
+        <GigSong bandId={open.bandId} item={{ ...open, bandTiming: null }} />
       </div>
     );
   }
@@ -156,7 +170,7 @@ export function SongList({ songs, userId, onEdit, onSend, onImport, onSignIn }: 
   const row = (song: Song) => {
     const band = heldByRef.get(song.ref);
     const menu = { userId, rows: bandRows.rows, load: bandRows.load, notify: setSaid };
-    return band ? <HeldBandRow key={song.ref} song={song} held={band} onOpen={() => setOpen(band)} {...menu} /> : <SongRow key={song.ref} song={song} onEdit={onEdit} onSend={onSend} {...menu} />;
+    return band ? <HeldBandRow key={song.ref} song={song} held={band} onOpen={() => openHeld(song.ref)} {...menu} /> : <SongRow key={song.ref} song={song} onEdit={onEdit} onSend={onSend} {...menu} />;
   };
   const groups = searching ? groupedSongs([...songs, ...bandSongs], bands, query, chips, hasTiming) : [];
   return (

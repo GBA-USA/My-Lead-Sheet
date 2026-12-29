@@ -435,15 +435,8 @@ export function PastGigCard({ view, band, onPlanAgain }: { view: GigView; band: 
 }
 
 /** A band song read from this phone, opened from a search result, so it shows with no signal. The gig routes render through `src/App.tsx` instead. */
-export function GigSong({ bandId, item, onBack }: { bandId: string; item: GigPackSong; onBack: () => void }) {
+export function GigSong({ bandId, item }: { bandId: string; item: GigPackSong }) {
   const metronome = useMetronome(null, item.song.tempo);
   const scale = useSongScale(bandSongRef(bandId, item.songId));
-  return (
-    <>
-      <button type="button" className="account-link" onClick={onBack}>
-        Back
-      </button>
-      <LeadSheet song={bandSong(bandId, item.songId, item.song)} scale={scale} semitones={0} notation="notes" metronome={metronome} />
-    </>
-  );
+  return <LeadSheet song={bandSong(bandId, item.songId, item.song)} scale={scale} semitones={0} notation="notes" metronome={metronome} />;
 }

@@ -3,7 +3,8 @@
  *
  * No page shows a Back button outside a `[role="dialog"]`. A friend's setlist (`#/setlists?friend=<id>`)
  * and Band settings (`#/band/<bandId>/settings`) get their own addresses, so the phone's Back, the menu
- * button and Escape each leave them (and Members too). Plan a gig loses its Back on a healthy screen.
+ * button and Escape each leave them (and Members too). Plan a gig loses its Back on a healthy screen. A band song
+ * opened from a My Songs search result has none either: the same three ways return to the results as they were.
  * Step-back buttons inside modal sheets (setlist builder, Import, sign-in) and "Back to …" links on
  * failed or empty screens stay.
  *
@@ -235,10 +236,39 @@ try {
   const planned = await appCall("/api/bands/gig/plan", { bandId: ownBandId, setlistId: ownSet.setlistId, gigId, name: "Friday Gig", date: gigDate, lineup: [samId], leader: samId });
   assert.equal(planned.status, 200, "Sam plans a gig");
 
+  const SEARCH_BOX = `document.querySelector("input[aria-label='Search songs']")`;
+  const SONG_TITLE = FIRST_SONGS[0].title;
+  const HELD_SONG = `document.querySelector(".search-open .sheet")`;
+  const heldRow = `[...document.querySelectorAll(".search-group button.song-row")].find((b) => b.textContent.includes(${js(SONG_TITLE)}))`;
+  /** What the player sees of the search: the words in the box, the chips pressed, and the results by group. */
+  const results = () =>
+    site.evaluate<{ query: string | null; pressed: string[]; rows: string[] }>(`({
+      query: ${SEARCH_BOX}?.value ?? null,
+      pressed: [...document.querySelectorAll(".search-chip[aria-pressed=true]")].map((b) => b.textContent.trim()),
+      rows: [...document.querySelectorAll(".search-group")].flatMap((g) => [...g.querySelectorAll(".song-row")].map((row) => g.getAttribute("aria-label") + ": " + row.textContent.trim())),
+    })`);
+  /** Setlists saves the band's songs on this phone, then My Songs finds one and a tap opens it. Returns the results left behind. */
+  const openHeldSong = async () => {
+    await go("#/setlists", `!!document.querySelector('.shared-setlists[data-ready=true] .shared-setlist-row[data-name="Friday Set"]')`, "Sam's band setlist on this phone");
+    await go("#/songs", `!!${SEARCH_BOX}`, "the My Songs search box");
+    await site.evaluate(`${SEARCH_BOX}.focus()`);
+    await site.send("Input.insertText", { text: SONG_TITLE });
+    await app.until(`!!${heldRow}`, `${SONG_TITLE} from the band in the results`);
+    await app.click("Sam's Band", `document.querySelector(".search-chips")`);
+    const left = await results();
+    assert.equal(left.query, SONG_TITLE, "the search words");
+    assert.deepEqual(left.pressed, ["Sam's Band"], "the band chip");
+    assert.ok(left.rows.length > 0, "the band's song is a result");
+    await site.evaluate(`${heldRow}.click()`);
+    await app.until(`!!${HELD_SONG}`, "the band song from search");
+    return left;
+  };
+
   await check("sweep: no page reachable by a signed-in creator or member shows a Back button outside [role=dialog] (EC-181)", async () => {
-    const pages: [string, string, string][] = [
+    const pages: [string, string, string, (() => Promise<unknown>)?][] = [
       ["My Songs", "#/songs", `!!document.querySelector(".song-list")`],
       ["Setlists", "#/setlists", `!!document.querySelector(".setlists-actions")`],
+      ["Band song from a My Songs search", "#/songs", `!!document.querySelector(".song-list")`, openHeldSong],
       ["Friend setlist", FRIEND_HREF, `!!document.querySelector(".shared-setlist-open .band-setlist-view")`],
       ["Bands", "#/bands", `!!document.querySelector(".bands-tab")`],
       ["Song", "#/song/1", `!!document.querySelector(".sheet")`],
@@ -261,8 +291,9 @@ try {
       ["Missing page", "#/not-a-route", `!!document.querySelector(".missing")`],
     ];
     const found: string[] = [];
-    for (const [label, target, ready] of pages) {
+    for (const [label, target, ready, open] of pages) {
       await go(target, ready, label);
+      await open?.();
       const backs = await site.evaluate<{ tag: string; cls: string; text: string; label: string }[]>(FIND_BACK_BUTTONS);
       if (backs.length) found.push(`${label} (${target}): ${js(backs)}`);
     }
@@ -301,6 +332,60 @@ try {
       else await pressEscape(site);
       await app.until(`location.hash !== ${js(membersHref)}`, `left Members via ${way}`);
     }
+  });
+
+  await check("search-song: phone Back, menu button and Escape each return from a band song to the same My Songs results", async () => {
+    const back = `!document.querySelector(".search-open") && !!${heldRow}`;
+    for (const way of ["phone-back", "menu", "escape"] as const) {
+      const left = await openHeldSong();
+      if (way === "phone-back") await site.evaluate("history.back()");
+      else if (way === "menu") await leaveScreen(site);
+      else await pressEscape(site);
+      await app.until(back, `the results after ${way}`);
+      assert.equal(await hash(), "#/songs", `${way} stays on My Songs`);
+      assert.deepEqual(await results(), left, `the same search after ${way}`);
+      // A second opening of the same song, and the phone's Forward, work like the first.
+      await site.evaluate(`${heldRow}.click()`);
+      await app.until(`!!${HELD_SONG}`, `the band song again after ${way}`);
+      await site.evaluate("history.back()");
+      await app.until(back, `the results again after ${way}`);
+      await site.evaluate("history.forward()");
+      await app.until(`!!${HELD_SONG}`, `the band song on Forward after ${way}`);
+      await site.evaluate("history.back()");
+      await app.until(back, `the results after Forward, ${way}`);
+    }
+
+    // Escape belongs to what is over the song: the menu, then Settings. The song stays.
+    await openHeldSong();
+    const menuOpen = `document.querySelector(".nav-menu-btn")?.getAttribute("aria-expanded") === "true"`;
+    await site.evaluate(`document.querySelector(".nav-menu-btn").click()`);
+    await app.until(menuOpen, "the menu open over the song");
+    await pressEscape(site);
+    await app.until(`!(${menuOpen})`, "Escape closes the menu over the song");
+    assert.ok(await site.evaluate<boolean>(`!!${HELD_SONG}`), "Escape over the menu keeps the song");
+    await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
+    await app.until(`!!document.querySelector(".settings-panel")`, "Settings over the song");
+    assert.ok(await site.evaluate<boolean>(`!!${HELD_SONG}`), "the song stays under Settings");
+    await pressEscape(site);
+    await app.until(`!document.querySelector(".settings-panel")`, "Escape closes Settings over the song");
+    assert.ok(await site.evaluate<boolean>(`!!${HELD_SONG}`), "Escape over Settings keeps the song");
+    await pressEscape(site);
+    await app.until(back, "the results after Escape on the song");
+
+    // A reload drops the search, as it always has. It lands on My Songs, and a new search does not open a song by itself.
+    await openHeldSong();
+    await site.send("Page.reload");
+    await app.library();
+    await app.until(`!!document.querySelector(".song-list") && !document.querySelector(".search-open")`, "My Songs after a reload");
+    await site.evaluate(`${SEARCH_BOX}.focus()`);
+    await site.send("Input.insertText", { text: SONG_TITLE });
+    await app.until(back, "the results after a reload");
+    await settle(500);
+    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".search-open")`), false, "a search after a reload opens no song");
+    await site.evaluate(`${heldRow}.click()`);
+    await app.until(`!!${HELD_SONG}`, "the band song tapped after a reload");
+    await pressEscape(site);
+    await app.until(back, "the results after a reload and Escape");
   });
 
   await check("escape-owner: a tapped friend row gets focus back, and Escape over an open menu closes only the menu (EC-77, EC-153)", async () => {

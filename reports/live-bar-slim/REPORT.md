@@ -9,6 +9,24 @@ DONE MEANS: every acceptance criterion in `check:live-bar-slim` passes across 36
 
 Preview: `https://my-lead-sheet-preview.pages.dev`. No deploy, no `wrangler deploy`, no `--remote`, no secret read, no `npm install`, `main` / Live / `cook/live-speed-pill` not touched.
 
+## Re-pin done (Dec 28 2026)
+The `REPIN-NEEDED` items below are done. `REPIN.md` lists each old and new assert, and `FIX-PROOF.txt` has the red and green logs. Only `scripts/check-stage.ts` and `scripts/check-ux-gig-view.ts` changed. This section replaces the `check:stage` exit 1 row further down.
+
+"Merged" is this branch merged with `mls-int-20261113` at `c5e1bd31` in a scratch folder. `check:live-speed-pill` exists only there. Runs used Edge on Windows.
+
+| Command | Tree | Exit |
+|---|---|---|
+| `npm run build` | branch | 0 |
+| `npm run check:stage` | branch | 0 (100 s) |
+| `npm run check:ux-gig-view` | branch | 0 (104 s) |
+| `npm run check:live-bar-slim` | branch and merged | 0 and 0 |
+| `npm run check:live-speed-pill` | merged | 0 |
+| `npm run check:song-import` | branch | 0, `main script 272.72 KB gzipped, 0.52 KB over the branch point (846180 bytes raw)` |
+| `npm run check:band-chart-room`, `check:ux-band-page`, `check:ux-collapse-everywhere` | branch | 0 each |
+| `npm run check:p4-pins`, `check:scroll-sync` | merged | 0 each |
+
+The first runs of `check:stage` and `check:ux-gig-view` were stopped by a flat 90 s limit while still printing passes. Both need about 100 s. The runs above used a watchdog that stops a check after 90 s with no output.
+
 ## What changed
 CSS-only product change (+19/-10 lines across 4 stylesheets) plus the new check and its `package.json` entry:
 

@@ -115,6 +115,7 @@
                     "check:live-choice":  "tsc -p worker && node --experimental-strip-types scripts/check-live-choice.ts",
                     "check:live-session-menu":  "tsc -p worker && node --experimental-strip-types scripts/check-live-session-menu.ts",
                     "check:live-session-server":  "tsc -p worker && node --experimental-strip-types scripts/check-live-session-server.ts",
+                    "check:live-scroll-sync":  "tsc -p worker && node --experimental-strip-types scripts/check-live-scroll-sync.ts",
                     "check:live-stage-controls":  "tsc -p worker && node --experimental-strip-types scripts/check-live-stage-controls.ts",
                     "check:look-ahead":  "node --experimental-strip-types scripts/check-look-ahead.ts",
                     "check:lyric-edit":  "tsc -p worker && node --experimental-strip-types scripts/check-lyric-edit.ts",

@@ -127,6 +127,7 @@
   width: 44px;
   height: 44px;
   min-width: 44px;
+  min-height: 44px;
   transform: translateY(-50%);
 }
 /* The menu opens under the ⋮. */
@@ -135,6 +136,8 @@
   right: 0;
 }
 a.account-secondary:has(+ .bands-members) {
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-decoration: none;
 }

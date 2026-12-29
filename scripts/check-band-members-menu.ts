@@ -193,13 +193,14 @@ try {
   });
 
   await check("invite-button", async () => {
-    const seen = await evaluate<{ href: string; above: boolean; h: number } | null>(
-      `(() => { const a = ${INVITE}; if (!a) return null; const r = a.getBoundingClientRect(); return { href: a.getAttribute("href"), above: r.bottom <= document.querySelector(".bands-members").getBoundingClientRect().top + 0.5, h: r.height }; })()`,
+    const seen = await evaluate<{ href: string; above: boolean; h: number; off: number } | null>(
+      `(() => { const a = ${INVITE}; if (!a) return null; const r = a.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(a); const t = range.getBoundingClientRect(); return { off: Math.abs(t.top + t.bottom - r.top - r.bottom) / 2, href: a.getAttribute("href"), above: r.bottom <= document.querySelector(".bands-members").getBoundingClientRect().top + 0.5, h: r.height }; })()`,
     );
     assert.ok(seen, "the creator sees no Invite");
     assert.equal(seen.href, bandMenuHref(bandId, "invite"));
     assert.ok(seen.above, "Invite is at the top of the list");
     assert.ok(seen.h >= 44, `Invite is ${seen.h}px tall`);
+    assert.ok(seen.off <= 2, `the word Invite sits ${seen.off}px off the middle of its button`);
   });
 
   await check("invite-same-sheet", async () => {

@@ -1,0 +1,192 @@
+FIX-PROOF band-mine-link
+Final source: fb19c1df. Base: dfb64e47.
+Logs: C:/Users/guard/cooks/runs/My-Lead-Sheet_band-mine-link_20261228-224428/tool-logs/
+
+== RED ON THE BASE dfb64e47 (earlier session)
+C:/Users/guard/cooks/runs/My-Lead-Sheet_band-mine-link_20261228-215700/tool-logs/20261228-221907-226152-new-base-red.log
+FAIL add-unit: songs then the setlist, the same ids on a retry, a blocked setlist sends nothing: Build failed with 1 error: <stdin>:1:14: ERROR: Could not resolve "./src/band-add.ts"
+FAIL link-unit: only a server answer moves a link: Build failed with 1 error: <stdin>:1:14: ERROR: Could not resolve "./src/band-add.ts"
+FAIL legacy-unit: a row with linkedFrom links by ids, and a difference is kept aside: Build failed with 1 error: <stdin>:1:14: ERROR: Could not resolve "./src/band-add.ts"
+FAIL no-local-id: no phone code names localId, and the Worker only in the table text, the null and linkedFrom: Expected values to be strictly deep-equal: + actual - expected  + [ +   'src\\band-assign.tsx:82', +   'src\\band-assign.tsx:159'
+FAIL edit-on-both: Edit shows on the creator's legacy row and new row, in two bands: timed out waiting for Edit on Old set, opened at http://localhost:60710/#/band/band_zv7tT_WMnWPU8Go7sWrBKA
+FAIL legacy-link: a row the old follow made links on the first read, in place, with nothing kept aside: Expected values to be strictly deep-equal: + actual - expected    [ +   undefined, +   undefined, +   undefined -   'band_zv7tT_WMnWPU8G
+FAIL legacy-differs: what Mine had is kept as its own setlist, and the band row is unchanged: Expected values to be strictly equal: + actual - expected  + undefined - 'setlist_Gemg_AhQyuojNUQc64imcw' 
+FAIL old-script-inert: every reply has localId null, and linkedFrom reaches the sharer alone: Expected values to be strictly equal:  1 !== null 
+FAIL add-links: one new band row, and the same entry in the same place in Mine, tagged: Expected values to be strictly deep-equal: + actual - expected    [ +   undefined, +   undefined, -   'linked', -   'setlist_Iw1WzMfIlBwqBTP3--8JgA',
+FAIL add-once: a lost reply, then Try again, makes one band row: timed out waiting for the words "Can't reach the server. Check your connection and try again." at http://localhost:60710/#/band/band_zv7tT_WMnWPU8Go7sWrBKA
+FAIL refusal-lines: each refusal says its own words; a final one leaves the setlist plain: signed-out leaves the entry adding + actual - expected  + undefined - 'adding' 
+FAIL add-survives-reload: the entry reads Adding with Try again, and the retry makes one row: Expected values to be strictly equal: + actual - expected  + '' - 'Adding to Porch Band. No answer yet.' 
+FAIL one-truth: a rename in the band shows in Mine, Mine sends no edit, and its Edit goes to the band: Expected values to be strictly equal: + actual - expected  + '' - 'In Porch Band' 
+FAIL second-phone: the same account on an empty profile shows the linked entry after one sync: phone one's backup reaches the server
+FAIL fresh-phone: Edit shows on both bands on the new phone: timed out waiting for My Songs at about:blank#/songs
+FAIL unlink-on-remove: removed elsewhere, the entry stays in Mine, plain, with its own songs, and says so once: Cannot read properties of undefined (reading 'setlistId')
+FAIL no-unlink-offline: no signal and an emptied cache leave the entry linked and readable: Expected values to be strictly equal: + actual - expected  + '' - 'In Porch Band' 
+FAIL delete-asks: Cancel, Keep it in the band, a refused delete and Delete for the band too: Expected values to be strictly equal: + actual - expected  + 'Delete this setlist? Your songs stay in My Songs.' - "Delete Slow set? It is also Por
+FAIL remove-words: it stays in Setlists only for a caller whose Mine shows it: timed out waiting for Slow set at http://localhost:60710/#/band/band_zv7tT_WMnWPU8Go7sWrBKA
+FAIL plan-gig-pick: a gig planned from a Mine setlist points at the band row the add returned: Expected values to be strictly equal: + actual - expected  + undefined - 'setlist_Qp3VEMP9xEnUIy6wuvtGqg' 
+FAIL no-signal-add: + Add setlist says it needs a signal; a reply that never comes ends in Try again: timed out waiting for My Songs at about:blank#/songs
+FAIL widths: Mine and the band's setlists fit 360 to 1280 px in both themes, 44 px tap boxes: timed out waiting for the words "Can't reach the server. Check your connection and try again." at http://localhost:60710/#/band/band_zv7tT_WMnWPU8
+ok   account-switch: a second account on the phone is offered none of the first one's setlists or links
+FAIL no page errors: (intermediate value) is not iterable
+
+== GREEN ON THE FINAL SOURCE, run 1
+C:/Users/guard/cooks/runs/My-Lead-Sheet_band-mine-link_20261228-224428/tool-logs/20261228-234741-231339-band-mine-link.log
+ok   add-unit: songs then the setlist, the same ids on a retry, a blocked setlist sends nothing
+ok   link-unit: only a server answer moves a link
+ok   legacy-unit: a row with linkedFrom links by ids, and a difference is kept aside
+ok   no-local-id: no phone code names localId, and the Worker only in the table text, the null and linkedFrom
+ok   edit-on-both: Edit shows on the creator's legacy row and new row, in two bands
+ok   legacy-link: a row the old follow made links on the first read, in place, with nothing kept aside
+ok   legacy-differs: what Mine had is kept as its own setlist, and the band row is unchanged
+ok   old-script-inert: every reply has localId null, and linkedFrom reaches the sharer alone
+ok   add-links: one new band row, and the same entry in the same place in Mine, tagged
+ok   add-once: a lost reply, then Try again, makes one band row
+ok   refusal-lines: each refusal says its own words; a final one leaves the setlist plain
+ok   add-survives-reload: the entry reads Adding with Try again, and the retry makes one row
+ok   one-truth: a rename in the band shows in Mine, Mine sends no edit, and its Edit goes to the band
+ok   second-phone: the same account on an empty profile shows the linked entry after one sync
+ok   fresh-phone: Edit shows on both bands on the new phone
+ok   unlink-on-remove: removed elsewhere, the entry stays in Mine, plain, with its own songs, and says so once
+ok   no-unlink-offline: no signal and an emptied cache leave the entry linked and readable
+ok   delete-asks: Cancel, Keep it in the band, a refused delete and Delete for the band too
+ok   remove-words: it stays in Setlists only for a caller whose Mine shows it
+ok   plan-gig-pick: a gig planned from a Mine setlist points at the band row the add returned
+ok   widths: Mine and the band's setlists fit 360 to 1280 px in both themes, 44 px tap boxes
+ok   no-signal-add: + Add setlist says it needs a signal; a reply that never comes ends in Try again
+ok   account-switch: a second account on the phone is offered none of the first one's setlists or links
+ok   no page errors
+
+== run 2
+C:/Users/guard/cooks/runs/My-Lead-Sheet_band-mine-link_20261228-224428/tool-logs/20261229-004352-234191-band-mine-link.log
+ok   add-unit: songs then the setlist, the same ids on a retry, a blocked setlist sends nothing
+ok   link-unit: only a server answer moves a link
+ok   legacy-unit: a row with linkedFrom links by ids, and a difference is kept aside
+ok   no-local-id: no phone code names localId, and the Worker only in the table text, the null and linkedFrom
+ok   edit-on-both: Edit shows on the creator's legacy row and new row, in two bands
+ok   legacy-link: a row the old follow made links on the first read, in place, with nothing kept aside
+ok   legacy-differs: what Mine had is kept as its own setlist, and the band row is unchanged
+ok   old-script-inert: every reply has localId null, and linkedFrom reaches the sharer alone
+ok   add-links: one new band row, and the same entry in the same place in Mine, tagged
+ok   add-once: a lost reply, then Try again, makes one band row
+ok   refusal-lines: each refusal says its own words; a final one leaves the setlist plain
+ok   add-survives-reload: the entry reads Adding with Try again, and the retry makes one row
+ok   one-truth: a rename in the band shows in Mine, Mine sends no edit, and its Edit goes to the band
+ok   second-phone: the same account on an empty profile shows the linked entry after one sync
+ok   fresh-phone: Edit shows on both bands on the new phone
+ok   unlink-on-remove: removed elsewhere, the entry stays in Mine, plain, with its own songs, and says so once
+ok   no-unlink-offline: no signal and an emptied cache leave the entry linked and readable
+ok   delete-asks: Cancel, Keep it in the band, a refused delete and Delete for the band too
+ok   remove-words: it stays in Setlists only for a caller whose Mine shows it
+ok   plan-gig-pick: a gig planned from a Mine setlist points at the band row the add returned
+ok   widths: Mine and the band's setlists fit 360 to 1280 px in both themes, 44 px tap boxes
+ok   no-signal-add: + Add setlist says it needs a signal; a reply that never comes ends in Try again
+ok   account-switch: a second account on the phone is offered none of the first one's setlists or links
+ok   no page errors
+
+== run 3
+C:/Users/guard/cooks/runs/My-Lead-Sheet_band-mine-link_20261228-224428/tool-logs/20261229-011445-236045-band-mine-link.log
+ok   add-unit: songs then the setlist, the same ids on a retry, a blocked setlist sends nothing
+ok   link-unit: only a server answer moves a link
+ok   legacy-unit: a row with linkedFrom links by ids, and a difference is kept aside
+ok   no-local-id: no phone code names localId, and the Worker only in the table text, the null and linkedFrom
+ok   edit-on-both: Edit shows on the creator's legacy row and new row, in two bands
+ok   legacy-link: a row the old follow made links on the first read, in place, with nothing kept aside
+ok   legacy-differs: what Mine had is kept as its own setlist, and the band row is unchanged
+ok   old-script-inert: every reply has localId null, and linkedFrom reaches the sharer alone
+ok   add-links: one new band row, and the same entry in the same place in Mine, tagged
+ok   add-once: a lost reply, then Try again, makes one band row
+ok   refusal-lines: each refusal says its own words; a final one leaves the setlist plain
+ok   add-survives-reload: the entry reads Adding with Try again, and the retry makes one row
+ok   one-truth: a rename in the band shows in Mine, Mine sends no edit, and its Edit goes to the band
+ok   second-phone: the same account on an empty profile shows the linked entry after one sync
+ok   fresh-phone: Edit shows on both bands on the new phone
+ok   unlink-on-remove: removed elsewhere, the entry stays in Mine, plain, with its own songs, and says so once
+ok   no-unlink-offline: no signal and an emptied cache leave the entry linked and readable
+ok   delete-asks: Cancel, Keep it in the band, a refused delete and Delete for the band too
+ok   remove-words: it stays in Setlists only for a caller whose Mine shows it
+ok   plan-gig-pick: a gig planned from a Mine setlist points at the band row the add returned
+ok   widths: Mine and the band's setlists fit 360 to 1280 px in both themes, 44 px tap boxes
+ok   no-signal-add: + Add setlist says it needs a signal; a reply that never comes ends in Try again
+ok   account-switch: a second account on the phone is offered none of the first one's setlists or links
+ok   no page errors
+
+== BITE: localId back in the edit rule
+C:/Users/guard/cooks/runs/My-Lead-Sheet_band-mine-link_20261228-224428/tool-logs/20261228-231722-229951-bite-edit.log
+ok   add-unit: songs then the setlist, the same ids on a retry, a blocked setlist sends nothing
+ok   link-unit: only a server answer moves a link
+ok   legacy-unit: a row with linkedFrom links by ids, and a difference is kept aside
+FAIL no-local-id: no phone code names localId, and the Worker only in the table text, the null and linkedFrom: Expected values to be strictly deep-equal: + actual - expected  + [ +   'src\\shared-setlists.ts:336' + ] - [] 
+FAIL edit-on-both: Edit shows on the creator's legacy row and new row, in two bands: timed out waiting for Edit on Old set, opened at http://localhost:63839/#/band/band_QZ-ddIAs0bvWlwrnax6FuA
+ok   legacy-link: a row the old follow made links on the first read, in place, with nothing kept aside
+ok   legacy-differs: what Mine had is kept as its own setlist, and the band row is unchanged
+FAIL old-script-inert: every reply has localId null, and linkedFrom reaches the sharer alone: Expected values to be strictly equal:  1 !== null 
+ok   add-links: one new band row, and the same entry in the same place in Mine, tagged
+ok   add-once: a lost reply, then Try again, makes one band row
+ok   refusal-lines: each refusal says its own words; a final one leaves the setlist plain
+ok   add-survives-reload: the entry reads Adding with Try again, and the retry makes one row
+ok   one-truth: a rename in the band shows in Mine, Mine sends no edit, and its Edit goes to the band
+ok   second-phone: the same account on an empty profile shows the linked entry after one sync
+FAIL fresh-phone: Edit shows on both bands on the new phone: timed out waiting for Edit on Old set, opened at http://localhost:63839/#/band/band_QZ-ddIAs0bvWlwrnax6FuA
+ok   unlink-on-remove: removed elsewhere, the entry stays in Mine, plain, with its own songs, and says so once
+ok   no-unlink-offline: no signal and an emptied cache leave the entry linked and readable
+ok   delete-asks: Cancel, Keep it in the band, a refused delete and Delete for the band too
+ok   remove-words: it stays in Setlists only for a caller whose Mine shows it
+ok   plan-gig-pick: a gig planned from a Mine setlist points at the band row the add returned
+ok   widths: Mine and the band's setlists fit 360 to 1280 px in both themes, 44 px tap boxes
+ok   no-signal-add: + Add setlist says it needs a signal; a reply that never comes ends in Try again
+ok   account-switch: a second account on the phone is offered none of the first one's setlists or links
+ok   no page errors
+
+== BITE: unlink when the cache is empty
+C:/Users/guard/cooks/runs/My-Lead-Sheet_band-mine-link_20261228-224428/tool-logs/20261228-231944-230084-bite-empty.log
+ok   add-unit: songs then the setlist, the same ids on a retry, a blocked setlist sends nothing
+ok   link-unit: only a server answer moves a link
+ok   legacy-unit: a row with linkedFrom links by ids, and a difference is kept aside
+ok   no-local-id: no phone code names localId, and the Worker only in the table text, the null and linkedFrom
+ok   edit-on-both: Edit shows on the creator's legacy row and new row, in two bands
+ok   legacy-link: a row the old follow made links on the first read, in place, with nothing kept aside
+ok   legacy-differs: what Mine had is kept as its own setlist, and the band row is unchanged
+ok   old-script-inert: every reply has localId null, and linkedFrom reaches the sharer alone
+ok   add-links: one new band row, and the same entry in the same place in Mine, tagged
+ok   add-once: a lost reply, then Try again, makes one band row
+ok   refusal-lines: each refusal says its own words; a final one leaves the setlist plain
+ok   add-survives-reload: the entry reads Adding with Try again, and the retry makes one row
+ok   one-truth: a rename in the band shows in Mine, Mine sends no edit, and its Edit goes to the band
+FAIL second-phone: the same account on an empty profile shows the linked entry after one sync: timed out waiting for Renamed set, In Porch Band at http://localhost:52617/#/setlists
+ok   fresh-phone: Edit shows on both bands on the new phone
+ok   unlink-on-remove: removed elsewhere, the entry stays in Mine, plain, with its own songs, and says so once
+FAIL no-unlink-offline: no signal and an emptied cache leave the entry linked and readable: Expected values to be strictly equal:  '' !== 'In your band' 
+FAIL delete-asks: Cancel, Keep it in the band, a refused delete and Delete for the band too: Expected values to be strictly equal: + actual - expected  + 'Delete this setlist? Your songs stay in My Songs.' - "Delete Slow set? It is also Por
+ok   remove-words: it stays in Setlists only for a caller whose Mine shows it
+ok   plan-gig-pick: a gig planned from a Mine setlist points at the band row the add returned
+ok   widths: Mine and the band's setlists fit 360 to 1280 px in both themes, 44 px tap boxes
+ok   no-signal-add: + Add setlist says it needs a signal; a reply that never comes ends in Try again
+ok   account-switch: a second account on the phone is offered none of the first one's setlists or links
+ok   no page errors
+
+== BITE: a fresh shareId on every try
+C:/Users/guard/cooks/runs/My-Lead-Sheet_band-mine-link_20261228-224428/tool-logs/20261228-232210-230264-bite-fresh.log
+ok   add-unit: songs then the setlist, the same ids on a retry, a blocked setlist sends nothing
+ok   link-unit: only a server answer moves a link
+ok   legacy-unit: a row with linkedFrom links by ids, and a difference is kept aside
+ok   no-local-id: no phone code names localId, and the Worker only in the table text, the null and linkedFrom
+ok   edit-on-both: Edit shows on the creator's legacy row and new row, in two bands
+ok   legacy-link: a row the old follow made links on the first read, in place, with nothing kept aside
+ok   legacy-differs: what Mine had is kept as its own setlist, and the band row is unchanged
+ok   old-script-inert: every reply has localId null, and linkedFrom reaches the sharer alone
+FAIL add-links: one new band row, and the same entry in the same place in Mine, tagged: Expected values to be strictly deep-equal: + actual - expected    [ +   undefined, +   undefined, -   'linked', -   'setlist_eb1d5a4c0ef748e18e4e64c7eba
+FAIL add-once: a lost reply, then Try again, makes one band row: Expected values to be strictly equal:  2 !== 1 
+ok   refusal-lines: each refusal says its own words; a final one leaves the setlist plain
+ok   add-survives-reload: the entry reads Adding with Try again, and the retry makes one row
+FAIL one-truth: a rename in the band shows in Mine, Mine sends no edit, and its Edit goes to the band: Expected values to be strictly equal: + actual - expected  + '' - 'In Porch Band' 
+FAIL second-phone: the same account on an empty profile shows the linked entry after one sync: phone one's backup reaches the server
+FAIL fresh-phone: Edit shows on both bands on the new phone: timed out waiting for My Songs at about:blank#/songs
+FAIL unlink-on-remove: removed elsewhere, the entry stays in Mine, plain, with its own songs, and says so once: Expected values to be strictly equal: + actual - expected  + '' - 'Renamed set is no longer in Porch Band. It is yours alone aga
+FAIL no-unlink-offline: no signal and an emptied cache leave the entry linked and readable: Expected values to be strictly equal: + actual - expected  + '' - 'In Porch Band' 
+FAIL delete-asks: Cancel, Keep it in the band, a refused delete and Delete for the band too: Expected values to be strictly equal: + actual - expected  + 'Delete this setlist? Your songs stay in My Songs.' - "Delete Slow set? It is also Por
+ok   remove-words: it stays in Setlists only for a caller whose Mine shows it
+FAIL plan-gig-pick: a gig planned from a Mine setlist points at the band row the add returned: Expected values to be strictly equal: + actual - expected  + 'setlist_53d4c96ed7b3475f93b0f86954b35675' - 'setlist_0ed4ee9d3b7341edac6130923da86c
+ok   widths: Mine and the band's setlists fit 360 to 1280 px in both themes, 44 px tap boxes
+FAIL no-signal-add: + Add setlist says it needs a signal; a reply that never comes ends in Try again: timed out waiting for My Songs at about:blank#/songs
+ok   account-switch: a second account on the phone is offered none of the first one's setlists or links
+FAIL no page errors: (intermediate value) is not iterable

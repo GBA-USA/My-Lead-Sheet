@@ -823,7 +823,10 @@ try {
   });
 
   async function clearSearch() {
-    await s.evaluate(`${button("Back", `document.querySelector(".search-open")`)}?.click()`);
+    if (await s.evaluate<boolean>(`!!document.querySelector(".search-open")`)) {
+      await s.evaluate("history.back()");
+      await app.until(`!document.querySelector(".search-open")`, "the phone's Back leaves the band song");
+    }
     await s.evaluate(`(() => { const box = document.querySelector("input[aria-label='Search songs']"); if (!box) return; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(box, ""); box.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     await settle(300);
   }

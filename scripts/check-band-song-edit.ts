@@ -221,7 +221,10 @@ async function phoneOf(on: Site) {
     await app.type("Your @name", handle);
     await app.type("Password", "violet tram 42 lantern");
     await app.click("Sign in", sheet);
-    await app.until(`!${sheet}`, "the sign-in sheet closed", 20000);
+    // The sheet that opened by itself closes by itself. One the player opened stays on the account until they close it.
+    await app.until(`!${sheet} || ${sheet}.dataset.step === "account"`, "signed in", 20000);
+    await on.evaluate(`document.querySelector(".account-sheet .account-close")?.click()`);
+    await app.until(`!${sheet}`, "the sign-in sheet closed");
   };
   const mySongs = () => on.evaluate<string>(`JSON.stringify(Object.keys(localStorage).filter((key) => /^leadSheets(LibraryV2|Song\\.)/.test(key)).sort().map((key) => [key, localStorage.getItem(key)]))`);
   return { on, app, open, start, go, shows, mode, saves, back, choices, edit, box, setField, retype, bpmField, press, says, quiet, closed, reset, signIn, mySongs };
@@ -567,7 +570,8 @@ try {
     await one.shows("Second line from the first phone");
     await one.edit();
     await one.retype("Second line from the first phone", "Second line kept over a reload");
-    await elsewhere(river, "{tempo: 77}", "{tempo: 71}");
+    // Replace with mine put the owner's whole chart back, tempo and all.
+    await elsewhere(river, "{tempo: 90}", "{tempo: 71}");
     const theirs = await rowOf(river);
     await one.open(SONG(river));
     await one.shows("Tempo: ~71");
@@ -625,9 +629,8 @@ try {
     assert.equal(await one.on.evaluate<boolean>(`document.body.innerText.includes(${js(line)}) || !!document.querySelector(".kept-note")`), false);
     assert.deepEqual(await one.choices(), ["Song timing"], "and has no Edit");
     await one.on.send("Network.clearBrowserCookies");
-    await one.on.evaluate(`void (localStorage.setItem("leadSheetsSignedIn", ${js(mona.userId)}))`);
-    await one.start(monaTwo);
-    await one.go(SONG(river));
+    await one.open(SONG(river));
+    await one.signIn(mona.handle);
     await one.app.until(`!!document.querySelector(".kept-note")`, "Mona's change offered to her again", 15000);
     await one.app.click("Keep editing", `document.querySelector(".kept-note")`);
     await one.app.until(`!!${BOX}`, "the editor");

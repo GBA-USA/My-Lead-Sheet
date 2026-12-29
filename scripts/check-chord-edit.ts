@@ -257,6 +257,12 @@ const stubServer = createServer((req, res) => {
     res.end(JSON.stringify({ google: false, password: false, previewOpen: false }));
     return;
   }
+  // No answer about a band, so its song plays from this phone. A 404 would say the band is gone, and the page then drops the song.
+  if (path.startsWith("/api/bands/")) {
+    res.writeHead(503, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: "offline" }));
+    return;
+  }
   res.writeHead(404, { "content-type": "application/json" });
   res.end(JSON.stringify({ error: "not-found" }));
 });

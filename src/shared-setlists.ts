@@ -125,7 +125,7 @@ const matches = (texts: string[], query: string) => {
   return !words || texts.some((text) => text.toLowerCase().includes(words));
 };
 
-/** The section of rows, or the one setlist `open` read-only. Only the sharer of a legacy band setlist edits, from its view. */
+/** The section of rows, or the one setlist `open` read-only. A band setlist the server lets this account change has Edit in its view. */
 export function SharedSetlistsArea({ userId, rows, friends, songs, ready, judged, offline, query, mark, open, onOpen, onClose, onChanged }: SharedAreaProps) {
   if (open?.kind === "band") return h(BandOpen, { row: open.row, userId, onBack: onClose, onChanged });
   if (open) return h(FriendOpen, { setlist: open.setlist, songs, onBack: onClose });
@@ -312,8 +312,8 @@ function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[
 const stay = () => {};
 
 /**
- * A band setlist: read-only, its songs read from the phone, Live and Show code. Its sharer gets Edit when no setlist of
- * theirs feeds it (`localId` null, a legacy band setlist); a row their own setlist follows changes under Mine.
+ * A band setlist: read-only, its songs read from the phone, Live and Show code. Edit shows when the
+ * server says this account may change it (`canEdit`), whatever this phone's Mine holds.
  */
 function BandOpen({ row, userId, onBack, onChanged }: { row: SharedSetlist; userId: string; onBack: () => void; onChanged?: () => void }) {
   const phone = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
@@ -333,7 +333,7 @@ function BandOpen({ row, userId, onBack, onChanged }: { row: SharedSetlist; user
   const [liveFrom, setLiveFrom] = useState<HTMLElement | null>(null);
   useEscape(liveFrom ? stay : onBack);
   const setlist = fresh && fresh.setlistId === row.setlist.setlistId && fresh.rev > row.setlist.rev ? fresh : row.setlist;
-  const editable = setlist.sharedBy === userId && setlist.localId === null;
+  const editable = setlist.canEdit === true;
 
   useEffect(() => {
     let current = true;

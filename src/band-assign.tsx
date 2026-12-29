@@ -1,17 +1,12 @@
 import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
+import { ADD_WORDS, addToBand, BLOCKED_WORDS, shareBlock, useAdds } from "./band-add";
 import { plural } from "./band-library";
-import type { BandSetlist, WireBandLibrary } from "./band-library-model";
-import { OFFLINE } from "./bands-model";
 import { CloseMark } from "./close-mark";
 import { trapTab, useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import type { SetlistBuilder as Builder } from "./setlist-builder";
-import { BLOCKED_WORDS, requestFollow, shareBlock } from "./share-sync";
-import { ApiError } from "./sign-in-methods";
-import { loadLibrary } from "./storage";
 import type { Setlist, Song } from "./types";
-import { read } from "./within";
 
 const WORDS = {
   open: "+ Add setlist",
@@ -19,13 +14,12 @@ const WORDS = {
   create: "Create new",
   empty: "No setlists yet. Create new to start one.",
   adding: "Adding…",
+  tryAgain: "Try again",
   inBand: "Added",
+  note: "The band plays its own copy of each song. Text size and timing you saved stay on yours.",
+  noSignal: "No signal. Adding a setlist needs one.",
   blocked: (why: string) => `Can't be added: ${why}`,
   added: (name: string) => `Added ${name}.`,
-  signedOut: "You're signed out. Sign in and try again.",
-  switched: "You switched accounts. Nothing was added.",
-  notCreator: "Only a band's creator can add setlists to it.",
-  refused: "The band didn't take the setlist. Try again later.",
   close: "Close",
   builderTitle: "Setlist",
   opening: "Opening the setlist builder…",
@@ -63,30 +57,6 @@ export const BandSetlistBuilder = lazySheet<BuilderProps>(
   (props) => <BuilderNote onClose={props.onClose} failed={false} />,
 );
 
-/**
- * Puts one own setlist in the band through share-sync's `requestFollow`, as `private` with no question. Null once the
- * band holds it, else the words why not. A run that ended unclear asks the band itself, so a share that landed never
- * reads as a failure; `requestFollow` reads the band before it writes, so a second try never makes a second row.
- */
-async function assign(me: string, bandId: string, setlistId: number): Promise<string | null> {
-  const result = await requestFollow(me, { setlistId, bandId, choice: "private" });
-  if (result.outcome === "done" && result.shared[setlistId]?.some((item) => item.bandId === bandId)) return null;
-  if (result.outcome === "offline") return OFFLINE;
-  if (result.outcome === "signed-out") return WORDS.signedOut;
-  if (result.outcome === "switched") return WORDS.switched;
-  if (result.refusal === "not-creator") return WORDS.notCreator;
-  const block = result.blocked[setlistId]?.find((item) => item.bandId === bandId);
-  if (block) return WORDS.blocked(BLOCKED_WORDS[block.reason]);
-  try {
-    const library = await read<WireBandLibrary>("/api/bands/library", { bandId });
-    return library.setlists.some((row) => row.sharedBy === me && row.localId === setlistId) ? null : WORDS.refused;
-  } catch (caught) {
-    if (!(caught instanceof ApiError)) return WORDS.refused;
-    if (caught.status === 401) return WORDS.signedOut;
-    return caught.status === 0 || caught.status >= 500 ? OFFLINE : WORDS.refused;
-  }
-}
-
 export type BandAssignProps = {
   me: string;
   bandId: string;
@@ -95,8 +65,8 @@ export type BandAssignProps = {
   mine: Setlist[];
   songs: Song[];
   held: Song[];
-  /** The band's setlists as last read, which say what is already in it. */
-  rows: BandSetlist[];
+  /** The page has no answer from the server, so the sheet stays shut and the button says why. */
+  offline: boolean;
   onOpen: () => void;
   onAdded: (words: string) => void;
 };
@@ -105,11 +75,11 @@ export type BandAssignProps = {
  * The creator's "+ Add setlist" and its sheet: Create new, then every own setlist, one tap to add. The run lives here
  * and not in the sheet, so closing the sheet mid-run neither loses the answer nor lets a second run start.
  */
-export function BandAssign({ me, bandId, bandName, mine, songs, held, rows, onOpen, onAdded }: BandAssignProps) {
+export function BandAssign({ me, bandId, bandName, mine, songs, held, offline, onOpen, onAdded }: BandAssignProps) {
   const [view, setView] = useState<"closed" | "sheet" | "builder">("closed");
-  const [adding, setAdding] = useState<number | null>(null);
+  const { running } = useAdds();
+  const adding = mine.find((item) => running.has(item.id))?.id ?? null;
   const [error, setError] = useState("");
-  const running = useRef(false);
   const openRef = useRef<HTMLButtonElement>(null);
 
   const close = () => {
@@ -117,17 +87,15 @@ export function BandAssign({ me, bandId, bandName, mine, songs, held, rows, onOp
     openRef.current?.focus({ preventScroll: true });
   };
 
+  /** Private with no question. One add at a time from this sheet; one whose answer never came is tried again under the same ids. */
   const add = async (id: number) => {
-    if (running.current) return;
-    running.current = true;
-    setAdding(id);
+    if (running.size > 0) return;
     setError("");
-    const problem = await assign(me, bandId, id);
-    running.current = false;
-    setAdding(null);
-    if (problem) return setError(problem);
+    const answer = await addToBand(me, { bandId, name: bandName }, id, "private");
+    if (answer.kind === "blocked") return setError(WORDS.blocked(BLOCKED_WORDS[answer.reason]));
+    if (answer.kind === "failed") return setError(ADD_WORDS[answer.why]);
     close();
-    onAdded(WORDS.added(loadLibrary().setlists.find((item) => item.id === id)?.name ?? WORDS.builderTitle));
+    onAdded(WORDS.added(answer.row.name));
   };
 
   return (
@@ -137,8 +105,9 @@ export function BandAssign({ me, bandId, bandName, mine, songs, held, rows, onOp
         type="button"
         className="account-secondary band-assign-open"
         onClick={() => {
-          setError("");
           onOpen();
+          if (offline || !navigator.onLine) return setError(WORDS.noSignal);
+          setError("");
           setView("sheet");
         }}
       >
@@ -156,7 +125,6 @@ export function BandAssign({ me, bandId, bandName, mine, songs, held, rows, onOp
           mine={mine}
           songs={songs}
           bandId={bandId}
-          inBand={new Set(rows.filter((row) => row.sharedBy === me).map((row) => row.localId))}
           adding={adding}
           error={error}
           onCreate={() => {
@@ -190,7 +158,6 @@ function AssignSheet({
   mine,
   songs,
   bandId,
-  inBand,
   adding,
   error,
   onCreate,
@@ -202,7 +169,6 @@ function AssignSheet({
   mine: Setlist[];
   songs: Song[];
   bandId: string;
-  inBand: ReadonlySet<number | null>;
   adding: number | null;
   error: string;
   onCreate: () => void;
@@ -231,6 +197,7 @@ function AssignSheet({
             {error}
           </p>
         ) : null}
+        <p className="account-note">{WORDS.note}</p>
         <ul className="band-assign-list">
           <li>
             <button type="button" className="band-assign-new" disabled={adding !== null} onClick={onCreate}>
@@ -238,9 +205,10 @@ function AssignSheet({
             </button>
           </li>
           {mine.map((setlist) => {
-            const added = inBand.has(setlist.id);
+            const link = setlist.band?.bandId === bandId ? setlist.band : null;
+            const added = link?.state === "linked";
             const block = added ? null : shareBlock(setlist, songs, bandId);
-            const state = adding === setlist.id ? WORDS.adding : added ? WORDS.inBand : "";
+            const state = adding === setlist.id ? WORDS.adding : added ? WORDS.inBand : link ? WORDS.tryAgain : "";
             return (
               <li key={setlist.id}>
                 <button type="button" className="band-assign-row" disabled={added || block !== null || adding !== null} onClick={() => onPick(setlist.id)}>

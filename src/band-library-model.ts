@@ -39,8 +39,10 @@ export function songFromSent(song: WireSong): SongContent {
 /**
  * What every band item says about how it arrived. `canSendOn` and `canEdit` are the server's answers for the caller, so
  * the phone only hides buttons with them. A row this phone kept from before the server sent `canEdit` has none.
+ * `linkedFrom` reaches the sharer alone, on a row shared before a setlist in Mine linked to its band's row: the id of
+ * the own song or setlist it was shared from.
  */
-type Shared = { sharedBy: string; sharedByName: string; sharedAt: number; updatedAt: number; rev: number; sharedAs: ShareChoice; canSendOn: boolean; canEdit?: boolean; localId: number | null };
+type Shared = { sharedBy: string; sharedByName: string; sharedAt: number; updatedAt: number; rev: number; sharedAs: ShareChoice; canSendOn: boolean; canEdit?: boolean; linkedFrom?: number };
 
 /** The band's shared key for each song in a setlist, in semitones from the chart as written (-11 to 11). A song not named here is as written. */
 export type SetlistKeys = Record<string, number>;

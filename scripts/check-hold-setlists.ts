@@ -8,10 +8,11 @@ import { openSite } from "./chrome.ts";
 
 /**
  * check:hold-setlists — the hold menu on Setlists rows (src/hold-menu.tsx). A half-second hold, the menu key or a
- * right-click on a Mine row opens Edit, Live, Show code, Stop sharing (while a band holds it) and Delete setlist (not
+ * right-click on a Mine row opens Edit, Live, Show code (not on a band's setlist) and Delete setlist (not
  * for a built-in one); a friend's saved link and every Shared with me row offer Live only. A swipe opens nothing and
  * the lift after a hold opens nothing. Delete works like the builder's: the row leaves this phone at once, offline
- * too, and the follow unshares it from the band. Stop sharing says why when it does not land and keeps the row shared.
+ * too. A band's setlist asks: Keep it in the band, or Delete for the band too, which says why when it does not land and
+ * keeps both.
  * Real Worker (Miniflare) and headless Edge/Chrome, with CDP touch for every finger case.
  */
 
@@ -27,10 +28,10 @@ const READ_TIMEOUT_MS = 15_000;
 
 const WORDS = {
   deleteAsk: "Delete this setlist? Your songs stay in My Songs.",
-  stopsPorch: " It also stops sharing with Porch Band.",
+  deleteLinked: (name: string) => `Delete ${name}? It is also Porch Band's setlist.`,
   saveFailed: "This phone couldn't save the setlist. Free some space and try again.",
-  stopOffline: "Couldn't stop sharing right now. Check your connection and try again.",
-  stopNotYours: "Only the person who shared this can stop sharing it.",
+  bandOffline: "Can't reach the server. Check your connection and try again.",
+  bandNotYours: "Only the person who shared this can remove it.",
 };
 
 let failed = 0;
@@ -270,7 +271,6 @@ try {
       bandId: terryBand,
       song: { chordpro: "{title: Porch Light}\n{artist: Terry}\n\n[G]Leave the porch light [C]on\n" },
       choice: "public",
-      localId: 1,
       shareId: "porch-light",
     }),
     "Terry shares Porch Light",
@@ -282,7 +282,6 @@ try {
       songIds: [terrySong],
       tags: [],
       choice: "public",
-      localId: 2,
     }),
     "Terry shares Terry Set",
   ).setlistId as string;
@@ -481,6 +480,8 @@ try {
   await check("menu key and right-click open the menu; Escape and an outside tap close it, focus back on the row", async () => {
     try {
       await openSetlists();
+      // useHold drops a contextmenu within a second of a hold as that hold's echo, and the case above held this row.
+      await settle(1100);
       await site.evaluate(`${mineRow("Porch Set")}.focus()`);
       await key("ContextMenu", 93);
       await until(`document.querySelectorAll(".hold-menu").length === 1`, "the menu from the menu key", 3000);
@@ -608,15 +609,15 @@ try {
     try {
       await sharedArrives("Friday Set");
       await openMenu(mineRow("Friday Set"), "Friday Set");
-      assert.deepEqual(await menuItems(), ["Edit", "Live", "Show code", "Stop sharing", "Delete setlist"], "a shared setlist's menu");
+      assert.deepEqual(await menuItems(), ["Edit", "Live", "Delete setlist"], "a band setlist's menu");
       await pick("Delete setlist");
       assert.equal(
         await site.evaluate<string>(`document.querySelector(".hold-menu-ask").textContent`),
-        WORDS.deleteAsk + WORDS.stopsPorch,
-        "the builder's words, with the band",
+        WORDS.deleteLinked("Friday Set"),
+        "the question names the band",
       );
-      await pick("Yes, delete");
-      assert.equal(await site.evaluate<boolean>(`!!(${mineRow("Friday Set")})`), false, "Friday Set leaves Mine at once");
+      await pick("Delete for the band too");
+      await until(`!(${mineRow("Friday Set")})`, "Friday Set to leave Mine once the band let it go", 10000);
       assert.equal(await ownStored("Friday Set"), false, "and leaves the phone's storage");
       assert.equal(await menuCount(), 0, "the menu closed");
       await until(
@@ -630,102 +631,84 @@ try {
     }
   });
 
-  await check("Delete offline leaves this phone at once; the follow unshares it on reconnect", async () => {
+  await check("Keep it in the band, offline: it leaves this phone at once and the band keeps it", async () => {
     try {
       await openSetlists();
       await offline(true);
       await openMenu(mineRow("Saturday Set"), "Saturday Set");
       await pick("Delete setlist");
-      await pick("Yes, delete");
+      await pick("Keep it in the band");
       assert.equal(await site.evaluate<boolean>(`!!(${mineRow("Saturday Set")})`), false, "Saturday Set leaves Mine at once, offline");
       assert.equal(await ownStored("Saturday Set"), false, "and leaves the phone's storage");
-      await settle(2500);
-      assert.ok(await terrySees("Saturday Set"), "with no signal the band still holds it");
       await offline(false);
-      await waitFor("Saturday Set to leave Terry's phone after reconnect", async () => !(await terrySees("Saturday Set")));
-      assert.equal(await ownStored("Saturday Set"), false, "it does not come back");
+      await sharedArrives("Saturday Set");
+      await settle(2500);
+      assert.ok(await terrySees("Saturday Set"), "the band still holds it once the signal is back");
+      assert.equal(await ownStored("Saturday Set"), false, "and it does not come back to Mine");
     } finally {
       await tidy();
     }
   });
 
   const unshares = () => site.evaluate<number>(`window.__unshares`);
-  const stopSunday = async () => {
+  const deleteSunday = async () => {
     await openMenu(mineRow("Sunday Set"), "Sunday Set");
-    assert.ok((await menuItems()).includes("Stop sharing"), "Sunday Set offers Stop sharing");
-    await pick("Stop sharing");
-    assert.equal(await site.evaluate<string>(`document.querySelector(".hold-menu-ask").textContent`), "Stop sharing Sunday Set with Porch Band?");
+    await pick("Delete setlist");
+    assert.equal(await site.evaluate<string>(`document.querySelector(".hold-menu-ask").textContent`), WORDS.deleteLinked("Sunday Set"));
   };
-  const yesButton = `[...document.querySelectorAll(".hold-menu .hold-menu-action")][0]`;
+  const bothButton = `document.querySelector(".hold-menu .hold-menu-item.danger")`;
+  const bothReads = () => site.evaluate<string>(`${bothButton}.textContent.trim()`);
   const problemIs = (words: string) =>
     until(`document.querySelector(".hold-menu [role=alert]")?.textContent.trim() === ${js(words)}`, `the words ${js(words)}`, READ_TIMEOUT_MS + 5000);
+  const bothKeep = async () => {
+    assert.ok(await terrySees("Sunday Set"), "Sunday Set is still the band's");
+    assert.ok(await ownStored("Sunday Set"), "and still in Mine");
+  };
 
-  await check("Stop sharing offline: plain words, Try again, still shared, one request per retry", async () => {
+  await check("Delete for the band too, offline: plain words, both keep it, one request per try", async () => {
     try {
       await sharedArrives("Sunday Set");
-      await stopSunday();
+      await deleteSunday();
       await offline(true);
       const before = await unshares();
       // Two taps in one task send one request.
-      await site.evaluate(`(() => { const b = ${yesButton}; b.click(); b.click(); })()`);
-      await problemIs(WORDS.stopOffline);
+      await site.evaluate(`(() => { const b = ${bothButton}; b.click(); b.click(); })()`);
+      await problemIs(WORDS.bandOffline);
       assert.equal((await unshares()) - before, 1, "one request for two taps");
-      assert.equal(await site.evaluate<string>(`${yesButton}.textContent.trim()`), "Try again", "the choice reads Try again");
-      await tap(yesButton, "Try again");
-      await problemIs(WORDS.stopOffline);
+      await tap(bothButton, "Delete for the band too");
+      await problemIs(WORDS.bandOffline);
       assert.equal((await unshares()) - before, 2, "one more request for the retry");
       await offline(false);
-      assert.ok(await terrySees("Sunday Set"), "Sunday Set is still shared");
-      assert.ok((await menuText()).includes("Stop sharing Sunday Set"), "the question stays up for another try");
+      await bothKeep();
+      assert.ok((await menuText()).includes("Delete Sunday Set?"), "the question stays up for another try");
     } finally {
       await tidy();
     }
   });
 
-  await check("Stop sharing with no answer: plain words after the read timeout, still shared", async () => {
+  await check("Delete for the band too, refused: plain words, both keep it", async () => {
     try {
-      await stopSunday();
-      const before = await unshares();
-      await site.evaluate(`window.__unshareMode = "hang"`);
-      const started = Date.now();
-      await tap(yesButton, "Yes, stop");
-      assert.equal(await site.evaluate<string>(`${yesButton}.textContent.trim()`), "Stopping…", "it says it is stopping");
-      await problemIs(WORDS.stopOffline);
-      const waited = Date.now() - started;
-      assert.ok(waited >= READ_TIMEOUT_MS - 1000, `it waits out READ_TIMEOUT_MS before saying so (${waited} ms)`);
-      assert.equal((await unshares()) - before, 1, "one request");
-      assert.equal(await site.evaluate<string>(`${yesButton}.textContent.trim()`), "Try again");
-      assert.ok(await terrySees("Sunday Set"), "Sunday Set is still shared");
-    } finally {
-      await tidy();
-    }
-  });
-
-  await check("Stop sharing refused: plain words, Try again, still shared", async () => {
-    try {
-      await stopSunday();
+      await deleteSunday();
       const before = await unshares();
       await site.evaluate(`window.__unshareMode = "refuse"`);
-      await tap(yesButton, "Yes, stop");
-      await problemIs(WORDS.stopNotYours);
-      assert.equal((await unshares()) - before, 1, "one request");
-      await tap(yesButton, "Try again");
-      await problemIs(WORDS.stopNotYours);
-      assert.equal((await unshares()) - before, 2, "one more request for the retry");
-      assert.ok(await terrySees("Sunday Set"), "Sunday Set is still shared");
-      assert.ok(await site.evaluate<boolean>(`!!(${mineRow("Sunday Set")})`), "and still in Mine");
+      await tap(bothButton, "Delete for the band too");
+      await problemIs(WORDS.bandNotYours);
+      await tap(bothButton, "Delete for the band too");
+      await problemIs(WORDS.bandNotYours);
+      assert.equal((await unshares()) - before, 2, "one request per try");
+      await bothKeep();
     } finally {
       await tidy();
     }
   });
 
   // Deep verify at 0728408 (check:import-setlist): a screen's timed request goes through read() in src/within.ts, which
-  // lets go of the request when it gives up. A bare within(api(...)) leaves it open, so a stop the player was told failed
-  // could still land later.
-  await check("Stop sharing that gets no answer lets go of its request when it gives up", async () => {
+  // lets go of the request when it gives up. A bare within(api(...)) leaves it open, so a delete the player was told
+  // failed could still land later.
+  await check("Delete for the band too with no answer: it says it is deleting, then lets go of its request after the read timeout; both keep it", async () => {
     try {
       await sharedArrives("Sunday Set");
-      await stopSunday();
+      await deleteSunday();
       const before = await unshares();
       await site.evaluate(`(() => {
         window.__letGo = "not sent";
@@ -741,14 +724,15 @@ try {
         };
       })()`);
       const started = Date.now();
-      await tap(yesButton, "Yes, stop");
-      await problemIs(WORDS.stopOffline);
+      await tap(bothButton, "Delete for the band too");
+      assert.equal(await bothReads(), "Deleting…", "it says it is deleting");
+      await problemIs(WORDS.bandOffline);
       const waited = Date.now() - started;
       assert.ok(waited >= READ_TIMEOUT_MS - 1000, `it waits out READ_TIMEOUT_MS before saying so (${waited} ms)`);
       assert.equal(await site.evaluate<string>(`window.__letGo`), "let go", "the stalled request is let go when the menu gives up");
       assert.equal((await unshares()) - before, 1, "one request");
-      assert.equal(await site.evaluate<string>(`${yesButton}.textContent.trim()`), "Try again");
-      assert.ok(await terrySees("Sunday Set"), "Sunday Set is still shared");
+      assert.equal(await bothReads(), "Delete for the band too", "the choice is there for another try");
+      await bothKeep();
     } finally {
       await site.evaluate(
         `(() => { if (window.__fetchBeforeLetGo) { window.fetch = window.__fetchBeforeLetGo; delete window.__fetchBeforeLetGo; } })()`,
@@ -757,22 +741,15 @@ try {
     }
   });
 
-  await check("Stop sharing lands: the band loses it, the menu closes, Mine keeps it", async () => {
+  await check("Delete for the band too lands: the band and Mine lose it, the menu closes", async () => {
     try {
-      await stopSunday();
+      await deleteSunday();
       const before = await unshares();
-      await tap(yesButton, "Yes, stop");
+      await tap(bothButton, "Delete for the band too");
       await until(`document.querySelectorAll(".hold-menu").length === 0`, "the menu to close", 10000);
       assert.equal((await unshares()) - before, 1, "one request");
-      await expectFocus(mineRow("Sunday Set"), "focus is back on the row");
       assert.equal(await terrySees("Sunday Set"), false, "Terry no longer has Sunday Set");
-      assert.ok(await ownStored("Sunday Set"), "Sunday Set stays in Mine");
-      await waitFor("Stop sharing to leave Sunday Set's menu", async () => {
-        await openMenu(mineRow("Sunday Set"), "Sunday Set");
-        const items = await menuItems();
-        await key("Escape", 27);
-        return !items.includes("Stop sharing");
-      });
+      assert.equal(await ownStored("Sunday Set"), false, "and it left Mine");
     } finally {
       await tidy();
     }

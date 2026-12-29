@@ -1,0 +1,22 @@
+diff --git a/scripts/check-band-library.ts b/scripts/check-band-library.ts
+index 8e26fe58..b260a30b 100644
+--- a/scripts/check-band-library.ts
++++ b/scripts/check-band-library.ts
+@@ -63,7 +63,7 @@ async function apiChecks(base: string, origin: string) {
+ 
+   const shared = await share(terry, blue, chainBreaker, "private");
+   assert.equal(shared.status, 200, `Terry shares Chain Breaker into The Blue Notes as Private (${JSON.stringify(shared.body)})`);
+-  assert.deepEqual([shared.body.sharedAs, shared.body.canSendOn, shared.body.localId, shared.body.rev], ["private", true, 101, 1], "Terry, who shared it, can still send it on");
++  assert.deepEqual([shared.body.sharedAs, shared.body.canSendOn, shared.body.localId, shared.body.rev], ["private", true, null, 1], "Terry, who shared it, can still send it on");
+   for (const member of [mike, dana]) {
+     const seen = songIn(await library(member, blue), "Chain Breaker");
+     assert.deepEqual(seen.song, { ...chainBreaker, bassNotes: [] }, `${member.name} gets the whole chart`);
+@@ -251,7 +251,7 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
+     true,
+     "Share stays off until Private or Public is picked",
+   );
+-  assert.match(await app.text(".band-library-share"), /The band gets a copy\. Changes you make in Mine reach it too\./, "the question says the band gets a copy");
++  assert.match(await app.text(".band-library-share"), /The band gets its own copy\. Change it in the band\./, "the question says the band gets a copy");
+   await app.shot(shots && `${shots}/band-library-share.png`);
+   await fitsPhone("the Private or Public question");
+   await app.click("Private");

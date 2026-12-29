@@ -6,7 +6,7 @@ import { clampScrollPercent, isNotation, pitchClass, type Notation } from "./mus
 import { parsePersonal, type PersonalDefaults } from "./personal-settings-model";
 import { CHOICE_WORDS, type RouteChoice } from "./routes";
 import type { HeardCell, Learned, Mark, ScrollPlan, Span, Tempo } from "./scroll-timing";
-import type { ChartLine, ChartSection, CopyMark, Library, LibraryFile, Song, SongData, SongRef } from "./types";
+import type { BandLink, ChartLine, ChartSection, CopyMark, Library, LibraryFile, Song, SongData, SongRef } from "./types";
 
 export const LIBRARY_KEY = "leadSheetsLibraryV2";
 /** Earlier library key, left untouched for open tabs on an older build until an account change. */
@@ -151,18 +151,27 @@ const isChordProSong = (value: unknown): value is ChordProStoredSong =>
   optional(isCopy)((value as ChordProStoredSong).copy);
 
 const isStoredSong: Check = (value) => isChordProSong(value) || isLegacySong(value);
-const isSetlist = shaped<LibraryFile["setlists"][number]>({ id: isId, name: isString, songIds: listOf(isId), copy: optional(isCopy) });
+const isBandLink = shaped<BandLink>({
+  bandId: isString,
+  setlistId: isString,
+  state: (value) => value === "adding" || value === "linked",
+  own: optional((value) => !!value && typeof value === "object" && Object.values(value).every(isId)),
+});
+/** A `band` that is no link is dropped by `withGoodFields`, so it never costs the player the setlist. */
+const isSetlist = shaped<LibraryFile["setlists"][number]>({ id: isId, name: isString, songIds: listOf(isId), copy: optional(isCopy), band: () => true });
 
 /** `local/<id>` for an own song, `<room_id>/<song_id>` for a band's or a friend's copy. */
 const isRef = (value: unknown): value is SongRef =>
   typeof value === "string" && /^[^/]+\/[^/]+$/.test(value) && (!value.startsWith(LOCAL) || localSongId(value as SongRef) !== null);
 const isRefList = (value: unknown): value is SongRef[] => listOf(isRef)(value);
 
-/** A setlist whose `refs` is no list of refs loses it, so it reads from `songIds` alone. */
-function withGoodRefs(setlist: StoredSetlist): StoredSetlist {
-  if (!("refs" in setlist) || isRefList(setlist.refs)) return setlist;
-  const { refs: _refs, ...rest } = setlist;
-  return rest;
+/** A setlist whose `refs` is no list of refs loses it, so it reads from `songIds` alone. One whose `band` is no link is a plain setlist. */
+function withGoodFields(setlist: StoredSetlist): StoredSetlist {
+  const { refs, band, ...rest } = setlist;
+  const goodRefs = refs === undefined || isRefList(refs);
+  const goodBand = band === undefined || isBandLink(band);
+  if (goodRefs && goodBand) return setlist;
+  return { ...rest, ...(goodBand && band ? { band } : {}), ...(goodRefs && refs ? { refs } : {}) };
 }
 
 /**
@@ -278,7 +287,7 @@ function parseStored(raw: string | null): Partial<StoredLibrary> | null {
     if (!parsed || typeof parsed !== "object") return null;
     const record = parsed as Partial<StoredLibrary>;
     if (!Array.isArray(record.songs) || !Array.isArray(record.setlists)) return null;
-    return { songs: record.songs.filter(isStoredSong), setlists: record.setlists.filter(isSetlist).map(withGoodRefs), seedPrints: record.seedPrints, lastSongId: Number.isSafeInteger(record.lastSongId) ? record.lastSongId : undefined };
+    return { songs: record.songs.filter(isStoredSong), setlists: record.setlists.filter(isSetlist).map(withGoodFields), seedPrints: record.seedPrints, lastSongId: Number.isSafeInteger(record.lastSongId) ? record.lastSongId : undefined };
   } catch {
     return null;
   }
@@ -685,7 +694,7 @@ export function withOwnLibraryItems(raw: string | null, changes: Map<string, str
       if (value === null || entry?.item.id === id) setOwn(library.songs, library.seedPrints.songs, seed.songs, id, entry);
     } else if (key.startsWith(`${SETLIST_ROW}.`)) {
       const parsed = value === null ? null : parseEntry<StoredSetlist>(value, isSetlist);
-      const entry = parsed && { ...parsed, item: withGoodRefs(parsed.item) };
+      const entry = parsed && { ...parsed, item: withGoodFields(parsed.item) };
       if (value === null || entry?.item.id === id) setOwn(library.setlists, library.seedPrints.setlists, seed.setlists, id, entry);
     }
   }
@@ -778,19 +787,23 @@ const SEED_SETLIST_IDS = new Set(seedLibrary.setlists.map((setlist) => setlist.i
 /** True for a setlist shipped with the app, whether or not the player renamed or reordered it. */
 export const isBuiltInSetlist = (id: number): boolean => SEED_SETLIST_IDS.has(id);
 
-function localSongId(ref: SongRef): number | null {
+/** An own song's id from its ref, or null for a band's or a friend's song. */
+export function localSongId(ref: SongRef): number | null {
   if (!ref.startsWith(LOCAL)) return null;
   const id = Number(ref.slice(LOCAL.length));
   return Number.isInteger(id) && localRef(id) === ref ? id : null;
 }
 
-/** Saves a setlist's name and song refs, own songs and shared ones, keeping its `copy` mark. False when missing, invalid, or the browser refused the write. */
+/**
+ * Saves a setlist's name and song refs, own songs and shared ones, keeping its `copy` mark. False when missing, invalid,
+ * or the browser refused the write, and for a band's setlist: that one changes in the band (`saveBandLinks`).
+ */
 export function saveOwnSetlist(id: number, name: string, refs: readonly SongRef[]): boolean {
   ensureOpened();
   const raw = readRaw(LIBRARY_KEY);
   const current = storedLibrary(parseStored(raw));
   const existing = current.setlists.find((item) => item.id === id);
-  if (!existing) return false;
+  if (!existing || existing.band) return false;
   if (!refs.every(isRef)) return false;
   const item = withRefs({ id, name, songIds: [], ...(existing.copy !== undefined ? { copy: existing.copy } : {}) }, refs);
   const seedPrint = current.seedPrints.setlists[id];
@@ -798,6 +811,49 @@ export function saveOwnSetlist(id: number, name: string, refs: readonly SongRef[
   if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, new Map([[`${SETLIST_ROW}.${id}`, JSON.stringify(entry)]])))) return false;
   storageChanged();
   return true;
+}
+
+/**
+ * What a band link does to one own setlist. `band` null makes it plain again. `name` and `refs` come from a server
+ * answer. `aside` first keeps what the setlist holds now as a new plain setlist under that name. `gone` removes it.
+ */
+export type LinkWrite = { id: number; band: BandLink | null; name?: string; refs?: readonly SongRef[]; aside?: string } | { id: number; gone: true };
+
+/** The one writer of `band`, all of `writes` in one go. Writes nothing when nothing differs. False when the browser refused the write. */
+export function saveBandLinks(writes: readonly LinkWrite[]): boolean {
+  ensureOpened();
+  const raw = readRaw(LIBRARY_KEY);
+  const library = storedLibrary(parseStored(raw));
+  const changes = new Map<string, string | null>();
+  let nextId = freeOwnId(raw, SETLIST_ROW, []);
+  for (const write of writes) {
+    const key = `${SETLIST_ROW}.${write.id}`;
+    const existing = library.setlists.find((item) => item.id === write.id);
+    if (!existing) continue;
+    if ("gone" in write) {
+      changes.set(key, null);
+      continue;
+    }
+    const { band: _band, ...plain } = existing;
+    if (write.aside !== undefined) {
+      changes.set(`${SETLIST_ROW}.${nextId}`, JSON.stringify({ item: { ...plain, id: nextId, name: write.aside } }));
+      nextId += 1;
+    }
+    const item = withRefs({ ...plain, name: write.name ?? existing.name, ...(write.band ? { band: write.band } : {}) }, write.refs ?? setlistRefs(existing));
+    if (JSON.stringify(item) === JSON.stringify(existing)) continue;
+    const print = library.seedPrints.setlists[write.id];
+    changes.set(key, JSON.stringify(print === undefined ? { item } : { item, print }));
+  }
+  if (changes.size === 0) return true;
+  if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, changes))) return false;
+  storageChanged();
+  return true;
+}
+
+/** Whether this phone has had the account's backup since it signed in. Until then its setlists may not be the account's. */
+export function backupCaughtUp(): boolean {
+  const { pulled, at } = readObject(BACKUP_KEY);
+  return Number(pulled) > 0 || typeof at === "number";
 }
 
 /** Removes a player-made setlist without touching any song. False for a built-in setlist, a missing id, or when the browser refused the write. */
@@ -984,12 +1040,16 @@ export function copiedOwnItem(value: string, id: number, phone: string): string 
   return JSON.stringify({ item: { ...item, id, ...(item.title === undefined ? {} : { title: from(item.title) }), ...(item.name === undefined ? {} : { name: from(item.name) }) } });
 }
 
-/** An own setlist entry with song `from` swapped for song `to`, in `songIds` and `refs` alike. */
+/** An own setlist entry with song `from` swapped for song `to`, in `songIds`, `refs` and a band link's `own` alike. */
 export function setlistWithSongMoved(value: string, from: number, to: number): string {
   const entry = JSON.parse(value) as OwnEntry<StoredSetlist>;
   const refs = setlistRefs(entry.item);
-  if (!refs.includes(localRef(from))) return value;
-  return JSON.stringify({ ...entry, item: withRefs(entry.item, refs.map((ref) => (ref === localRef(from) ? localRef(to) : ref))) });
+  const band = entry.item.band;
+  const inLink = Object.values(band?.own ?? {}).includes(from);
+  if (!refs.includes(localRef(from)) && !inLink) return value;
+  const own = Object.fromEntries(Object.entries(band?.own ?? {}).map(([songId, id]) => [songId, id === from ? to : id]));
+  const item = band && inLink ? { ...entry.item, band: { ...band, own } } : entry.item;
+  return JSON.stringify({ ...entry, item: withRefs(item, refs.map((ref) => (ref === localRef(from) ? localRef(to) : ref))) });
 }
 
 /** The five themes. `index.html` applies the saved one before the bundle loads, so its own list must agree with this one. */

@@ -115,7 +115,7 @@ export function ShareQuestion({ what, band, busy, onShare, onCancel }: { what: s
           </div>
         ))}
       </div>
-      <p className="account-note">The band gets a copy. Changes you make in Mine reach it too.</p>
+      <p className="account-note">The band gets its own copy. Change it in the band.</p>
       <div className="account-row">
         <button type="button" className="account-primary" disabled={busy || choice === null} onClick={share}>
           Share
@@ -235,7 +235,7 @@ function stopWords(caught: unknown) {
  */
 // eslint-disable-next-line react-refresh/only-export-components -- My Songs' hold menu shares through the same call as Band Songs
 export async function shareSongWithBand(band: Pick<BandView, "bandId" | "name">, song: Song, choice: ShareChoice, call: typeof api = api, shareId = newMsgId()): Promise<string> {
-  const reply = await call<WireBandSong>("/api/bands/library/share-song", { bandId: band.bandId, song: sent(song), choice, localId: song.id, copyId: song.copy?.id, shareId });
+  const reply = await call<WireBandSong>("/api/bands/library/share-song", { bandId: band.bandId, song: sent(song), choice, copyId: song.copy?.id, shareId });
   if (reply.alreadyInBand) return `${song.title} is already in ${band.name}${reply.sharedAs === "private" ? " as Private" : ""}.`;
   return `Shared ${song.title} as ${CHOICES[choice].label}.`;
 }

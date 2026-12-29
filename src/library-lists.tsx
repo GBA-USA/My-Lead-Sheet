@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { ADD_WORDS, addToBand, BLOCKED_WORDS, linkedBands, linkedRows, ownSongBehind, settleBand, shownInMine, unlinkBand, unlinkRow, useAdds, useMyBands } from "./band-add";
 import { BandSongMenu, CHOICES, LIBRARY_MESSAGES, ShareQuestion, shareSongWithBand } from "./band-library";
+import { removeWords } from "./band-setlists";
 import { bandSongRef, songFromSent, type BandSong, type WireBandLibrary } from "./band-library-model";
 import type { BandSummary } from "./bands-model";
 import { unreachable } from "./bands-sheet";
@@ -15,14 +17,13 @@ import type { Notation } from "./music";
 import type { SheetEdit } from "./quick-edit-model";
 import { useSavedLinks } from "./saved-links";
 import { allOnPhone, heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, friendKey, fromName, onPhoneChange, phoneGeneration, sharedKey, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
-import { parseHash, setlistsHref, songHref, type SetlistMark } from "./route";
+import { bandMenuHref, parseHash, setlistsHref, songHref, type SetlistMark } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
 import { codeOffer } from "./setlist-code-model";
 import { heldSongHref, setlistSong, useHeldBandSongs } from "./setlist-band-songs";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
-import { loadBands, requestFollow, useShareView } from "./share-sync";
 import type { ShareChoice } from "./share-rule";
 import type { SharedByMeSheet as SharedByMe } from "./shared-by-me";
 import type { SharedSetlistsArea as Area } from "./shared-setlists";
@@ -36,7 +37,7 @@ import { SongStartPanel } from "./song-start";
 import { songsInOrder } from "./song-order";
 import { CopyNote, SongRowText } from "./song-row";
 import { hasTiming } from "./song-version";
-import { isBuiltInSetlist, isSavedLink, madeHere, removeOwnSetlist, removeOwnSong, removeSavedLinks, songByRef } from "./storage";
+import { backupCaughtUp, isBuiltInSetlist, isSavedLink, madeHere, removeOwnSetlist, removeOwnSong, removeSavedLinks, songByRef } from "./storage";
 import type { Library, Setlist, Song, SongRef } from "./types";
 import { read } from "./within";
 
@@ -271,7 +272,6 @@ const SONG_HOLD = {
   shareToBand: "Share to band",
   send: "Send to a friend",
   edit: "Edit",
-  stopSharing: "Stop sharing",
   delete: "Delete",
   removeLink: "Remove link",
   // The song editor's Delete words (src/song-editor.tsx DeleteSong).
@@ -349,32 +349,28 @@ function SongRow(props: SongMenuProps) {
 }
 
 type Step =
-  | { name: "items" | "pick" | "band" | "stop" | "delete" | "remove" }
+  | { name: "items" | "pick" | "band" | "delete" | "remove" }
   | { name: "ask"; band: BandSummary }
   | { name: "share"; band: BandSummary; choice: ShareChoice };
 
 /**
  * The open menu of a My Songs row; its steps start over each time it opens. Add to setlist adds by reference
  * (src/setlist-picker.tsx). Signed in: Share to band picks a band, then asks Private or Public; Send to a friend opens
- * the send sheet; Stop sharing (while a band holds it) sends one unshare per band. Edit and Delete only on a song the
- * player made; Delete asks first and leaves the phone at once, and the follow (src/share-sync.ts) unshares it from each
- * band. A friend's saved link is read-only: Add to setlist and Remove link. A share or stop with no signal, no answer
- * or a refusal says so, and Try again sends only what did not land, the share under the same id.
+ * the send sheet. A band's copy of the song is the band's: Stop sharing is on the band song. Edit and Delete only on a
+ * song the player made; Delete asks first and leaves the phone at once. A friend's saved link is read-only: Add to
+ * setlist and Remove link. A share with no signal, no answer or a refusal says so, and Try again sends it under the
+ * same id.
  */
-function SongMenu({ song, userId, rows, load, notify, onEdit, onSend, row, close, dismiss }: SongMenuProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
+function SongMenu({ song, userId, load, notify, onEdit, onSend, row, close, dismiss }: SongMenuProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
   const [step, setStep] = useState<Step>({ name: "items" });
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   /** One share per menu: a retry names the same share, so the band gets it once. */
   const shareId = useRef(newMsgId());
-  /** Band rows whose unshare answered ok since this menu opened, so Try again never sends those twice. */
-  const ended = useRef(new Set<string>());
   const title = song.title;
   const own = madeHere(song);
   const send = onSend?.(song);
-  const shares = userId ? rows.filter((item) => item.item.sharedBy === userId && item.item.localId === song.id) : [];
-  const bandNames = [...new Set(shares.map((item) => item.band.name))].join(", ");
 
   const items: HoldItem[] = isSavedLink(song)
     ? [
@@ -406,7 +402,6 @@ function SongMenu({ song, userId, rows, load, notify, onEdit, onSend, row, close
               },
             ]
           : []),
-        ...(shares.length > 0 ? [{ label: SONG_HOLD.stopSharing, onPick: () => setStep({ name: "stop" }) }] : []),
         ...(own ? [{ label: SONG_HOLD.delete, danger: true, onPick: () => setStep({ name: "delete" }) }] : []),
       ];
 
@@ -434,16 +429,6 @@ function SongMenu({ song, userId, rows, load, notify, onEdit, onSend, row, close
     setStep({ name: "share", band, choice });
     void once(async () => done(await shareSongWithBand(band, song, choice, read, shareId.current)), shareWords);
   };
-  const stop = () =>
-    void once(async () => {
-      for (const item of shares) {
-        const key = `${item.band.bandId}/${item.item.songId}`;
-        if (ended.current.has(key)) continue;
-        await read("/api/bands/library/unshare-song", { bandId: item.band.bandId, songId: item.item.songId });
-        ended.current.add(key);
-      }
-      done(SONG_HOLD.stopped(title, bandNames));
-    }, stopWords);
   const remove = () => {
     if (!removeOwnSong(song.id)) return setProblem(SONG_HOLD.deleteFailed);
     dismiss();
@@ -471,10 +456,8 @@ function SongMenu({ song, userId, rows, load, notify, onEdit, onSend, row, close
         onYes={() => share(step.band, step.choice)}
         onCancel={close}
       />
-    ) : step.name === "stop" ? (
-      <HoldConfirm ask={HOLD.stopAsk(title, bandNames)} yes={busy ? HOLD.stopping : problem ? HOLD.tryAgain : HOLD.stopYes} busy={busy} problem={problem} onYes={stop} onCancel={close} />
     ) : step.name === "delete" ? (
-      <HoldConfirm ask={SONG_HOLD.deleteAsk(title) + (bandNames ? HOLD.deleteStops(bandNames) : "")} yes={SONG_HOLD.delete} problem={problem} onYes={remove} onCancel={close} />
+      <HoldConfirm ask={SONG_HOLD.deleteAsk(title)} yes={SONG_HOLD.delete} problem={problem} onYes={remove} onCancel={close} />
     ) : step.name === "remove" ? (
       <HoldConfirm ask={SONG_HOLD.removeAsk(title)} yes={SONG_HOLD.removeLink} problem={problem} onYes={removeLink} onCancel={close} />
     ) : undefined;
@@ -482,14 +465,9 @@ function SongMenu({ song, userId, rows, load, notify, onEdit, onSend, row, close
   return <HoldMenu label={title} items={items} panel={panel} row={row} onClose={close} />;
 }
 
-/** Share to band's first step: the bands this account is in, as the follow last loaded them (src/share-sync.ts `loadBands`). */
+/** Share to band's first step: the bands this account is in. */
 function BandPick({ userId, title, onPick, onCancel }: { userId: string; title: string; onPick: (band: BandSummary) => void; onCancel: () => void }) {
-  const view = useShareView();
-  useEffect(() => {
-    loadBands(userId);
-  }, [userId]);
-  const mine = view.owner === userId;
-  const bands = mine ? view.bands : null;
+  const { bands, offline, again } = useMyBands(userId);
   return (
     <div className="hold-menu-panel">
       <p className="hold-menu-ask">{SONG_HOLD.pickBand(title)}</p>
@@ -503,12 +481,12 @@ function BandPick({ userId, title, onPick, onCancel }: { userId: string; title: 
             </button>
           ))
         )
-      ) : mine && view.outcome === "offline" ? (
+      ) : offline ? (
         <>
           <p className="account-error" role="alert">
             {SONG_HOLD.bandsOffline}
           </p>
-          <button type="button" className="hold-menu-action" onClick={() => loadBands(userId)}>
+          <button type="button" className="hold-menu-action" onClick={again}>
             {HOLD.tryAgain}
           </button>
         </>
@@ -531,7 +509,7 @@ function HeldBandRow({ song, held, onOpen, userId, rows, load, notify }: RowMenu
     if (open) load();
   }, [open, load]);
   const found = rows.find((item) => item.band.bandId === held.bandId && item.item.songId === held.songId)?.item;
-  const item: BandSong = found ?? { ...held, sharedBy: "", sharedByName: "", sharedAt: 0, rev: 0, canSendOn: true, localId: null };
+  const item: BandSong = found ?? { ...held, sharedBy: "", sharedByName: "", sharedAt: 0, rev: 0, canSendOn: true };
   const band = { bandId: held.bandId, name: held.bandName };
   const stopped = () => {
     notify(SONG_HOLD.stopped(held.song.title, held.bandName));
@@ -605,39 +583,62 @@ const sharedOrder = (a: SharedSetlist, b: SharedSetlist) => a.bandName.localeCom
 /**
  * Saves on this phone each band setlist and band song this account can see now, so Shared with me and band Live work
  * with no signal, and drops every band the server no longer lists. Only reads the server. `alive` stops the writes once
- * the screen that asked is gone, so a sync begun for one account never writes after another signs in.
+ * the screen that asked is gone, so a sync begun for one account never writes after another signs in. Each library read
+ * settles the setlists in Mine that are that band's (src/band-add.ts). A band they name that the server did not list is
+ * asked for by itself, since only its own answer says this account is out. Returns the words for setlists that left a band.
  */
-async function saveSharedSetlists(userId: string, alive: () => boolean): Promise<void> {
+async function saveSharedSetlists(userId: string, alive: () => boolean, nameOf: (bandId: string) => string): Promise<string> {
+  const asked = linkedRows(userId);
   const { bands } = await api<{ bands: BandSummary[] }>("/api/bands");
-  if (!alive()) return;
+  if (!alive()) return "";
+  const said: string[] = [];
+  const unlisted = linkedBands(userId).filter((bandId) => !bands.some((band) => band.bandId === bandId));
+  const names = new Map(unlisted.map((bandId) => [bandId, nameOf(bandId)]));
   if (heldFor(userId)) await keepBandsOnPhone(bands.map((band) => band.bandId));
   const libraries = await Promise.all(bands.map((band) => api<WireBandLibrary>("/api/bands/library", { bandId: band.bandId }).then((library) => ({ band, library }))));
   for (const { band, library } of libraries) {
-    if (!alive()) return;
+    if (!alive()) return said.join(" ");
     await holdBandSongs(userId, band.bandId, band.name, library.songs, library.aliases ?? {});
-    if (!alive()) return;
+    if (!alive()) return said.join(" ");
     await holdSharedSetlists(userId, band.bandId, band.name, library.setlists);
+    if (!alive()) return said.join(" ");
+    said.push(settleBand(userId, band, library, asked));
   }
+  for (const [bandId, name] of names) {
+    const out = await api("/api/bands/library", { bandId }).then(
+      () => false,
+      (caught: unknown) => caught instanceof ApiError && (caught.reason === "not-a-member" || caught.reason === "no-band"),
+    );
+    if (!alive()) break;
+    if (out) said.push(unlinkBand(userId, { bandId, name }));
+  }
+  return said.filter(Boolean).join(" ");
 }
 
 /**
  * `judged`: the server has answered a sync begun for this account and this mark, and the rows read from the phone hold
  * what that sync wrote, so a mark no row matches is gone rather than not synced yet.
  */
-type SharedState = { ready: boolean; judged: boolean; rows: SharedSetlist[]; offline: boolean; refresh: () => void };
+type SharedState = { ready: boolean; judged: boolean; rows: SharedSetlist[]; offline: boolean; unlinked: string; refresh: () => void };
 
 /**
  * The band setlists Shared with me shows for `userId`. The phone is the one owner of the rows: this reads them each
  * time the phone's band data changes (a sync, a band left, a sign-out), and a sync with the server writes them there.
  * With no signal the saved rows stay and `offline` says so. A new mark syncs again, since its band or setlist may be
- * newer than the last sync.
+ * newer than the last sync. So does the first backup to reach this phone, and an add that landed. `unlinked` holds the words
+ * for setlists in Mine a sync found gone from their band, while this screen is up.
  */
 function useSharedSetlists(userId: string | null, mark: SetlistMark | undefined): SharedState {
   const generation = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
   const [read, setRead] = useState<{ userId: string; generation: number; rows: SharedSetlist[] } | null>(null);
   const [answered, setAnswered] = useState<{ userId: string; markKey: string; generation: number } | null>(null);
   const [offline, setOffline] = useState<string | null>(null);
+  const [unlinked, setUnlinked] = useState({ userId, words: "" });
   const [syncTick, setSyncTick] = useState(0);
+  const caughtUp = backupCaughtUp();
+  const { landed } = useAdds();
+  const nameOf = useRef((_bandId: string): string => BAND.unnamed);
+  nameOf.current = (bandId) => read?.rows.find((row) => row.bandId === bandId)?.bandName ?? BAND.unnamed;
   const markKey = mark ? `${mark.bandId}/${mark.setlistId ?? ""}` : "";
 
   useEffect(() => {
@@ -661,7 +662,11 @@ function useSharedSetlists(userId: string | null, mark: SetlistMark | undefined)
     const answer = () => live && setAnswered({ userId, markKey, generation: phoneGeneration() });
     const sync = () => {
       setOffline(null);
-      saveSharedSetlists(userId, () => live).then(answer, (error: unknown) => {
+      const settled = (words: string) => {
+        if (live && words) setUnlinked({ userId, words });
+        answer();
+      };
+      saveSharedSetlists(userId, () => live, (bandId) => nameOf.current(bandId)).then(settled, (error: unknown) => {
         if (live && unreachable(error)) setOffline(userId);
         else answer();
       });
@@ -672,12 +677,27 @@ function useSharedSetlists(userId: string | null, mark: SetlistMark | undefined)
       live = false;
       window.removeEventListener("online", sync);
     };
-  }, [userId, syncTick, markKey]);
+  }, [userId, syncTick, markKey, caughtUp, landed]);
 
   const mine = userId !== null && read?.userId === userId;
   const judged = mine && answered?.userId === userId && answered.markKey === markKey && read.generation >= answered.generation;
-  return { ready: mine, judged, rows: mine ? read.rows : [], offline: userId !== null && offline === userId, refresh: () => setSyncTick((n) => n + 1) };
+  return { ready: mine, judged, rows: mine ? read.rows : [], offline: userId !== null && offline === userId, unlinked: unlinked.userId === userId ? unlinked.words : "", refresh: () => setSyncTick((n) => n + 1) };
 }
+
+/** The words of a setlist in Mine that is a band's. */
+const BAND = {
+  unnamed: "your band",
+  tag: (band: string) => `In ${band}`,
+  adding: (band: string) => `Adding to ${band}…`,
+  notYet: (band: string) => `Adding to ${band}. No answer yet.`,
+  tryAgain: "Try again",
+  blocked: (why: string) => `Can't be added: ${why}`,
+  deleteAsk: (name: string, band: string) => `Delete ${name}? It is also ${band}'s setlist.`,
+  deleteBoth: "Delete for the band too",
+  deleting: "Deleting…",
+  deleteMine: "Keep it in the band",
+  cancel: "Cancel",
+};
 
 const SHARED = {
   mine: "Mine",
@@ -762,56 +782,32 @@ function SharedOpenNote({ open, onClose, failed }: AreaProps & { failed: boolean
   );
 }
 
-/** A band row this account's own setlist feeds, as this phone saved it: Stop sharing sends one unshare for it. */
-type Stop = { bandId: string; bandName: string; setlistId: string };
-
 const HOLD = {
   edit: "Edit",
   live: "Live",
   showCode: "Show code",
-  stopSharing: "Stop sharing",
   deleteSetlist: "Delete setlist",
   // The builder's words (src/setlist-builder.tsx MESSAGES), copied, since it exports none.
   deleteAsk: "Delete this setlist? Your songs stay in My Songs.",
-  deleteStops: (bands: string) => ` It also stops sharing with ${bands}.`,
   deleteYes: "Yes, delete",
   saveFailed: "This phone couldn't save the setlist. Free some space and try again.",
-  // Shared by me's words (src/shared-by-me.tsx), copied, since it exports none.
-  stopAsk: (name: string, bands: string) => `Stop sharing ${name} with ${bands}?`,
-  stopYes: "Yes, stop",
-  stopping: "Stopping…",
   tryAgain: "Try again",
-  stopSignedOut: "You're signed out. Sign in and try again.",
-  stopOffline: "Couldn't stop sharing right now. Check your connection and try again.",
-  stopNotYours: "Only the person who shared this can stop sharing it.",
-  stopOther: "Couldn't stop sharing right now. Try again.",
 };
-
-/**
- * Why a Stop sharing did not land, in Shared by me's words. The stop goes through `read()` (src/within.ts): no answer
- * within READ_TIMEOUT_MS lets go of the request and reads as no signal.
- */
-function stopWords(caught: unknown) {
-  if (!(caught instanceof ApiError)) return HOLD.stopOther;
-  if (caught.status === 401) return HOLD.stopSignedOut;
-  if (caught.status === 0 || caught.status >= 500 || caught.reason === "offline") return HOLD.stopOffline;
-  return caught.reason === "not-yours" ? HOLD.stopNotYours : HOLD.stopOther;
-}
 
 type MineMenuProps = {
   setlist: Setlist;
-  bands: string[];
-  stops: Stop[];
+  /** The band a linked setlist is in, by name. */
+  bandName: string;
+  userId: string | null;
   onEdit: (trigger: HTMLElement | null) => void;
   onShowCode?: (setlist: Setlist) => void;
-  onStopped: () => void;
-  onDeleted: () => void;
+  onDeleted: (fromBand: boolean) => void;
 };
 
 /**
  * A Mine row's head: its name (a tap edits) and Live, and the hold menu. The menu offers Edit, Live, Show code (signed
- * in, with songs), Stop sharing (while a band holds it) and Delete setlist (not for a built-in one). A friend's saved
- * link is read-only: Live only.
+ * in, with songs) and Delete setlist (not for a built-in one). A friend's saved link is read-only: Live only. Edit on a
+ * band's setlist opens the band's setlists, the one place it changes, and its code is made there too.
  */
 function MineHead(props: MineMenuProps) {
   const { setlist, onEdit } = props;
@@ -833,28 +829,26 @@ function MineHead(props: MineMenuProps) {
 
 /**
  * The open menu of a Mine row; its steps start over each time it opens. Delete asks first, in the builder's words, and
- * leaves the phone at once, offline too; the follow (src/share-sync.ts) then unshares it from each band. Stop sharing
- * asks first and sends one unshare per band still holding it; with no signal, no answer or a refusal it says so, the
- * setlist stays shared, and Try again sends again only what did not land.
+ * leaves the phone at once, offline too. A band's setlist asks one question with three answers. Delete for the band too
+ * leaves Mine only once the server took it out of the band; with no signal, no answer or a refusal it says so and
+ * nothing goes.
  */
 function MineMenu({
   setlist,
-  bands,
-  stops,
+  bandName,
+  userId,
   onEdit,
   onShowCode,
-  onStopped,
   onDeleted,
   row,
   close,
   dismiss,
 }: MineMenuProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
-  const [step, setStep] = useState<"items" | "delete" | "stop">("items");
+  const [step, setStep] = useState<"items" | "delete">("items");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const stopping = useRef(false);
-  /** Bands whose unshare answered ok since this menu opened, so Try again never sends those twice. */
-  const ended = useRef(new Set<string>());
+  const running = useRef(false);
+  const link = setlist.band;
 
   const live = () => {
     dismiss();
@@ -871,7 +865,7 @@ function MineMenu({
           },
         },
         { label: HOLD.live, onPick: live },
-        ...(onShowCode && codeOffer(setlist.songRefs.length, setlist.copy?.canSendOn !== false) === "show"
+        ...(onShowCode && !link && codeOffer(setlist.songRefs.length, setlist.copy?.canSendOn !== false) === "show"
           ? [
               {
                 label: HOLD.showCode,
@@ -882,63 +876,99 @@ function MineMenu({
               },
             ]
           : []),
-        ...(stops.length > 0 ? [{ label: HOLD.stopSharing, onPick: () => setStep("stop") }] : []),
         ...(isBuiltInSetlist(setlist.id) ? [] : [{ label: HOLD.deleteSetlist, danger: true, onPick: () => setStep("delete") }]),
       ];
 
-  const remove = () => {
+  const remove = (fromBand = false) => {
     if (!removeOwnSetlist(setlist.id)) return setProblem(HOLD.saveFailed);
     dismiss();
-    onDeleted();
+    onDeleted(fromBand);
   };
 
-  /** One run at a time: a second tap before `busy` paints sends nothing. */
-  const stop = async () => {
-    if (stopping.current) return;
-    stopping.current = true;
+  /** One run at a time: a second tap before `busy` paints sends nothing. A row already gone answers ok, so a retry is safe. */
+  const removeBoth = async () => {
+    if (running.current || !link || !userId) return;
+    running.current = true;
     setBusy(true);
     setProblem("");
     try {
-      for (const item of stops) {
-        if (ended.current.has(item.bandId)) continue;
-        await read("/api/bands/library/unshare-setlist", { bandId: item.bandId, setlistId: item.setlistId });
-        ended.current.add(item.bandId);
-      }
-      onStopped();
-      close();
+      await read("/api/bands/library/unshare-setlist", { bandId: link.bandId, setlistId: link.setlistId });
+      // Plain first: if the phone refuses the delete, what stays is never a link to a row that is gone.
+      unlinkRow(userId, link.setlistId);
+      remove(true);
     } catch (caught) {
-      setProblem(stopWords(caught));
+      setProblem(removeWords(caught));
     } finally {
-      stopping.current = false;
+      running.current = false;
       setBusy(false);
     }
   };
 
   const panel =
-    step === "delete" ? (
-      <HoldConfirm
-        ask={HOLD.deleteAsk + (bands.length > 0 ? HOLD.deleteStops(bands.join(", ")) : "")}
-        yes={HOLD.deleteYes}
-        problem={problem}
-        onYes={remove}
-        onCancel={close}
-      />
-    ) : step === "stop" ? (
-      <HoldConfirm
-        ask={HOLD.stopAsk(setlist.name, stops.map((item) => item.bandName).join(", "))}
-        yes={busy ? HOLD.stopping : problem ? HOLD.tryAgain : HOLD.stopYes}
-        busy={busy}
-        problem={problem}
-        onYes={() => void stop()}
-        onCancel={close}
-      />
-    ) : undefined;
+    step !== "delete" ? undefined : link ? (
+      <div className="hold-menu-panel">
+        <p className="hold-menu-ask">{BAND.deleteAsk(setlist.name, bandName)}</p>
+        {problem ? (
+          <p className="account-error" role="alert">
+            {problem}
+          </p>
+        ) : null}
+        <button type="button" className="hold-menu-item danger" disabled={busy} onClick={() => void removeBoth()}>
+          {busy ? BAND.deleting : BAND.deleteBoth}
+        </button>
+        <button type="button" className="hold-menu-item" disabled={busy} onClick={() => remove()}>
+          {BAND.deleteMine}
+        </button>
+        <button type="button" className="hold-menu-action" disabled={busy} onClick={close}>
+          {BAND.cancel}
+        </button>
+      </div>
+    ) : (
+      <HoldConfirm ask={HOLD.deleteAsk} yes={HOLD.deleteYes} problem={problem} onYes={() => remove()} onCancel={close} />
+    );
 
   return <HoldMenu label={setlist.name} items={items} panel={panel} row={row} onClose={close} />;
 }
 
+/** Under a band's setlist in Mine: which band it is in, or that its add is on its way or got no answer, with Try again. */
+function BandTag({ setlist, bandName, userId }: { setlist: Setlist; bandName: string; userId: string | null }) {
+  const { running } = useAdds();
+  const [problem, setProblem] = useState("");
+  const link = setlist.band;
+  if (!link) return null;
+  if (link.state === "linked") return <p className="setlist-from">{BAND.tag(bandName)}</p>;
+  const busy = running.has(setlist.id);
+  // The first try's choice is not kept, so a try after a reload sends Private, which gives nothing away.
+  const again = async () => {
+    if (!userId) return;
+    setProblem("");
+    const answer = await addToBand(userId, { bandId: link.bandId, name: bandName }, setlist.id, "private");
+    if (answer.kind === "blocked") setProblem(BAND.blocked(BLOCKED_WORDS[answer.reason]));
+    if (answer.kind === "failed") setProblem(ADD_WORDS[answer.why]);
+  };
+  return (
+    <>
+      <p className="setlist-from" role="status">
+        {busy ? BAND.adding(bandName) : BAND.notYet(bandName)}
+      </p>
+      <div className="shared-setlists-note">
+        {problem ? (
+          <p className="account-error" role="alert">
+            {problem}
+          </p>
+        ) : null}
+        {userId ? (
+          <button type="button" className="account-secondary" disabled={busy} onClick={() => void again()}>
+            {BAND.tryAgain}
+          </button>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
 /**
- * Mine: this phone's setlists, which the builder edits. Signed in (`userId`), Shared with me follows. `onShowCode` is
+ * Mine: this phone's setlists, which the builder edits. One that is a band's shows the band's row (`shownInMine`). Signed in (`userId`), Shared with me follows. `onShowCode` is
  * there only while signed in, since a code is made on the server. `mark` is the band setlist an old band link or a code
  * named, marked in Shared with me; an old `#/band/...` address it came from becomes the Setlists one. Signed out, a
  * mark offers `onSignIn`. A band song an own setlist names shows from this phone's band songs and opens on its band
@@ -969,38 +999,18 @@ export function SetlistList({
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const mineHeadId = useId();
   const shared = useSharedSetlists(userId, mark);
-  const shares = useShareView();
   const held = useHeldBandSongs(userId);
   // A new link, or Setlists with no mark, shows the list again rather than a view opened before it.
   useEffect(() => {
     setOpened(null);
     if (mark && !window.location.hash.startsWith("#/setlists")) window.location.replace(setlistsHref(mark.bandId, mark.setlistId));
   }, [mark?.bandId, mark?.setlistId]);
-  const shown = matchingSetlists(setlists, songs, query);
+  const shown = matchingSetlists(setlists.map((setlist) => shownInMine(setlist, shared.rows)), songs, query);
+  const bandNameOf = (setlist: Setlist) => shared.rows.find((row) => row.bandId === setlist.band?.bandId)?.bandName ?? BAND.unnamed;
   // A row that leaves the phone (its band left, another account signed in) closes its view too.
   const openRow = userId && opened ? shared.rows.find((row) => sharedKey(row) === opened) : undefined;
   const friends = userId ? friendSetlists(setlists) : [];
   const openFriend = opened ? friends.find((setlist) => friendKey(setlist) === opened) : undefined;
-  /** The band rows this account's own setlist `id` feeds, as this phone saved them: what Stop sharing ends. */
-  const stopsOf = (id: number): Stop[] =>
-    userId
-      ? shared.rows
-          .filter((row) => row.setlist.sharedBy === userId && row.setlist.localId === id)
-          .map((row) => ({ bandId: row.bandId, bandName: row.bandName, setlistId: row.setlist.setlistId }))
-      : [];
-  /** The bands that hold own setlist `id`: what the follow last saw, and the band rows this phone saved. */
-  const bandsOf = (id: number) => {
-    const names = new Map<string, string>();
-    for (const item of userId && shares.owner === userId ? (shares.shared[id] ?? []) : []) names.set(item.bandId, item.name);
-    for (const stop of stopsOf(id)) names.set(stop.bandId, stop.bandName);
-    return [...names.values()];
-  };
-  /** After Stop sharing, Shared with me and the follow's view read the bands again. */
-  const stopped = () => {
-    shared.refresh();
-    if (userId) void requestFollow(userId);
-  };
-
   const closeShared = () => {
     const key = opened;
     setOpened(null);
@@ -1011,7 +1021,7 @@ export function SetlistList({
   };
 
   const area = userId ? { userId, rows: shared.rows, friends, songs, ready: shared.ready, judged: shared.judged, offline: shared.offline, query, mark: mark ?? null, onOpen: setOpened } : null;
-  if (area && openRow) return <SharedSetlistsArea {...area} onClose={closeShared} open={{ kind: "band", row: openRow }} />;
+  if (area && openRow) return <SharedSetlistsArea {...area} onClose={closeShared} onChanged={shared.refresh} open={{ kind: "band", row: openRow }} />;
   if (area && openFriend) return <SharedSetlistsArea {...area} onClose={closeShared} open={{ kind: "friend", setlist: openFriend }} />;
 
   const openBuilder = (target: BuilderTarget, trigger: HTMLElement | null) => {
@@ -1063,6 +1073,11 @@ export function SetlistList({
         </h2>
       ) : null}
       <HoldTip rows={shown.length} />
+      {shared.unlinked ? (
+        <p className="shared-setlists-note setlists-unlinked" role="status">
+          {shared.unlinked}
+        </p>
+      ) : null}
       {query && shown.length === 0 ? (
         <p className="search-empty" role="status">No setlists match.</p>
       ) : setlists.length === 0 ? (
@@ -1073,21 +1088,27 @@ export function SetlistList({
             <section key={setlist.id} className="setlist" aria-label={setlist.name}>
               <MineHead
                 setlist={setlist}
-                bands={bandsOf(setlist.id)}
-                stops={stopsOf(setlist.id)}
-                onEdit={(trigger) => openBuilder({ kind: "edit", id: setlist.id }, trigger)}
+                bandName={bandNameOf(setlist)}
+                userId={userId}
+                onEdit={(trigger) => {
+                  if (setlist.band) window.location.hash = bandMenuHref(setlist.band.bandId, "setlists");
+                  else openBuilder({ kind: "edit", id: setlist.id }, trigger);
+                }}
                 onShowCode={onShowCode}
-                onStopped={stopped}
-                onDeleted={() => requestAnimationFrame(() => newBtnRef.current?.focus())}
+                onDeleted={(fromBand) => {
+                  if (fromBand) shared.refresh();
+                  requestAnimationFrame(() => newBtnRef.current?.focus());
+                }}
               />
               {setlist.copy?.from ? <p className="setlist-from">From {setlist.copy.from.name}</p> : null}
+              <BandTag setlist={setlist} bandName={bandNameOf(setlist)} userId={userId} />
               <SetlistRuntimeTotal refs={setlist.songRefs} songs={[...songs, ...held]} />
               {setlist.songRefs.length === 0 ? (
                 <p className="setlist-empty">This setlist is empty.</p>
               ) : (
                 <ol>
                   {setlist.songRefs.map((ref, index) => {
-                    const song = setlistSong(songs, held, ref);
+                    const song = setlistSong(songs, held, ref) ?? ownSongBehind(setlist, songs, ref);
                     return (
                       <li key={`${setlist.id}-${ref}-${index}`}>
                         {song ? (

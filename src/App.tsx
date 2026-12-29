@@ -31,7 +31,6 @@ import { ScrollSheet } from "./scroll-sheet";
 import { FriendsSheet } from "./friends";
 import { MySetlistCodeSheet, SetlistCopySheet } from "./setlist-code";
 import { SettingsDoor, SettingsPanel } from "./settings";
-import { useShareFollow } from "./share-sync";
 import { LeadSheet } from "./sheet";
 import type { Account } from "./sign-in-methods";
 import { FOLDS, SongChromeRoom, SongChromeSlot, useSongChrome } from "./song-chrome";
@@ -144,7 +143,6 @@ export function App() {
   // The wall (docs/PLAN-signin-guest.md 4.1): no account mark, no live guest pass, no guest invite waiting, and the server requires an account. Held on Checking… while the launch's answer is out.
   const walled = owner === null && required && guest.me === null && guestPass === null && readPayload(invite?.code ?? "")?.kind !== "guest";
   const bandsTab = navSection(route) === "bands" && !liveRoute;
-  useShareFollow(me, stored, route.name === "setlists", runBackup);
   const entering = usePreviewEntry(bandsTab || invite !== null, owner, checking, onAccount);
   const holding = entering && bandsTab;
 

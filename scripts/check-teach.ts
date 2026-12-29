@@ -78,7 +78,7 @@ Object.assign(globalThis, {
     clearInterval() {},
   },
   document: dom.document,
-  // Host stubs, signed-in start: App's signed-in hooks call the bare global (src/account.tsx:215, src/share-sync.ts:500).
+  // Host stubs, signed-in start: App's signed-in hooks call the bare global (src/account.tsx:215).
   addEventListener: (type: string, run: () => void) => void (windowListeners.get(type) ?? windowListeners.set(type, new Set()).get(type)!).add(run),
   removeEventListener: (type: string, run: () => void) => void windowListeners.get(type)?.delete(run),
   history: { replaceState() {} },

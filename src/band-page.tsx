@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { BandInviteSheet } from "./band-invite";
 import { BandLibraryTab } from "./band-library";
 import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
@@ -55,12 +55,17 @@ type PageProps = {
  * reachable at their addresses. `onGone` lands on Bands with the words once the player is out.
  */
 export function BandPage(props: PageProps) {
-  useEscape(() => {
-    if (props.section !== "members" || props.invite || overlayOpen()) return;
+  const latest = useRef(props);
+  latest.current = props;
+  // One listener for the page's life, so it runs before that of any menu opened later and still sees the menu open.
+  const leave = useCallback(() => {
+    const { section, invite, bandId } = latest.current;
+    if (section !== "members" || invite || overlayOpen()) return;
     const route = parseHash(window.location.hash);
-    if (route.name === "band" && route.settings) closeBandSettings(props.bandId);
-    else window.location.replace(bandMenuHref(props.bandId, "setlists"));
-  });
+    if (route.name === "band" && route.settings) closeBandSettings(bandId);
+    else window.location.replace(bandMenuHref(bandId, "setlists"));
+  }, []);
+  useEscape(leave);
   return props.me ? <BandScreen {...props} me={props.me} /> : <SignInToBands onSignIn={props.onSignIn} />;
 }
 

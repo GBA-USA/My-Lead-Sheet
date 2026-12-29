@@ -6,3 +6,12 @@ WHY=The sweep removed page-level Back buttons. These checks still tapped one, or
   AFTER: exit=0 each (20261229-140726-264689-cand-band-page-setlists.log, 20261229-143203-267495-repin2-hold-my-songs.log, 20261229-141033-265037-cand-phone-layout.log).
   MUTATION: 3 of 3 red at the new step (20261229-142314-266670-mutant-band-page-setlists.log, 20261229-143232-267535-mutant2-hold-my-songs.log, 20261229-142931-267183-mutant-phone-layout.log).
   STILL RED: check:hold-members exit=1, 7 cases. App bug from the sweep at src/band-page.tsx:58, not a stale test. Cause and proof in reports/band-back-sweep/STALE-CHECKS.md.
+
+CHECK=check:hold-members
+CLASS=source fix
+WHY=One Escape over an open menu on Members closed the menu and also went to Setlists. This replaces the STILL RED line above.
+  logs = C:/Users/guard/cooks/runs/My-Lead-Sheet_band-back-sweep-escape-fix_20261229-145945/tool-logs
+  BEFORE: exit=1, 7 cases (20261229-150129-269128-before-hold-members.log).
+  AFTER: exit=0 three times (20261229-150915-269314-after-hold-members-1.log, 20261229-151344-269527-after-hold-members-3.log, 20261229-152106-269877-after-hold-members-4.log).
+  NOT COUNTED: one exit=1 at the sign-in wall before any case (20261229-151238-269487-after-hold-members-2.log).
+  DETAIL: reports/band-back-sweep/ESCAPE-FIX.md

@@ -142,7 +142,7 @@ function closeMarked(href: string, mark = "pushed") {
 }
 
 /** Whether a menu, sheet or question is open over the page, so Escape belongs to it and not to the page. */
-export const overlayOpen = () => !!document.querySelector('.nav-menu-btn[aria-expanded="true"], [role="dialog"], [role="alertdialog"], .hold-menu');
+export const overlayOpen = () => !!document.querySelector('.nav-menu-btn[aria-expanded="true"], [role="dialog"], [role="alertdialog"], [role="menu"], .hold-menu');
 
 /** Opens a band's setlist, `edit` with Edit on. The entry it pushes is marked, so closing the setlist steps back over it. */
 export function openBandSetlist(bandId: string, setlistId: string, edit = false) {

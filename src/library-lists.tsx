@@ -16,8 +16,8 @@ import type { useMetronome } from "./metronome-view";
 import type { Notation } from "./music";
 import type { SheetEdit } from "./quick-edit-model";
 import { useSavedLinks } from "./saved-links";
-import { allOnPhone, heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, friendKey, fromName, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
-import { bandMenuHref, openBandSetlist, parseHash, setlistsHref, songHref, type SetlistMark } from "./route";
+import { allOnPhone, heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, fromName, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
+import { bandMenuHref, closeFriendSetlist, openBandSetlist, openFriendSetlist, parseHash, setlistsHref, songHref, type SetlistMark } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
@@ -760,9 +760,12 @@ function SharedSectionNote({ failed }: { failed: boolean }) {
   );
 }
 
-/** Stands where an opened shared setlist will be, with Back, while its code is on its way or once it cannot load. */
+/** Stands where an opened shared setlist will be while its code is on its way or once it cannot load. */
 function SharedOpenNote({ open, onClose, failed }: AreaProps & { failed: boolean }) {
-  useEscape(onClose);
+  useEscape(() => {
+    if (document.querySelector('.nav-menu-btn[aria-expanded="true"], [aria-expanded="true"][aria-haspopup="menu"], [role="dialog"], [role="alertdialog"], .hold-menu')) return;
+    onClose();
+  });
   return (
     <div className="shared-setlist-open">
       <div className="band-setlist-view">
@@ -772,11 +775,11 @@ function SharedOpenNote({ open, onClose, failed }: AreaProps & { failed: boolean
         <p className={failed ? "account-error" : "account-note"} role={failed ? "alert" : "status"}>
           {failed ? SHARED.notLoaded : SHARED.opening}
         </p>
-        <div className="account-row">
-          <button type="button" className="account-link" onClick={onClose}>
-            Back
-          </button>
-        </div>
+        {failed ? (
+          <p className="shared-setlists-note">
+            <a href="#/setlists">Back to Setlists</a>
+          </p>
+        ) : null}
       </div>
     </div>
   );
@@ -991,7 +994,6 @@ export function SetlistList({
 }) {
   const [query, setQuery] = useState("");
   const [builder, setBuilder] = useState<BuilderTarget | null>(null);
-  const [opened, setOpened] = useState<string | null>(null);
   const [sharedByMeFor, setSharedByMeFor] = useState<string | null>(null);
   useSavedLinks(userId);
   const newBtnRef = useRef<HTMLButtonElement>(null);
@@ -1000,26 +1002,27 @@ export function SetlistList({
   const mineHeadId = useId();
   const shared = useSharedSetlists(userId, mark);
   const held = useHeldBandSongs(userId);
-  // A new link, or Setlists with no mark, shows the list again rather than a view opened before it.
+  const currentRoute = parseHash(window.location.hash);
+  const friendRouteId = currentRoute.name === "setlists" ? currentRoute.friendId : undefined;
+  // An old `#/band/...` address a mark came from becomes the Setlists one.
   useEffect(() => {
-    setOpened(null);
     if (mark && !window.location.hash.startsWith("#/setlists")) window.location.replace(setlistsHref(mark.bandId, mark.setlistId));
   }, [mark?.bandId, mark?.setlistId]);
   const shown = matchingSetlists(setlists.map((setlist) => shownInMine(setlist, shared.rows)), songs, query);
   const bandNameOf = (setlist: Setlist) => shared.rows.find((row) => row.bandId === setlist.band?.bandId)?.bandName ?? BAND.unnamed;
   const friends = userId ? friendSetlists(setlists) : [];
-  const openFriend = opened ? friends.find((setlist) => friendKey(setlist) === opened) : undefined;
-  const closeShared = () => {
-    const key = opened;
-    setOpened(null);
-    requestAnimationFrame(() => {
-      const row = [...document.querySelectorAll<HTMLElement>(".shared-setlist-row")].find((el) => el.dataset.key === key);
-      (row ?? newBtnRef.current)?.focus();
-    });
+  const openFriend = friendRouteId !== undefined ? friends.find((setlist) => String(setlist.id) === friendRouteId) : undefined;
+  const openShared = (key: string) => {
+    if (key.startsWith("friend/")) openFriendSetlist(Number(key.slice("friend/".length)));
   };
+  useEscape(() => {
+    if (friendRouteId === undefined || openFriend) return;
+    if (document.querySelector('.nav-menu-btn[aria-expanded="true"], [aria-expanded="true"][aria-haspopup="menu"], [role="dialog"], [role="alertdialog"], .hold-menu')) return;
+    closeFriendSetlist();
+  });
 
-  const area = userId ? { userId, rows: shared.rows, friends, songs, ready: shared.ready, judged: shared.judged, offline: shared.offline, query, mark: mark ?? null, onOpen: setOpened } : null;
-  if (area && openFriend) return <SharedSetlistsArea {...area} onClose={closeShared} open={{ kind: "friend", setlist: openFriend }} />;
+  const area = userId ? { userId, rows: shared.rows, friends, songs, ready: shared.ready, judged: shared.judged, offline: shared.offline, query, mark: mark ?? null, onOpen: openShared } : null;
+  if (area && openFriend) return <SharedSetlistsArea {...area} onClose={closeFriendSetlist} open={{ kind: "friend", setlist: openFriend }} />;
 
   const openBuilder = (target: BuilderTarget, trigger: HTMLElement | null) => {
     returnFocusRef.current = trigger;
@@ -1055,12 +1058,17 @@ export function SetlistList({
         </button>
         {userId ? <button ref={sharedByMeBtnRef} type="button" className="setlists-new-btn shared-by-me-btn" onClick={() => setSharedByMeFor(userId)}>{SHARED.sharedByMe}</button> : null}
       </div>
-      {!userId && mark ? (
+      {!userId && (mark || friendRouteId !== undefined) ? (
         <p className="shared-setlists-note setlists-sign-in" role="status">
           {SHARED.signIn}{" "}
           <button type="button" className="account-link" onClick={onSignIn}>
             Sign in
           </button>
+        </p>
+      ) : null}
+      {userId && friendRouteId !== undefined && !openFriend ? (
+        <p className="shared-setlists-note shared-setlists-gone" role="status">
+          That setlist isn&apos;t shared with you any more. <a href="#/setlists">Back to Setlists</a>
         </p>
       ) : null}
       <div className="setlists-mine" aria-labelledby={userId ? mineHeadId : undefined} role={userId ? "region" : undefined}>
@@ -1133,7 +1141,7 @@ export function SetlistList({
         </div>
       )}
       </div>
-      {area ? <SharedSetlistsArea {...area} onClose={closeShared} open={null} /> : null}
+      {area ? <SharedSetlistsArea {...area} onClose={closeFriendSetlist} open={null} /> : null}
       {userId && sharedByMeFor === userId ? <SharedByMeSheet key={userId} userId={userId} onBandChanged={shared.refresh} onClose={closeSharedByMe} /> : null}
       {builder ? (
         <SetlistBuilder

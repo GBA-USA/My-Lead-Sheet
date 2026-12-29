@@ -237,9 +237,9 @@ function SharedRow({ item, userId, first, toMarked, onOpen }: { item: SharedItem
   );
   const count = plural(songs, "song");
   const open = () => {
-    if (typeof live === "string") return onOpen(key);
-    // The setlist is another page, so this one's history entry says which row gets focus on the way back.
+    // The setlist has its own address, so this entry says which row gets focus on the way back.
     history.replaceState({ ...history.state, sharedRow: key }, "");
+    if (typeof live === "string") return onOpen(key);
     openBandSetlist(live.bandId, live.setlist.setlistId);
   };
   return h(
@@ -295,7 +295,10 @@ function SharedRow({ item, userId, first, toMarked, onOpen }: { item: SharedItem
 
 /** A friend's setlist: read-only, with Live. An older copy under Mine can change; a saved link is read-only there too. */
 function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[]; onBack: () => void }) {
-  useEscape(onBack);
+  useEscape(() => {
+    if (document.querySelector('.nav-menu-btn[aria-expanded="true"], [aria-expanded="true"][aria-haspopup="menu"], [role="dialog"], [role="alertdialog"], .hold-menu')) return;
+    onBack();
+  });
   const count = setlist.songRefs.length;
   return h(
     "div",
@@ -325,7 +328,6 @@ function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[
           { type: "button", className: "account-primary", disabled: count === 0, onClick: () => window.location.assign(`#/live/${setlist.id}/0`) },
           "Live",
         ),
-        h("button", { type: "button", className: "account-link", onClick: onBack }, "Back"),
       ),
     ),
   );

@@ -213,7 +213,7 @@ function PlanGig({ me, checking, bandId, gigId, setlistId, onSignedOut, onDone }
               {toSetlists}
             </>
           ) : null}
-          {back}
+          {setlistId !== null || (library.setlists.length === 0 && band.created !== true) ? back : null}
         </>
       );
     if (opening.name === "offer") {

@@ -13,7 +13,7 @@ export type SetlistMark = { bandId: string; setlistId: string | null };
 
 export type Route =
   | { name: "songs" }
-  | { name: "setlists"; mark?: SetlistMark }
+  | { name: "setlists"; mark?: SetlistMark; friendId?: string }
   | { name: "bands" }
   | { name: "song"; id: number; from: TabName }
   | { name: "live"; setlistId: number; index: number }
@@ -21,7 +21,7 @@ export type Route =
   | { name: "messages" }
   | { name: "room"; roomId: string }
   /** `setlistId` is the setlist open in the band's Setlists, as the address names it, so one no band has reads as gone. */
-  | { name: "band"; bandId: string; section: BandSection; setlistId?: string; invite?: true }
+  | { name: "band"; bandId: string; section: BandSection; setlistId?: string; invite?: true; settings?: true }
   | { name: "band-song"; bandId: string; songId: string }
   | { name: "band-plan"; bandId: string; gigId: string; setlistId: string | null }
   | { name: "band-live"; bandId: string; setlistId: string; index: number }
@@ -71,6 +71,8 @@ export function parseHash(hash: string): Route {
   const bandPlan = path.match(new RegExp(`^/band/${ID}/plan/${ID}$`));
   if (bandPlan) return { name: "band-plan", bandId: bandPlan[1], gigId: bandPlan[2], setlistId: query.get("setlist") || null };
   const invite = query.get("invite") === "1" || query.get("s") === "invite" ? { invite: true as const } : {};
+  const bandSettings = path.match(new RegExp(`^/band/${ID}/settings$`));
+  if (bandSettings) return { name: "band", bandId: bandSettings[1], section: "members", settings: true };
   const bandSetlists = path.match(new RegExp(`^/band/${ID}/setlists$`));
   if (bandSetlists) return { name: "band", bandId: bandSetlists[1], section: "setlists", ...invite };
   const band = path.match(new RegExp(`^/band/${ID}$`));
@@ -84,6 +86,8 @@ export function parseHash(hash: string): Route {
   if (path === "/messages") return { name: "messages" };
   if (path === "/settings") return { name: "settings", from: TABS.find((tab) => tab === query.get("from")) ?? "songs" };
   if (path === "/setlists") {
+    const friend = query.get("friend");
+    if (friend !== null) return /^\d+$/.test(friend) ? { name: "setlists", friendId: friend } : { name: "missing", from: "setlists", link: false };
     const bandId = query.get("band");
     return bandId && new RegExp(`^${ID}$`).test(bandId) ? { name: "setlists", mark: { bandId, setlistId: query.get("setlist") || null } } : { name: "setlists" };
   }
@@ -137,6 +141,36 @@ export function openBandSetlist(bandId: string, setlistId: string, edit = false)
 export function closeBandSetlist(bandId: string) {
   if (history.state?.setlist) history.back();
   else window.location.replace(bandMenuHref(bandId, "setlists"));
+}
+
+/** One friend's setlist open in Setlists. */
+export const friendSetlistHref = (id: number | string) => `#/setlists?friend=${encodeURIComponent(String(id))}`;
+
+/** Opens a friend's setlist at its own address. The entry it pushes is marked, so closing it steps back over it. */
+export function openFriendSetlist(id: number) {
+  window.location.hash = friendSetlistHref(id);
+  history.replaceState({ friendSetlist: id }, "");
+}
+
+/** Closes the open friend's setlist: back to where it was opened from, or to Setlists when opened by its address. */
+export function closeFriendSetlist() {
+  if (history.state?.friendSetlist !== undefined) history.back();
+  else window.location.replace("#/setlists");
+}
+
+/** A band's Settings screen. */
+export const bandSettingsHref = (bandId: string) => `#/band/${bandId}/settings`;
+
+/** Opens a band's Settings screen at its own address. The entry it pushes is marked, so closing it steps back over it. */
+export function openBandSettings(bandId: string) {
+  window.location.hash = bandSettingsHref(bandId);
+  history.replaceState({ bandSettings: true }, "");
+}
+
+/** Closes a band's Settings screen: back to where it was opened from, or to Members when opened by its address. */
+export function closeBandSettings(bandId: string) {
+  if (history.state?.bandSettings) history.back();
+  else window.location.replace(bandMenuHref(bandId, "members"));
 }
 
 /** Where the header's Back goes from each screen, or null on a tab, which has no Back. Back from the gig view leaves the gig live. */

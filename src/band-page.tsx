@@ -13,12 +13,12 @@ import { downloadPack, packsOnPhone, settleEndedPacks, type GigPack } from "./gi
 import { GigCard, newGigId, PastGigCard, planAgainHref } from "./gig-plan";
 import type { GigList, GigView } from "./gig-plan-model";
 import { HoldConfirm, HoldMenu, useHoldMenu, type HoldItem } from "./hold-menu";
-import { useGigRefresh } from "./hooks";
+import { useEscape, useGigRefresh } from "./hooks";
 import { publishBandName } from "./nav-title";
 import { NextGigCard } from "./next-gig-card";
 import { allOnPhone, clearBand, heldFor, holdBandSongs, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
 import { Room } from "./room";
-import { BAND_MENU_SECTIONS, bandMenuHref, bandPlanHref, bandSongHref, gigHref, parseHash, type BandSection } from "./route";
+import { BAND_MENU_SECTIONS, bandMenuHref, bandPlanHref, bandSongHref, closeBandSettings, gigHref, openBandSettings, parseHash, type BandSection } from "./route";
 import { ApiError, api } from "./sign-in-methods";
 import { read, READ_TIMEOUT_MS, within } from "./within";
 import "./friends.css";
@@ -52,17 +52,24 @@ type PageProps = {
   onGone: (words: string) => void;
 };
 
+const OVERLAY_OPEN = '.nav-menu-btn[aria-expanded="true"], [aria-expanded="true"][aria-haspopup="menu"], [role="dialog"], [role="alertdialog"], .hold-menu';
+
 /**
  * One band's page at `#/band/:bandId`: lands on Setlists, with Chat and Members in the menu and Songs and Gigs still
  * reachable at their addresses. `onGone` lands on Bands with the words once the player is out.
  */
 export function BandPage(props: PageProps) {
+  useEscape(() => {
+    if (props.me || document.querySelector(OVERLAY_OPEN)) return;
+    const route = parseHash(window.location.hash);
+    if (route.name === "band" && route.settings) closeBandSettings(props.bandId);
+    else if (props.section === "members") window.location.replace(bandMenuHref(props.bandId, "setlists"));
+  });
   return props.me ? <BandScreen {...props} me={props.me} /> : <SignInToBands onSignIn={props.onSignIn} />;
 }
 
 function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, onMessage, onSignedOut, onGone }: PageProps & { me: string }) {
   const titleId = useId();
-  const [view, setView] = useState<PageView>({ name: "band" });
   const [shownSection, setShownSection] = useState<BandSection>(section);
   const [band, setBand] = useState<BandView | null>(null);
   const [library, setLibrary] = useState<BandLibrary | null>(null);
@@ -81,13 +88,6 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   const [dead, setDead] = useState(false);
   const isAdmin = band?.role === "admin";
 
-  const go = (next: PageView) => {
-    setError("");
-    setNotice("");
-    setConfirming(null);
-    setView(next);
-  };
-
   /** True when the invite sheet opened on top of this mounted band page (e.g. menu Invite), so closing pops back cleanly. */
   const pushedInvite = useRef(false);
   const prevInvite = useRef(Boolean(openInvite));
@@ -100,12 +100,18 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
 
   const rawHash = window.location.hash;
   const route = parseHash(rawHash);
+  const view: PageView = route.name === "band" && route.settings ? { name: "settings" } : { name: "band" };
   const openSetlist = route.name === "band" ? route.setlistId : undefined;
   const isMenuInvite = Boolean(openInvite) && (rawHash.includes("?") ? new URLSearchParams(rawHash.slice(rawHash.indexOf("?") + 1)).get("s") === "invite" : false);
   const [prevOpenInvite, setPrevOpenInvite] = useState(Boolean(openInvite));
   if (!isMenuInvite && shownSection !== section) {
     setShownSection(section);
   }
+  useEscape(() => {
+    if (openInvite || document.querySelector(OVERLAY_OPEN)) return;
+    if (view.name === "settings") closeBandSettings(bandId);
+    else if (shownSection === "members") window.location.replace(bandMenuHref(bandId, "setlists"));
+  });
   if (Boolean(openInvite) !== prevOpenInvite) {
     setPrevOpenInvite(Boolean(openInvite));
     if (openInvite) {
@@ -347,11 +353,6 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   const chatEntry = inbox.chats?.find((c) => c.roomId === bandId);
   const loading = <p className="account-note">Loading…</p>;
   const cannotReach = <p className="account-note">{OFFLINE}</p>;
-  const backToBand = (
-    <button type="button" className="account-link" onClick={() => go({ name: "band" })}>
-      Back
-    </button>
-  );
   const backToBands = (
     <button type="button" className="account-secondary" onClick={() => window.location.replace("#/bands")}>
       Back to bands
@@ -416,7 +417,16 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
         ))}
       </ul>
       {isAdmin ? (
-        <button type="button" className="account-secondary" onClick={() => go({ name: "settings" })}>
+        <button
+          type="button"
+          className="account-secondary"
+          onClick={() => {
+            setError("");
+            setNotice("");
+            setConfirming(null);
+            openBandSettings(bandId);
+          }}
+        >
           Band settings
         </button>
       ) : null}
@@ -591,10 +601,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     ),
     settings: () =>
       band ? (
-        <>
-          <BandSettings band={band} busy={busy || !isAdmin} onScrollWithLeader={(on) => change("/api/bands/settings", { bandId, scrollWithLeader: on })} />
-          {backToBand}
-        </>
+        <BandSettings band={band} busy={busy || !isAdmin} onScrollWithLeader={(on) => change("/api/bands/settings", { bandId, scrollWithLeader: on })} />
       ) : (
         loading
       ),

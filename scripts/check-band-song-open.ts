@@ -438,7 +438,7 @@ try {
     await two.leaveTo(`#/gig/${porch}/${gigId}/2`);
     await two.shows(THIRD.title);
     await settle(300);
-    const gig = await two.on.evaluate<{ meta: string; chords: string[]; title: string }>(`({ meta: document.querySelector(".sheet .meta").textContent, chords: [...document.querySelectorAll(".sheet .chord")].map((el) => el.textContent.trim()).filter(Boolean), title: document.querySelector(".shell-header").textContent })`);
+    const gig = await two.on.evaluate<{ meta: string; chords: string[]; title: string }>(`({ meta: document.querySelector(".sheet .meta").textContent, chords: [...document.querySelectorAll(".sheet .chords")].flatMap((el) => el.textContent.trim().split(/\\s+/)).filter(Boolean), title: document.querySelector(".shell-header").textContent })`);
     assert.ok(gig.meta.includes(`Key: ${keyOf(8, 0)} `), `the key as written (${gig.meta})`);
     assert.ok(gig.title.includes(String(THIRD.tempo)), `the band's tempo (${gig.title})`);
     assert.ok(gig.chords.length > 0 && gig.chords.every((chord) => /^[A-G(N]/.test(chord)), `chords, not numbers (${js(gig.chords.slice(0, 6))})`);

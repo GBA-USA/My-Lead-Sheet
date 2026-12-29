@@ -1,0 +1,32 @@
+
+> lead-sheets@0.1.0 check:gig-mode-sync-fixes
+> tsc -p worker && node --experimental-strip-types scripts/check-gig-mode-sync-fixes.ts
+
+ok   G1 while the gig is planned, a member's gig page says following starts when it goes live
+ok   S3 pings taken while a page stood still give no clock until 8 of them agree (then 0.0 ms off)
+FAIL S1 a member with no direct path to the leader leaves Syncing in under 3 s: Syncing lasted 4726 ms, 4810 ms from the tap
+     the phones were at leader: #/gig/band_HPPXNZYANSYi-wVwT9F8_g/gig_g9LedYYL4YiS1RhoD6fcXQ/0 1 of 3 · G major · ~92 bpm End L G major · ~92 bpm You're leading 1 not ready See who ✕ PORCH LIGHT WALTZ — THE LATE SHIFT Key: G major • Time: 4/4 • Tempo: ~92 · member: #/gig/band_HPPXNZYANSYi-wVwT9F8_g/gig_g9LedYYL4YiS1RhoD6fcXQ/0 1 of 3 · G major · ~92 bpm A− A+ Leave M G major · ~92 bpm ● Lee is leading · Through the server ▮▯▯▯ PORCH LIGHT WALTZ — THE LATE SHIFT Key: G major • Time: 4/4 • Tempo: ~92 bpm VERSE G D amber bicycle 1 G D bicycle emb
+ok   S0 on a phone whose frames come late, Synced is still timed from the page's own record
+ok   S2 with a direct path open, the phone moves to it and never goes back to Syncing (synced 1633 ms after the load, then "● Lee is leading · Wi-Fi link")
+ok   T360 the top bar names 2 of 3, the key and the BPM, readable, at 360 px (2/3, then F# minor · ~128 bpm)
+ok   T390 the top bar names 2 of 3, the key and the BPM, readable, at 390 px (2 of 3, then F# minor · ~128 bpm)
+ok   T768 the top bar names 2 of 3, the key and the BPM, readable, at 768 px (2 of 3 · F# minor · ~128 bpm)
+ok   T1024 the top bar names 2 of 3, the key and the BPM, readable, at 1024 px (2 of 3 · F# minor · ~128 bpm)
+ok   T1280 the top bar names 2 of 3, the key and the BPM, readable, at 1280 px (2 of 3 · F# minor · ~128 bpm)
+ok   D1 Count in puts the dot on both phones, pulsed on one timeline (7 and 7 flashes, median 4.3 ms apart)
+ok   D2 Stop clears the dot on both phones
+ok   D3 a song change clears the dot on both phones
+ok   D4 no dot on a phone whose Beat dot is off, while the click runs
+ok   R1 a reload during song 3 draws song 3 and never song 1 (synced 1636 ms after the load)
+ok   R2 a phone that opens the live gig fresh, with no song kept, never draws song 1 (synced 1772 ms after the load)
+ok   G2 once live, the gig page has no pre-live line and says the gig is live
+ok   B1 fresh song changes from the leader clear the not-answering and dropped banners at once (cleared 282 and 274 ms after the tap)
+ok   L0 with nobody waiting, a gig reads as it always did, with no asks in it
+ok   L1 a member who joined the band mid-gig is offered the ask, and it reaches the leader's phone
+ok   L2 only the leader or an admin may let someone in, and an outsider is refused everywhere
+ok   L3 one tap by the leader adds only that member, who enters on the band's song (synced 1327 ms after Join gig)
+ok   L4 an admin lets a second late member in, one who never asked can't be added, and a repeat adds nothing
+ok   J1 Join gig, once offered to a player just let in, stays while the phone asks again which gigs are live
+ok   L5 an ask on an ended gig is refused kindly
+ok   J2 Join gig, never tapped, goes once the gig has ended
+1 of 26 failed

@@ -1,0 +1,15 @@
+
+> lead-sheets@0.1.0 check:live-session-menu
+> tsc -p worker && node --experimental-strip-types scripts/check-live-session-menu.ts
+
+ok   roster-shows: every joined player sees who is connected, not connected and not synced; a guest has Leave on the top bar and no ••• [15.0 s]
+ok   let-in: the leader lets a waiting player in with one tap, so does an admin who isn't leading, and a plain player sees no ask [4.4 s]
+ok   hand-off-to-admitted: the leader hands off to the player just let in, who then has End and the waiting ask; the old leader has neither [10.1 s]
+ok   player-leaves: Mo leaves, the session goes on, and Mo is offered it again and goes back only by a tap [8.9 s]
+ok   leader-must-hand-off: the leader has End and no Leave, on the top bar or in •••, and End waits for an answer [1.5 s]
+ok   end-for-all: End alone ends nothing, and End for everyone ends the session on every phone within 5 s (499 ms from the press, on the slowest phone) [6.8 s]
+ok   offline: with no signal, let in and End say so and offer a retry that works, and a player can still leave [2.5 s]
+ok   keys: Escape closes the menu and focus returns to its button; the leader's drawer stays until the next Escape [1.4 s]
+ok   menu-not-loaded: when the menu's code can't load, ••• says so, and the next open with a signal shows it [2.9 s]
+ok   screens: at 360 to 1280 px the menu fits its phone, and every control in it is 44 px and can be reached [4.2 s]
+ok   no page errors [0.2 s]

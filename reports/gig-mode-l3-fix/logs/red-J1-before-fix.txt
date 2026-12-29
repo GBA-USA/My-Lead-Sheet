@@ -1,0 +1,9 @@
+
+> lead-sheets@0.1.0 check:gig-mode-sync-fixes
+> tsc -p worker && node --experimental-strip-types scripts/check-gig-mode-sync-fixes.ts
+
+FAIL J1 Join gig, once offered to a player just let in, stays while the phone asks again which gigs are live: the strip from the first offer on: ["join","","join"]
+     the phones were at leader: #/gig/band_TbtdOfonEcM8XmiEDFgeVg/gig_T3hvQNpZBlI6j0sWUvGQ2Q/0 3 of 3 · Bb major · ~104 bpm End L Bb major · ~104 bpm You're leading 3 not ready See who ✕ HARBOR BELL — THE LATE SHIFT Key: Bb major • Time: 4/4 • Tempo: ~104 · member: #/gig/band_TbtdOfonEcM8XmiEDFgeVg/gig_T3hvQNpZBlI6j0sWUvGQ2Q Groovist – Bands J Grange Hall is live · Join gig Join gig ✕ Grange Hall Gig · Tue Dec 29 3 songs on this phone NOW · 1 OF 3 Porch Light Waltz G major · ~92 bpm Open sheet Metronome The gig is live. The leader moves the 
+ok   L5 an ask on an ended gig is refused kindly
+ok   J2 Join gig, never tapped, goes once the gig has ended
+1 of 3 failed

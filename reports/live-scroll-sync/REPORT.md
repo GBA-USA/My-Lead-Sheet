@@ -2,9 +2,9 @@
 
 ## HANDOFF
 GOAL: In a Band Live session the leader's Scroll pill and speed act on every phone. No drift, a stop stays stopped, and a phone that joins late lands at the leader's place.
-DECIDED: The leader's Scroll button always works for the band. The band setting now only decides whether a count-in also starts the scroll. A follower's pill pauses and rejoins on that phone alone. Merge after three checks this cook does not own are re-pinned (see REPIN-NEEDED).
+DECIDED: The leader's Scroll button always works for the band. The band setting now only decides whether a count-in also starts the scroll. A follower's pill pauses and rejoins on that phone alone. The three checks that held the old rule are re-pinned (see Re-pinned checks). The main script's +0.52 KB is accepted.
 REJECTED: a new source file to move code out of the main script, and cutting behaviour to save 0.2 KB.
-DONE MEANS: every row of the Evidence table is PASS. One row is FAIL: the per-cook size limit.
+DONE MEANS: every row of the Evidence table is PASS or accepted.
 
 Nothing was pushed or deployed, and no PR was opened. `main` and Live were not touched.
 
@@ -22,6 +22,8 @@ Nothing was pushed or deployed, and no PR was opened. `main` and Live were not t
 
 All runs below are on that final source, commit `aab56155`, unless the row says otherwise.
 
+**Fix pass, Dec 28 2026.** `origin/mls-int-20261113` at `c5e1bd31` is merged in as `226001ac`. `package.json` keeps both `check:live-scroll-sync` and `check:live-speed-pill`. Three checks were re-pinned, and no app code was edited. `REPIN.md` has the runs on the merged tree.
+
 ## Evidence
 | What | Result | Proof |
 |---|---|---|
@@ -32,20 +34,17 @@ All runs below are on that final source, commit `aab56155`, unless the row says 
 | `check:live-session-menu`, alone | PASS on `b0fb520b`, one line of source before the final commit. Its earlier red did not repeat, so the base was not needed | run log `live-session-menu` |
 | `check:gig-corners`, `look-ahead`, `scroll-sync`, `stage`, `chords`, `stage-selectors`, `live-stage-controls`, `live-session-server`, `gig-mode-sync-fixes`, `timing-autoscroll`, `song-import`, `one-copy`, `portable`, `edit-cleanup` | PASS | run logs `n-*`, `size-head` |
 | `check:gig-plan`, `check:ux-gig-view` | PASS on `b0fb520b` | run logs `gig-plan`, `ux-gig-view` |
-| `check:gig`, `check:mirror`, `check:band-settings` | Red on one old rule each. REPIN-NEEDED below | |
-| Main script, absolute cap 287.2 KB | PASS, 273.24 KB | `size-head` |
-| Main script, at most 0.3 KB over the base | **FAIL.** Base 272.72 KB, head 273.24 KB, so +0.52 KB | `size-base`, `size-head` |
+| `check:gig`, `check:mirror`, `check:band-settings`, on merge `226001ac` with the new pins | PASS, exit 0 each | `REPIN.md` |
+| `check:live-scroll-sync`, `live-speed-pill`, `song-import`, `gig-plan`, `ux-gig-view`, on the same tree | PASS, exit 0 each | `REPIN.md` |
+| Main script, absolute cap 287.2 KB | PASS, 273.24 KB, and 273.28 KB after the merge | `size-head`, `REPIN.md` |
+| Main script, at most 0.3 KB over the base | Over, and accepted. Base 272.72 KB, head 273.24 KB, so +0.52 KB | `size-base`, `size-head` |
 
 The size row was not chased. Session 3 took out each new piece in turn, and no single one saved more than 0.09 KB.
 
-## REPIN-NEEDED
-These checks are not this cook's to edit, so they are unchanged and will be red in CI. I tried the new pins in a spare copy. `check:gig` and `check:band-settings` then passed in full, and so did mirror's case 11. That mirror run had one other red, case 1's 8 ms clock limit, while two whole runs of the new check shared the machine. Case 1 passed when mirror ran alone.
+## Re-pinned checks
+`REPIN.md` lists every old and new assert, the proof that the new pins catch the old refusal, and the search for other checks. No other check held the old rule.
 
-| Check | Line | Wants | Now | Why |
-|---|---|---|---|---|
-| `scripts/check-gig.ts` | 192 to 195 | `scrollStart` refused with `scroll-off` when the setting is off | `scrollStart` is taken | The leader's Scroll works with the setting off, and the refusal is gone |
-| `scripts/check-mirror.ts` | 831 to 832 | the same refusal, in case 11 | `refused.ok` is true | the same |
-| `scripts/check-band-settings.ts` | 131 | the words "Scroll with the leader" | "A count-in also starts the scroll" | the setting now means only that |
+**Follow-up, not done here.** `docs/gig-drills.md` drill 21 still says that with the setting off the leader's scroll is refused. That is now wrong. `src/data-kinds.ts:197` still uses the old name of the setting in words players can read.
 
 ## Rule flips, `scripts/check-gig-corners.ts`
 | Case | Old | New |

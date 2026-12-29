@@ -27,4 +27,9 @@ npm run check:mirror, base  | exit=0 | all ok                                   
 npm run check:mirror, head  | exit=1 | case 11 alone, the old scroll-off refusal      | mirror-head.log
   Before aab56155 the head also failed three App cases: the scroll's motion had no value until a sheet had scrolled.
 
-REPIN-NEEDED: scripts/check-gig.ts:192-195, scripts/check-mirror.ts:831-832, scripts/check-band-settings.ts:131
+RE-PINNED on merge 226001ac: check-gig.ts:187-200, check-mirror.ts:827-840, check-band-settings.ts:131. See REPIN.md.
+npm run check:gig           | exit=0 | 36 ok, 0 FAIL
+npm run check:mirror        | exit=0 | 43 ok, 0 FAIL
+npm run check:band-settings | exit=0 | 6 ok, 0 FAIL
+npm run check:live-scroll-sync | exit=0 | 25 ok, 0 FAIL
+Old refusal put back in a scratch copy | exit=1 | the setting-off case in check:gig, case 11 in check:mirror

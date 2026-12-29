@@ -824,14 +824,15 @@ async function fakeClock() {
     live.close();
   });
 
-  await check("11. with Scroll with the leader off the charts don't scroll but clicks and page turns still mirror", () => {
+  await check("11. with the band's scroll setting off a count-in alone scrolls nothing, the leader's Scroll runs, and clicks and page turns still mirror", () => {
     let state = L.startGig({ gigId: GIG, order, leader: "terry", admin: "terry", backup: "mike", lineup, route: "auto", scrollAlong: false, now: truth() });
     state = lead(state, { kind: "countIn", bpm: 120, beatsPerBar: 4, bars: 1, version: null, rate: 1 });
     state = lead(state, { kind: "section", index: 2 });
-    const refused = L.reduce(state, op(state, { kind: "scrollStart", version: null, rate: 1, fromSec: 0 }), { by: "terry", now: truth(), lead: 150 });
-    assert.equal(refused.refused, "scroll-off");
+    assert.equal(L.position(state, truth() + 5_000).scroll, null, "the count-in alone starts no band scroll");
+    state = lead(state, { kind: "scrollStart", version: null, rate: 1, fromSec: 0 });
     const p = L.position(state, truth() + 5_000);
-    assert.equal(p.scroll, null, "no band scroll");
+    // The count-in starts 150 ms out and lasts 2 s, so the scroll starts on the downbeat at 2150 ms.
+    assert.ok(p.scroll && Math.abs(p.scroll.planSec - 2.85) < 1e-6, `the band scroll runs (${js(p.scroll)})`);
     assert.ok(p.beat, "the click runs");
     assert.equal(p.section, 2, "the page turn lands");
     assert.equal(L.scrollsWithLeader(state), false);

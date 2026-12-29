@@ -185,14 +185,17 @@ const drills: [string, () => [boolean, string]][] = [
     },
   ],
   [
-    "the band's scroll setting is off: charts don't scroll with the leader, the click and page turns still mirror",
+    "the band's scroll setting is off: a count-in alone scrolls nothing, the leader's Scroll does, the click and page turns still mirror",
     () => {
       const off = gig({ scrollAlong: false });
       const running = ok(act(off, "terry", 0, countIn));
-      const scroll = refused(act(running, "terry", 3000, { kind: "scrollStart", version: "v-band", rate: 1, fromSec: 0 }));
-      const turned = ok(act(running, "terry", 3000, { kind: "section", index: 2 }));
+      const counted = at(running, 6000).scroll;
+      const scrolling = ok(act(running, "terry", 3000, { kind: "scrollStart", version: "v-band", rate: 1, fromSec: 0 }));
+      const turned = ok(act(scrolling, "terry", 3000, { kind: "section", index: 2 }));
       const p = at(turned, 6000);
-      return [p.beat !== null && p.scroll === null && scroll === "scroll-off" && p.section === 2, `beat ${JSON.stringify(p.beat)}, scroll ${p.scroll}, scrollStart ${scroll}`];
+      // The scroll lands on the bar line at 4150, so it is 1.85 plan seconds in at 6000.
+      const scrolls = p.scroll?.version === "v-band" && Math.abs(p.scroll.planSec - 1.85) < 1e-9;
+      return [p.beat !== null && counted === null && scrolls && p.section === 2, `beat ${JSON.stringify(p.beat)}, scroll after the count-in ${JSON.stringify(counted)}, after scrollStart ${JSON.stringify(p.scroll)}, section ${p.section}`];
     },
   ],
   [

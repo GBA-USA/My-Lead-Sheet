@@ -969,15 +969,19 @@ async function run(site: Site, script: string, css: string) {
     })()`);
     for (let i = 0; i < 4; i += 1) await tap(FASTER);
     for (let i = 0; i < 2; i += 1) await tap(SLOWER);
+    await sleep(500);
+    const paced = await page<number>("window.__hub.all.length");
     await tap(C_LARGER);
     await tap(C_SMALLER);
     await tap(C_LARGER);
     await sleep(500);
+    const textKinds = await page<string[]>(`window.__hub.all.slice(${paced}).filter((k) => k !== "ping")`);
     const kinds = await page<string[]>(`window.__hub.all.filter((k) => k !== "ping")`);
     const pings = await page<number>(`window.__hub.all.filter((k) => k === "ping").length`);
     const asked = await page<string[]>(`[...window.__asked, ...performance.getEntriesByType("resource").map((e) => e.name)]`);
     console.log(`       across the taps the leader's room sent ${js(kinds)} besides ${pings} clock pings; the page asked for ${js(asked)}`);
     check(js(kinds) === js(Array(6).fill("gig-op")), `the leader's room sent one change for each of the six speed taps, and nothing else but clock pings (${js(kinds)})`);
+    check(textKinds.length === 0, `across the three text taps the leader's room sent nothing but clock pings (${js(textKinds)})`);
     check(asked.length === 0, `the page asked the network for nothing across the taps (${js(asked)})`);
   });
 

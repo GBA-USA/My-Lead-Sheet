@@ -1,0 +1,4 @@
+CHECK=check:settle
+CLASS=test-only
+WHY=#341 reworded H6's "sent nothing but clock pings" assert, so check:settle found 40 watched asserts and needs 41.
+Runs pending.

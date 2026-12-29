@@ -1,0 +1,18 @@
+
+> lead-sheets@0.1.0 check:p4-pins
+> node --experimental-strip-types scripts/check-p4-pins.ts
+
+seed 896002378
+       P2 corner speed: 3506 taps in 500 sequences, seed 896002378
+       P2 song speed: 3459 taps in 500 sequences, seed 896002378
+       P3 top bar: 3674 taps in 500 sequences, seed 896002378
+       P3 Settings: 3505 taps in 500 sequences, seed 896002378
+       P3 corner text: 3586 taps in 500 sequences, seed 896002378
+ok   P1 boxes and names
+ok   P2 speed taps
+ok   P3 text taps
+ok   P4 look
+ok   P5 one speed-steps component
+ok   P6 one size rule set
+ok   P7 no dead field
+check:p4-pins passed

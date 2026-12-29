@@ -392,35 +392,76 @@
 
 .scroll-speed {
   position: fixed;
-  right: 12px;
+  right: 8px;
   bottom: calc(12px + env(safe-area-inset-bottom));
   z-index: 5;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
+  gap: 0;
+  padding: 0;
   border-radius: 999px;
   background: var(--surface);
   box-shadow: 0 2px 12px var(--shadow);
 }
 
-.scroll-speed .step {
-  width: 56px;
-  height: 56px;
-  min-width: 56px;
-  min-height: 56px;
+.scroll-speed.is-chip {
+  width: 44px;
+  height: 44px;
+}
+
+.scroll-speed.is-open {
+  padding: 2px;
+  height: 48px;
+  max-width: 148px;
+}
+
+.scroll-speed .step,
+.scroll-speed .speed-readout,
+.speed-chip {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.speed-chip {
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .speed-readout {
-  min-width: 56px;
-  height: 56px;
-  padding: 0 4px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 2px;
   border: 0;
   background: transparent;
   color: var(--text);
   font-weight: 700;
-  font-size: 15px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scroll-speed {
+    transition:
+      width 160ms ease,
+      height 160ms ease,
+      padding 160ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-speed,
+  .scroll-speed * {
+    transition: none;
+    animation: none;
+  }
 }
 
 .percent {

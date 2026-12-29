@@ -4,7 +4,10 @@ import { useEscape, useHold, useScrollSpeed } from "./hooks";
 import { MetronomeSheet } from "./metronome-sheet";
 import { MODE_NAMES, MetronomeIcon, useSharedMetronome } from "./metronome-view";
 import type { Notation } from "./music";
+import { lazyPart } from "./lazy-sheet";
 import { SPEED_MAX, SPEED_MIN, stepSpeed } from "./scroll-timing";
+
+const SongSpeedPill = lazyPart(() => import("./song-speed-pill").then((mod) => mod.SongSpeedPill));
 
 export function TextSizeButtons({
   index,
@@ -392,23 +395,29 @@ export function OverflowMenu({
 /**
  * Live − and + for the scroll while it runs, against the song's own pace. With `readout` the middle shows the speed and a
  * tap puts it back to 100%; without it the percent shows above the pair, and only while it is off 100%.
+ * The song-page pill (`readout`) rests as one chip that shows the percent, and a tap opens the same three buttons.
  */
 export function SpeedSteps({ className, readout }: { className: string; readout?: boolean }) {
   const [speed, setSpeed] = useScrollSpeed();
   const percent = Math.round(speed * 100);
+  if (readout) {
+    return (
+      <SongSpeedPill
+        className={className}
+        percent={percent}
+        atMin={speed <= SPEED_MIN}
+        atMax={speed >= SPEED_MAX}
+        onStep={(dir) => setSpeed(stepSpeed(speed, dir))}
+        onReset={() => setSpeed(1)}
+      />
+    );
+  }
   return (
     <div className={className} role="group" aria-label="Scroll speed">
-      {readout ? null : (
-        <span className="gig-corner-percent" role="status">
-          {percent === 100 ? "" : `${percent}%`}
-        </span>
-      )}
+      <span className="gig-corner-percent" role="status">
+        {percent === 100 ? "" : `${percent}%`}
+      </span>
       <StepButton label="Scroll slower" onClick={() => setSpeed(stepSpeed(speed, -1))} disabled={speed <= SPEED_MIN} />
-      {readout ? (
-        <button type="button" className="speed-readout" aria-label={`Speed ${percent}%. Tap for 100%.`} onClick={() => setSpeed(1)}>
-          {percent}%
-        </button>
-      ) : null}
       <StepButton label="Scroll faster" onClick={() => setSpeed(stepSpeed(speed, 1))} disabled={speed >= SPEED_MAX} />
     </div>
   );

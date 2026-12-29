@@ -55,14 +55,14 @@ export function scrollFrom(session: Pick<LiveGig, "view" | "tap">, fromSec: numb
   if (leading && running) session.tap({ kind: "scrollStart", version: running.version, rate: running.rate, fromSec });
 }
 
-/** The leader's new speed for the band's scroll. It takes over at the place the scroll will have reached, so no chart jumps or waits. */
-export function scrollPace(session: Pick<LiveGig, "view" | "tap" | "bandNow">, rate: number): void {
+/** The leader's new speed for the band's scroll. It takes over at the place the scroll will have reached, so no chart jumps or waits. True when the band has it. */
+export function scrollPace(session: Pick<LiveGig, "view" | "tap" | "bandNow">, rate: number): boolean {
   const { state, leading } = session.view();
   const running = state && latest(state.scroll);
   const now = session.bandNow();
-  if (!leading || !running || now === null) return;
+  if (!leading || !running || now === null) return false;
   const lands = snapOn(state.click, "scroll", (now + leadMs([])) as BandMs);
-  session.tap({ kind: "scrollStart", version: running.version, rate, fromSec: position(state, lands).scroll?.planSec ?? running.fromSec });
+  return session.tap({ kind: "scrollStart", version: running.version, rate, fromSec: position(state, lands).scroll?.planSec ?? running.fromSec }).ok;
 }
 
 /** Unread messages for the gear badge. While a gig is live every band thread is quiet on stage, and DMs still count (PLAN.md 8.3). */

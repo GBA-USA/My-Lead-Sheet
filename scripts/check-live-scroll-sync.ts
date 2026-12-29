@@ -580,6 +580,9 @@ if (LIVE.some(wanted)) {
       synced: () => waitFor(`${name}'s phone to have the band's clock`, 20_000, async () => (await strip()) === "synced"),
       /** How far down the sheet is, in pixels. */
       place: () => evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`),
+      /** How far down the sheet the middle of the screen is, where the scroll keeps the line being sung. Phones whose sheets
+          differ in height, as with a menu open, agree here and not in `place`. */
+      line: () => evaluate<number>(`((el) => el.scrollTop + el.clientHeight / 2)(document.getElementById("sheet-scroll"))`),
       /** The changes this phone sent, one for each op id, in order. */
       sent: async () => {
         const all = await evaluate<{ kind: string; opId: string }[]>("window.__sent");
@@ -636,6 +639,7 @@ if (LIVE.some(wanted)) {
     };
 
     const places = (of: Phone[] = phones) => Promise.all(of.map((phone) => phone.place()));
+    const lines = (of: Phone[] = phones) => Promise.all(of.map((phone) => phone.line()));
     const spread = (at: number[]) => Math.max(...at) - Math.min(...at);
     const moving = (of: Phone[], what: string, ms = 1_000) =>
       waitFor(what, ms, async () => {
@@ -655,7 +659,7 @@ if (LIVE.some(wanted)) {
       return at;
     };
     const near = async (of: Phone[], what: string) => {
-      const at = await places(of);
+      const at = await lines(of);
       assert.ok(spread(at) < NEAR_PX, `${what} (${js(at.map(Math.round))})`);
       return Math.round(spread(at));
     };
@@ -695,16 +699,18 @@ if (LIVE.some(wanted)) {
       assert.deepEqual(await leePhone.sent(), ["scrollStart", "scrollStart", "scrollStart", "scrollStart", "scrollStart"], "each tap sent one change");
       const from = { at: await leePhone.place(), ms: Date.now() };
       let widest = 0;
+      let sung = 0;
       let atTen = 0;
       for (const end = Date.now() + 30_000; Date.now() < end; await pause(250)) {
-        const gap = spread(await places());
+        const [gap, song] = await Promise.all([places().then(spread), lines().then(spread)]);
         widest = Math.max(widest, gap);
+        sung = Math.max(sung, song);
         if (!atTen && Date.now() - from.ms >= 10_000) atTen = Math.max(0.1, gap);
       }
       const pxPerSec = ((await leePhone.place()) - from.at) / ((Date.now() - from.ms) / 1000);
       assert.ok(atTen < NEAR_PX && widest < NEAR_PX, `gap ${atTen.toFixed(1)} px at 10 s, ${widest.toFixed(1)} px at most in 30 s`);
       assert.ok((pxPerSec * 0.2 * 10) / 1.2 > NEAR_PX * 1.5, `a phone left at 100% would show within 10 s (${pxPerSec.toFixed(0)} px/s)`);
-      return `gap ${atTen.toFixed(1)} px at 10 s, ${widest.toFixed(1)} px at most in 30 s, at ${pxPerSec.toFixed(0)} px/s`;
+      return `gap ${atTen.toFixed(1)} px at 10 s, ${widest.toFixed(1)} px at most in 30 s, ${sung.toFixed(1)} px at most between the lines being sung, at ${pxPerSec.toFixed(0)} px/s, sheets ${js(await Promise.all(phones.map((phone) => phone.evaluate("document.getElementById('sheet-scroll').clientHeight"))))} px high`;
     });
 
     for (const name of ["follower-pause", "follower-sends-nothing"].filter(wanted).slice(0, 1)) {
@@ -833,14 +839,14 @@ if (LIVE.some(wanted)) {
         return moPhone.has(control("take-lead"));
       });
       await near([moPhone, anaPhone], "Mo and Ana are together");
-      const before = { at: await moPhone.place(), ms: Date.now() };
+      const before = { at: await moPhone.line(), ms: Date.now() };
       await pause(1_000);
-      const pace = ((await moPhone.place()) - before.at) / (Date.now() - before.ms);
+      const pace = ((await moPhone.line()) - before.at) / (Date.now() - before.ms);
       await moPhone.hold(control("take-lead"), "Take the lead");
       await waitFor("Mo to lead", 5_000, async () => (await moPhone.strip()) === "leading");
       await pause(1_000);
       const due = before.at + pace * (Date.now() - before.ms);
-      const at = await places([moPhone, anaPhone]);
+      const at = await lines([moPhone, anaPhone]);
       assert.ok(at.every((px) => Math.abs(px - due) < NEAR_PX), `the scroll went on from the same place (${js(at)}, due ${due})`);
       await moPhone.until(`document.querySelector(".gig-corner-percent")?.textContent === "105%"`, "Lee's speed on Mo's corner", 1_500);
       await leePhone.findSignal();
@@ -858,7 +864,14 @@ if (LIVE.some(wanted)) {
 
     await check("solo-unchanged: solo Live and a plain song scroll on this phone alone, at its own speed, and send nothing", async () => {
       await live();
-      for (const [hash, scope] of [[`#/live/band/${bandId}/${setlistId}/0`, ".live-nav"], [`#/band/${bandId}/song/${songIds[0]}`, ".app"]]) {
+      const click = (target: string, what: string) => anaPhone.until(`${target} && (${target}.click(), true)`, what, 15_000);
+      await anaPhone.go(`#/band/${bandId}`);
+      await click(`document.querySelector('.band-setlist-row[data-name="Tonight"]')`, "the setlist on the band page");
+      await click(anaPhone.button("Live", `document.querySelector(".shared-setlist-open")`), "Live");
+      await click(anaPhone.button("Play Solo"), "Play Solo");
+      const solo = `#/live/band/${bandId}/${setlistId}/0`;
+      await anaPhone.until(`location.hash === ${js(solo)}`, "solo Live");
+      for (const [hash, scope] of [[solo, ".live-nav"], [`#/band/${bandId}/song/${songIds[0]}`, ".app"]]) {
         const pill = `[...document.querySelectorAll('${scope} button')].find((b) => /^Scroll(: (On|Off))?$/.test(b.textContent.trim()) && ${SHOWN}(b))`;
         await anaPhone.go(hash);
         await anaPhone.until(`${TITLE} === "Porch Light Waltz" && ${pill}`, `the Scroll pill at ${hash}`);

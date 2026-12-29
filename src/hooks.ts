@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type DependencyList, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SetStateAction, type TouchEvent as ReactTouchEvent } from "react";
 import { dragTo, initialLook, release, showBandLine, startDrag, tagText, tick, touchAction } from "./look-ahead";
 import { parseHash } from "./route";
-import { READING_LINE, atSpeed, chordCount, runScroll, type BandFollow, type LaidSection, type Motion, type Section, type TimeSource } from "./scroll-timing";
+import { READING_LINE, atSpeed, chordCount, runScroll, type BandFollow, type BandStep, type LaidSection, type Motion, type Section, type TimeSource } from "./scroll-timing";
 import { onStorageChange, storageGeneration } from "./storage";
 import type { SongRef } from "./types";
 
@@ -52,10 +52,18 @@ function setSpeed(next: number) {
   speedListeners.forEach((listener) => listener());
 }
 
-/** The live − / + speed: 1 is the song's own pace. It lasts this session only, and a new song starts back at 1. */
+/**
+ * The live − / + speed: 1 is the song's own pace. It lasts this session only, and a new song starts back at 1. On the
+ * phone that leads a gig a change goes to the band, and shows here once the band has it.
+ */
 export function useScrollSpeed(): [number, (next: number) => void] {
-  return [useSyncExternalStore(onSpeed, speedNow, speedNow), setSpeed];
+  return [useSyncExternalStore(onSpeed, speedNow, speedNow), changeSpeed];
 }
+const changeSpeed = (next: number) => {
+  if (!bandScroll?.leading || bandScroll.pace(next)) setSpeed(next);
+};
+/** Shows `next` as this phone's speed and tells no one. */
+export const showSpeed = setSpeed;
 
 const playheads = new Set<(at: number) => void>();
 
@@ -85,8 +93,18 @@ export function useLookAhead(): LookAhead {
   return useSyncExternalStore(onLook, lookNow, lookNow);
 }
 
-/** The band's scroll for the gig this phone follows: whether this phone leads it, its steps, and the leader's way to move it. */
-export type BandScroll = BandFollow & { leading: boolean; moved(fromSec: number): void };
+/**
+ * The band's scroll for the gig this phone follows: whether this phone leads it, its step now and the speed of it, the
+ * leader's ways to move, pace (false when not taken) and end it, and the song's own motion, which is the same on every phone.
+ */
+export type BandScroll = Omit<BandFollow, "step"> & {
+  leading: boolean;
+  step(): (BandStep & { rate: number }) | null;
+  moved(fromSec: number): void;
+  pace(speed: number): boolean;
+  end(): void;
+  motion(): Motion;
+};
 
 let bandScroll: BandScroll | null = null;
 const bandListeners = new Set<() => void>();
@@ -95,6 +113,30 @@ const onBandScroll = (listener: () => void) => {
   return () => void bandListeners.delete(listener);
 };
 const bandScrollNow = () => bandScroll;
+
+/** What this phone's scroll plays, before any live speed. */
+let own = (): Motion => ({ kind: "pace", pxPerSec: 0 });
+/** How fast it plays, as the band's scroll counts it: plan seconds for each second. */
+export const ownPace = () => {
+  const motion = own();
+  return motion.kind === "pace" ? 1 : motion.rate;
+};
+/** At the band's speed while the band's scroll runs, whatever this phone's own settings make it, and else at this phone's. */
+const played = {
+  get current() {
+    const step = bandScroll?.step();
+    return atSpeed(own(), step ? step.rate / ownPace() : speed);
+  },
+};
+
+/** Where the sheet stands, in plan seconds, as a scroll started now would read it. */
+export function placeOnScreen(): number {
+  const el = document.getElementById("sheet-scroll");
+  const clock = { current: 0 };
+  if (el) scrollChart(el, chordSection, played, clock, () => {})();
+  return clock.current;
+}
+const chordSection = () => document.getElementById("chord-section");
 
 /** Hands the scroll this phone's band, or null outside a gig, for as long as the caller stays mounted. */
 export function useBandScroll(next: BandScroll | null) {
@@ -115,7 +157,8 @@ export function useBandScroll(next: BandScroll | null) {
  * Where the player drags or scrolls the sheet, it stays and the scroll goes on from there; a Learn take pauses
  * instead. In a gig the leader's place goes to the band, and anyone else's drag looks ahead (`lookAhead`). A new `plan`
  * re-syncs from where the sheet is. The live speed scales the motion from the next frame on. Returns the timed clock,
- * in seconds at the plan's BPM. `time` is band time in a gig; solo leaves it out.
+ * in seconds at the plan's BPM. `time` is band time in a gig; solo leaves it out. The band's scroll plays the song's own
+ * motion where this phone has a version of its own (`plan` says so) or no timing, so a second is one place on every phone.
  */
 export function useAutoScroll(
   active: boolean,
@@ -124,21 +167,23 @@ export function useAutoScroll(
   onStop: (reason: "user" | "end") => void,
   time?: TimeSource,
 ) {
-  const [speed] = useScrollSpeed();
-  const motionRef = useRef(motion);
-  motionRef.current = atSpeed(motion, speed);
   const onStopRef = useRef(onStop);
   onStopRef.current = onStop;
   const clock = useRef(0);
   const band = useSyncExternalStore(onBandScroll, bandScrollNow, bandScrollNow);
   const gig = time !== undefined ? band : null;
+  own = () => (gig && (motion.kind === "pace" || plan.startsWith("version ")) && (gig.leading || gig.step()) ? gig.motion() : motion);
 
   useEffect(() => {
     if (!active) return;
     const el = document.getElementById("sheet-scroll");
     if (!el) return;
     const playhead = (at: number) => playheads.forEach((listener) => listener(at));
-    return scrollChart(el, () => document.getElementById("chord-section"), motionRef, clock, (reason) => onStopRef.current(reason), time, playhead, gig ?? undefined);
+    const onStop = (reason: "user" | "end") => {
+      if (reason === "end" && gig?.leading) gig.end();
+      onStopRef.current(reason);
+    };
+    return scrollChart(el, chordSection, played, clock, onStop, time, playhead, gig ?? undefined);
   }, [active, plan, time, gig]);
 
   return clock;

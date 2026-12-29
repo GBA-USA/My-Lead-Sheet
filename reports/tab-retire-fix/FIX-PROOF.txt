@@ -1,0 +1,13 @@
+CHECK=check:tab-retire
+CLASS=stale-test
+WHY=#344 made Edit in a Shared with me band row follow the server's canEdit. The check still said that Porch Set, which Pat shared from Mine, offers no Edit.
+
+BEFORE (c929d682, unchanged)
+npm run check:tab-retire | exit=1 | 5 ok, 7 FAIL | logs/tab-retire-before.log
+  FAIL sharer keeps Edit on a legacy row only: Porch Set offers no Edit
+  The other 6 FAIL lines are timeouts on rows named by the rename that this case never reached.
+
+AFTER (this branch)
+npm run check:tab-retire | exit=0 | 12 ok, 0 FAIL | logs/tab-retire-after.log
+npm run check:band-mine-link | exit=0 | 24 ok, 0 FAIL | logs/band-mine-link-after.log
+npm run build | exit=0 | logs/build.log (run before the edit; it compiles src/ only, and src/ did not change)

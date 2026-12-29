@@ -13,9 +13,9 @@ import { sectionSelected } from "./nav-shell.ts";
 /**
  * Band setlists tab retired (cook band-setlists-tab-retire). A band page has Songs, Chat, Gigs and Members. The old ways
  * into a band's Setlists (`#/band/<id>?s=setlists`, `#/band/<id>/setlists`, a band setlist code, Plan gig's "Go to
- * Setlists") open Setlists, where Shared with me marks the rows they name (`aria-current="true"`). The sharer of a legacy
- * band setlist (`localId` null) keeps Edit in its read-only view; a member, and a row the sharer's own setlist follows,
- * get none. Real Worker (Miniflare) and headless Chrome.
+ * Setlists") open Setlists, where Shared with me marks the rows they name (`aria-current="true"`). Edit in a row's
+ * read-only view follows the server's `canEdit`: the sharer gets it on a legacy row (`localId` null) and on a row shared
+ * from Mine alike; a row someone else shared in their own band offers none. Real Worker (Miniflare) and headless Chrome.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -25,7 +25,7 @@ const CASES = [
   "four band tabs",
   "old links open Setlists marked",
   "gone setlist link has a way back",
-  "sharer keeps Edit on a legacy row only",
+  "Edit follows canEdit: on both of the sharer's rows, not on another player's",
   "the sharer's Save refused as changed shows the changed words",
   "no answer keeps the edits with Try again",
   "screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse",
@@ -248,17 +248,19 @@ try {
     await app.until(`location.hash === "#/bands" && !!document.querySelector(".bands-tab")`, "Bands after the way back");
   });
 
-  await check("sharer keeps Edit on a legacy row only", async () => {
+  await check("Edit follows canEdit: on both of the sharer's rows, not on another player's", async () => {
     await go("#/setlists");
     await waitRows(ALL_ROWS, "Shared with me");
     await openRow("Legacy Set");
     assert.ok((await viewButtons()).includes("Edit"), "the sharer's legacy row offers Edit");
     await back();
-    for (const name of ["Mo Set", "Porch Set"]) {
-      await openRow(name);
-      assert.ok(!(await viewButtons()).includes("Edit"), `${name} offers no Edit`);
-      await back();
-    }
+    // Re-pin (band-mine-link): Porch Set, which Pat shared from Mine, offers Edit too, because the server says canEdit.
+    await openRow("Porch Set");
+    assert.ok((await viewButtons()).includes("Edit"), "Porch Set, shared by Pat from Mine, offers Edit");
+    await back();
+    await openRow("Mo Set");
+    assert.ok(!(await viewButtons()).includes("Edit"), "Mo Set offers no Edit");
+    await back();
     await openRow("Legacy Set");
     await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
     await app.until(`!!document.querySelector(".shared-setlist-open .band-library-edit")`, "the setlist editor");

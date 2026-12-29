@@ -1,0 +1,29 @@
+
+> lead-sheets@0.1.0 check:band-mine-link
+> tsc -p worker && node --experimental-strip-types scripts/check-band-mine-link.ts
+
+ok   add-unit: songs then the setlist, the same ids on a retry, a blocked setlist sends nothing
+ok   link-unit: only a server answer moves a link
+ok   legacy-unit: a row with linkedFrom links by ids, and a difference is kept aside
+ok   no-local-id: no phone code names localId, and the Worker only in the table text, the null and linkedFrom
+ok   edit-on-both: Edit shows on the creator's legacy row and new row, in two bands
+ok   legacy-link: a row the old follow made links on the first read, in place, with nothing kept aside
+ok   legacy-differs: what Mine had is kept as its own setlist, and the band row is unchanged
+ok   old-script-inert: every reply has localId null, and linkedFrom reaches the sharer alone
+ok   add-links: one new band row, and the same entry in the same place in Mine, tagged
+ok   add-once: a lost reply, then Try again, makes one band row
+ok   refusal-lines: each refusal says its own words; a final one leaves the setlist plain
+ok   add-survives-reload: the entry reads Adding with Try again, and the retry makes one row
+ok   one-truth: a rename in the band shows in Mine, Mine sends no edit, and its Edit goes to the band
+ok   second-phone: the same account on an empty profile shows the linked entry after one sync
+ok   fresh-phone: Edit shows on both bands on the new phone
+ok   unlink-on-remove: removed elsewhere, the entry stays in Mine, plain, with its own songs, and says so once
+ok   no-unlink-offline: no signal and an emptied cache leave the entry linked and readable
+ok   delete-asks: Cancel, Keep it in the band, a refused delete and Delete for the band too
+ok   remove-words: it stays in Setlists only for a caller whose Mine shows it
+ok   plan-gig-pick: a gig planned from a Mine setlist points at the band row the add returned
+ok   widths: Mine and the band's setlists fit 360 to 1280 px in both themes, 44 px tap boxes
+ok   no-signal-add: + Add setlist says it needs a signal; a reply that never comes ends in Try again
+ok   account-switch: a second account on the phone is offered none of the first one's setlists or links
+ok   no page errors
+check:band-mine-link passed

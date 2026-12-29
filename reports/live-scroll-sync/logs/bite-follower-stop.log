@@ -1,0 +1,20 @@
+ok   reducer: scrollStart is taken with the band setting off [0.0 s]
+ok   reducer: scrollStop ends a running scroll and leaves the click; with no scroll it is not-running [0.0 s]
+ok   reducer: scrollStop takes back a start still waiting for its bar line [0.0 s]
+ok   reducer: a rate change keeps the place, with the click stopped and running, and quick taps add up [0.0 s]
+ok   reducer: a count-in starts the scroll only with the setting on, and with it off leaves a running one alone [0.0 s]
+ok   reducer: stop ends both the click and the scroll [0.0 s]
+FAIL reducer: a follower's start or stop is refused, the admin's and the backup's too: mo scrollStop
++ actual - expected
+
++ 'taken'
+- 'not-allowed'
+
+FAIL follower-pause: Mo's tap stops Mo's sheet alone, and the next one puts it back within 40 px of Lee's in 1 s: Lee's and Ana's go on: not within 1 s
+     the phones were at Lee: /0 strip=leading at 8 pill=false sent=["scrollStart"] · Mo: /0 strip=synced at 4 pill=false sent=["scrollStop"] · Ana: /0 strip=synced at 38 pill=true sent=[]
+FAIL follower-sends-nothing: across follower-pause Mo's phone sent no change: Expected values to be strictly deep-equal:
+
+null !== []
+
+     the phones were at Lee: /0 strip=leading at 8 pill=false sent=["scrollStart"] · Mo: /0 strip=synced at 4 pill=false sent=["scrollStop"] · Ana: /0 strip=synced at 40 pill=true sent=[]
+3 check(s) failed

@@ -1,0 +1,30 @@
+CHECK=check:live-scroll-sync
+CLASS=state-machine
+WHY=The leader's Scroll button and speed moved the leader's phone alone, and the room refused a band scroll unless a band setting was on. Each phone also ran at its own speed, so phones with different settings drifted apart.
+
+Logs are in reports/live-scroll-sync/logs/
+
+BEFORE (src/ at dfb64e47 with this branch's check file)
+ONLY=reducer,places,walks,start-all,stop-all,speed-all,solo-unchanged | exit=1 | 12 FAIL, solo-unchanged ok | base-red.log
+  reducer    scrollStart is refused with scroll-off
+  walks      scrollStop is not a known change
+  start-all  all three sheets move: not within 1 s
+  stop-all   all three sheets move: not within 1 s
+  speed-all  all three sheets move: not within 1 s
+
+AFTER (head source aab56155)
+npm run check:live-scroll-sync | exit=0 | 25 ok, 0 FAIL | run1.log
+npm run check:live-scroll-sync | exit=0 | 25 ok, 0 FAIL | run2.log
+npm run check:live-scroll-sync | exit=0 | 25 ok, 0 FAIL | run3.log
+
+MUTATIONS (each in a spare copy of the head source)
+scrollStart refuses with the setting off          | exit=1 | start-all, 7 reducer cases             | bite-refusal.log
+a follower's tap sends scrollStop, MAY allows it  | exit=1 | follower-sends-nothing, follower-pause | bite-follower-stop.log
+receive ignores the epoch order                   | exit=1 | walks, S3                              | bite-epoch-order.log
+
+FOUND ON THE WAY
+npm run check:mirror, base  | exit=0 | all ok                                        | mirror-base.log
+npm run check:mirror, head  | exit=1 | case 11 alone, the old scroll-off refusal      | mirror-head.log
+  Before aab56155 the head also failed three App cases: the scroll's motion had no value until a sheet had scrolled.
+
+REPIN-NEEDED: scripts/check-gig.ts:192-195, scripts/check-mirror.ts:831-832, scripts/check-band-settings.ts:131

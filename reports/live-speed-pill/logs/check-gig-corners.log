@@ -1,0 +1,47 @@
+
+> lead-sheets@0.1.0 check:gig-corners
+> node --experimental-strip-types scripts/check-gig-corners.ts
+
+ok   C1 placement
+ok   C2 who
+ok   C3 text
+       rate 5.5 px/s over 122 frames, at 120% 6.6 px/s over 122
+ok   C4 speed
+ok   C5 only while scrolling
+       room gig messages 4 → 4, gig rev 1 → 1, Sam's scroll rate 1 → 1
+ok   C6 nothing leaves this phone
+ok   C7 the bar grows
+ok   C9 the lead moves
+       at 360 x 740 the pairs cover 13440 px² of the sheet's 203400 px² (6.6%)
+       at 390 x 844 the pairs cover 13440 px² of the sheet's 260910 px² (5.2%)
+ok   C10 size and cover
+ok   C11 names, keys, motion
+ok   C12 the last row
+ok   C13 no signal
+       the leader's gig sheet at 360 x 740: top bar 56 → 56 px, chrome 100 → 100, title 1 → 1 lines, sheet top 136 → 136, sheet title 55.46875 → 95.71875 px
+       the member's gig sheet at 360 x 740: top bar 56 → 56 px, chrome 100 → 100, title 1 → 1 lines, sheet top 136 → 136, sheet title 55.46875 → 95.71875 px
+       #/live at 360 x 740: top bar 56 → 56 px, chrome 236 → 236, title 1 → 1 lines, sheet top 236 → 236, sheet title 55.46875 → 95.71875 px
+       #/song at 360 x 740: top bar 56 → 56 px, chrome 236 → 236, title 1 → 1 lines, sheet top 236 → 236, sheet title 55.46875 → 95.71875 px
+ok   T1 one height
+ok   T2 one line
+ok   T3 below the bar
+ok   T4 the reading row
+ok   T5 the title cap
+ok   H1 the leader's top bar end
+       at 360 x 740 with the label showing the pairs cover 16680 px² (8.2%)
+       at 390 x 844 with the label showing the pairs cover 16680 px² (6.4%)
+ok   H3 the speed pair with its percent showing
+       at 360 px #/song/{song} on "Long Way Round": the top bar reads "Groovist", 1 line, 56 px
+       at 360 px #/live/{set}/0 on "Long Way Round": the top bar reads "Groovist", 1 line, 56 px
+       at 390 px #/song/{song} on "Long Way Round": the top bar reads "Groovist", 1 line, 56 px
+       at 390 px #/live/{set}/0 on "Long Way Round": the top bar reads "Groovist", 1 line, 56 px
+ok   H4 one line off the gig (guard)
+       across the taps the leader's room sent [] besides 0 clock pings; the page asked for []
+ok   H6 no message of any kind leaves
+       band scroll 11.0 px/s before the tap, 12.6 px/s after; the row 53.5 px below the bar, then 17.6, 14.6, 10.6, 7.6, 4.6, 1.6, -1.4
+ok   H7 the corner A+ while the band scroll runs
+       after the hand-off, over band 6.0-17.2 s Terry's sheet moves 5.5 px/s after leading at 100%, 5.5 px/s after leading at 120%
+       after the take-over, over band 6.6-17.9 s Terry's sheet moves 5.5 px/s after leading at 100%, 5.5 px/s after leading at 120%
+ok   H8 the live speed ends with the lead
+ok   G1 guard
+check:gig-corners passed

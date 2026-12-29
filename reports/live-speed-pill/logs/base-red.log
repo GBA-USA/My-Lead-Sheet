@@ -1,0 +1,3 @@
+FAIL chip-size: the control is 184.0 x 64.0 px, not 44 x 44
+FAIL lyrics-clear: at rest the control covers 11776 square px of the sheet, over 1936
+2 live-speed-pill check(s) failed

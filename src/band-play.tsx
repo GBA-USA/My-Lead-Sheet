@@ -173,7 +173,9 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
   const gapNow = (): Gap | undefined => {
     if (!place || song) return undefined;
     if (owner === null || ended || answer?.state === "signed-out") return { words: WORDS.signIn, way: "signIn" };
-    if (owner === undefined || (!onPhone && !answer)) return undefined;
+    // An account the phone cannot name yet: with no signal it stays unnamed, so the page says what it can.
+    if (owner === undefined) return signal ? { words: WORDS.opening, busy: true } : { words: WORDS.notHere, way: "retry" };
+    if (!onPhone && !answer) return undefined;
     if (answer?.state === "out") return { words: answer.words, out: true };
     if (answer?.state === "failed" || (!signal && !answer)) return { words: WORDS.notHere, way: "retry" };
     if (!answer) return { words: WORDS.opening, busy: true };

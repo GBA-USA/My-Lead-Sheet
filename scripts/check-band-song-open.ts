@@ -114,7 +114,7 @@ const LIBRARY = "/api/bands/library";
 /** Counts a page's API calls, can hold one path with no answer, refuse it or answer as with `ACCOUNT_REQUIRED` off, and samples the key on every frame. */
 const SPY = `(() => {
   const real = window.fetch.bind(window);
-  window.__calls = []; window.__hang = null; window.__refuse = null;
+  window.__calls = []; window.__hang = sessionStorage.getItem("__hang"); window.__refuse = null;
   window.fetch = async (input, init) => {
     const path = new URL(typeof input === "string" ? input : (input.url ?? String(input)), location.href).pathname;
     window.__calls.push(path);
@@ -169,6 +169,8 @@ async function phoneOf(on: Site) {
     await app.library();
     await app.until(`JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "{}").account === ${js(player.userId)}`, `${player.name}'s backup on this phone`, 15000);
   };
+  /** The phone knows whose it is. Until the server says so, a band song on a phone with no mark offers Sign in. */
+  const named = (player: Player) => app.until(`localStorage.getItem("leadSheetsSignedIn") === ${js(player.userId)}`, `${player.name} named on this phone`, 15000);
   const go = async (hash: string, ready: string, what: string) => {
     await on.evaluate(`void (location.hash = ${js(hash)})`);
     await app.until(ready, what, 15000);
@@ -211,7 +213,7 @@ async function phoneOf(on: Site) {
     await app.click("Sign out", `document.querySelector(".account-sheet[data-step]")`);
     await app.until(`!localStorage.getItem("leadSheetsSignedIn")`, "signed out", 20000);
   };
-  return { on, app, signIn, signOut, wipe, open, start, go, leaveTo, offline, key, title, shows, missing, hash, touch, tap, up, answer, mine, versions };
+  return { on, app, named, signIn, signOut, wipe, open, start, go, leaveTo, offline, key, title, shows, missing, hash, touch, tap, up, answer, mine, versions };
 }
 type PhonePage = Awaited<ReturnType<typeof phoneOf>>;
 
@@ -534,6 +536,7 @@ try {
     await three.signIn(theo);
     await three.open("#/songs");
     await three.app.library();
+    await three.named(theo);
     await three.offline(true);
     try {
       for (const hash of [SONG(third), LIVE(2)]) {
@@ -547,11 +550,23 @@ try {
     await three.shows(THIRD.title);
   });
 
+  await check("states: a phone that cannot name its account yet says Opening, then shows the song", async () => {
+    await three.open("#/songs");
+    await three.app.library();
+    await three.on.evaluate(`localStorage.setItem("leadSheetsSignedIn", "1"); sessionStorage.setItem("__hang", "/api/me")`);
+    await three.open(SONG(third));
+    await three.missing("Opening…");
+    await three.on.evaluate(`sessionStorage.removeItem("__hang")`);
+    await three.open(SONG(third));
+    await three.shows(THIRD.title);
+  });
+
   await check("states: Opening while the server is out, and a reply that never comes ends in Try again", async () => {
     await three.wipe();
     await three.signIn(theo);
     await three.open("#/songs");
     await three.app.library();
+    await three.named(theo);
     await three.on.evaluate(`void (window.__hang = ${js(LIBRARY)})`);
     await three.leaveTo(LIVE(2));
     await three.missing("Opening…");

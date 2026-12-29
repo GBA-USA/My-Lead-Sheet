@@ -15,10 +15,10 @@ import { trapTab, useEscape } from "./hooks";
 import type { Exit } from "./live-exit";
 import { StageMetronome, useSharedMetronome } from "./metronome-view";
 import { bandHref, gigHref } from "./route";
-import { ApiError, api } from "./sign-in-methods";
+import { ApiError } from "./sign-in-methods";
 import { chevron, type Hold, type Panel, type StageMenu } from "./stage-bar";
 import type { Song } from "./types";
-import { READ_TIMEOUT_MS, within } from "./within";
+import { read } from "./within";
 import "./version-exit.css";
 
 const WORDS = {
@@ -287,7 +287,7 @@ function ExitQuestion({ live, exit, home, onLost, onClose }: { live: StageLive; 
     }
     setEnding(true);
     setProblem("");
-    within(api("/api/bands/gig/end", { bandId: live.gig.bandId, gigId: live.gig.gigId }), READ_TIMEOUT_MS)
+    read("/api/bands/gig/end", { bandId: live.gig.bandId, gigId: live.gig.gigId })
       .then(
         () => open.current && window.location.replace(home),
         (caught) => {

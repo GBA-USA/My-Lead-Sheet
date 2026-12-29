@@ -1382,7 +1382,7 @@ try {
     await member.evaluate(`window.__leader.tap({ kind: "countIn", bpm: 60, beatsPerBar: 4, bars: 1, version: null, rate: 1 })`);
     await member.until(`!!window.__grid()`, "the band's click in the member's room", 8000);
     for (const phone of [leader, member]) {
-      await phone.until(`document.querySelectorAll(".metronome-pill").length === 1 && !!document.querySelector(".gig-line .metronome-pill")`, "the one metronome icon, on the stage's top bar");
+      await phone.until(`document.querySelectorAll(".metronome-pill").length === 1 && !!document.querySelector(".gig-key-row .metronome-pill")`, "the one metronome icon, on the stage's top bar");
       assert.ok(!(await phone.has(`document.querySelector(".controls")`)), "the stage has no control rows");
     }
     for (const end = Date.now() + 20000; Date.now() < end && (await member.watch(1200)).clicks === 0; );

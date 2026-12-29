@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { BandInviteSheet } from "./band-invite";
 import { BandLibraryTab } from "./band-library";
 import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
@@ -493,6 +493,10 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
   const held = Object.values(packs).filter((pack) => pack.gig.bandId === bandId && pack.gig.status !== "ended");
   const offlineSetlistItems: BandSetlist[] = (cachedSetlists ?? []).map((row) => row.setlist);
   const live = band ? library : null;
+  const setlists = live?.setlists ?? offlineSetlistItems;
+  /** Over an open setlist the banner tells of that setlist's sessions alone. Kept between renders, since the banner tells one read from the next by the list. */
+  const reading = shownSection === "setlists" && setlists.some((row) => row.setlistId === openSetlist) ? openSetlist : undefined;
+  const bannerGigs = useMemo(() => (reading && gigs ? gigs.filter(({ gig }) => gig.setlistId === reading) : gigs), [gigs, reading]);
   const nextGigBlock =
     band && gigs ? (
       <NextGigCard
@@ -523,7 +527,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
       ) : (
         <>
           {/* One position with and without a signal: a second one would remount it and lose an open setlist's edits. */}
-          <BandSetlists me={me} bandId={bandId} bandName={name} setlists={live?.setlists ?? offlineSetlistItems} openId={openSetlist} offline={!live} onSaved={onSaved} onChanged={live ? refreshLibrary : undefined} />
+          <BandSetlists me={me} bandId={bandId} bandName={name} setlists={setlists} openId={openSetlist} offline={!live} onSaved={onSaved} onChanged={live ? refreshLibrary : undefined} />
           {band && !library ? readLibraryAgain : null}
         </>
       ),
@@ -579,7 +583,7 @@ function BandScreen({ me, bandId, section, invite: openInvite, landing, inbox, o
     band: () => (
       <>
         <div className="band-status-slot" />
-        <LiveBanner me={me} bandId={bandId} gigs={gigs} reload={loadGigs} />
+        <LiveBanner me={me} bandId={bandId} gigs={bannerGigs} reload={loadGigs} />
         <h3 className="band-section-head">{SECTION_LABELS[shownSection]}</h3>
         {sections[shownSection]()}
         {band ? null : tryAgain}

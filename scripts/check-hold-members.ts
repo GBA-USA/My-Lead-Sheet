@@ -84,8 +84,7 @@ try {
   const rowOf = (name: string) =>
     `[...document.querySelectorAll(".band-page .bands-members li")].find((li) => li.firstElementChild?.firstChild?.textContent.trim() === ${js(name)})`;
   const nameOf = (name: string) => `${rowOf(name)}?.firstElementChild`;
-  const rowButton = (name: string, label: string) =>
-    `[...(${rowOf(name)}?.querySelectorAll("button:not(.hold-menu button)") ?? [])].find((b) => b.textContent.trim() === ${js(label)})`;
+  const dots = (name: string) => `${rowOf(name)}?.querySelector(".band-member-more")`;
   const menuButton = (label: string) => `[...document.querySelectorAll(".hold-menu button")].find((b) => b.textContent.trim() === ${js(label)})`;
 
   const box = (find: string, scroll = true) =>
@@ -367,30 +366,22 @@ try {
     }
   });
 
-  await check("lifting after a hold does not fire Message (EC-50)", async () => {
+  await check("lifting after a hold on the ⋮ does not close the menu (EC-50)", async () => {
     try {
       for (const how of ["touch", "mouse"] as const) {
         const before = await calls();
-        await hold(rowButton("Mike Keys", "Message"), "Mike's Message", how, 900);
+        await hold(dots("Mike Keys"), "Mike's ⋮", how, 900);
         await settle(400);
-        assert.equal(await menuCount(), 1, `${how}: the hold on Message opens the row's menu`);
+        assert.equal(await menuCount(), 1, `${how}: the hold on the ⋮ opens the row's menu`);
         assert.deepEqual(await menuItems(), ["Message", "Make admin", "Remove from band"], `${how}: no choice was taken by the lift`);
         assert.equal((await calls()).dm, before.dm, `${how}: the lift sent no Message`);
         assert.equal(await site.evaluate<string>("location.hash"), `#/band/${porch}?s=members`, `${how}: still on Members`);
-        await key("Escape", 27);
-        // A hold on Remove does not take its first step either.
-        await hold(rowButton("Mike Keys", "Remove"), "Mike's Remove", how, 900);
-        assert.equal(await menuCount(), 1, `${how}: a hold on Remove opens the menu`);
-        assert.equal(await rowButtonThere("Mike Keys", "Yes, remove"), false, `${how}: the lift did not arm Remove`);
         await key("Escape", 27);
       }
     } finally {
       await tidy();
     }
   });
-  async function rowButtonThere(name: string, label: string) {
-    return site.evaluate<boolean>(`!!(${rowButton(name, label)})`);
-  }
 
   await check("a 20 px drag opens nothing", async () => {
     try {
@@ -411,7 +402,7 @@ try {
         assert.equal(await menuCount(), 0, "no menu after the lift");
       }
       const before = await calls();
-      const spot = await at(rowButton("Mike Keys", "Message"), "Mike's Message");
+      const spot = await at(dots("Mike Keys"), "Mike's ⋮");
       await site.send("Input.dispatchMouseEvent", { type: "mousePressed", x: spot.x, y: spot.y, button: "left", clickCount: 1 });
       await site.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: spot.x + 20, y: spot.y, button: "left", buttons: 1 });
       await settle(800);
@@ -426,7 +417,7 @@ try {
 
   await check("menu key and right-click open the menu; Escape and an outside tap close it, focus back on the row", async () => {
     try {
-      await site.evaluate(`${rowButton("Mike Keys", "Message")}.focus()`);
+      await site.evaluate(`${dots("Mike Keys")}.focus()`);
       await key("ContextMenu", 93);
       await until(`document.querySelectorAll(".hold-menu").length === 1`, "the menu from the menu key", 3000);
       await key("ArrowDown", 40);
@@ -446,10 +437,10 @@ try {
       await settle(600);
       assert.equal(await menuCount(), 0, "an outside tap closes the menu");
       await expectFocus(rowOf("Mike Keys"), "focus is back on the row after an outside tap");
-      // A tap on the row's own Message while its menu is open only closes the menu.
+      // A tap on the row's ⋮ while its menu is open only closes the menu.
       const before = await calls();
       await openMenu("Mike Keys", "mouse");
-      await tap(rowButton("Mike Keys", "Message"), "Mike's Message", "mouse");
+      await tap(dots("Mike Keys"), "Mike's ⋮", "mouse");
       await settle(300);
       assert.equal(await menuCount(), 0, "a tap on the row closes its menu");
       assert.equal((await calls()).dm, before.dm, "and sends no Message");
@@ -640,11 +631,12 @@ try {
     await openPorch();
   };
 
-  await check("demoted on another phone: a refused Make admin link brings the page up to date", async () => {
+  await check("demoted on another phone: a refused Make admin from the ⋮ brings the page up to date", async () => {
     try {
       await demoteSamElsewhere();
-      await tap(rowButton("Mike Keys", "Make admin"), "Mike's Make admin");
-      await tap(rowButton("Mike Keys", "Yes, make admin"), "Mike's Yes, make admin");
+      await tap(dots("Mike Keys"), "Mike's ⋮");
+      await pick("Make admin");
+      await pick("Yes, make admin");
       await caughtUp("Make admin");
     } finally {
       await tidy();
@@ -834,7 +826,7 @@ try {
     }
   });
 
-  await check("screens: 360-1280 px, light and dark, touch and mouse: 44 px rows and links, 48 px choices, menu on screen", async () => {
+  await check("screens: 360-1280 px, light and dark, touch and mouse: 44 px rows and ⋮, 48 px choices, menu on screen", async () => {
     try {
       for (const width of [360, 390, 768, 1024, 1280])
         for (const look of ["day", "stage"] as const)
@@ -844,10 +836,8 @@ try {
             await theme(look);
             const row = await at(rowOf("Mike Keys"), `Mike's row at ${where}`);
             assert.ok(row.h >= 44, `Mike's row is at least 44 px tall at ${where} (${js(row)})`);
-            for (const label of ["Message", "Make admin", "Remove"]) {
-              const link = await at(rowButton("Mike Keys", label), `${label} at ${where}`, false);
-              assert.ok(link.h >= 44 && link.w >= 44, `${label} is a 44 px hit box at ${where} (${js(link)})`);
-            }
+            const more = await at(dots("Mike Keys"), `the ⋮ at ${where}`, false);
+            assert.ok(more.h >= 44 && more.w >= 44, `the ⋮ is a 44 px hit box at ${where} (${js(more)})`);
             await openMenu("Mike Keys", how);
             await settle(150);
             const seen = await site.evaluate<{

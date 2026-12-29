@@ -1,7 +1,7 @@
 /**
  * The band page's ways around, one home for every check: its sections (`data-section` / `data-sections` on `.band-page`,
  * src/band-page.tsx, navigated by `#/band/<id>` or `#/band/<id>?s=<section>`), and the header's Invite and Show as QR
- * with Show as QR's Reset link. A Bands UI change that moves these edits this file, not each check.
+ * with Show as QR's Reset link, and a Members row's ⋮ menu. A Bands UI change that moves these edits this file, not each check.
  *
  * Same rules as scripts/nav-shell.ts (`tapFound`): the smallest driver (`evaluate`), a missing, unseen or disabled
  * control throws, and waiting for what opens stays in the check through the expressions below. A check that taps with a
@@ -96,6 +96,26 @@ export async function closeBandInvite(page: Driver): Promise<void> {
   }
   throw new Error("timed out waiting for invite sheet to close");
 }
+
+/** A JS expression for the open ⋮ menu inside `row`, a JS expression for one `.bands-members li`. */
+export const memberMenu = (row: string) => `${row}?.querySelector(".hold-menu")`;
+
+/** A JS expression for the question the ⋮ menu inside `row` is asking, or "". */
+export const memberAsk = (row: string) => `(${memberMenu(row)}?.querySelector(".hold-menu-ask")?.textContent ?? "").trim()`;
+
+/** Opens `row`'s ⋮ menu ("Actions for <name>"). */
+export const openMemberMenu = (page: Driver, row: string) =>
+  tapFound(page, `${row}?.querySelector('button.band-member-more[aria-label^="Actions for "]')`, "⋮ on the Members row");
+
+/** Opens `row`'s ⋮ menu and picks `choice`. Make admin, Remove admin and Remove from band then ask inside the menu. */
+export async function pickMemberAction(page: Driver, row: string, choice: string): Promise<void> {
+  await openMemberMenu(page, row);
+  await tapFound(page, `[...(${memberMenu(row)}?.querySelectorAll("[role=menuitem]") ?? [])].find((b) => b.textContent.trim() === ${js(choice)})`, `${choice} in the ⋮ menu`);
+}
+
+/** Answers the question in `row`'s ⋮ menu: `answer` is its yes ("Yes, make admin", "Remove from band") or "Cancel". */
+export const answerMemberAsk = (page: Driver, row: string, answer: string) =>
+  tapFound(page, `[...(${memberMenu(row)}?.querySelectorAll(".hold-menu-action") ?? [])].find((b) => b.textContent.trim() === ${js(answer)})`, `${answer} under the ⋮ menu's question`);
 
 /** A JS expression for the invite sheet's Reset link button, enabled or not, or undefined. */
 export const RESET_LINK_BUTTON = `[...document.querySelectorAll(".band-invite-sheet button")].find((b) => b.textContent.trim() === "Reset link")`;

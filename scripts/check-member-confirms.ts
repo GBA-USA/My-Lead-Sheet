@@ -8,8 +8,8 @@ import { openSite } from "./chrome.ts";
 import { inviteShown, openBandInvite, resetBandLink } from "./nav-band.ts";
 
 /**
- * check:member-confirms — on a band's Members (src/band-page.tsx), Make admin asks first, from the row's link and from
- * the row's hold menu: "Make <name> an admin? …", then Yes, make admin, or Keep (row) / Cancel (menu), which change
+ * check:member-confirms — on a band's Members (src/band-page.tsx), Make admin asks first, from the row's ⋮ and from
+ * the row's hold menu: "Make <name> an admin? …", then Yes, make admin, or Cancel, which change
  * nothing. A member's own make-admin request is still refused (403 not-admin). Remove from band says, in the row beside
  * Yes, remove and in the menu, that the old invite link won't let the player back in: the Worker keeps a removed player
  * out of any code made before the removal (worker/room-members.ts join), and Invite hands back the same live code
@@ -31,7 +31,6 @@ const WORDS = {
   removeAsk: (name: string) =>
     `Remove ${name} from the band? Their old invite link won't let them back in. To bring them back, reset the link under Invite and send the new one.`,
   yesMakeAdmin: "Yes, make admin",
-  keep: "Keep",
   nowAdmin: (name: string) => `${name} is now an admin.`,
 };
 
@@ -83,9 +82,7 @@ try {
   const rowOf = (name: string) =>
     `[...document.querySelectorAll(".band-page .bands-members li")].find((li) => li.firstElementChild?.firstChild?.textContent.trim() === ${js(name)})`;
   const nameOf = (name: string) => `${rowOf(name)}?.firstElementChild`;
-  const rowButton = (name: string, label: string) =>
-    `[...(${rowOf(name)}?.querySelectorAll("button:not(.hold-menu button)") ?? [])].find((b) => b.textContent.trim() === ${js(label)})`;
-  const rowAsk = (name: string) => `${rowOf(name)}?.querySelector(".member-ask")`;
+  const dots = (name: string) => `${rowOf(name)}?.querySelector(".band-member-more")`;
   const menuButton = (label: string) => `[...document.querySelectorAll(".hold-menu button")].find((b) => b.textContent.trim() === ${js(label)})`;
   const yesButton = `[...document.querySelectorAll(".hold-menu .hold-menu-action")][0]`;
 
@@ -111,8 +108,6 @@ try {
     assert.ok(found, `${what} on screen`);
     return found;
   };
-  const rowTexts = (name: string) =>
-    site.evaluate<string[]>(`[...(${rowOf(name)}?.querySelectorAll("button:not(.hold-menu button)") ?? [])].map((b) => b.textContent.trim())`);
   const askText = () => site.evaluate<string>(`document.querySelector(".hold-menu-ask")?.textContent ?? ""`);
   const menuCount = () => site.evaluate<number>(`document.querySelectorAll(".hold-menu").length`);
   const sent = () => site.evaluate<number>(`window.__makeAdmin`);
@@ -193,18 +188,12 @@ try {
   await check("row and hold menu ask", async () => {
     try {
       const before = await sent();
-      await tap(rowButton("Mike Keys", "Make admin"), "Mike's Make admin");
-      await until(`!!(${rowAsk("Mike Keys")})`, "the ask in Mike's row", 3000);
-      assert.equal(
-        await site.evaluate<string>(`${rowAsk("Mike Keys")}.textContent.trim()`),
-        WORDS.makeAdminAsk("Mike Keys"),
-        "the row asks first, in plain words",
-      );
-      const buttons = await rowTexts("Mike Keys");
-      assert.ok(buttons.includes(WORDS.yesMakeAdmin) && buttons.includes(WORDS.keep), `the row offers Yes, make admin and Keep (${js(buttons)})`);
-      assert.ok(!buttons.includes("Make admin"), "Make admin itself has turned into the question");
+      await tap(dots("Mike Keys"), "Mike's ⋮");
+      await pick("Make admin");
+      assert.equal(await askText(), WORDS.makeAdminAsk("Mike Keys"), "the row's ⋮ menu asks first, in plain words");
+      assert.equal(await site.evaluate<string>(`${yesButton}?.textContent.trim() ?? ""`), WORDS.yesMakeAdmin, "its yes reads Yes, make admin");
       await settle(500);
-      assert.equal(await sent(), before, "the row sent no make-admin request");
+      assert.equal(await sent(), before, "the ⋮ menu sent no make-admin request");
       assert.equal(await roleIn(mike, mike.userId), "member", "Mike is still a member");
 
       await openMembers();
@@ -224,16 +213,11 @@ try {
   await check("keep", async () => {
     try {
       const before = await sent();
-      await tap(rowButton("Mike Keys", "Make admin"), "Mike's Make admin");
-      await tap(rowButton("Mike Keys", WORDS.keep), "Keep");
-      assert.equal(await site.evaluate<boolean>(`!!(${rowAsk("Mike Keys")})`), false, "Keep takes the question away");
-      assert.ok((await rowTexts("Mike Keys")).includes("Make admin"), "and Make admin is back");
-      assert.equal(
-        await site.evaluate<boolean>(`document.activeElement === ${rowButton("Mike Keys", "Make admin")}`),
-        true,
-        "focus is back on Make admin",
-      );
-
+      await tap(dots("Mike Keys"), "Mike's ⋮");
+      await pick("Make admin");
+      await pick("Cancel");
+      assert.equal(await menuCount(), 0, "Cancel takes the question away");
+      assert.equal(await site.evaluate<boolean>(`document.activeElement === ${dots("Mike Keys")}`), true, "focus is back on the ⋮");
       await openMenu("Dana Drums");
       await pick("Make admin");
       await pick("Cancel");
@@ -265,12 +249,13 @@ try {
   await check("yes, make admin on both phones", async () => {
     try {
       const before = await sent();
-      await tap(rowButton("Mike Keys", "Make admin"), "Mike's Make admin");
-      await tap(rowButton("Mike Keys", WORDS.yesMakeAdmin), "Yes, make admin");
+      await tap(dots("Mike Keys"), "Mike's ⋮");
+      await pick("Make admin");
+      await tap(yesButton, WORDS.yesMakeAdmin);
       await noticeHas(WORDS.nowAdmin("Mike Keys"), "Mike's notice");
       await until(`(${nameOf("Mike Keys")})?.textContent.trim() === "Mike KeysAdmin"`, "Admin on Mike's row on Sam's phone");
       assert.equal(await roleIn(mike, mike.userId), "admin", "Mike's own phone has him as admin");
-      assert.equal(await site.evaluate<boolean>(`!!(${rowAsk("Mike Keys")})`), false, "the question is gone");
+      assert.equal(await menuCount(), 0, "the question is gone");
 
       await openMenu("Dana Drums");
       await pick("Make admin");
@@ -287,15 +272,9 @@ try {
 
   await check("remove sentence", async () => {
     try {
-      await tap(rowButton("Lee Sax", "Remove"), "Lee's Remove");
-      await until(`!!(${rowAsk("Lee Sax")})`, "the ask in Lee's row", 3000);
-      assert.equal(
-        await site.evaluate<string>(`${rowAsk("Lee Sax")}.textContent.trim()`),
-        WORDS.removeAsk("Lee Sax"),
-        "the row says it beside Yes, remove",
-      );
-      assert.ok((await rowTexts("Lee Sax")).includes("Yes, remove"), "Yes, remove is in the same row");
-
+      await tap(dots("Lee Sax"), "Lee's ⋮");
+      await pick("Remove from band");
+      assert.equal(await askText(), WORDS.removeAsk("Lee Sax"), "the row's ⋮ menu says it beside Remove from band");
       await openMembers();
       await openMenu("Lee Sax");
       await pick("Remove from band");
@@ -337,24 +316,19 @@ try {
           await size(width, width >= 1024 ? 800 : 844);
           await theme(look);
           await openMembers();
-          await tap(rowButton("Mike Keys", "Make admin"), `Make admin at ${where}`);
-          await until(`!!(${rowAsk("Mike Keys")})`, `the row ask at ${where}`, 3000);
-          const ask = await box(rowAsk("Mike Keys"));
           const vw = await site.evaluate<number>("innerWidth");
-          assert.ok(ask && ask.left >= 0 && ask.right <= vw && ask.h > 0, `the row ask is on screen at ${where} (${js(ask)})`);
-          assert.equal(await site.evaluate<boolean>(`document.documentElement.scrollWidth <= innerWidth`), true, `no sideways scroll at ${where}`);
-          for (const label of [WORDS.yesMakeAdmin, WORDS.keep]) {
-            const b = await box(rowButton("Mike Keys", label), false);
-            assert.ok(b && b.h >= 44 && b.w >= 44 && b.left >= 0 && b.right <= vw, `${label} is a 44 px target on screen at ${where} (${js(b)})`);
+          const more = await box(dots("Mike Keys"));
+          assert.ok(more && more.h >= 44 && more.w >= 44 && more.left >= 0 && more.right <= vw, `the ⋮ is a 44 px target on screen at ${where} (${js(more)})`);
+          for (const choice of ["Make admin", "Remove from band"]) {
+            await tap(dots("Mike Keys"), `the ⋮ at ${where}`);
+            await pick(choice);
+            const ask = await box(`document.querySelector(".hold-menu-ask")`, false);
+            assert.ok(ask && ask.left >= 0 && ask.right <= vw, `the ⋮ menu's ask is on screen at ${where} (${js(ask)})`);
+            assert.equal(await site.evaluate<boolean>(`document.documentElement.scrollWidth <= innerWidth`), true, `no sideways scroll at ${where}`);
+            colours[look] = await site.evaluate<string>(`getComputedStyle(document.querySelector(".hold-menu-ask")).color`);
+            await shot(`dots-${choice.split(" ")[0].toLowerCase()}-${width}-${look}`);
+            await pick("Cancel");
           }
-          colours[look] = await site.evaluate<string>(`getComputedStyle(${rowAsk("Mike Keys")}).color`);
-          await shot(`row-make-admin-${width}-${look}`);
-          await tap(rowButton("Mike Keys", WORDS.keep), `Keep at ${where}`);
-          await tap(rowButton("Mike Keys", "Remove"), `Remove at ${where}`);
-          await until(`!!(${rowAsk("Mike Keys")})`, `the remove ask at ${where}`, 3000);
-          const removeAsk = await box(rowAsk("Mike Keys"));
-          assert.ok(removeAsk && removeAsk.left >= 0 && removeAsk.right <= vw, `the row's remove ask is on screen at ${where} (${js(removeAsk)})`);
-          await shot(`row-remove-${width}-${look}`);
           await openMembers();
           await openMenu("Mike Keys");
           await pick("Make admin");

@@ -4,7 +4,7 @@ import { readPayload } from "../src/code-link.ts";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { BAND_SECTION_NAMES, bandSectionNames, closeBandInvite, inviteShown, openBandInvite, openBandSection, resetBandLink } from "./nav-band.ts";
+import { answerMemberAsk, BAND_SECTION_NAMES, bandSectionNames, closeBandInvite, inviteShown, memberMenu, openBandInvite, openBandSection, openMemberMenu, pickMemberAction, resetBandLink } from "./nav-band.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save the Bands screens at phone size. */
@@ -271,17 +271,30 @@ async function appChecks() {
     const danaInBand = await openSocket(dana, trio, origin);
     sockets.push(danaInBand.ws);
     assert.ok(danaInBand.opened, "Dana's phone is in the band room");
-    await app.click("Remove", "document.querySelectorAll('.bands-members li')[1]");
-    await app.click("Yes, remove", "document.querySelectorAll('.bands-members li')[1]");
+    const secondRow = "document.querySelectorAll('.bands-members li')[1]";
+    await pickMemberAction(site, secondRow, "Remove from band");
+    await answerMemberAsk(site, secondRow, "Remove from band");
     await noticed("Removed Dana Drums\\.");
     assert.deepEqual(await members(), ["Sam RiveraAdmin", "Mike Keys"], "Remove takes Dana off, after a second tap");
     assert.equal(await serverClose(danaInBand, "Dana's socket"), NOT_A_MEMBER_CLOSE, "Dana's socket closes");
     assert.equal((await dana.call("/api/bands/open", { bandId: trio })).body.error, "not-a-member", "and her calls are refused");
-    await app.click("Make admin", "document.querySelectorAll('.bands-members li')[1]");
-    await app.click("Yes, make admin", "document.querySelectorAll('.bands-members li')[1]");
+    await pickMemberAction(site, secondRow, "Make admin");
+    await answerMemberAsk(site, secondRow, "Yes, make admin");
     await noticed("Mike Keys is now an admin\\.");
     assert.deepEqual(await namesIn(mike, trio), ["Mike Keys (admin)", "Sam Rivera (admin)"], "Make admin makes Mike an admin");
-    assert.deepEqual(await app.texts(".bands-members li .friends-actions"), ["Remove"], "an admin can still remove another admin, and never sees Remove on their own row");
+    assert.deepEqual(
+      await site.evaluate<string[]>(`[...document.querySelectorAll(".bands-members li button")].map((b) => b.getAttribute("aria-label") ?? b.textContent.trim())`),
+      ["Actions for Mike Keys"],
+      "Mike's ⋮ is the only control on the rows, so Sam never sees Remove on their own row",
+    );
+    const mikeRow = `[...document.querySelectorAll(".bands-members li")].find((li) => li.textContent.startsWith("Mike Keys"))`;
+    await openMemberMenu(site, mikeRow);
+    assert.deepEqual(
+      await site.evaluate<string[]>(`[...(${memberMenu(mikeRow)}?.querySelectorAll("[role=menuitem]") ?? [])].map((b) => b.textContent.trim())`),
+      ["Message", "Remove admin", "Remove from band"],
+      "an admin can still remove another admin",
+    );
+    await openMemberMenu(site, mikeRow);
     await app.shot(shots && `${shots}/bands-members.png`);
     pass("Remove and Make admin work from Members");
 

@@ -111,8 +111,8 @@ export type BandScroll = Omit<BandFollow, "step"> & {
 
 const bandScroll = shared<BandScroll | null>(null);
 
-/** What this phone's scroll plays, before any live speed. */
-let own: () => Motion;
+/** What this phone's scroll plays, before any live speed. With no sheet to scroll it stands still, at the song's own pace. */
+let own = (): Motion => ({ kind: "pace", pxPerSec: 0 });
 /** How fast it plays, as the band's scroll counts it: plan seconds for each second. */
 export const ownPace = () => (own() as { rate?: number }).rate ?? 1;
 /** The speed shown on the leader's phone, as the band's scroll counts it. */

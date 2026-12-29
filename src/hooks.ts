@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type DependencyList, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SetStateAction, type TouchEvent as ReactTouchEvent } from "react";
 import { dragTo, initialLook, release, showBandLine, startDrag, tagText, tick, touchAction } from "./look-ahead";
 import { parseHash } from "./route";
-import { READING_LINE, atSpeed, chordCount, runScroll, type BandFollow, type LaidSection, type Motion, type Section, type TimeSource } from "./scroll-timing";
+import { READING_LINE, atSpeed, chordCount, runScroll, type BandFollow, type BandStep, type LaidSection, type Motion, type Section, type TimeSource } from "./scroll-timing";
 import { onStorageChange, storageGeneration } from "./storage";
 import type { SongRef } from "./types";
 
@@ -31,7 +31,7 @@ export function useScrolling(songRef: SongRef | null) {
   }
 
   useEffect(() => {
-    setSpeed(1);
+    speed.set(1);
     if (songRef == null) return;
     document.getElementById("sheet-scroll")?.scrollTo(0, 0);
   }, [songRef]);
@@ -39,23 +39,41 @@ export function useScrolling(songRef: SongRef | null) {
   return { scrolling, setScrolling, stopScroll: () => setScrolling(false) };
 }
 
-let speed = 1;
-const speedListeners = new Set<() => void>();
-const onSpeed = (listener: () => void) => {
-  speedListeners.add(listener);
-  return () => void speedListeners.delete(listener);
-};
-const speedNow = () => speed;
-function setSpeed(next: number) {
-  if (next === speed) return;
-  speed = next;
-  speedListeners.forEach((listener) => listener());
+/** One value the whole page shares. `use` reads it in a component, which redraws as it changes. */
+export function shared<T>(value: T) {
+  const listeners = new Set<() => void>();
+  const on = (listener: () => void) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  };
+  const get = () => value;
+  return {
+    get,
+    set(next: T) {
+      if (next === value) return;
+      value = next;
+      listeners.forEach((listener) => listener());
+    },
+    use: () => useSyncExternalStore(on, get, get),
+  };
 }
 
-/** The live − / + speed: 1 is the song's own pace. It lasts this session only, and a new song starts back at 1. */
+const speed = shared(1);
+
+/**
+ * The live − / + speed: 1 is the song's own pace. It lasts this session only, and a new song starts back at 1. On the
+ * phone that leads a gig a change goes to the band, and shows here as the band's scroll takes it.
+ */
 export function useScrollSpeed(): [number, (next: number) => void] {
-  return [useSyncExternalStore(onSpeed, speedNow, speedNow), setSpeed];
+  return [speed.use(), changeSpeed];
 }
+const changeSpeed = (next: number) => {
+  const band = bandScroll.get();
+  if (band?.leading) band.pace(next);
+  else speed.set(next);
+};
+/** Shows `next` as this phone's speed and tells no one. */
+export const showSpeed = speed.set;
 
 const playheads = new Set<(at: number) => void>();
 
@@ -68,43 +86,60 @@ export function onPlayhead(listener: (at: number) => void): () => void {
 /** What this phone shows while it looks ahead in a gig: the tag, and the band's place in px down the chart. Null while locked. */
 export type LookAhead = { tag: string; bandAt: number } | null;
 
-let look: LookAhead = null;
-const lookListeners = new Set<() => void>();
-const onLook = (listener: () => void) => {
-  lookListeners.add(listener);
-  return () => void lookListeners.delete(listener);
-};
-const lookNow = () => look;
+const look = shared<LookAhead>(null);
 function setLook(next: LookAhead) {
-  if (next?.tag === look?.tag && next?.bandAt === look?.bandAt) return;
-  look = next;
-  lookListeners.forEach((listener) => listener());
+  const now = look.get();
+  if (next?.tag !== now?.tag || next?.bandAt !== now?.bandAt) look.set(next);
 }
 
-export function useLookAhead(): LookAhead {
-  return useSyncExternalStore(onLook, lookNow, lookNow);
-}
+export const useLookAhead = look.use;
 
-/** The band's scroll for the gig this phone follows: whether this phone leads it, its steps, and the leader's way to move it. */
-export type BandScroll = BandFollow & { leading: boolean; moved(fromSec: number): void };
-
-let bandScroll: BandScroll | null = null;
-const bandListeners = new Set<() => void>();
-const onBandScroll = (listener: () => void) => {
-  bandListeners.add(listener);
-  return () => void bandListeners.delete(listener);
+/**
+ * The band's scroll for the gig this phone follows: whether this phone leads it, its step now and the speed of it, the
+ * leader's ways to move, pace and end it, the rate of the speed 1, and the song's own motion, the same on every phone.
+ */
+export type BandScroll = Omit<BandFollow, "step"> & {
+  leading: boolean;
+  step(): (BandStep & { rate: number }) | null;
+  moved(fromSec: number): void;
+  pace(speed: number): void;
+  end(): void;
+  base(): number;
+  /** Null with no song. */
+  motion(): Motion | null;
 };
-const bandScrollNow = () => bandScroll;
+
+const bandScroll = shared<BandScroll | null>(null);
+
+/** What this phone's scroll plays, before any live speed. With no sheet to scroll it stands still, at the song's own pace. */
+let own = (): Motion => ({ kind: "pace", pxPerSec: 0 });
+/** How fast it plays, as the band's scroll counts it: plan seconds for each second. */
+export const ownPace = () => (own() as { rate?: number }).rate ?? 1;
+/** The speed shown on the leader's phone, as the band's scroll counts it. */
+export const shownRate = () => speed.get() * (bandScroll.get()?.base() ?? 1);
+/** At the band's speed while the band's scroll runs, whatever this phone's own settings make it, and else at this phone's. */
+const played = {
+  get current() {
+    const step = bandScroll.get()?.step();
+    return atSpeed(own(), step ? step.rate / ownPace() : speed.get());
+  },
+};
+
+/** Where the sheet stands, in plan seconds, as a scroll started now would read it. */
+export function placeOnScreen(): number {
+  const el = document.getElementById("sheet-scroll");
+  const clock = { current: 0 };
+  if (el) scrollChart(el, chordSection, played, clock, () => {})();
+  return clock.current;
+}
+const chordSection = () => document.getElementById("chord-section");
 
 /** Hands the scroll this phone's band, or null outside a gig, for as long as the caller stays mounted. */
 export function useBandScroll(next: BandScroll | null) {
   useEffect(() => {
-    bandScroll = next;
-    bandListeners.forEach((listener) => listener());
+    bandScroll.set(next);
     return () => {
-      if (bandScroll !== next) return;
-      bandScroll = null;
-      bandListeners.forEach((listener) => listener());
+      if (bandScroll.get() === next) bandScroll.set(null);
     };
   }, [next]);
 }
@@ -115,7 +150,8 @@ export function useBandScroll(next: BandScroll | null) {
  * Where the player drags or scrolls the sheet, it stays and the scroll goes on from there; a Learn take pauses
  * instead. In a gig the leader's place goes to the band, and anyone else's drag looks ahead (`lookAhead`). A new `plan`
  * re-syncs from where the sheet is. The live speed scales the motion from the next frame on. Returns the timed clock,
- * in seconds at the plan's BPM. `time` is band time in a gig; solo leaves it out.
+ * in seconds at the plan's BPM. `time` is band time in a gig; solo leaves it out. The band's scroll plays the song's own
+ * motion where this phone has a version of its own (`plan` says so) or no timing, so a second is one place on every phone.
  */
 export function useAutoScroll(
   active: boolean,
@@ -124,21 +160,23 @@ export function useAutoScroll(
   onStop: (reason: "user" | "end") => void,
   time?: TimeSource,
 ) {
-  const [speed] = useScrollSpeed();
-  const motionRef = useRef(motion);
-  motionRef.current = atSpeed(motion, speed);
   const onStopRef = useRef(onStop);
   onStopRef.current = onStop;
   const clock = useRef(0);
-  const band = useSyncExternalStore(onBandScroll, bandScrollNow, bandScrollNow);
+  const band = bandScroll.use();
   const gig = time !== undefined ? band : null;
+  own = () => (gig && (motion.kind === "pace" || plan.startsWith("version ")) && (gig.leading || gig.step()) && gig.motion()) || motion;
 
   useEffect(() => {
     if (!active) return;
     const el = document.getElementById("sheet-scroll");
     if (!el) return;
     const playhead = (at: number) => playheads.forEach((listener) => listener(at));
-    return scrollChart(el, () => document.getElementById("chord-section"), motionRef, clock, (reason) => onStopRef.current(reason), time, playhead, gig ?? undefined);
+    const onStop = (reason: "user" | "end") => {
+      if (reason === "end" && gig?.leading) gig.end();
+      onStopRef.current(reason);
+    };
+    return scrollChart(el, chordSection, played, clock, onStop, time, playhead, gig ?? undefined);
   }, [active, plan, time, gig]);
 
   return clock;

@@ -78,10 +78,10 @@ export function BandSettings({ band, busy, onScrollWithLeader }: { band: BandVie
   return (
     <>
       <div className="account-row">
-        <label htmlFor={id}>Scroll with the leader</label>
+        <label htmlFor={id}>A count-in also starts the scroll</label>
         <input id={id} type="checkbox" role="switch" checked={band.scrollWithLeader} disabled={busy} onChange={(event) => onScrollWithLeader(event.target.checked)} />
       </div>
-      <p className="account-note">When on, everyone's chart scrolls with the leader's song, using the band's timing. Nobody's private versions are shared.</p>
+      <p className="account-note">The leader's Scroll button works either way. Nobody's private versions are shared.</p>
       <div className="account-row">
         <button type="button" className="account-secondary" disabled={busy || moving} onClick={download}>
           Download band file

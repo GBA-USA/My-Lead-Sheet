@@ -128,7 +128,7 @@ async function appChecks() {
     await openBandSection(site, null, "Members");
     await app.click("Band settings");
     await view("settings");
-    assert.match(await app.text(".bands-sheet, .band-page"), /Scroll with the leader/, "Band settings shows Scroll with the leader");
+    assert.match(await app.text(".bands-sheet, .band-page"), /A count-in also starts the scroll/, "Band settings shows A count-in also starts the scroll");
     assert.match(await app.text(".bands-sheet, .band-page"), /Nobody's private versions are shared\./, "and says nobody's private versions are shared");
     await switchIs(false);
     await toggle();

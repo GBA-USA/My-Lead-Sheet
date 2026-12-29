@@ -360,6 +360,8 @@ async function run(site: Site, script: string, css: string) {
   const now = () => page<number>("window.__now()");
   const latestGrid = (state: any) => state.click[state.click.length - 1].value as { startAt: number } | null;
   const scrollTop = () => page<number>(`document.getElementById("sheet-scroll").scrollTop`);
+  /** The band's last speed is in force: with the click running it lands on a bar line, up to a bar after the tap. */
+  const speedLanded = () => until("the band's new speed to land", () => page<boolean>(`(() => { const s = window.__session(); return s.view().state.scroll.at(-1).at <= s.bandNow(); })()`), Boolean);
   const sheetFont = () => page<string>(`getComputedStyle(document.querySelector(".sheet")).fontSize`);
   const titleFont = () => page<number>(`parseFloat(getComputedStyle(document.querySelector(".sheet-title")).fontSize)`);
   const rowFont = () => page<number>(`parseFloat(getComputedStyle(document.querySelector("#chord-section .lyrics")).fontSize)`);
@@ -517,10 +519,12 @@ async function run(site: Site, script: string, css: string) {
     }
     for (let i = 0; i < 4; i += 1) await tap(FASTER);
     check((await text(PERCENT)) === "120%", `four taps of Scroll faster read 120% (${js(await text(PERCENT))})`);
+    await speedLanded();
     const fast = await rate();
     console.log(`       rate ${first.rate.toFixed(1)} px/s over ${first.frames} frames, at 120% ${fast.rate.toFixed(1)} px/s over ${fast.frames}`);
     check(first.rate > 2 && Math.abs(fast.rate / first.rate - 1.2) <= 0.1, `at 120% the sheet moves 1.2 times as fast within 0.1 (${(fast.rate / first.rate).toFixed(3)})`);
     for (let i = 0; i < 4; i += 1) await tap(SLOWER);
+    await speedLanded();
     const back = await rate();
     check(Math.abs(back.rate / first.rate - 1) <= 0.1 && (await text(PERCENT)) === "", `four taps of Scroll slower bring it back to the first rate within 0.1 (${(back.rate / first.rate).toFixed(3)}, label ${js(await text(PERCENT))})`);
     for (let i = 0; i < 10; i += 1) await tap(FASTER);
@@ -553,7 +557,7 @@ async function run(site: Site, script: string, css: string) {
     check((await text(PERCENT)) === "105%", `one tap from there reads 105% (${js(await text(PERCENT))})`);
   });
 
-  it("C6 nothing leaves this phone", async () => {
+  it("C6 a speed tap goes to the band, a text tap to no one", async () => {
     await asLeader({ scrollAlong: true });
     await countIn();
     if (!(await need(FASTER, "while the band scroll runs, Scroll faster")) || !(await need(C_LARGER, "the corner Larger text"))) return;
@@ -563,16 +567,19 @@ async function run(site: Site, script: string, css: string) {
     const rateBefore = followerRate(await followerState());
     for (let i = 0; i < 4; i += 1) await tap(FASTER);
     for (let i = 0; i < 2; i += 1) await tap(SLOWER);
+    await sleep(500);
+    const paced = { follower: js(await followerState()), sends: await page<number>("window.__gigSends()"), rev: (await leaderState()).rev };
     await tap(C_LARGER);
     await tap(C_SMALLER);
     await tap(C_LARGER);
     await sleep(500);
     const after = { keys: await keys(), follower: js(await followerState()), sends: await page<number>("window.__gigSends()"), rev: (await leaderState()).rev };
     const rateAfter = followerRate(await followerState());
-    console.log(`       room gig messages ${before.sends} → ${after.sends}, gig rev ${before.rev} → ${after.rev}, Sam's scroll rate ${rateBefore} → ${rateAfter}`);
-    check(after.sends === before.sends, `the room received no gig message from the leader (${before.sends} → ${after.sends})`);
-    check(after.follower === before.follower && after.rev === before.rev, "the follower's gig state is the same");
-    check(typeof rateBefore === "number" && typeof rateAfter === "number" && Math.abs(rateAfter - rateBefore) <= 0.1, `the follower's scroll rate is the same within 0.1 (${rateBefore} → ${rateAfter})`);
+    console.log(`       room gig messages ${before.sends} → ${paced.sends} → ${after.sends}, gig rev ${before.rev} → ${paced.rev} → ${after.rev}, Sam's scroll rate ${rateBefore} → ${rateAfter}`);
+    check(paced.rev === before.rev + 6, `each of the six speed taps is one change to the gig (rev ${before.rev} → ${paced.rev})`);
+    check(after.sends === paced.sends, `across the text taps the room received no gig message from the leader (${paced.sends} → ${after.sends})`);
+    check(after.follower === paced.follower && after.rev === paced.rev, "and the follower's gig state is the same");
+    check(typeof rateBefore === "number" && typeof rateAfter === "number" && Math.abs(rateAfter / rateBefore - 1.1) <= 0.001, `the follower's scroll rate is the leader's 110% (${rateBefore} → ${rateAfter})`);
     check(after.keys === before.keys, `no leadSheetsSongDraft or leadSheetsScrollPercent key changed (${before.keys} → ${after.keys})`);
   });
 
@@ -942,7 +949,7 @@ async function run(site: Site, script: string, css: string) {
     }
   });
 
-  it("H6 no message of any kind leaves", async () => {
+  it("H6 the speed taps are all that leaves", async () => {
     await asLeader({ scrollAlong: true });
     await countIn();
     if (!(await need(FASTER, "while the band scroll runs, Scroll faster")) || !(await need(C_LARGER, "the corner Larger text"))) return;
@@ -970,7 +977,7 @@ async function run(site: Site, script: string, css: string) {
     const pings = await page<number>(`window.__hub.all.filter((k) => k === "ping").length`);
     const asked = await page<string[]>(`[...window.__asked, ...performance.getEntriesByType("resource").map((e) => e.name)]`);
     console.log(`       across the taps the leader's room sent ${js(kinds)} besides ${pings} clock pings; the page asked for ${js(asked)}`);
-    check(kinds.length === 0, `the leader's room sent nothing but clock pings across the taps (${js(kinds)})`);
+    check(js(kinds) === js(Array(6).fill("gig-op")), `the leader's room sent one change for each of the six speed taps, and nothing else but clock pings (${js(kinds)})`);
     check(asked.length === 0, `the page asked the network for nothing across the taps (${js(asked)})`);
   });
 
@@ -1010,7 +1017,7 @@ async function run(site: Site, script: string, css: string) {
     }
   });
 
-  it("H8 the live speed ends with the lead", async () => {
+  it("H8 the band keeps the leader's speed when the lead moves", async () => {
     /**
      * Terry leads, counts in, taps Scroll faster `taps` times, and loses the lead: he hands it to Sam, or Mike, the backup,
      * takes it over. Once Terry's phone hears the band clock from the new leader, returns 12 s of his sheet's scrollTop
@@ -1070,7 +1077,7 @@ async function run(site: Site, script: string, css: string) {
       const ratio = slope(sped) / slope(plain);
       console.log(`       after the ${how}, over band ${from.toFixed(1)}-${to.toFixed(1)} s Terry's sheet moves ${slope(plain).toFixed(1)} px/s after leading at 100%, ${slope(sped).toFixed(1)} px/s after leading at 120%`);
       check(to - from >= 6 && slope(plain) > 2, `after the ${how} the two runs share at least 6 band seconds of a moving sheet (${(to - from).toFixed(1)} s, ${slope(plain).toFixed(1)} px/s)`);
-      check(Math.abs(ratio - 1) <= 0.1, `after the ${how}, Terry's sheet moves at the band's own pace whatever speed he led at, within 0.1 (${ratio.toFixed(3)})`);
+      check(Math.abs(ratio - 1.2) <= 0.1, `after the ${how}, Terry's sheet still moves at the 120% he led at, 1.2 times as fast within 0.1 (${ratio.toFixed(3)})`);
     }
   });
 

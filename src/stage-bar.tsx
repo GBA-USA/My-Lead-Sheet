@@ -4,9 +4,9 @@ import { GigCorners, type TextSteps } from "./gig-corners";
 import type { GigPack } from "./gig-pack";
 import type { GigPosition } from "./gig-position";
 import { latest, position, type GigState, type Refusal, type SongKey, type UserId } from "./gig-state";
-import { useStageLive, type StageLive } from "./gig-live";
+import { countInAt, useStageLive, type StageLive } from "./gig-live";
 import { mayTakeOver, type LeaderHeard, type LiveGig, type OpBody } from "./gig-live-model";
-import { useEscape, useScrollSpeed } from "./hooks";
+import { placeOnScreen, shownRate, useEscape } from "./hooks";
 import { displayKeyLabel } from "./music";
 import { bandLiveHref, type Route } from "./route";
 import { setlistSong } from "./setlist-band-songs";
@@ -153,7 +153,6 @@ const MESSAGES: Record<Refusal, string> = {
   "changes-songs": "That order adds or drops a song",
   "not-running": "The click isn't running",
   "song-pending": "The next song is on its way",
-  "scroll-off": "Scroll with the leader is off",
   "too-late": "Too late to undo",
   "not-on-lineup": "They're not on tonight's lineup",
   "offer-expired": "That offer ran out",
@@ -288,10 +287,6 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
     setPanel("menu");
     if (!parts) load();
   };
-  const [, setSpeed] = useScrollSpeed();
-  useEffect(() => {
-    if (!leading) setSpeed(1);
-  }, [leading]);
 
   // One frame loop for the stage: it fires a hold that has lasted, measures the frame rate, turns the chart when the band's
   // section lands, and redraws only when the chip, Undo or a note comes or goes.
@@ -433,10 +428,12 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
   };
   const steps: StageSet = { ...set, count: order.length, index: order.indexOf(latest(state.current)), go };
   // The chip, Undo and a note share one line on top of the bar, only while one of them shows.
+  // The pill itself shows the scroll's changes, so they add no line, which would move the speed steps under the finger.
+  const showsLanding = pending && !state.last!.key.startsWith('{"kind":"scroll');
   const status =
-    pending || words ? (
+    showsLanding || words ? (
       <div className="stage-now" data-stage-now="">
-        {pending ? (
+        {showsLanding ? (
           <span key={state.last!.opId} className="stage-chip" data-stage-chip="" style={{ "--stage-land": `${landing.current!.ms}ms` } as CSSProperties}>
             {landingWords(state)}
           </span>
@@ -459,9 +456,20 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
     if (running) act({ kind: "tempo", bpm: running.bpm + step });
     else say(MESSAGES["not-running"]);
   };
+  // The leader's Scroll pill is the band's: it starts every phone from the place on this screen, and stops every phone.
+  const bandPill = scroll && {
+    on: latest(state.scroll) !== null,
+    toggle: () => {
+      const held = fresh();
+      if (!held) return;
+      if (latest(held.scroll)) return void send({ kind: "scrollStop" });
+      const nextUp = held.current[held.current.length - 1].at > (session.bandNow() ?? 0);
+      send({ kind: "scrollStart", version: null, rate: shownRate(), fromSec: nextUp ? 0 : placeOnScreen() });
+    },
+  };
   const countIn = () => {
     const at = (fresh() && latest(fresh()!.click))?.bpm ?? bpm;
-    if (at) act({ kind: "countIn", bpm: at, beatsPerBar: parseInt(song?.timeSignature ?? "", 10) || 4, bars: 1, version: null, rate: 1 });
+    if (at) act(countInAt(song, at));
   };
   const click = (
     <div className="drawer-row drawer-click">
@@ -577,7 +585,7 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
         {corners ? <GigCorners text={corners} scrolling={!!scroll?.on} /> : null}
       </div>
       {drawer}
-      <StageBar set={steps} canMove={canMove} scroll={scroll} note={open ? null : status} marks={{ "data-stage-bar": "", "data-stage-corners": corners ? "" : undefined }} />
+      <StageBar set={steps} canMove={canMove} scroll={bandPill} note={open ? null : status} marks={{ "data-stage-bar": "", "data-stage-corners": corners ? "" : undefined }} />
     </>
   );
 }

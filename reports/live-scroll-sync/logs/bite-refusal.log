@@ -1,0 +1,11 @@
+FAIL reducer: scrollStart is taken with the band setting off: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL reducer: scrollStop ends a running scroll and leaves the click; with no scroll it is not-running: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL reducer: scrollStop takes back a start still waiting for its bar line: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL reducer: a rate change keeps the place, with the click stopped and running, and quick taps add up: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL reducer: a count-in starts the scroll only with the setting on, and with it off leaves a running one alone: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL reducer: stop ends both the click and the scroll: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL reducer: a follower's start or stop is refused, the admin's and the backup's too: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL start-all: Lee taps Scroll and within 1 s all three sheets move, with the band setting off: all three sheets move: not within 1 s
+     the phones were at Lee: /0 strip=leading at 0 pill=false sent=[] · Mo: /0 strip=synced at 0 pill=false sent=[] · Ana: /0 strip=syncing at 0 pill=false sent=[]
+ok   start-all: no page errors [0.0 s]
+8 check(s) failed

@@ -1,0 +1,10 @@
+ok   reducer: scrollStart is taken with the band setting off [0.0 s]
+ok   reducer: scrollStop ends a running scroll and leaves the click; with no scroll it is not-running [0.0 s]
+ok   reducer: scrollStop takes back a start still waiting for its bar line [0.0 s]
+ok   reducer: a rate change keeps the place, with the click stopped and running, and quick taps add up [0.0 s]
+ok   reducer: a count-in starts the scroll only with the setting on, and with it off leaves a running one alone [0.0 s]
+ok   reducer: stop ends both the click and the scroll [0.0 s]
+ok   reducer: a follower's start or stop is refused, the admin's and the backup's too [0.0 s]
+ok   places: every phone is given the step in force, at the leader's place, and a jump on its way a little early [0.0 s]
+FAIL walks: 500 random walks hold S1 (all phones agree), S2 (a follower moves no one), S3 (a stop stays stopped) and S4 (a late phone is placed): SEED=20261228: S3: mo held stop w48 (epoch 2, mo) and shows s12 again, from sam at epoch 1
+1 check(s) failed

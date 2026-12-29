@@ -1,0 +1,18 @@
+FAIL reducer: scrollStart is taken with the band setting off: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL reducer: scrollStop ends a running scroll and leaves the click; with no scroll it is not-running: MAY[op.kind] is not a function
+FAIL reducer: scrollStop takes back a start still waiting for its bar line: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL reducer: a rate change keeps the place, with the click stopped and running, and quick taps add up: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL reducer: a count-in starts the scroll only with the setting on, and with it off leaves a running one alone: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL reducer: stop ends both the click and the scroll: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL reducer: a follower's start or stop is refused, the admin's and the backup's too: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL places: every phone is given the step in force, at the leader's place, and a jump on its way a little early: scrollStart is taken ({"ok":false,"refused":"scroll-off"})
+FAIL walks: 500 random walks hold S1 (all phones agree), S2 (a follower moves no one), S3 (a stop stays stopped) and S4 (a late phone is placed): SEED=20261228: MAY[op.kind] is not a function
+FAIL start-all: Lee taps Scroll and within 1 s all three sheets move, with the band setting off: all three sheets move: not within 1 s
+     the phones were at Lee: /0 strip=leading at 23 pill=true sent=[] · Mo: /0 strip=synced at 0 pill=false sent=[] · Ana: /0 strip=synced at 0 pill=false sent=[]
+FAIL stop-all: Lee taps again and within 1 s all three stand still, for 5 s: all three sheets move: not within 1 s
+     the phones were at Lee: /0 strip=leading at 26 pill=true sent=[] · Mo: /0 strip=synced at 0 pill=false sent=[] · Ana: /0 strip=synced at 0 pill=false sent=[]
+FAIL speed-all: at Lee's 120% the three places agree within 40 px after 10 s, and through 30 s: all three sheets move: not within 1 s
+     the phones were at Lee: /0 strip=leading at 26 pill=true sent=[] · Mo: /0 strip=synced at 0 pill=false sent=[] · Ana: /0 strip=synced at 0 pill=false sent=[]
+ok   solo-unchanged: solo Live and a plain song scroll on this phone alone, at its own speed, and send nothing [4.9 s]
+ok   start-all: no page errors [0.0 s]
+12 check(s) failed

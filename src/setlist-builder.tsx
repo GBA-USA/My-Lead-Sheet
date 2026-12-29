@@ -81,7 +81,7 @@ const MESSAGES = {
   shareAction: "Share",
   shareCancel: "Cancel",
   shareSharing: "Sharing…",
-  inBand: (band: string) => `In ${band}`,
+  sharedWith: (band: string) => `Shared with ${band}`,
   inBandNote: "Change it in the band. Mine shows the same setlist.",
   notInBandYet: (band: string) => `Not in ${band} yet. Share with a band tries again.`,
   yourBand: "your band",
@@ -807,8 +807,8 @@ export function SetlistBuilder({
         ) : (
           <>
             {readOnly ? (
-              <div className="setlist-builder-name-wrap">
-                {setlist.band?.state === "adding" ? null : <p className="setlist-from">{setlist.band ? MESSAGES.inBand(sharedTo) : `From ${setlist.copy?.from?.name}`}</p>}
+              <div className={`setlist-builder-name-wrap${setlist.band ? " setlist-builder-shares" : ""}`}>
+                {setlist.band?.state === "adding" ? null : <p className="setlist-from">{setlist.band ? MESSAGES.sharedWith(sharedTo) : `From ${setlist.copy?.from?.name}`}</p>}
                 <p className="account-note" role={setlist.band ? "status" : undefined}>
                   {setlist.band ? (setlist.band.state === "adding" ? MESSAGES.notInBandYet(sharedTo) : MESSAGES.inBandNote) : MESSAGES.readOnly}
                 </p>

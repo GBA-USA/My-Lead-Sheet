@@ -313,8 +313,8 @@ try {
       await app.click("Public", `document.querySelector(".setlist-builder")`);
       await app.click("Share", `document.querySelector(".setlist-builder")`);
       await until(
-        `document.querySelector(".setlist-builder .setlist-from")?.textContent.trim() === "In Porch Band"`,
-        `${name} in Porch Band`,
+        `document.querySelector(".setlist-builder-shares")?.textContent.includes("Shared with Porch Band")`,
+        `${name} shared with Porch Band`,
         20000,
       );
       await waitFor(`Terry to see ${name}`, () => terrySees(name));

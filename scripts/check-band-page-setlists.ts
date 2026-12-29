@@ -365,7 +365,7 @@ try {
     await site.evaluate(`[...document.querySelectorAll(".setlist-builder button")].find((b) => b.textContent.trim().startsWith("Sam's Trio")).click()`);
     await app.click("Public", `document.querySelector(".setlist-builder")`);
     await app.click("Share", `document.querySelector(".setlist-builder")`);
-    await app.until(`(document.querySelector(".setlist-builder .setlist-from")?.textContent ?? "").trim() === "In Sam's Trio"`, "Porch Original in Sam's Trio", 20000);
+    await app.until(`(document.querySelector(".setlist-builder-shares")?.textContent ?? "").includes("Shared with Sam's Trio")`, "Porch Original shared with Sam's Trio", 20000);
     await site.evaluate(`document.querySelector(".setlist-builder-close").click()`);
     await app.until(`!document.querySelector(".setlist-builder")`, "builder closed");
 

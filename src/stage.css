@@ -468,10 +468,7 @@
   flex: 1 0 100%;
 }
 
-.session-problem {
-  flex: 1 0 100%;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--danger);
+/* The exit's question (live-session-menu.tsx) takes version-exit.css's look. Its two answers differ in length, so each has the width its words need. */
+[data-live-exit] .version-exit-actions button {
+  flex: 1 1 auto;
 }

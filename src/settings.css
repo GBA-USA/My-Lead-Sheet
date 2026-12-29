@@ -467,14 +467,45 @@ label.settings-line-row {
   display: none;
 }
 
+/* On a gig: ☰, the title, A− A+ on a phone that follows, Leave or End, the door. */
+.app.gig-stage .shell-header.song-header {
+  grid-template-columns: 48px minmax(0, 1fr);
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+}
+
 .app.gig-stage .song-chrome-bar[data-folded] {
-  grid-template-columns: 48px minmax(0, 1fr) 48px auto;
-  grid-template-areas: "back title more door";
+  grid-template-columns: 48px minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "back title metro more door";
 }
 
 .app.gig-stage .song-chrome-bar[data-folded] .shell-header .icon-btn.settings-door {
   display: inline-flex;
   grid-area: door;
+}
+
+/* The narrowest phones have the key and BPM under the count here, so the buttons around them stand closer. */
+@media (max-width: 389px) {
+  .app.gig-stage .song-chrome-bar[data-folded] {
+    grid-template-columns: 44px minmax(0, 1fr) auto auto auto;
+    column-gap: 4px;
+    padding-inline: 8px;
+  }
+
+  .app.gig-stage .song-chrome-bar[data-folded] .icon-btn,
+  .app.gig-stage .song-chrome-bar[data-folded] .shell-header .icon-btn.settings-door.is-signed-in,
+  .app.gig-stage .song-chrome-bar[data-folded] .metronome-pill {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+  }
+
+  .app.gig-stage .song-chrome-bar[data-folded] .live-exit {
+    min-width: 44px;
+    padding: 0 7px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

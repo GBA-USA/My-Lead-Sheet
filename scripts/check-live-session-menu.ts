@@ -1,6 +1,7 @@
 /**
  * check:live-session-menu. The ••• of a live gig, on five real phones, each its own headless Chrome, through the real
- * Worker: who is connected and synced, letting a late joiner in, handing off, ending, and leaving.
+ * Worker: who is connected and synced, letting a late joiner in, handing off, ending, and leaving. Leave and End are one
+ * button on the top bar with one question (live-exit.tsx); check:live-stage-controls covers it on its own.
  *
  * Lee, a plain member, starts each session and leads it. Mo is a plain player, Ada the band's admin, Kit joins late, and
  * Gus holds a guest pass and no account. Pat is on the lineup and never comes; Sy is a socket in the gig that never
@@ -30,6 +31,9 @@ const now = new Date();
 const TODAY = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 const ENDED_WITHIN_MS = 5_000;
 const HOLD_MS = 700;
+/** Leave or End on the top bar, and the question it asks. */
+const EXIT = `document.querySelector('[data-stage="exit"]')`;
+const QUESTION = `document.querySelector("[data-live-exit]")`;
 const WIDTHS = [360, 390, 768, 1024, 1280];
 /** The strips of a phone in the session. Only taking the lead needs the band's clock, so only that waits for `synced`. */
 const IN = ["leading", "syncing", "waiting", "synced"];
@@ -165,6 +169,12 @@ async function phoneOn(site: Site, name: string) {
     controls: () => evaluate<string[]>(`[...${MENU}.querySelectorAll("[data-stage]")].map((b) => b.dataset.stage + (b.disabled ? " off" : ""))`),
     roster: () => evaluate<Record<string, string>>(`Object.fromEntries([...document.querySelectorAll("[data-stage-menu] [data-player]")].map((li) => [li.querySelector(".session-name").textContent, li.querySelector(".session-word").textContent]))`),
     asks: () => evaluate<string[]>(ASKS),
+    /** The word on the exit, and out by it: the button, then the question's own. */
+    exit: () => evaluate<string>(`${EXIT}?.textContent ?? ""`),
+    async out(word: "Leave" | "End") {
+      await tap(`(${EXIT}?.textContent === ${js(word)} ? ${EXIT} : null)`, `the button with the word ${word}`);
+      await tap(`${QUESTION}?.querySelector('[data-exit="go"]:not([disabled])')`, `${word} in the question`);
+    },
     letIn: (who: Player) => tap(`[...document.querySelectorAll('[data-stage-menu] [data-ask="${who.userId}"] button')].find((b) => b.textContent.trim() === "Let in" && !b.disabled)`, `Let in for ${who.first}`),
   };
   return phone;
@@ -237,7 +247,7 @@ try {
     await waitFor(`${who.first}'s socket in the gig`, 8_000, () => joined);
   };
 
-  await check("roster-shows: every joined player sees who is connected, not connected and not synced; a guest's menu has Leave only", async () => {
+  await check("roster-shows: every joined player sees who is connected, not connected and not synced; a guest has Leave on the top bar and no •••", async () => {
     const gig = await live([mo, ada, pat, sy], [moPhone, adaPhone]);
     await Promise.all([gusIn(gig), socketIn(sy, gig)]);
     await lee.post("/api/bands/gig/open", gig);
@@ -249,11 +259,10 @@ try {
     }
     assert.match(await moPhone.evaluate<string>(`document.querySelector('[data-player="${lee.userId}"]').textContent`), /Leader/, "the leader is marked");
     assert.match(await moPhone.evaluate<string>(`document.querySelector('[data-player="${mo.userId}"]').textContent`), /You/, "and this phone's player");
-    assert.deepEqual(await moPhone.controls(), ["leave", "cancel"], "a plain player may leave, and nothing else");
-    await gusPhone.menu();
-    assert.deepEqual(await gusPhone.controls(), ["leave", "cancel"], "a guest's menu has Leave only");
-    assert.equal(await gusPhone.evaluate<string>(`${MENU}.textContent`), "LeaveClose", "and no roster, no names and no asks");
-    await gusPhone.tap(control("leave"), "Leave");
+    assert.deepEqual(await moPhone.controls(), ["cancel"], "a plain player's menu changes nothing in the gig");
+    assert.equal(await gusPhone.exit(), "Leave", "a guest has Leave on the top bar");
+    assert.ok(!(await gusPhone.has(control("more"))), "and no •••, which would show no roster, no names and no asks");
+    await gusPhone.out("Leave");
     await gusPhone.until(gusPhone.button("Join gig"), "the gig offered to Gus again");
     assert.equal((await status(gig)).status, "live", "the gig goes on without Gus");
   });
@@ -282,16 +291,16 @@ try {
     await kitPhone.into(gig, ["synced"]);
     await joy.post("/api/bands/gig/ask", gig);
     await leePhone.until(`${ASKS}.includes(${js(joy.userId)})`, "Joy's ask on Lee's phone");
-    assert.ok((await leePhone.controls()).includes("end"), "Lee, leading, has End");
+    assert.equal(await leePhone.exit(), "End", "Lee, leading, has End");
     await leePhone.tap(control("hand-off"), "Hand off");
     await leePhone.hold(`document.querySelector('[data-stage-to="${kit.userId}"]')`, "Kit in the hand-off list");
     await kitPhone.tap(kitPhone.button("Take it"), "Take it on Kit's strip");
     await waitFor("Kit to lead", 5_000, async () => (await kitPhone.strip()) === "leading");
     await leePhone.until(`!document.querySelector("[data-stage-handle]")`, "the lead gone from Lee's phone");
     await Promise.all([kitPhone.menu(), leePhone.menu()]);
-    assert.deepEqual((await kitPhone.controls()).filter((each) => ["end", "leave off"].includes(each)), ["end", "leave off"], "Kit has End, and must hand off before leaving");
+    assert.equal(await kitPhone.exit(), "End", "Kit has End, and must hand off before leaving");
     await kitPhone.until(`${ASKS}.includes(${js(joy.userId)})`, "Joy's ask on Kit's phone", 5_000);
-    assert.deepEqual(await leePhone.controls(), ["leave", "cancel"], "Lee may leave now, and has no End");
+    assert.deepEqual([await leePhone.exit(), await leePhone.controls()], ["Leave", ["cancel"]], "Lee may leave now, and has no End");
     assert.deepEqual(await leePhone.asks(), [], "and sees no ask");
     assert.ok(!(await leePhone.has(`document.querySelector("[data-ask]")`)), "on the strip either");
     await kitPhone.letIn(joy);
@@ -303,9 +312,8 @@ try {
     await leePhone.menu();
     await waitFor("Mo Connected on Lee's phone", 8_000, async () => (await leePhone.roster()).Mo === "Connected");
     const leave = async () => {
-      await moPhone.menu();
-      await moPhone.tap(control("leave"), "Leave");
-      await moPhone.until(`location.hash === ${js(`#/gig/${bandId}/${gig.gigId}`)} && ${moPhone.button("Join gig")}`, "the gig's page, with Join gig");
+      await moPhone.out("Leave");
+      await moPhone.until(`location.hash === ${js(`#/band/${bandId}`)} && ${moPhone.button("Join gig")}`, "the band page, with Join gig");
     };
     await leave();
     await waitFor("Mo Not connected on Lee's phone", 8_000, async () => (await leePhone.roster()).Mo === "Not connected");
@@ -329,31 +337,31 @@ try {
     await waitFor("Mo in the session by Join Live", 15_000, async () => IN.includes(await moPhone.strip()));
   });
 
-  await check("leader-must-hand-off: the leader's Leave is off, says why, and a tap on it does nothing", async () => {
+  await check("leader-must-hand-off: the leader has End and no Leave, on the top bar or in •••, and End waits for an answer", async () => {
     const gig = await live([mo], []);
     await leePhone.menu();
-    assert.ok((await leePhone.controls()).includes("leave off"), `Leave is off (${js(await leePhone.controls())})`);
-    assert.equal(await leePhone.evaluate(`document.getElementById(${control("leave")}.getAttribute("aria-describedby"))?.textContent`), "To leave, hand off or end the gig first.", "and says why");
-    await leePhone.evaluate(`${control("leave")}.click()`);
+    assert.ok(!(await leePhone.controls()).some((each) => /leave|end| off/.test(each.replace("hand-off", ""))), `no way out in ••• (${js(await leePhone.controls())})`);
+    assert.equal(await leePhone.exit(), "End", "the top bar has End");
+    await leePhone.tap(EXIT, "End");
+    await leePhone.until(`${QUESTION}?.textContent.includes("End Live for everyone?")`, "the question");
     await pause(500);
     assert.equal(await leePhone.strip(), "leading", "Lee still leads");
     assert.equal((await status(gig)).status, "live", "and the gig is live");
   });
 
-  await check("end-for-all: a tap on End does nothing, and a hold ends the session on every phone within 5 s", async () => {
+  await check("end-for-all: End alone ends nothing, and End for everyone ends the session on every phone within 5 s", async () => {
     const gig = await live([mo, ada], [moPhone, adaPhone]);
     await gusIn(gig);
-    await leePhone.menu();
-    await leePhone.hold(control("end"), "End", 150);
+    await leePhone.tap(EXIT, "End");
     await pause(700);
-    assert.equal((await status(gig)).status, "live", "a tap ends nothing");
+    assert.equal((await status(gig)).status, "live", "End alone ends nothing");
     const from = Date.now();
-    await leePhone.hold(control("end"), "End");
+    await leePhone.tap(`${QUESTION}?.querySelector('[data-exit="go"]')`, "End for everyone");
     await Promise.all([leePhone, moPhone, adaPhone, gusPhone].map((phone) => waitFor(`${phone.name}'s phone to say the gig ended`, ENDED_WITHIN_MS, async () => (await phone.strip()) === "ended")));
     const took = Date.now() - from;
     assert.ok(took < ENDED_WITHIN_MS, `every phone says so within 5 s of the press (${took} ms)`);
     assert.equal((await status(gig)).status, "ended", "and it is over on the server");
-    return `${took} ms from the press, the half-second hold included, on the slowest phone`;
+    return `${took} ms from the press, on the slowest phone`;
   });
 
   await check("offline: with no signal, let in and End say so and offer a retry that works, and a player can still leave", async () => {
@@ -365,20 +373,19 @@ try {
     await leePhone.until(`document.querySelector("[data-session-offline]")?.textContent.startsWith("No signal.")`, "the no-signal line");
     await leePhone.letIn(kit);
     await leePhone.until(`document.querySelector("[data-stage-menu] [data-ask] [role=alert]")?.textContent.includes("Try again")`, "the let-in's own words");
-    await leePhone.hold(control("end"), "End");
-    await leePhone.until(`document.querySelector("[data-stage-menu] .session-problem")?.textContent === "No signal, so the gig is still on."`, "End's words", 5_000);
-    assert.equal(await leePhone.evaluate(`${control("end")}.textContent`), "Hold to try again", "End offers a retry");
+    await leePhone.out("End");
+    await leePhone.until(`${QUESTION}?.querySelector("[role=alert]")?.textContent === "Ending needs a signal, so the gig is still on."`, "End's words", 5_000);
+    assert.equal(await leePhone.evaluate(`${QUESTION}.querySelector('[data-exit="go"]').textContent`), "Try again", "End offers a retry");
     const during = await status(gig);
     assert.deepEqual([during.status, during.lineup.includes(kit.userId)], ["live", false], "nothing reached the server");
-    await moPhone.menu();
     await moPhone.offline(true);
-    await moPhone.tap(control("leave"), "Leave with no signal");
+    await moPhone.out("Leave");
     await waitFor("Mo out of the session", 5_000, async () => (await moPhone.strip()) === "join");
     await leePhone.offline(false);
     await leePhone.until(`!document.querySelector("[data-session-offline]")`, "the no-signal line to go");
     await leePhone.letIn(kit);
     await lineupHas(gig, kit);
-    await leePhone.hold(control("end"), "End again");
+    await leePhone.tap(`${QUESTION}?.querySelector('[data-exit="go"]:not([disabled])')`, "Try again");
     await waitFor("the end", ENDED_WITHIN_MS, async () => (await leePhone.strip()) === "ended");
   });
 

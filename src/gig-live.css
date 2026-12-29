@@ -79,10 +79,28 @@
   --song-chrome-folded: calc(env(safe-area-inset-top) + 58px);
 }
 
+/* Leave or End, in the place of a song's ⋯ (live-exit.tsx). */
+.live-exit {
+  min-width: 48px;
+  height: 48px;
+  padding: 0 12px;
+  border: var(--control-border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* With no song on the sheet the exit still stands beside the door. */
+.app.gig-stage .shell-header:not(.song-header):has(.live-exit) {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+
 .gig-stage .song-chrome-bar[data-folded] {
-  grid-template-columns: 48px minmax(0, 1fr) 48px;
   grid-template-rows: 48px;
-  grid-template-areas: "back title more";
   padding: calc(8px + env(safe-area-inset-top)) 12px 2px;
 }
 
@@ -98,6 +116,16 @@
   white-space: nowrap;
 }
 
+/* The key and BPM, and in a live gig the metronome icon. The band's tempo is the leader's, set in the drawer, so the icon's own bpm button is not here. */
+.gig-line,
+.gig-stage .song-chrome-bar[data-folded] > .gig-line {
+  display: contents;
+}
+
+.gig-line .metronome-bpm {
+  display: none;
+}
+
 .gig-key-line {
   display: none;
   margin: 0;
@@ -107,12 +135,64 @@
 
 /* Beside the buttons a phone has 86 px or less for the title, which cut the key and BPM off it, so they have a line of their own below. */
 @media (max-width: 599px) {
-  .gig-stage .song-chrome-bar:not([data-folded]) > .gig-key-line {
+  /* Closer together, so "10 of 12" is whole beside A− A+ and Leave, and "10/12" is below 390 px. */
+  .gig-stage .song-header:has(.live-exit),
+  .gig-stage .song-header:has(.live-exit) .text-size {
+    column-gap: 4px;
+  }
+
+  .live-exit {
+    padding: 0 8px;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]) > .gig-line {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 0 12px;
+  }
+
+  /* The least a thumb needs, so the chart keeps 70% of the smallest phone. */
+  .gig-stage .song-chrome-bar:not([data-folded]) > .gig-line .metronome-pill {
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]) .gig-key-line {
     display: block;
-    padding: 0 12px 4px;
     text-align: center;
     font-size: 15px;
     line-height: 20px;
+  }
+}
+
+/* From 600 px the title holds the key and BPM, and the icon stands in the one row, between A− A+ and the exit. */
+@media (min-width: 600px) {
+  .gig-stage .song-chrome-bar:not([data-folded]):has(.metronome-pill) {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    grid-auto-columns: auto;
+    grid-auto-flow: column;
+    align-items: center;
+    column-gap: 8px;
+    padding: calc(var(--shell-pad-top, 8px) + env(safe-area-inset-top)) 12px 0;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]):has(.metronome-pill) > .shell-header {
+    display: contents;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]) .metronome-pill {
+    order: 1;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]):has(.metronome-pill) .menu-anchor {
+    order: 2;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]):has(.metronome-pill) .settings-door {
+    order: 3;
   }
 }
 
@@ -130,12 +210,15 @@
     padding-top: 6px;
   }
 
-  .gig-stage .song-chrome-bar[data-folded] > .gig-key-line {
+  .gig-stage .song-chrome-bar[data-folded] .gig-key-line {
     display: block;
     grid-area: title;
     align-self: end;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     padding-bottom: 6px;
-    font-size: 14px;
+    font-size: 13px;
     line-height: 18px;
   }
 }

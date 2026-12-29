@@ -13,7 +13,7 @@ import { LiveGigStrip, useBandFollow, useGigStage } from "./gig-live";
 import { GigSongMissing, GigViewScreen } from "./gig-view";
 import { GuestHome } from "./guest-home"; import { GuestPassSheet } from "./guest-pass"; import { useGuestPhone } from "./guest-phone";
 import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
-import { LearnSong } from "./learn-sheet";
+import { LearnSong } from "./learn-sheet"; import { LiveExit } from "./live-exit";
 import { SetlistList, SongBody, SongList } from "./library-lists";
 import { useSendSong } from "./send-song";
 import { initialMetronomeBpm } from "./metronome";
@@ -266,7 +266,7 @@ export function App() {
           <NavMenu route={route} me={me} kept={kept} inbox={inbox} guest={guest.me !== null}
             song={activeSong ? (gigTitle?.title ?? APP_NAME) : null} />
           {activeSong ? <TextSizeButtons {...text.steps} /> : null}
-          {activeSong ? (
+          {gigRoute ? gigRoute.index !== null && <LiveExit ended={live.strip?.key === "ended"} /> : activeSong ? (
             <OverflowMenu label="More" size="shell" open={menu === "shell"} onToggle={() => toggleMenu("shell")} onClose={closeMenu} onSongData={notOwn ? undefined : () => setEditing("timing")} {...(!notOwn && (route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>
               {notOwn ? null : sendSong.item(activeSong, closeMenu)}
             </OverflowMenu>

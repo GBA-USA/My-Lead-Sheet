@@ -1,0 +1,19 @@
+
+> lead-sheets@0.1.0 check:live-stage-controls
+> tsc -p worker && node --experimental-strip-types scripts/check-live-stage-controls.ts
+
+▲ [WARNING] Proxy environment variables detected. We'll use your proxy for fetch requests.
+
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (<repo>/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async httpNetworkOrCacheFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:596:20)
+FAIL metronome-leader: a tap on the top bar's metronome starts the band's click and Mo's beat pill shows; a second tap stops it on both: Lee's phone: the metronome button on the top bar: not within 10 s
+     the phones were at Lee: #/gig/band_wdX9HDZWymoqWIRDGp6gTQ/gig_axYzKCnX9dWLfRdt4w1m3A/0 strip=leading · Mo: #/gig/band_wdX9HDZWymoqWIRDGp6gTQ/gig_axYzKCnX9dWLfRdt4w1m3A/0 strip=synced · Ada: #/songs strip=join
+1 check(s) failed

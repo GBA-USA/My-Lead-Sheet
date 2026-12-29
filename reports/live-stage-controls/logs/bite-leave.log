@@ -1,0 +1,28 @@
+
+> lead-sheets@0.1.0 check:live-stage-controls
+> tsc -p worker && node --experimental-strip-types scripts/check-live-stage-controls.ts
+
+▲ [WARNING] Proxy environment variables detected. We'll use your proxy for fetch requests.
+
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (<repo>/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async httpNetworkOrCacheFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:596:20)
+FAIL leave: one tap on Leave opens the question, Leave puts Mo on the band page and off Lee's roster, and the session goes on: Mo's phone: the button with the word Leave: not within 10 s
+     the phones were at Lee: #/gig/band_xjX2gxoGZHFwDiA7yFhAJA/gig_FtIUnQMyD1dl5WW7hP20vQ/0 strip=leading · Mo: #/gig/band_xjX2gxoGZHFwDiA7yFhAJA/gig_FtIUnQMyD1dl5WW7hP20vQ/0 strip=synced · Ada: #/songs strip=
+FAIL menu-keeps-rest: ••• still shows the asks and the roster, with no Leave, no End and no row that is off: Lee's menu (["Hand off","Change backup","Leave","Close"])
++ actual - expected
+
++ [
++   'Leave'
++ ]
+- []
+
+     the phones were at Lee: #/gig/band_xjX2gxoGZHFwDiA7yFhAJA/gig_rEnm4R0l9EIFRyaf74WxoQ/0 strip=leading · Mo: #/gig/band_xjX2gxoGZHFwDiA7yFhAJA/gig_rEnm4R0l9EIFRyaf74WxoQ/0 strip=syncing · Ada: #/songs strip=
+2 check(s) failed

@@ -1368,7 +1368,7 @@ async function stagePhone(name: string, me: string) {
 }
 
 try {
-  await check("M14 the gig stage: no icon there; the member's beat pill steps the same order and saves each tap, and at off that phone is silent while the leader's clicks; no pill tap sends a count-in or a stop", async () => {
+  await check("M14 the gig stage: the icon is on the top bar, and no control rows are; the member's beat pill steps the same order and saves each tap, and at off that phone is silent while the leader's clicks; no pill tap sends a count-in or a stop", async () => {
     const leader = await stagePhone("check-metronome-icon-leader", "terry");
     await leader.until(`!!document.querySelector("[data-stage-bar]")`, "the leader's stage bar", 10000);
     // Count in left the leader's stage bar (int 561d109); the band's click starts with the op the leader's own metronome
@@ -1382,7 +1382,7 @@ try {
     await member.evaluate(`window.__leader.tap({ kind: "countIn", bpm: 60, beatsPerBar: 4, bars: 1, version: null, rate: 1 })`);
     await member.until(`!!window.__grid()`, "the band's click in the member's room", 8000);
     for (const phone of [leader, member]) {
-      assert.ok(!(await phone.has(`document.querySelector(${js(METRONOME_ICON)}) || document.querySelector(".metronome-pill")`)), "no metronome icon on the stage");
+      await phone.until(`document.querySelectorAll(".metronome-pill").length === 1 && !!document.querySelector(".gig-line .metronome-pill")`, "the one metronome icon, on the stage's top bar");
       assert.ok(!(await phone.has(`document.querySelector(".controls")`)), "the stage has no control rows");
     }
     for (const end = Date.now() + 20000; Date.now() < end && (await member.watch(1200)).clicks === 0; );

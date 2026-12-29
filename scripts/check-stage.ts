@@ -592,10 +592,10 @@ async function run(site: Site, script: string, css: string) {
     check(!annItems.includes("hand-off") && annItems.includes("change-backup") && annItems.includes("take-lead"), `the admin's ••• has Change backup and Take the lead (${js(annItems)})`);
     await joinAs("sam", { follower: false });
     const samItems = await menuItems("Sam");
-    check(js(samItems) === js(["leave", "cancel"]) && !(await has("[data-stage-bar]")), `a member's ••• has Leave and Close only, and no stage bar (${js(samItems)})`);
+    check(js(samItems) === js(["cancel"]) && !(await has("[data-stage-bar]")), `a member's ••• has Close only, with Leave on the top bar, and no stage bar (${js(samItems)})`);
     await joinAs("mike", { follower: false });
     const mikeItems = await menuItems("Mike");
-    check(js(mikeItems) === js(["leave", "cancel"]), `the backup's ••• has no Take the lead while the leader is answering (${js(mikeItems)})`);
+    check(js(mikeItems) === js(["cancel"]), `the backup's ••• has no Take the lead while the leader is answering (${js(mikeItems)})`);
   });
 
   it("the admin's Change backup sends the backup they tap and closes, and Escape closes the ••• menu", async () => {

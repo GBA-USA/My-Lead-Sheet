@@ -61,7 +61,8 @@ const titleKey = (label: string) => (label.length > TITLE_KEY_CHARS ? `${label.s
 
 /**
  * A gig sheet's top bar: the title, which is the place in the set with the key and BPM, or the count alone below 390 px,
- * and the key and BPM again on a line of their own, for a phone too narrow to hold them beside the buttons. Null with no gig song up.
+ * and the key and BPM again on a line of their own, for a phone too narrow to hold them beside the buttons. In a live gig
+ * the metronome icon is on that line. Null with no gig song up.
  */
 export function useGigTitle(set: StageSet | null, song: Song | null | undefined, semitones: number | undefined): { title: string; keyLine: ReactNode } | null {
   const narrow = useSyncExternalStore(watchNarrow, isNarrow, () => false);
@@ -69,8 +70,19 @@ export function useGigTitle(set: StageSet | null, song: Song | null | undefined,
   const keyAndBpm = `${titleKey(displayKeyLabel(song, semitones))} · ${tempoText(song.tempo)}`;
   return {
     title: narrow ? `${set.index + 1}/${set.count}` : `${set.index + 1} of ${set.count} · ${keyAndBpm}`,
-    keyLine: <p className="gig-key-line" aria-hidden={!narrow}>{keyAndBpm}</p>,
+    keyLine: (
+      <div className="gig-line">
+        <p className="gig-key-line" aria-hidden={!narrow}>{keyAndBpm}</p>
+        <GigIcon song={song} />
+      </div>
+    ),
   };
+}
+
+/** The metronome icon of a live gig (live-session-menu.tsx), once its script is here. */
+function GigIcon({ song }: { song: Song }) {
+  const [parts] = useLiveParts();
+  return parts && <parts.GigMetronome song={song} />;
 }
 
 /**
@@ -192,11 +204,17 @@ export type Hold = (id: string, fire: () => void, attrs: Record<string, string>,
 
 /**
  * The panels (live-session-menu.tsx) load as their own script, so the main script keeps its size. A phone in a live
- * gig asks for them as the bar mounts, so ••• opens with no signal; a load that failed is tried again on each open.
+ * gig asks for them as the bar mounts, so ••• opens with no signal; a load that failed is tried again on each open. The
+ * top bar's metronome icon and the exit's question (live-exit.tsx) come with them.
  */
-let Menu: typeof import("./live-session-menu").SessionMenu | null = null;
-const loadMenu = () => import("./live-session-menu").then((module) => void (Menu = module.SessionMenu), () => {});
-const NO_MENU = "Getting the menu. If it doesn't show, check your signal and open it again.";
+let parts: typeof import("./live-session-menu") | null = null;
+export function useLiveParts() {
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const load = () => void import("./live-session-menu").then((module) => (parts = module), () => {}).then(redraw);
+  useEffect(load, []);
+  return [parts, load] as const;
+}
+export const NO_MENU = "Getting the menu. If it doesn't show, check your signal and open it again.";
 
 /** The controls a phone in a live gig holds: the leader's slim bar, or for anyone else the Scroll bar with a •••. */
 export type GigStage = { session: LiveGig; me: UserId; names: Record<UserId, string> };
@@ -264,11 +282,11 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
     setOpen(false);
   }, [inMenu, close, closeMenu]);
   useEscape(shut);
-  useEffect(() => void loadMenu().then(redraw), []);
+  const [parts, load] = useLiveParts();
   const toggleMenu = () => {
     if (panel) return close();
     setPanel("menu");
-    if (!Menu) void loadMenu().then(redraw);
+    if (!parts) load();
   };
   const [, setSpeed] = useScrollSpeed();
   useEffect(() => {
@@ -366,8 +384,8 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
   const where = band === null ? null : position(state, band);
   const ringTime = { "--stage-hold": `${HOLD_MS}ms` } as CSSProperties;
 
-  const shown = !panel ? null : live && Menu ? (
-    <Menu live={live} state={state} roles={roles} panel={panel} show={setPanel} hold={hold} send={send} act={act} say={say} close={inMenu ? closeMenu : close} titles={set.titles} playing={where?.song.key} />
+  const shown = !panel ? null : live && parts ? (
+    <parts.SessionMenu live={live} state={state} roles={roles} panel={panel} show={setPanel} hold={hold} send={send} act={act} say={say} close={inMenu ? closeMenu : close} titles={set.titles} playing={where?.song.key} />
   ) : (
     <p className="stage-note" role="status">
       {NO_MENU}
@@ -393,10 +411,13 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
           set={set}
           canMove={canMove}
           scroll={scroll}
+          // A guest is sent no roster and no asks, and Leave is on the top bar, so a guest's ••• would open on nothing.
           more={
-            <button ref={more} type="button" className="stage-btn stage-more" data-stage="more" aria-label="More gig controls" aria-expanded={inMenu} onClick={toggleMenu}>
-              •••
-            </button>
+            (state.lineup.includes(me) || roles.changeBackup) && (
+              <button ref={more} type="button" className="stage-btn stage-more" data-stage="more" aria-label="More gig controls" aria-expanded={inMenu} onClick={toggleMenu}>
+                •••
+              </button>
+            )
           }
         />
       </>

@@ -550,12 +550,18 @@ try {
     await three.shows(THIRD.title);
   });
 
-  await check("states: a phone that cannot name its account yet says Opening, then shows the song", async () => {
+  await check("states: a phone that cannot name its account yet says Opening, or with no signal that the song is not here, then shows the song", async () => {
     await three.open("#/songs");
     await three.app.library();
     await three.on.evaluate(`localStorage.setItem("leadSheetsSignedIn", "1"); sessionStorage.setItem("__hang", "/api/me")`);
     await three.open(SONG(third));
     await three.missing("Opening…");
+    await three.offline(true);
+    try {
+      await three.missing("That song isn't on this phone.");
+    } finally {
+      await three.offline(false);
+    }
     await three.on.evaluate(`sessionStorage.removeItem("__hang")`);
     await three.open(SONG(third));
     await three.shows(THIRD.title);

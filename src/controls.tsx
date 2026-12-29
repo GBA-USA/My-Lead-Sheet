@@ -484,7 +484,7 @@ export function SongControls({
  * speed field instead. A hold, or the menu key, opens Settings at its Metronome group and changes nothing. Beside the
  * icon, the speed opens the Tempo sheet's − bpm +.
  */
-function MetronomeButton() {
+export function MetronomeButton() {
   const shared = useSharedMetronome();
   const [sheet, setSheet] = useState<"closed" | "open" | "speed">("closed");
   // Settings imports this file's controls, so it is reached once the app has loaded, not while modules load.

@@ -1,0 +1,63 @@
+
+> lead-sheets@0.1.0 check:live-stage-controls
+> tsc -p worker && node --experimental-strip-types scripts/check-live-stage-controls.ts
+
+▲ [WARNING] Proxy environment variables detected. We'll use your proxy for fetch requests.
+
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (<repo>/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async httpNetworkOrCacheFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:596:20)
+FAIL words: the exit's word and question for a leader, a follower, a role not known yet and a gig that ended: Build failed with 1 error:
+<stdin>:1:23: ERROR: Could not resolve "./src/live-exit.tsx"
+     the phones were at 
+FAIL metronome-leader: a tap on the top bar's metronome starts the band's click and Mo's beat pill shows; a second tap stops it on both: Lee's phone: the metronome button on the top bar: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_NMyW6Cn9MdGiIegBy5JGWA/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_NMyW6Cn9MdGiIegBy5JGWA/0 strip=synced · Ada: #/songs strip=
+FAIL metronome-drawer: a click the leader's drawer started is stopped by one tap on the top bar, and starts again by one: Lee's phone: the top bar's button on: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_nFjz8u95uYQPVMm7Y1QQUg/0 strip=leading · Mo: #/songs strip= · Ada: #/songs strip=
+FAIL metronome-follower: Mo's tap turns the band's click off on Mo's phone alone, sends nothing, and the next tap brings it back: Lee's phone: the metronome: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_oARaMmwB3bO2BoBtBZvFvA/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_oARaMmwB3bO2BoBtBZvFvA/0 strip=synced · Ada: #/songs strip=
+FAIL follower-armed: with the click stopped Mo turns it on, the button reads on, nothing sounds, and Mo's phone clicks from Lee's next count-in: Mo's phone: the metronome, off: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_M7mMCfWYROKqHD31H-rDrA/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_M7mMCfWYROKqHD31H-rDrA/0 strip=synced · Ada: #/songs strip=
+FAIL no-tempo: on a song with no tempo Lee's tap asks for one, and Mo's still turns the click off and on: Mo's phone: the metronome: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_43FxzeGP8brv3_JENqejwQ/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_43FxzeGP8brv3_JENqejwQ/0 strip=synced · Ada: #/songs strip=
+FAIL leave: one tap on Leave opens the question, Leave puts Mo on the band page and off Lee's roster, and the session goes on: Mo's phone: the button with the word Leave: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_2IKIsi2xyqcQjskfK0AmPg/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_2IKIsi2xyqcQjskfK0AmPg/0 strip=synced · Ada: #/songs strip=
+FAIL end: Lee ends it for everyone with one tap and one answer, and both phones are off the stage with the ended words: Lee's phone: the button with the word End: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_w1exodCCbvewTod56OHQ_g/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_w1exodCCbvewTod56OHQ_g/0 strip=synced · Ada: #/songs strip=
+FAIL end-refused: Lee lost the lead a moment ago, so End answers 403, says so kindly, the gig stays live and the button reads Leave: Lee's phone: the button with the word End: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_sM_2NQy_gYdBUJcHeyjCbA/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_sM_2NQy_gYdBUJcHeyjCbA/0 strip=synced · Ada: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_sM_2NQy_gYdBUJcHeyjCbA/0 strip=synced
+FAIL end-refused-first: a 403 that comes before the news of a new leader turns the button to Leave by itself: Lee's phone: the button with the word End: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_NCmItwVRmxdH10CRutEBcQ/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_NCmItwVRmxdH10CRutEBcQ/0 strip=synced · Ada: #/songs strip=
+FAIL handed-the-lead: Mo is handed the lead with Leave's question open, so the question goes and the button reads End: Mo's phone: the button with the word Leave: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_ni6g7CdPMGhROG6az-QiDQ/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_ni6g7CdPMGhROG6az-QiDQ/0 strip=offered · Ada: #/songs strip=
+FAIL stay: Stay, Keep playing, Escape and a tap outside each close the question, send nothing and give the focus back to the button: Mo's phone: the button with the word Leave: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_hDgk-ewCP6u6RqKhpwJXVA/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_hDgk-ewCP6u6RqKhpwJXVA/0 strip=synced · Ada: #/songs strip=
+FAIL no-dead-dots: no control on the sheet opens a menu whose rows are all off, for the leader or a member: Lee's top bar has no ⋯
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_KBscS_xCiXyI-cyTbAbl1Q/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_KBscS_xCiXyI-cyTbAbl1Q/0 strip=synced · Ada: #/songs strip=
+FAIL menu-keeps-rest: ••• still shows the asks and the roster, with no Leave, no End and no row that is off: Lee's menu (["Hand off","Change backup","Hold to end for everyone","Leave (disabled)","Close"])
++ actual - expected
+
++ [
++   'Hold to end for everyone',
++   'Leave (disabled)'
++ ]
+- []
+
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_0U1TuwixL08qVvHpABnjBw/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_0U1TuwixL08qVvHpABnjBw/0 strip=syncing · Ada: #/songs strip=
+FAIL gig-ended-elsewhere: the gig ends on the server while each question is open, and each closes with the ended words: Mo's phone: the button with the word Leave: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_mjAzLhzSGLg8bnXdpOfr6w/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_mjAzLhzSGLg8bnXdpOfr6w/0 strip=synced · Ada: #/songs strip=
+FAIL no-signal: Leave works with none, End says it needs one and the gig stays live, and an answer that never comes locks nothing: Mo's phone: the button with the word Leave: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_TlGcSjI_G8VKrOldkTUL8Q/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_TlGcSjI_G8VKrOldkTUL8Q/0 strip=quiet · Ada: #/songs strip=
+FAIL widths: at 360 to 1280 px, in day and stage, the top bar is two rows at most, nothing in it overlaps and every control is 44 px or more: Lee's phone: the button with the word End: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_W3e9nJduWEvOv4rFq6ZaTA/0 strip=leading · Mo: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_W3e9nJduWEvOv4rFq6ZaTA/0 strip=synced · Ada: #/songs strip=
+FAIL locked-sound: a phone the browser lets make no sound yet, back in the gig by itself, clicks after its first tap anywhere: Lee's phone: the metronome: not within 10 s
+     the phones were at Lee: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_UXtaoMf622Hn5ohdvdJuvw/0 strip=leading · Mo: #/songs strip= · Ada: #/gig/band__sO-Im8kNBueNbUKmp5YJA/gig_UXtaoMf622Hn5ohdvdJuvw/0 strip=synced
+ok   no page errors [0.0 s]
+18 check(s) failed

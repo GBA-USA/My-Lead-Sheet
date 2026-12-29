@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Grid } from "./band-time";
 import type { Battery } from "./battery";
 import {
@@ -52,7 +52,8 @@ const onGigStage = () => parseHash(screenHash(window.location?.hash ?? "")).name
  * On or off belongs to the sheet in view and is never stored: a song change puts it back to off, and off stops the clock.
  * Settings' Metronome sound and Beat dot are the stored defaults, and a change to one moves a running sheet at once. The
  * beat pill's tap saves its mode as those two, so they are the last mode the icon turns back on at (metronome-toggle). On
- * the gig stage the band runs the click, so a tap there moves and saves the defaults and never starts or stops a clock.
+ * the gig stage the band runs the click, so a tap there never starts or stops this phone's clock: the beat pill moves and
+ * saves the defaults, and the icon turns the band's click off and back on for this phone, until the player leaves the stage.
  * With Start with each song on, a song opens in the mode the two defaults give, once the audio clock runs; until a tap
  * lets the browser sound, it waits at off, and starts when the clock turns running if it is still in view at off. The
  * gig stage and a metronome with no song id never start by themselves.
@@ -64,6 +65,9 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
   const [boundId, setBoundId] = useState<number | null>(songId);
   const [prefs, setPrefsState] = useState(() => parseMetronomePrefs(loadMetronomePrefs()));
   const onStage = useSyncExternalStore(onHashChange, onGigStage, () => false);
+  /** The icon turned the band's click off on this phone. Nothing is saved, so the next gig and every song keep the defaults. */
+  const [bandOff, setBandOff] = useState(false);
+  if (bandOff && !onStage) setBandOff(false);
   const bpmRef = useRef(bpm);
   const modeRef = useRef(sheetMode);
   const prefsRef = useRef(prefs);
@@ -81,10 +85,10 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
   }
 
   const playing = sheetMode !== "off";
-  const click: ClickPrefs = onStage ? { sound: prefs.sound, indicator: prefs.indicator } : clickOf(sheetMode);
-  const mode = onStage ? modeOf(prefs) : sheetMode;
+  const mode = !onStage ? sheetMode : bandOff ? "off" : modeOf(prefs);
+  const click = clickOf(mode);
   /** The band's click plays through the same audio as this sheet's, so with the sheet's clock stopped it follows the default. */
-  const audible = sheetMode === "off" ? prefs.sound : click.sound;
+  const audible = sheetMode === "off" && !bandOff ? prefs.sound : click.sound;
   const unset = bpm == null;
 
   useEffect(() => {
@@ -111,7 +115,9 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
     });
   }, [songId]);
 
-  useEffect(() => (prefs.startWithSong ? unlockAudioOnTap() : undefined), [prefs.startWithSong]);
+  // On the gig stage the band's click starts with no tap here, so any tap lets this phone sound it.
+  const tapped = prefs.startWithSong || onStage;
+  useEffect(() => (tapped ? unlockAudioOnTap() : undefined), [tapped]);
 
   const setBpm = (next: number | null) => {
     if (next == null) {
@@ -179,8 +185,13 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
   };
   /** One tap on the metronome icon (COS-112): from off, the last mode; from any running state, off. */
   const toggle = () => toMode(modeRef.current === "off" ? startMode() : "off");
+  /** The same tap on the gig stage, for the band's click on this phone. No clock starts here. */
+  const toggleBand = () => {
+    if (mode === "off") setPrefs(clickOf(startMode()));
+    setBandOff(mode !== "off");
+  };
 
-  const state: MetronomeState = { bpm, playing, setBpm, nudge, toggle, stop, prefs, setPrefs, mode, click, step };
+  const state: MetronomeState = { bpm, playing, setBpm, nudge, toggle, toggleBand, stop, prefs, setPrefs, mode, click, step };
   const [owner] = useState(() => ({}));
   useLayoutEffect(() => {
     if (songId != null) share({ owner, metronome: state, songTempo: tempo });
@@ -197,10 +208,12 @@ export type MetronomeState = {
   setBpm: (next: number | null) => void;
   nudge: (delta: number) => void;
   toggle: () => void;
+  /** Turns the band's click off or back on for this phone alone, on the gig stage. */
+  toggleBand: () => void;
   stop: () => void;
   prefs: MetronomePrefs;
   setPrefs: (patch: Partial<MetronomePrefs>) => void;
-  /** What the icon and the beat pill show: the sheet's mode, or on the gig stage the saved defaults. */
+  /** What the icon and the beat pill show: the sheet's mode, or on the gig stage the saved defaults, and off once the icon turned the band's click off here. */
   mode: MetronomeMode;
   /** Whether a click sounds and the beat dot shows now. */
   click: ClickPrefs;
@@ -233,7 +246,12 @@ function onShared(listener: () => void) {
   return () => void sharedListeners.delete(listener);
 }
 const sharedNow = () => shared;
-export const useSharedMetronome = () => useSyncExternalStore(onShared, sharedNow, sharedNow);
+/** What the icon shows and does in a live gig, from stage-bar.tsx, in place of the song's own metronome. */
+export const StageMetronome = createContext<Shared | null>(null);
+export function useSharedMetronome() {
+  const own = useSyncExternalStore(onShared, sharedNow, sharedNow);
+  return useContext(StageMetronome) ?? own;
+}
 
 /** The shared click of the live gig on screen: the grid it runs on at a band time, null while it is stopped, and band time now. */
 export type BandClick = { grid(t: number): Grid | null; now(): number | null };

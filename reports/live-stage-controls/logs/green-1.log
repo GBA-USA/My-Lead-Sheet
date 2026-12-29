@@ -1,0 +1,35 @@
+
+> lead-sheets@0.1.0 check:live-stage-controls
+> tsc -p worker && node --experimental-strip-types scripts/check-live-stage-controls.ts
+
+▲ [WARNING] Proxy environment variables detected. We'll use your proxy for fetch requests.
+
+
+ok   words: the exit's word and question for a leader, a follower, a role not known yet and a gig that ended [0.1 s]
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (<repo>/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async httpNetworkOrCacheFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (<repo>/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   metronome-leader: a tap on the top bar's metronome starts the band's click and Mo's beat pill shows; a second tap stops it on both [3.7 s]
+ok   metronome-drawer: a click the leader's drawer started is stopped by one tap on the top bar, and starts again by one [1.7 s]
+ok   metronome-follower: Mo's tap turns the band's click off on Mo's phone alone, sends nothing, and the next tap brings it back [5.2 s]
+ok   follower-armed: with the click stopped Mo turns it on, the button reads on, nothing sounds, and Mo's phone clicks from Lee's next count-in [4.8 s]
+ok   no-tempo: on a song with no tempo Lee's tap asks for one, and Mo's still turns the click off and on [2.2 s]
+ok   leave: one tap on Leave opens the question, Leave puts Mo on the band page and off Lee's roster, and the session goes on [2.6 s]
+ok   end: Lee ends it for everyone with one tap and one answer, and both phones are off the stage with the ended words [0.7 s]
+ok   end-refused: Lee lost the lead a moment ago, so End answers 403, says so kindly, the gig stays live and the button reads Leave [2.0 s]
+ok   end-refused-first: a 403 that comes before the news of a new leader turns the button to Leave by itself [0.4 s]
+ok   handed-the-lead: Mo is handed the lead with Leave's question open, so the question goes and the button reads End [2.6 s]
+ok   stay: Stay, Keep playing, Escape and a tap outside each close the question, send nothing and give the focus back to the button [0.7 s]
+ok   no-dead-dots: no control on the sheet opens a menu whose rows are all off, for the leader or a member [4.7 s]
+ok   menu-keeps-rest: ••• still shows the asks and the roster, with no Leave, no End and no row that is off [1.1 s]
+ok   gig-ended-elsewhere: the gig ends on the server while each question is open, and each closes with the ended words [0.6 s]
+ok   no-signal: Leave works with none, End says it needs one and the gig stays live, and an answer that never comes locks nothing [16.0 s]
+ok   widths: at 360 to 1280 px, in day and stage, the top bar is two rows at most, nothing in it overlaps and every control is 44 px or more [30.3 s]
+ok   locked-sound: a phone the browser lets make no sound yet, back in the gig by itself, clicks after its first tap anywhere [2.3 s]
+ok   no page errors [0.0 s]

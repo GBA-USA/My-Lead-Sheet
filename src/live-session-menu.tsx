@@ -1,33 +1,44 @@
-import { useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useOnline } from "./account";
 import { CHECK_IN_WORDS, NOT_SYNCED_WHY } from "./band-status-model";
 import { message, unreachable } from "./bands-sheet";
+import { MetronomeButton } from "./controls";
 import { staleNote, useRosterCopy } from "./gig-check-in";
 import { checkInOf } from "./gig-check-in-model";
-import type { StageLive } from "./gig-live";
+import { useStageLive, type StageLive } from "./gig-live";
 import type { OpBody } from "./gig-live-model";
 import { latest, type GigState, type SongKey, type UserId } from "./gig-state";
 import { LineupAsks } from "./gig-view-screen";
-import { ApiError } from "./sign-in-methods";
+import { isGuestId } from "./guest-phone";
+import { trapTab, useEscape } from "./hooks";
+import type { Exit } from "./live-exit";
+import { StageMetronome, useSharedMetronome } from "./metronome-view";
+import { bandHref, gigHref } from "./route";
+import { ApiError, api } from "./sign-in-methods";
 import { chevron, type Hold, type Panel, type StageMenu } from "./stage-bar";
-import { read } from "./within";
+import type { Song } from "./types";
+import { READ_TIMEOUT_MS, within } from "./within";
+import "./version-exit.css";
 
 const WORDS = {
   who: "Who's here",
   reading: "Checking who's here…",
-  end: "Hold to end for everyone",
-  endAgain: "Hold to try again",
-  endHint: "Hold to end the gig",
+  noSignal: "No signal. Letting a player in needs one.",
   ending: "Ending…",
-  leaveFirst: "To leave, hand off or end the gig first.",
-  noSignal: "No signal. Letting a player in and ending the gig both need one.",
-  notEnded: "No signal, so the gig is still on.",
-  notLeading: "You're not leading now",
+  again: "Try again",
+  close: "Close",
+  notEnded: "Ending needs a signal, so the gig is still on.",
+  noAnswer: "No answer yet. Check your signal and try again.",
+  notLeading: "You're not leading now, so the gig goes on.",
 };
 const ASK_BUTTON = { minHeight: 44, padding: "0 14px", borderRadius: 999, border: "var(--control-border)", background: "var(--surface-2)", color: "var(--text)", font: "inherit", fontWeight: 700 };
 
-const endProblem = (caught: unknown) =>
-  unreachable(caught) ? WORDS.notEnded : caught instanceof ApiError && caught.reason === "not-allowed" ? WORDS.notLeading : message(caught);
+const endProblem = (caught: unknown) => {
+  const reason = caught instanceof ApiError ? caught.reason : "";
+  // The end may have landed with only the reply lost, so a timeout does not say that the gig is still on.
+  return reason === "timed-out" ? WORDS.noAnswer : unreachable(caught) ? WORDS.notEnded : reason === "not-allowed" ? WORDS.notLeading : message(caught);
+};
 
 type Props = {
   live: StageLive;
@@ -49,9 +60,8 @@ type Props = {
 
 /**
  * The ••• of a live gig: who is connected and synced, the players waiting to be let in, and what this player may do. The
- * leader hands off or ends, and may not leave until one of them is done, so the gig always has a leader. Anyone else
- * leaves with one tap. The Room sends a guest no roster and no asks, so a guest's menu has Leave only. The leader's
- * drawer opens the Order list here too.
+ * leader hands off here. Leave and End are on the top bar (live-exit.tsx). The Room sends a guest no roster and no asks,
+ * so a guest has no •••. The leader's drawer opens the Order list here too.
  */
 export function SessionMenu({ live, state, roles, panel, show, hold, send, act, say, close, titles, playing }: Props) {
   const nameOf = (id: UserId) => live.names[id] ?? "A bandmate";
@@ -103,7 +113,6 @@ export function SessionMenu({ live, state, roles, panel, show, hold, send, act, 
         </button>
       ) : null}
       {roles.takeLead ? <button {...hold("take-lead", () => send({ kind: "takeOver" }) && close(), { "data-stage": "take-lead" })}>Hold to take the lead</button> : null}
-      <LiveMenuExit live={live} leads={roles.handOff} hold={hold} />
       {closeButton}
     </div>
   );
@@ -186,40 +195,137 @@ function Roster({ live, leader, nameOf }: { live: StageLive; leader: UserId; nam
   );
 }
 
-/** The ways out: End for everyone, on a hold and only for whoever leads, and Leave for this phone alone. */
-function LiveMenuExit({ live, leads, hold }: { live: StageLive; leads: boolean; hold: Hold }) {
-  const why = useId();
+/**
+ * The song's metronome icon on a live gig's top bar. On the phone that leads it is the band's click: it reads on while the
+ * click runs, and a tap counts the band in or stops it for everyone. On any other phone a tap turns the band's click on or
+ * off there and sends nothing (metronome-view.tsx), so with the click stopped the icon waits, on and silent, for the count-in.
+ */
+export function GigMetronome({ song }: { song: Song }) {
+  const shared = useSharedMetronome();
+  const session = useStageLive()?.session;
+  const view = session?.view();
+  const state = view?.state;
+  if (!shared || !session || !view || !state) return null;
+  const { metronome } = shared;
+  const grid = latest(state.click);
+  const leads = view.leading && state.status === "live";
+  const bpm = grid?.bpm ?? metronome.bpm;
+  const lead = {
+    mode: grid ? (metronome.mode === "off" ? "dot" : metronome.mode) : "off",
+    toggle() {
+      const now = session.view().state;
+      if (now && latest(now.click)) return void session.tap({ kind: "stop" });
+      if (bpm === null || !session.tap({ kind: "countIn", bpm, beatsPerBar: parseInt(song.timeSignature ?? "", 10) || 4, bars: 1, version: null, rate: 1 }).ok) return;
+      if (metronome.mode === "off") metronome.toggleBand();
+    },
+  } as const;
+  // A song with no tempo asks the leader for one first. Nobody else needs one to turn the band's click off.
+  const shown = { ...metronome, playing: grid !== null, ...(leads ? { bpm, ...lead } : { bpm: bpm ?? 0, toggle: metronome.toggleBand }) };
+  return (
+    <StageMetronome value={{ ...shared, metronome: shown }}>
+      <MetronomeButton />
+    </StageMetronome>
+  );
+}
+
+/** The words of the question each exit asks. */
+export const exitQuestion = (exit: Exit) =>
+  exit === "End"
+    ? { ask: "End Live for everyone?", yes: "End for everyone", no: "Keep playing" }
+    : { ask: "Leave the live session? The band keeps playing.", yes: "Leave", no: "Stay" };
+
+/** Off the stage is the band page. A guest has none, so a guest goes to the gig's own page. */
+const offStage = ({ gig, me }: StageLive) => (isGuestId(me) ? gigHref(gig.bandId, gig.gigId) : bandHref(gig.bandId));
+
+type AnswerProps = { live: StageLive | null; exit: Exit | null; asked: Exit | null; ask: (exit: Exit | null) => void; ended: boolean; lose: (epoch: number) => void };
+
+/** What stands behind the exit (live-exit.tsx): its open question, and the way off the stage when the gig ends under this phone. */
+export function ExitAnswer({ live, exit, asked, ask, ended, lose }: AnswerProps) {
+  const home = useRef("");
+  if (live) home.current = offStage(live);
+  useEffect(() => {
+    if (ended && home.current) window.location.replace(home.current);
+  }, [ended]);
+  // The question goes with the gig. So does Leave's once this phone is handed the lead, or the band would be left with no leader.
+  const gone = !exit || (asked === "Leave" && exit === "End");
+  useEffect(() => {
+    if (gone) ask(null);
+  }, [gone]);
+  const close = useCallback(() => {
+    ask(null);
+    document.querySelector<HTMLElement>(".live-exit")?.focus({ preventScroll: true });
+  }, []);
+  return live && asked && !gone ? <ExitQuestion live={live} exit={asked} home={home.current} onLost={() => lose(live.session.view().state?.epoch ?? -1)} onClose={close} /> : null;
+}
+
+/**
+ * The one question the exit on the top bar asks (live-exit.tsx): Leave for this phone alone, or End for everyone. Leave
+ * needs no signal. End waits on the server for `READ_TIMEOUT_MS` at most, and a try that failed says why and offers
+ * another: ending again changes nothing there, so a retry after a lost reply is safe.
+ */
+function ExitQuestion({ live, exit, home, onLost, onClose }: { live: StageLive; exit: Exit; home: string; onLost: () => void; onClose: () => void }) {
+  const titleId = useId();
+  const { ask, yes, no } = exitQuestion(exit);
+  const sheet = useRef<HTMLDivElement>(null);
   const [ending, setEnding] = useState(false);
   const [problem, setProblem] = useState("");
-  // Ending again changes nothing on the server, so a retry after a lost reply is safe. The Room tells every phone, this one too.
-  const end = () => {
-    if (ending) return;
+  const lost = problem === WORDS.notLeading;
+  const stay = useCallback(() => {
+    if (!ending) onClose();
+  }, [ending, onClose]);
+  useEscape(stay);
+  useEffect(() => sheet.current?.focus(), []);
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => void (open.current = false);
+  }, []);
+  const go = () => {
+    if (exit === "Leave") {
+      live.leave();
+      return window.location.replace(home);
+    }
     setEnding(true);
     setProblem("");
-    read("/api/bands/gig/end", { bandId: live.gig.bandId, gigId: live.gig.gigId })
-      .catch((caught) => setProblem(endProblem(caught)))
+    within(api("/api/bands/gig/end", { bandId: live.gig.bandId, gigId: live.gig.gigId }), READ_TIMEOUT_MS)
+      .then(
+        () => open.current && window.location.replace(home),
+        (caught) => {
+          const words = endProblem(caught);
+          setProblem(words);
+          if (words === WORDS.notLeading) onLost();
+        },
+      )
       .finally(() => setEnding(false));
   };
-  return (
-    <>
-      {leads ? (
-        <button {...hold("end", end, { "data-stage": "end" }, { hint: WORDS.endHint })} disabled={ending}>
-          {ending ? WORDS.ending : problem ? WORDS.endAgain : WORDS.end}
-        </button>
-      ) : null}
-      <button type="button" className="stage-btn" data-stage="leave" disabled={leads} aria-describedby={leads ? why : undefined} onClick={live.leave}>
-        Leave
-      </button>
-      {problem ? (
-        <p className="session-problem" role="alert">
-          {problem}
-        </p>
-      ) : null}
-      {leads ? (
-        <p className="stage-panel-title" id={why}>
-          {WORDS.leaveFirst}
-        </p>
-      ) : null}
-    </>
+  // Outside the top bar, which opens on a tap that reaches it.
+  return createPortal(
+    <div
+      className="version-exit-backdrop"
+      onClick={(event) => {
+        event.stopPropagation();
+        if (event.target === event.currentTarget) stay();
+      }}
+    >
+      <div ref={sheet} className="version-exit" role="alertdialog" aria-modal="true" aria-labelledby={titleId} data-live-exit="" tabIndex={-1} onKeyDown={trapTab}>
+        <h2 id={titleId}>{ask}</h2>
+        {problem ? (
+          <p className="version-exit-error" role="alert">
+            {problem}
+          </p>
+        ) : null}
+        <div className="version-exit-actions">
+          <button type="button" data-exit="stay" disabled={ending} onClick={stay}>
+            {lost ? WORDS.close : no}
+          </button>
+          {lost ? null : (
+            <button type="button" className="is-primary" data-exit="go" disabled={ending} onClick={go}>
+              {ending ? WORDS.ending : problem ? WORDS.again : yes}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

@@ -184,10 +184,11 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
   const [dismissed, setDismissed] = useState<string[]>([]);
   /** The gigs this player left while they went on: still offered, never joined without a tap. */
   const [left, setLeft] = useState<string[]>([]);
-  // The gigs one account closed or saw end are its own: the next account on a shared phone starts with none.
+  // The gigs one account was offered, closed or saw end are its own: the next account on a shared phone starts with none.
   const [owner, setOwner] = useState(me);
   if (owner !== me) {
     setOwner(me);
+    setGigs(null);
     setDismissed([]);
     setLeft([]);
     setEnded(null);
@@ -195,18 +196,22 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
   const [version, changed] = useReducer((n: number) => n + 1, 0);
   const [, setFrame] = useState("");
   const release = useRef<(() => void) | null>(null);
-  /** The server could not say which gigs are live, so nothing waits for it. */
-  const [unanswered, setUnanswered] = useState(false);
+  /** The server has yet to say which gigs are live, or that it can't. `gigs` keeps its last answer meanwhile, so Join gig stays on the strip. */
+  const [pending, setPending] = useState(true);
   const admitted = useAdmitted();
   const joinedGig = useRef<string | null>(null);
   joinedGig.current = joined?.gig.gigId ?? null;
 
   useEffect(() => {
-    setGigs(null);
-    setUnanswered(false);
+    setPending(true);
     if (!me) return;
     let live = true;
-    const load = () => void use.gigs().then((list) => live && setGigs(list), () => live && setUnanswered(true));
+    const answered = (list: GigPlan[] | null) => {
+      if (!live) return;
+      if (list) setGigs(list);
+      setPending(false);
+    };
+    const load = () => void use.gigs().then(answered, () => answered(null));
     load();
     const timer = setInterval(load, LIVE_POLL_MS);
     const onShow = () => document.visibilityState === "visible" && load();
@@ -571,8 +576,8 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
       if (joined) return joined.gig.gigId === gigId && !joined.began && !state && !session?.view().offLineup ? "song" : null;
       if (!me || asksClick(personal) || !navigator.onLine || dismissedNow.current.includes(gigId) || ended?.gigId === gigId) return null;
       if (joining) return joining.gig.gigId === gigId && joining.step === "getting" && !joining.starting ? "song" : null;
-      if (gigs === null) return unanswered ? null : "answer";
-      return gigs.some((gig) => gig.gigId === gigId && gig.status === "live") ? "song" : null;
+      if (gigs?.some((gig) => gig.gigId === gigId && gig.status === "live")) return "song";
+      return pending ? "answer" : null;
     },
   };
 }

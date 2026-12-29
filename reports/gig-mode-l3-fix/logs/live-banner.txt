@@ -1,0 +1,23 @@
+
+> lead-sheets@0.1.0 check:live-banner
+> tsc -p worker && node --experimental-strip-types scripts/check-live-banner.ts
+
+ok   sessions-model: live gigs only, the caller's own first, one setlist's when asked, and none for a guest
+(node:23456) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ok   no-gigs-in-menu: the band menu lists Setlists, Chat and Members, and a live session adds nothing to it
+ok   four-reads: the band page reads the gig list every 15 s, 4 times a minute, also with a setlist open and a session live
+ok   unticked-sees-ask: an unticked member asks and reads that it is waiting, also after a reload and on the setlist
+ok   ask-then-admitted: once let in, the banner offers Join Live with no reload
+ok   ask-too-late: an ask into a session that just ended clears the banner at once
+ok   offline: with no signal the banner says so, takes no tap but Try again, and comes back with the signal
+ok   screens: a session to join and one to ask into fit every screen, in both themes, with full-size buttons
+ok   setlist-refused: a setlist's banner goes when the server refuses its band's gigs
+ok   ticked-sees-join: within 20 s of Go Live a ticked member sees Join Live on the band page and the setlist, and joins
+ok   ended-clears: a joined player sees no banner, and none comes back when the session ends
+ok   nearly-idle: a session idle for just under 8 hours is still offered, and Join Live opens it
+ok   idle-not-offered: a session nobody touched for 9 hours is ended: no Join Live, no ask, and an ask sent anyway is refused
+ok   idle-while-shown: Join Live on an offer read just before the session went idle says it ended, and opens no dead session
+ok   account-switch: the next account on this phone sees its own state, not the last one's ask or place
+ok   guest-sees-nothing: a signed-out visitor and a guest see no banner, and their forced asks are refused
+ok   no page errors

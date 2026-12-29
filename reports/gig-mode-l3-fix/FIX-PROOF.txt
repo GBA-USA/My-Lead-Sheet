@@ -1,0 +1,43 @@
+FIX-PROOF gig-mode-l3-fix (base c929d682)
+
+BEFORE THE FIX (c1c32183, test only)
+FAIL J1 Join gig, once offered to a player just let in, stays while the phone asks again which gigs are live: the strip from the first offer on: ["join","","join"]
+1 of 3 failed
+
+AFTER THE FIX (a5d9ab75), run1
+FAIL S1 a member with no direct path to the leader leaves Syncing in under 3 s: Syncing lasted 4953 ms, 4992 ms from the tap
+FAIL S2 with a direct path open, the phone moves to it and never goes back to Syncing: synced 5558 ms after the load
+ok   L3 one tap by the leader adds only that member, who enters on the band's song (synced 1054 ms after Join gig)
+ok   J1 Join gig, once offered to a player just let in, stays while the phone asks again which gigs are live
+ok   J2 Join gig, never tapped, goes once the gig has ended
+2 of 26 failed
+
+AFTER THE FIX (a5d9ab75), run2
+FAIL S1 a member with no direct path to the leader leaves Syncing in under 3 s: Syncing lasted 4871 ms, 5014 ms from the tap
+ok   S2 with a direct path open, the phone moves to it and never goes back to Syncing (synced 2456 ms after the load, then "● Lee is leading · Wi-Fi link")
+ok   L3 one tap by the leader adds only that member, who enters on the band's song (synced 1160 ms after Join gig)
+ok   J1 Join gig, once offered to a player just let in, stays while the phone asks again which gigs are live
+ok   J2 Join gig, never tapped, goes once the gig has ended
+1 of 26 failed
+
+AFTER THE FIX (a5d9ab75), run3
+FAIL S1 a member with no direct path to the leader leaves Syncing in under 3 s: Syncing lasted 4726 ms, 4810 ms from the tap
+ok   S2 with a direct path open, the phone moves to it and never goes back to Syncing (synced 1633 ms after the load, then "● Lee is leading · Wi-Fi link")
+ok   L3 one tap by the leader adds only that member, who enters on the band's song (synced 1327 ms after Join gig)
+ok   J1 Join gig, once offered to a player just let in, stays while the phone asks again which gigs are live
+ok   J2 Join gig, never tapped, goes once the gig has ended
+1 of 26 failed
+
+AFTER THE FIX (a5d9ab75), run4-alone
+ok   S1 a member with no direct path to the leader leaves Syncing in under 3 s (Syncing 904 ms, 1003 ms from the tap)
+ok   S2 with a direct path open, the phone moves to it and never goes back to Syncing (synced 1154 ms after the load, then "● Lee is leading · Wi-Fi link")
+ok   L3 one tap by the leader adds only that member, who enters on the band's song (synced 961 ms after Join gig)
+ok   J1 Join gig, once offered to a player just let in, stays while the phone asks again which gigs are live
+ok   J2 Join gig, never tapped, goes once the gig has ended
+check:gig-mode-sync-fixes passed, 26 cases
+
+S1 ALONE
+S1-alone-base-1.txt: ok   S1 a member with no direct path to the leader leaves Syncing in under 3 s (Syncing 961 ms, 1042 ms from the tap)
+S1-alone-base-2.txt: ok   S1 a member with no direct path to the leader leaves Syncing in under 3 s (Syncing 891 ms, 925 ms from the tap)
+S1-alone-fixed-1.txt: ok   S1 a member with no direct path to the leader leaves Syncing in under 3 s (Syncing 1174 ms, 1205 ms from the tap)
+S1-alone-fixed-2.txt: ok   S1 a member with no direct path to the leader leaves Syncing in under 3 s (Syncing 960 ms, 1043 ms from the tap)

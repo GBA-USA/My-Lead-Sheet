@@ -7,7 +7,7 @@ import { bandMenuHref } from "../src/route.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { bandPageReady, bandSectionSelected, inviteShown, RESET_LINK_BUTTON } from "./nav-band.ts";
+import { answerMemberAsk, bandPageReady, bandSectionSelected, inviteShown, memberAsk, pickMemberAction, RESET_LINK_BUTTON } from "./nav-band.ts";
 
 /**
  * Band invite sheet (batch bands-redesign-20261222, wave 4).
@@ -528,8 +528,8 @@ try {
     await goBand(trioId, `#/band/${trioId}?s=members`);
     await until(`${page(trioId)}.textContent.includes("Lee Joiner")`, "Lee Joiner on Trio Members", 15000);
     const leeRow = `[...${page(trioId)}.querySelectorAll(".bands-members li")].find((li) => li.textContent.includes("Lee Joiner"))`;
-    await app.click("Remove", leeRow);
-    await app.click("Yes, remove", leeRow);
+    await pickMemberAction(site, leeRow, "Remove from band");
+    await answerMemberAsk(site, leeRow, "Remove from band");
     await until(`(document.querySelector(".bands-notice")?.textContent ?? "").includes("Removed Lee Joiner.")`, "Removed Lee Joiner notice", 10000);
 
     await evaluate(`location.hash = ${js(`#/band/${trioId}?s=invite`)}`);
@@ -725,9 +725,9 @@ try {
     await goBand(trioId, `#/band/${trioId}?s=members`);
     await until(`${page(trioId)}.querySelectorAll(".bands-members li").length >= 2`, "Trio members");
     const mikeRow = `[...${page(trioId)}.querySelectorAll(".bands-members li")].find((li) => li.textContent.includes("Mike Keys"))`;
-    await app.click("Remove", mikeRow);
-    await until(`${mikeRow}.textContent.includes("reset the link under Invite")`, "removeAsk says 'under Invite'", 5000);
-    assert.equal(await evaluate<boolean>(`${mikeRow}.textContent.includes("Show as QR")`), false, "removeAsk no longer mentions Show as QR");
+    await pickMemberAction(site, mikeRow, "Remove from band");
+    await until(`${memberAsk(mikeRow)}.includes("reset the link under Invite")`, "removeAsk says 'under Invite'", 5000);
+    assert.equal(await evaluate<boolean>(`${memberAsk(mikeRow)}.includes("Show as QR")`), false, "removeAsk no longer mentions Show as QR");
   });
 
   // --------------------------------------------------------------------------

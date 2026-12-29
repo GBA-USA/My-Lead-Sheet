@@ -20,7 +20,7 @@ import {
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { openBandSection } from "./nav-band.ts";
+import { openBandSection, pickMemberAction } from "./nav-band.ts";
 import { leaveScreen } from "./nav-shell.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -372,7 +372,7 @@ async function appChecks() {
     await app.click("Open");
     await openBandSection(site, null, "Members");
     await app.until(`document.querySelectorAll(".bands-members li").length === 2`, "the Members list");
-    await app.click("Message", `[...document.querySelectorAll(".bands-members li")].find((li) => li.textContent.startsWith("Terry Bass"))`);
+    await pickMemberAction(site, `[...document.querySelectorAll(".bands-members li")].find((li) => li.textContent.startsWith("Terry Bass"))`, "Message");
     await onDm("Terry Bass");
     assert.equal(await app.text(".room h2"), "Terry Bass", "Message on a bandmate opens a DM with them");
     assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".bands-sheet")`)), "and the Bands sheet is gone");

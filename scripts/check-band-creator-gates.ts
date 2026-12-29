@@ -8,7 +8,7 @@ import { signedText, type CodeFields } from "../src/code-link.ts";
 import { Phone, startApi, TEST_SECRET } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { bandPageReady, closeBandInvite, inviteShown, openBandInvite, RESET_LINK_BUTTON } from "./nav-band.ts";
+import { answerMemberAsk, bandPageReady, closeBandInvite, inviteShown, memberAsk, openBandInvite, pickMemberAction, RESET_LINK_BUTTON } from "./nav-band.ts";
 
 /**
  * check:band-creator-gates — API and phone-UI check for creator-only invite, reset-link, and setlist assignment gates.
@@ -628,14 +628,14 @@ await check("9. Phone UI: admin/member band page words, no /api/codes call, crea
     assert.deepEqual(await site.evaluate<string[]>("window.__codeCalls"), [], "opening admin's band page sent no /api/codes request");
 
     // Check Make admin question on Mike Keys' row (Sam is admin of Terry's Band).
-    const mikeMakeAdminBtn = `[...document.querySelectorAll(".band-page .bands-members li")].find((li) => li.textContent.includes("Mike Keys"))?.querySelectorAll("button")`;
-    await site.evaluate(`([...(${mikeMakeAdminBtn} ?? [])].find((b) => b.textContent.trim() === "Make admin")).click()`);
+    const mikeRow = `[...document.querySelectorAll(".band-page .bands-members li")].find((li) => li.textContent.includes("Mike Keys"))`;
+    await pickMemberAction(site, mikeRow, "Make admin");
     await app.until(
-      `(document.querySelector(".band-page .member-ask")?.textContent ?? "").trim() === ${js(WORDS.makeAdminAsk("Mike Keys"))}`,
+      `${memberAsk(mikeRow)} === ${js(WORDS.makeAdminAsk("Mike Keys"))}`,
       "Make admin asks updated question without invite",
       5000,
     );
-    await site.evaluate(`([...(${mikeMakeAdminBtn} ?? [])].find((b) => b.textContent.trim() === "Keep")).click()`);
+    await answerMemberAsk(site, mikeRow, "Cancel");
 
     // Open invite sheet on admin's band page.
     await openBandInvite(site);

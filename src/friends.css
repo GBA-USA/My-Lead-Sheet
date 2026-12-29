@@ -105,7 +105,7 @@
   margin: -12px 16px 0;
 }
 
-/* The Members row's ⋮ keeps its 44 px at the right, outside the wrapping line, so a long name shortens first. */
+/* The Members row's ⋮ keeps its 48 px at the right, outside the wrapping line, so a long name shortens first. */
 .bands-members li:has(.band-member-more) {
   min-height: 56px;
   padding-right: 56px;
@@ -124,9 +124,9 @@
   position: absolute;
   top: 50%;
   right: 6px;
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
   transform: translateY(-50%);
 }
 /* The menu opens under the ⋮. */
@@ -136,6 +136,7 @@
 }
 a.account-secondary:has(+ .bands-members) {
   display: flex;
+  min-height: 48px;
   align-items: center;
   justify-content: center;
   text-decoration: none;

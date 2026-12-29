@@ -5,7 +5,7 @@ import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import type { BandLibrary, BandSetlist, SongContent } from "../src/band-library-model.ts";
-import { BAND_SECTION_NAMES, type BandSectionName, bandSectionNames, openBandSection } from "./nav-band.ts";
+import { answerMemberAsk, BAND_SECTION_NAMES, type BandSectionName, bandSectionNames, openBandSection, pickMemberAction } from "./nav-band.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save the band library screens at phone size. */
@@ -347,8 +347,9 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
   await site.evaluate(`location.hash = ${JSON.stringify(`#/band/${bandId}?s=members`)}`);
   await view("band");
   await tab("Members");
-  await app.click("Make admin", "document.querySelectorAll('.bands-members li')[1]");
-  await app.click("Yes, make admin", "document.querySelectorAll('.bands-members li')[1]");
+  const mikeRow = "document.querySelectorAll('.bands-members li')[1]";
+  await pickMemberAction(site, mikeRow, "Make admin");
+  await answerMemberAsk(site, mikeRow, "Yes, make admin");
   await noticed("Mike Keys is now an admin\\.");
   await openShared("Porch Worship");
   await app.click("Edit", `document.querySelector(".shared-setlist-open")`);

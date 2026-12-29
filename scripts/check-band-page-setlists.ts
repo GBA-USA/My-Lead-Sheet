@@ -6,7 +6,7 @@ import { APP_NAME } from "../src/data-kinds.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
-import { BAND_SECTION_NAMES, bandPageReady, bandSectionNames, bandSectionSelected, closeBandInvite, inviteShown, openBandSection } from "./nav-band.ts";
+import { answerMemberAsk, BAND_SECTION_NAMES, bandPageReady, bandSectionNames, bandSectionSelected, closeBandInvite, inviteShown, openBandSection, pickMemberAction } from "./nav-band.ts";
 import { leaveScreen } from "./nav-shell.ts";
 
 /**
@@ -319,14 +319,14 @@ try {
 
     // Make admin on Mike
     const mikeRow = `[...${page(samsBand)}.querySelectorAll(".bands-members li")].find((li) => li.firstElementChild?.firstChild?.textContent.trim() === "Mike Keys")`;
-    await app.click("Make admin", mikeRow);
-    await app.click("Yes, make admin", mikeRow);
+    await pickMemberAction(site, mikeRow, "Make admin");
+    await answerMemberAsk(site, mikeRow, "Yes, make admin");
     await app.until(`${page(samsBand)}.textContent.includes("Mike Keys is now an admin.")`, "Make admin works", 15000);
 
     // Remove Dana
     const danaRow = `[...${page(samsBand)}.querySelectorAll(".bands-members li")].find((li) => li.firstElementChild?.firstChild?.textContent.trim() === "Dana Drums")`;
-    await app.click("Remove", danaRow);
-    await app.click("Yes, remove", danaRow);
+    await pickMemberAction(site, danaRow, "Remove from band");
+    await answerMemberAsk(site, danaRow, "Remove from band");
     await app.until(`${page(samsBand)}.textContent.includes("Removed Dana Drums.") && ${page(samsBand)}.querySelectorAll(".bands-members li").length === 2`, "Remove works", 15000);
 
     // Band settings opens and closes
@@ -336,7 +336,7 @@ try {
     await app.until(`${page(samsBand)}?.dataset.view === "band"`, "Band settings closes", 15000);
 
     // Message Mike opens DM room
-    await app.click("Message", mikeRow);
+    await pickMemberAction(site, mikeRow, "Message");
     await app.until(`location.hash.startsWith("#/messages/") && !!document.querySelector(".room")`, "Message opens DM room", 15000);
 
     // Leave a disposable band

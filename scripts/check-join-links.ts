@@ -469,7 +469,7 @@ try {
     await openRow(emptyId);
     assert.ok(!(await site.evaluate<string[]>(`[...${view}.querySelectorAll("button")].map((b) => b.textContent.trim())`)).includes("Show code"), "an empty setlist has no Show code");
     assert.match(await site.evaluate<string>(`${view}.textContent`), /Add a song first/, "and says Add a song first");
-    await app.click("Back", view);
+    await site.evaluate("history.back()");
     await waitFor(`!!${row(setlistId)}`, "the Harbor set row again");
     await openRow(setlistId);
 

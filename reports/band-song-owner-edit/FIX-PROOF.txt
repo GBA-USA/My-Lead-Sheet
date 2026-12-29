@@ -1,0 +1,40 @@
+FIX-PROOF, band-song-owner-edit, 2026-12-29
+
+What could go wrong, and what in this branch stops it. Case names are in scripts/check-band-song-edit.ts.
+
+1. The save lands in My Songs, not in the band.
+   saveBand in src/song-editor.tsx calls only the band's edit-song route. SongEditors returns no editor for a song
+   whose ref is not local/, unless the server's row said canEdit.
+   Case: owner-edits ("My Songs is unchanged"). Bite proof: see REPORT.md.
+
+2. The phone decides who may edit.
+   play.edit in src/band-play.tsx exists only when the server's row has canEdit. The Worker still refuses a forced call.
+   Cases: member-no-edit, creator-not-sharer (403 not-yours).
+
+3. A second phone's save is overwritten.
+   The save carries the rev the editor opened on. A 409 shows the latest chart and keeps the text. Plain Save then sends
+   nothing. Replace with mine sends on the latest rev.
+   Cases: conflict, reload.
+
+4. A lost reply makes a retry save twice, or blames someone else for the player's own save.
+   outcomeOf in src/band-song-save.ts compares the 409's row with every text this editor sent and had no answer for.
+   Cases: outcome-unit, and the four no-signal cases.
+
+5. A reply that never comes locks the editor.
+   sendChart runs inside within(). Only the Save button is disabled while a save is out. It then reads Try again.
+   Case: no-signal, "a reply that never comes ends in Try again, with no control locked".
+
+6. The player's own tempo reaches the band's row.
+   The editor opens on the band's chart, not on the song with the player's settings over it.
+   Case: own-settings.
+
+7. The set is reordered, or the song leaves the band, while the editor is open.
+   SongEditors holds the row it opened on, so the save still names that song.
+   Cases: moved-set, removed-mid-edit.
+
+8. One account's text shows to another account on a shared phone.
+   The editor closes when the owner changes. The kept text stays under the first account's key.
+   Case: account-switch.
+
+9. Signing out in the middle of an edit loses the text.
+   Case: signed-out-mid-edit, on the song page and in Live.

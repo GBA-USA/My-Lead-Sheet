@@ -1,0 +1,10 @@
+CHECK=check:live-choice
+CLASS=fix
+WHY=The band player that came with #347 read /api/bands/library on every visit, so Play Solo sent a request, and it treated any 4xx as "not your band", so a 404 took a cached band song off the screen. A setlist opened from its list now plays from the phone, and only named refusals hide the phone's copy.
+  tool-logs = C:/Users/order/cooks/runs/My-Lead-Sheet_band-play-fix_20261229-071352/tool-logs
+  SECOND CHECK: check:chord-edit C9, same base, same fix.
+  BEFORE (710aa8eb9, untouched): check:live-choice exit=1, solo-no-request alone (tool-logs/20261229-071659-874-25288-78435-base-live-choice.log). check:chord-edit exit=1, C9 alone (tool-logs/20261229-071955-807-25288-6059-base-chord-edit.log).
+  AFTER: check:live-choice exit=0 (tool-logs/20261229-073457-261-fix2-live-choice.log). check:chord-edit exit=0 (tool-logs/20261229-073457-262-fix2-chord-edit.log). check:band-song-open exit=0, 31 ok (tool-logs/20261229-073457-263-fix2-band-song-open.log).
+  PROBE (reports/band-play-fix/probe.ts): exit=0, 13 ok (tool-logs/20261229-074344-1267-fix3-probe.log). On the base, 5 of the first 12 cases red (tool-logs/20261229-072544-676-41312-2787-bite-mut.log).
+  MUTATION: two on the final code, each red on the cases it should break (tool-logs/*-bite-m5.log, *-bite-m6b.log). Three more on the first commit's code (*-bite-m2.log to *-bite-m4.log).
+  PAPERWORK: EC-279 in reports/band-play-fix/EDGE-CASES-row.md.

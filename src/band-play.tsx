@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Owner } from "./account";
 import { bandSongRef, songFromSent, type BandSetlist, type BandSong, type WireBandLibrary, type WireBandSong } from "./band-library-model";
 import { BAND_MESSAGES } from "./bands-model";
@@ -19,18 +19,18 @@ export const LiveBanner = lazyPart<LiveBannerProps>(() => import("./live-banner"
 export const BandSongNotes = lazyPart(() => import("./song-notes").then((module) => module.BandSongNotes));
 
 /** What a band song or a band setlist plays from: the server's answer, or what this phone kept of the last one. */
-type Rows = { bandName?: string; songs: Pick<WireBandSong, "songId" | "song" | "rev">[]; setlists: BandSetlist[]; aliases?: Record<string, string> };
+type Rows = { bandName?: string; songs: WireBandSong[]; setlists: BandSetlist[]; aliases?: Record<string, string> };
 
 /**
  * The band libraries this page load has read, keyed `userId/bandId`, so a song opens before the phone has stored its
  * band, and another account on the phone never reads them. Gone on reload.
  */
-const libraries = new Map<string, Rows>();
+export const libraries = new Map<string, Rows>();
 
 export const holdSetlists = (userId: string, bandId: string, library: Rows) => void libraries.set(`${userId}/${bandId}`, library);
 export const dropSetlists = (userId: string, bandId: string) => void libraries.delete(`${userId}/${bandId}`);
 
-/** A band song as the song screen shows it: its ref is the band's, so it has no Edit and no Send. */
+/** A band song as the song screen shows it: its ref is the band's, so nothing changes, deletes or sends it as an own song. */
 export const bandSong = (bandId: string, songId: string, song: BandSong["song"]): Song => ({ ...song, ref: bandSongRef(bandId, songId), id: 0 });
 
 /** The band and the song or setlist an address plays. A setlist in Mine that is a band's plays the band's row. */
@@ -43,7 +43,7 @@ function placeOf(route: Route, mine: readonly Setlist[]): Place | null {
   return route.name === "live" && link?.state === "linked" ? { bandId: link.bandId, setlistId: link.setlistId, songId: null, index: route.index } : null;
 }
 
-async function rowsOnPhone(userId: string, bandId: string): Promise<Rows> {
+export async function rowsOnPhone(userId: string, bandId: string): Promise<Rows> {
   if (!heldFor(userId)) return { songs: [], setlists: [] };
   const [songs, sets] = await Promise.all([allOnPhone("bandSongs").catch(() => []), sharedSetlistsOnPhone(userId).catch(() => [])]);
   const mine = songs.filter((row) => row.bandId === bandId);
@@ -56,7 +56,10 @@ async function rowsOnPhone(userId: string, bandId: string): Promise<Rows> {
   };
 }
 
-/** How the server answered. `failed`: no answer, so only what the phone holds can play. `out`: the band is not this account's to read. */
+/** The refusals that say this band is not this account's to read. A 401 is `signed-out`; any other error says nothing about the band. */
+const NOT_YOURS = new Set(["not-a-member", "guest", "no-band", "bad-request"]);
+
+/** How the server answered. `failed`: no answer about the band, so only what the phone holds can play. `out`: the band is not this account's to read. */
 type Answer = { state: "landed" | "failed" | "signed-out" } | { state: "out"; words: string };
 
 /** Reads the band from the server, for this screen and onto the phone, so the next open needs no signal. */
@@ -83,14 +86,17 @@ async function askBand(userId: string, bandId: string, stillHere: () => boolean)
     }
     return { state: "landed" };
   } catch (caught) {
-    if (!(caught instanceof ApiError) || caught.status === 0 || caught.status === 429 || caught.status >= 500 || caught.reason === "offline") return { state: "failed" };
-    if (caught.status === 401) return { state: "signed-out" };
+    if (caught instanceof ApiError && caught.status === 401) return { state: "signed-out" };
+    if (!(caught instanceof ApiError) || !NOT_YOURS.has(caught.reason)) return { state: "failed" };
     if (caught.reason !== "not-a-member") return { state: "out", words: BAND_MESSAGES["no-band"] };
     dropSetlists(userId, bandId);
     if (heldFor(userId)) await clearBand(bandId).catch(() => {});
     return { state: "out", words: BAND_MESSAGES["not-a-member"] };
   }
 }
+
+/** What the song editor needs to change the band's row: the row it opens on, and its chart with none of the player's own settings. `reread` asks the server for the band again. */
+export type BandEdit = { owner: string; bandId: string; row: WireBandSong; song: Song; reread: () => void };
 
 /** Why no song shows. `retry` and `signIn` name the one way on besides Back; `out` is a band that is not this account's. */
 type Gap = { words: string; way?: "retry" | "signIn"; busy?: true; out?: true };
@@ -104,15 +110,23 @@ export type BandPlay = {
   setlist?: BandSetlist;
   index: number;
   gap?: Gap;
+  /** The song's chart is this account's to change: the server said so on its row (`canEdit`). */
+  edit?: BandEdit;
   retry: () => void;
 };
 
 /** The newer of two copies of a row. One kept before rows had a rev is the older. */
 const newer = <T extends { rev?: number }>(a: T | undefined, b: T | undefined) => (a && b ? ((b.rev ?? 0) > (a.rev ?? 0) ? b : a) : (a ?? b));
 
+/** Whether `route` is a band setlist opened from a screen that lists it: Play Solo, or a tap on one of its songs. */
+const fromItsList = (route: Route, before: Route | null) =>
+  route.name === "band-live" && (before?.name === "setlists" || (before?.name === "band" && before.bandId === route.bandId));
+
 /**
  * The band song at this address, or the song of a band setlist that is up. It paints from the phone, then asks the
- * server and shows that answer. Inside a setlist it publishes the setlist's key for the song (src/shared-key.ts).
+ * server and shows that answer. A setlist opened from its list asks only for a song this phone lacks: the list reads
+ * the band itself. An address, a link or a reload always asks, since the row may have left the band. Inside a setlist
+ * it publishes the setlist's key for the song (src/shared-key.ts).
  */
 export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = true, ended = false, onEnded }: { mine?: readonly Setlist[]; signal?: boolean; ended?: boolean; onEnded?: () => void } = {}): BandPlay {
   const generation = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
@@ -121,8 +135,14 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
   const key = owner && bandId ? `${owner}/${bandId}` : null;
   const [phone, setPhone] = useState<{ key: string; rows: Rows } | null>(null);
   const [tries, setTries] = useState(0);
-  const [asked, setAsked] = useState<{ visit: string; answer: Answer } | null>(null);
+  /** The visit the server was asked for. A null `answer` is a visit that plays from the phone and has not asked. */
+  const [asked, setAsked] = useState<{ visit: string; answer: Answer | null } | null>(null);
+  const before = useRef<Route | null>(null);
+  const reread = () => setTries((count) => count + 1);
   const visit = `${key}/${place?.setlistId ?? place?.songId}/${tries}`;
+
+  // Off a band, the rows go, so the next visit never starts from what the phone held at the last one.
+  if (!key && phone) setPhone(null);
 
   useEffect(() => {
     if (!key || !owner || !bandId) return;
@@ -135,6 +155,7 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
 
   useEffect(() => {
     if (!key || !owner || !bandId || !signal || ended) return;
+    if (fromItsList(route, before.current)) return setAsked({ visit, answer: null });
     let live = true;
     askBand(owner, bandId, () => live).then((answer) => {
       if (!live) return;
@@ -145,6 +166,18 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
       live = false;
     };
   }, [visit, signal, ended]);
+  // After the effect above, which reads the screen before this one.
+  useEffect(() => {
+    before.current = route;
+  });
+
+  // The band may have changed while this phone was away, so coming back into view reads it again.
+  useEffect(() => {
+    if (!key) return;
+    const onTurn = () => document.visibilityState === "visible" && reread();
+    document.addEventListener("visibilitychange", onTurn);
+    return () => document.removeEventListener("visibilitychange", onTurn);
+  }, [key]);
 
   const answer = asked?.visit === visit ? asked.answer : null;
   const memory = key ? libraries.get(key) : undefined;
@@ -160,6 +193,9 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
   const row = songId ? newest((rows) => rows.songs.find((item) => item.songId === (rows.aliases?.[songId] ?? songId))) : undefined;
   const chart = row && songFromSent(row.song);
   const song = useMemo(() => (bandId && row && chart ? bandSong(bandId, row.songId, chart) : undefined), [bandId, row?.songId, chart]);
+
+  // The phone lacks what is up, so this becomes a new visit, and that one asks.
+  if (asked?.visit === visit && !answer && onPhone !== undefined && !song) setTries((count) => count + 1);
 
   const ref = setlist && song ? song.ref : null;
   const semitones = (songId && setlist?.keys?.[songId]) || 0;
@@ -183,7 +219,8 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
     return { words: setlist ? WORDS.empty : WORDS.setlistGone };
   };
   const gap = gapNow();
-  return { on: place !== null, ready: song !== undefined || (gap !== undefined && !gap.busy), song, setlist, index, gap, retry: () => setTries((count) => count + 1) };
+  const edit = owner && bandId && song && row?.canEdit ? { owner, bandId, row, song, reread } : undefined;
+  return { on: place !== null, ready: song !== undefined || (gap !== undefined && !gap.busy), song, setlist, index, gap, edit, retry: reread };
 }
 
 /** What Live runs from: a setlist in Mine that is a band's has the band's songs, order and name, or none until they are here. */

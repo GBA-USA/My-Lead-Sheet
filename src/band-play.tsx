@@ -3,12 +3,20 @@ import type { Owner } from "./account";
 import { bandSongRef, songFromSent, type BandSetlist, type BandSong, type WireBandLibrary, type WireBandSong } from "./band-library-model";
 import { BAND_MESSAGES } from "./bands-model";
 import { MetronomeButton, NOTATION_LABELS, SegmentedPill, SpeedSteps, type SongControls } from "./controls";
+import { lazyPart } from "./lazy-sheet";
+import type { LiveBannerProps } from "./live-banner";
 import { allOnPhone, claimPhone, clearBand, heldFor, holdBandSongs, holdSharedSetlists, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone } from "./phone-db";
 import type { Route } from "./route";
 import { shareKey } from "./shared-key";
 import { ApiError } from "./sign-in-methods";
 import type { Library, Setlist, Song } from "./types";
 import { read } from "./within";
+
+/** The Join Live banner. It loads as its own script, so the main script keeps its size, and a load that fails is tried again. */
+export const LiveBanner = lazyPart<LiveBannerProps>(() => import("./live-banner").then((module) => module.default));
+
+/** A band song's notes. They show only once the server answers, so their code is on its own too. */
+export const BandSongNotes = lazyPart(() => import("./song-notes").then((module) => module.BandSongNotes));
 
 /** What a band song or a band setlist plays from: the server's answer, or what this phone kept of the last one. */
 type Rows = { bandName?: string; songs: Pick<WireBandSong, "songId" | "song" | "rev">[]; setlists: BandSetlist[]; aliases?: Record<string, string> };
@@ -176,10 +184,12 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
 }
 
 /** What Live runs from: a setlist in Mine that is a band's has the band's songs, order and name, or none until they are here. */
-export function liveSource(library: Library, held: Song[], route: Route, { on, setlist, song }: BandPlay): { library: Library; held: Song[] } {
+export function liveSource(library: Library, held: Song[], route: Route, { on, setlist, song, index }: BandPlay): { library: Library; held: Song[] } {
   if (route.name !== "live" || !on) return { library, held };
   const bandId = library.setlists.find((item) => item.id === route.setlistId)?.band?.bandId ?? "";
-  const setlists = library.setlists.flatMap((item) => (item.id !== route.setlistId ? [item] : setlist ? [{ ...item, name: setlist.name, songRefs: setlist.songIds.map((id) => bandSongRef(bandId, id)) }] : []));
+  // The song that is up goes by its own ref: a listed id may be one the band has since folded into another song.
+  const refs = setlist?.songIds.map((id, at) => (at === index && song ? song.ref : bandSongRef(bandId, id))) ?? [];
+  const setlists = library.setlists.flatMap((item) => (item.id !== route.setlistId ? [item] : setlist ? [{ ...item, name: setlist.name, songRefs: refs }] : []));
   return { library: { ...library, setlists }, held: song ? [song] : [] };
 }
 

@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { startApi } from "./api-session.ts";
+import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { bandPageReady } from "./nav-band.ts";
+import { passwordKey } from "../src/password.ts";
 
 /**
  * check:band-song-open. A tap on a song in a band setlist opens it at its place in the set, in the setlist's key on
@@ -110,7 +111,7 @@ const keyOf = (id: number, semitones: number) => displayKeyLabel(songOf(id), sem
 
 const LIB = "leadSheetsLibraryV2";
 const LIBRARY = "/api/bands/library";
-/** Counts a page's API calls, can hold one path with no answer or refuse it, and samples the key on every frame. */
+/** Counts a page's API calls, can hold one path with no answer, refuse it or answer as with `ACCOUNT_REQUIRED` off, and samples the key on every frame. */
 const SPY = `(() => {
   const real = window.fetch.bind(window);
   window.__calls = []; window.__hang = null; window.__refuse = null;
@@ -118,9 +119,11 @@ const SPY = `(() => {
     const path = new URL(typeof input === "string" ? input : (input.url ?? String(input)), location.href).pathname;
     window.__calls.push(path);
     if (window.__hang === path) return new Promise((_, stop) => init?.signal?.addEventListener("abort", () => stop(new DOMException("", "AbortError"))));
-    const refuse = window.__refuse ?? JSON.parse(sessionStorage.getItem("__refuse") ?? "null");
+    const refuse = window.__refuse;
     if (refuse?.path === path) return new Response(JSON.stringify(refuse.body), { status: refuse.status, headers: { "content-type": "application/json" } });
-    return real(input, init);
+    const reply = await real(input, init);
+    if (!path.startsWith("/api/") || !sessionStorage.getItem("__walloff")) return reply;
+    return new Response((await reply.text()).replace('"accountRequired":true', '"accountRequired":false'), { status: reply.status, headers: reply.headers });
   };
   window.__frames = [];
   const frame = () => {
@@ -221,6 +224,14 @@ try {
   const [olive, mona, theo] = await Promise.all(
     [["Olive Reed", "olivereed"], ["Mona Lane", "monalane"], ["Theo Park", "theopark"]].map(([name, handle]) => passwordPlayer(apiBase, origin, name, handle)),
   );
+  /** `who` signed in once more, as on another phone, so a sign-out there ends that session alone. */
+  const again = async (who: Player): Promise<Player> => {
+    const phone = new Phone(apiBase);
+    const { salt } = (await phone.call("/api/auth/password/salt", { handle: who.handle }, { origin })).body as { salt: string };
+    const reply = await phone.call("/api/auth/password/sign-in", { handle: who.handle, key: await passwordKey("violet tram 42 lantern", salt) }, { origin });
+    assert.equal(reply.status, 200, `${who.name} signs in again (${js(reply.body)})`);
+    return Object.assign(phone, { name: who.name, handle: who.handle, userId: who.userId });
+  };
   const ok = async (who: Player, path: string, body: object) => {
     const reply = await who.call(path, body as never, { "X-Song-Shape": "chordpro" });
     assert.equal(reply.status, 200, `${path} answers 200 (${js(reply.body)})`);
@@ -508,12 +519,15 @@ try {
     await three.open("#/songs");
     await three.app.library();
     await three.offline(true);
-    for (const hash of [SONG(third), LIVE(2)]) {
-      await three.leaveTo(hash);
-      await three.missing("That song isn't on this phone.");
-      assert.deepEqual(await buttons(three), ["Try again", "Back to the band"]);
+    try {
+      for (const hash of [SONG(third), LIVE(2)]) {
+        await three.leaveTo(hash);
+        await three.missing("That song isn't on this phone.");
+        assert.deepEqual(await buttons(three), ["Try again", "Back to the band"]);
+      }
+    } finally {
+      await three.offline(false);
     }
-    await three.offline(false);
     await three.shows(THIRD.title);
   });
 
@@ -583,8 +597,8 @@ try {
   await check("states: signed out with ACCOUNT_REQUIRED off, the page offers Sign in, and the sheet can be closed", async () => {
     await three.wipe();
     await three.open("#/songs");
-    // The Worker's own answer with the setting off: a 401 that says no account is needed.
-    await three.on.evaluate(`sessionStorage.setItem("__refuse", ${js(js({ path: "/api/me", status: 401, body: { error: "signed-out", accountRequired: false } }))})`);
+    // The Worker's own answers with the setting off: each says no account is needed.
+    await three.on.evaluate(`sessionStorage.setItem("__walloff", "1")`);
     for (const hash of [SONG(third), LIVE(2)]) {
       await three.open(hash);
       await three.missing("Sign in to open this song.");
@@ -594,7 +608,7 @@ try {
     await three.app.until(`!!document.querySelector(".account-sheet[data-step] .account-close")`, "a sign-in sheet that closes");
     await three.tap(".account-sheet[data-step] .account-close");
     await three.missing("Sign in to open this song.");
-    await three.on.evaluate(`sessionStorage.removeItem("__refuse")`);
+    await three.on.evaluate(`sessionStorage.removeItem("__walloff")`);
   });
 
   await check("states: a session that ended keeps the cached song up and shows nothing else of the band", async () => {
@@ -669,7 +683,7 @@ try {
 
   await check("second-phone: Mona's settings are on her second phone after one sync", async () => {
     await three.wipe();
-    await three.start(mona);
+    await three.start(await again(mona));
     await three.app.until(`localStorage.getItem(${js(`leadSheetsScrollVersions.${ref}`)}) !== null`, "her settings on the new phone", 15000);
     await three.leaveTo(SONG(third));
     await three.shows(THIRD.title);
@@ -682,7 +696,7 @@ try {
     const hers = await three.versions(ref);
     await three.leaveTo("#/songs");
     await three.signOut();
-    await three.start(theo);
+    await three.start(await again(theo));
     await three.leaveTo(SONG(third));
     await three.shows(THIRD.title);
     await three.app.until(`!!document.querySelector(".controls .key-name")`, "the key strip");
@@ -693,7 +707,7 @@ try {
     await three.answer("Save");
     assert.ok(!(await three.versions(ref))!.includes('"metronomeBpm":96'), "Theo's saved version holds nothing of Mona's");
     await three.signOut();
-    await three.start(mona);
+    await three.start(await again(mona));
     await three.app.until(`localStorage.getItem(${js(`leadSheetsScrollVersions.${ref}`)}) === ${js(hers)}`, "Mona's own settings back, unchanged", 15000);
   });
 

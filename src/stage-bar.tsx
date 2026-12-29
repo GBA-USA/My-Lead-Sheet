@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type PointerEvent, type ReactNode } from "react";
-import { bandSong, type BandPlay } from "./band-setlist-view";
+import { bandSong, type BandPlay } from "./band-play";
 import { GigCorners, type TextSteps } from "./gig-corners";
 import type { GigPack } from "./gig-pack";
 import type { GigPosition } from "./gig-position";

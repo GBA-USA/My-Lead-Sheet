@@ -28,10 +28,11 @@ export function useSongPage(
   personal: PersonalDefaults,
   liveRoute: boolean,
   under: string,
+  gig: boolean,
   library: Library,
   later: SongPageLater,
 ) {
-  const songVersion = useSongVersion(activeSong ?? null, owner, personal, liveRoute, under);
+  const songVersion = useSongVersion(activeSong ?? null, owner, personal, liveRoute, under, gig);
   const draft = songVersion.draft;
   const shownSong = activeSong ? withDraft(activeSong, draft) : activeSong;
   const shownLibrary = shownSong && shownSong !== activeSong ? { ...library, songs: library.songs.map((each) => (each.ref === shownSong.ref ? shownSong : each)) } : library;

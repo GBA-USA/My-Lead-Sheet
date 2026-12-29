@@ -1,12 +1,16 @@
-import { bandSongRef, type BandSetlist, type SongContent, type WireBandSong, type WireSong } from "./band-library-model";
+import { songIdOf } from "./backup-keys";
+import { bandSongRef, type BandSetlist, type SongContent, type WireBandSong } from "./band-library-model";
 import { packKey } from "./data-kinds";
 import type { StoredGigPack } from "./gig-pack";
-import type { ShareChoice } from "./share-rule";
+import { LEFT_BY_KEY, SET_ASIDE_KEY, leftByOthers, readLeftBy, readRaw, removeRaw, storageChanged, writeRaw } from "./storage";
 import type { HistoryStore, SyncRecord } from "./sync-history";
 import type { Setlist, SongRef } from "./types";
 
-/** A band song as cached in IndexedDB: keeps whatever wire shape the reply gave. */
-export type StoredBandSong = { bandId: string; bandName: string; songId: string; song: WireSong; sharedAs: ShareChoice; updatedAt: number; aliasOf?: string };
+/**
+ * A band song as cached in IndexedDB: the server's row whole, in whatever wire shape the reply gave, with its band. A row
+ * an older build stored has only `songId`, `song`, `sharedAs` and `updatedAt`, until the next library read.
+ */
+export type StoredBandSong = WireBandSong & { bandId: string; bandName: string; aliasOf?: string };
 /** A band song cached on this phone, past the door as `SongContent`, so search and the gig pack can read it with no signal (PLAN.md 10). */
 export type CachedBandSong = Omit<StoredBandSong, "song"> & { song: SongContent };
 /** A band setlist as the server last gave it, with its band's name, so Setlists shows it under Shared with me with no signal. */
@@ -205,9 +209,43 @@ export function heldFor(userId: string): boolean {
   }
 }
 
+/**
+ * Moves what other accounts set on band songs off this phone's keys. A band song has one ref for every bandmate, so
+ * `userId` would open it in their key and tempo. Each account's go back when it signs in here again (`arrive` in
+ * src/backup.ts). The keys are emptied first, which leaves a full phone room for the set-aside copy.
+ */
+function setAsideBandSettings(userId: string) {
+  const settings = new Map<string, string>();
+  for (const key of Object.keys(localStorage)) {
+    const value = songIdOf(key)?.includes("/") ? readRaw(key) : null;
+    if (value !== null) settings.set(key, value);
+  }
+  const leftBy = readLeftBy();
+  const others = leftByOthers(settings, userId, leftBy);
+  if (others.size === 0) return;
+  for (const key of others.keys()) {
+    removeRaw(key);
+    delete leftBy[key];
+  }
+  writeRaw(LEFT_BY_KEY, JSON.stringify(leftBy));
+  for (const owner of new Set(others.values())) {
+    const aside = `${SET_ASIDE_KEY}.${owner}`;
+    let kept: object = {};
+    try {
+      kept = JSON.parse(readRaw(aside) ?? "{}");
+    } catch {
+      /* A bad entry counts as empty. */
+    }
+    const moved = [...others].filter(([, from]) => from === owner).map(([key]) => [key, settings.get(key)]);
+    writeRaw(aside, JSON.stringify({ ...kept, ...Object.fromEntries(moved) }));
+  }
+  storageChanged();
+}
+
 /** Marks this phone's band data as `userId`'s. Anything another account left here is cleared first, so a shared phone never shows it. */
 export async function claimPhone(userId: string): Promise<void> {
   if (localStorage.getItem(PHONE_OWNER_KEY) === userId) return;
+  setAsideBandSettings(userId);
   await clearPhone();
   localStorage.setItem(PHONE_OWNER_KEY, userId);
 }
@@ -222,11 +260,11 @@ export async function holdBandSongs(userId: string, bandId: string, bandName: st
     const store = writing.objectStore("bandSongs");
     store.delete(bandKeys(bandId));
     const byId = new Map(songs.map((item) => [item.songId, item]));
-    for (const { songId, song, sharedAs, updatedAt } of songs) store.put({ bandId, bandName, songId, song, sharedAs, updatedAt }, bandSongRef(bandId, songId));
+    for (const item of songs) store.put({ ...item, bandId, bandName }, bandSongRef(bandId, item.songId));
     for (const [hidden, survivor] of Object.entries(aliases)) {
       const song = byId.get(survivor);
       if (!song || hidden === survivor) continue;
-      store.put({ bandId, bandName, songId: hidden, song: song.song, sharedAs: song.sharedAs, updatedAt: song.updatedAt, aliasOf: survivor }, bandSongRef(bandId, hidden));
+      store.put({ ...song, bandId, bandName, songId: hidden, aliasOf: survivor }, bandSongRef(bandId, hidden));
     }
   });
   phoneChanged();

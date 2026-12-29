@@ -49,15 +49,16 @@ try {
   const ok = async (path: string, body: object) => {
     const reply = await olive.call(path, body as never, { "X-Song-Shape": "chordpro" });
     assert.equal(reply.status, 200, `${path} (${js(reply.body)})`);
-    return reply.body as Record<string, any>;
+    return reply.body as Record<string, string>;
   };
-  const bandId = (await ok("/api/bands/create", { name: "Porch Band" })).bandId as string;
+  const bandId = (await ok("/api/bands/create", { name: "Porch Band" })).bandId;
   const ids: string[] = [];
   for (const title of ["Harbor Lights", "Salt Road"]) {
     const song = { title, artist: "Porch Band", key: "G", tempo: 100, chordpro: `{title: ${title}}\n[G]Down to the [C]water` };
     ids.push((await ok(`${LIBRARY}/share-song`, { bandId, song, choice: "public", localId: null })).songId);
   }
-  const share = async (name: string) => (await ok(`${LIBRARY}/share-setlist`, { bandId, name, songIds: ids, tags: [], choice: "public", localId: null })).setlistId as string;
+  const share = async (name: string) =>
+    (await ok(`${LIBRARY}/share-setlist`, { bandId, name, songIds: ids, tags: [], choice: "public", localId: null })).setlistId;
   const [set, going] = [await share("Harbor Set"), await share("Going Set")];
   const LIVE = (id = set, index = 0) => `#/live/band/${bandId}/${id}/${index}`;
   const SONG = `#/band/${bandId}/song/${ids[0]}`;
@@ -68,9 +69,12 @@ try {
     await site.send("Page.navigate", { url: `${origin}/${hash}` });
   };
   const asks = () => site.evaluate<number>(`window.__calls.filter((path) => path === ${js(LIBRARY)}).length`);
-  const shows = (title: string) => app.until(`document.querySelector(".sheet .sheet-name")?.textContent.trim() === ${js(title)}`, `${title} on the sheet`, 15000);
-  const missing = (words: string) => app.until(`(document.querySelector(".missing p")?.textContent ?? "").trim() === ${js(words)}`, `the words "${words}"`, 15000);
-  const refuse = (reply: { status: number; error: string } | null) => site.evaluate(`void ${reply ? `sessionStorage.setItem("__refuse", ${js(js(reply))})` : `sessionStorage.removeItem("__refuse")`}`);
+  const shows = (title: string) =>
+    app.until(`document.querySelector(".sheet .sheet-name")?.textContent.trim() === ${js(title)}`, `${title} on the sheet`, 15000);
+  const missing = (words: string) =>
+    app.until(`(document.querySelector(".missing p")?.textContent ?? "").trim() === ${js(words)}`, `the words "${words}"`, 15000);
+  const refuse = (reply: { status: number; error: string } | null) =>
+    site.evaluate(`void ${reply ? `sessionStorage.setItem("__refuse", ${js(js(reply))})` : `sessionStorage.removeItem("__refuse")`}`);
   /** How many rows of this band `store` holds, after deleting the one named. */
   const store = (name: string, drop: string | null = null) =>
     site.evaluate<number>(`new Promise((done, fail) => { const open = indexedDB.open("mls-phone"); open.onerror = () => fail(open.error); open.onsuccess = () => { const db = open.result;
@@ -81,7 +85,8 @@ try {
   const setlistsTab = async (setlists = 2) => {
     await open("#/setlists");
     await app.until(`!!document.querySelector(".setlists-mine, .setlists-part-head, .shared-setlists")`, "the Setlists tab", 15000);
-    for (const stop = Date.now() + 15000; (await store("sharedSetlists")) !== setlists || (await store("bandSongs")) !== 2; await settle(100)) assert.ok(Date.now() < stop, "the sync to reach the phone");
+    for (const stop = Date.now() + 15000; (await store("sharedSetlists")) !== setlists || (await store("bandSongs")) !== 2; await settle(100))
+      assert.ok(Date.now() < stop, "the sync to reach the phone");
     await settle(800);
   };
 
@@ -130,7 +135,11 @@ try {
 
   await check("list-then-gone: a set played from the band page, then taken out of the band, says so at its address", async () => {
     await open(`#/band/${bandId}`);
-    await app.until(`${bandPageReady(bandId)} && !!document.querySelector('.band-page .band-setlist-row[data-name="Going Set"]')`, "the band page", 15000);
+    await app.until(
+      `${bandPageReady(bandId)} && !!document.querySelector('.band-page .band-setlist-row[data-name="Going Set"]')`,
+      "the band page",
+      15000,
+    );
     await settle(800);
     const before = await asks();
     await go(LIVE(going));
@@ -143,7 +152,27 @@ try {
     await missing("That setlist isn't in the band any more.");
   });
 
-  for (const reply of [{ status: 404, error: "not-found" }, { status: 409, error: "changed" }, { status: 503, error: "paused" }])
+  await check("list-new-set: a set shared after another was played, once synced, opens from the Setlists tab with no library read", async () => {
+    await setlistsTab(1);
+    await go(LIVE());
+    await shows("Harbor Lights");
+    const late = await share("Late Set");
+    await go("#/setlists");
+    for (const stop = Date.now() + 15000; (await store("sharedSetlists")) !== 2; await settle(100))
+      assert.ok(Date.now() < stop, "the new set to reach the phone");
+    await settle(800);
+    const before = await asks();
+    await go(LIVE(late));
+    await shows("Harbor Lights");
+    await settle(800);
+    assert.equal((await asks()) - before, 0);
+  });
+
+  for (const reply of [
+    { status: 404, error: "not-found" },
+    { status: 409, error: "changed" },
+    { status: 503, error: "paused" },
+  ])
     await check(`cached-stays: ${reply.status} ${reply.error} leaves the cached song and set up, and an unknown song offers Try again`, async () => {
       await refuse(reply);
       try {
@@ -156,7 +185,9 @@ try {
         }
         await go(`#/band/${bandId}/song/song_nobody_has`);
         await missing("That song isn't on this phone.");
-        assert.ok(await site.evaluate<boolean>(`[...document.querySelectorAll(".missing button")].some((b) => b.textContent.trim() === "Try again")`));
+        assert.ok(
+          await site.evaluate<boolean>(`[...document.querySelectorAll(".missing button")].some((b) => b.textContent.trim() === "Try again")`),
+        );
       } finally {
         await refuse(null);
       }

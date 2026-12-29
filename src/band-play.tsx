@@ -135,9 +135,11 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
   const before = useRef<Route | null>(null);
   const visit = `${key}/${place?.setlistId ?? place?.songId}/${tries}`;
 
+  // Off a band, the rows go, so the next visit never starts from what the phone held at the last one.
+  if (!key && phone) setPhone(null);
+
   useEffect(() => {
-    // Off a band, the rows go, so the next visit never starts from what the phone held at the last one.
-    if (!key || !owner || !bandId) return setPhone(null);
+    if (!key || !owner || !bandId) return;
     let live = true;
     rowsOnPhone(owner, bandId).then((rows) => live && setPhone({ key, rows }));
     return () => {
@@ -178,10 +180,8 @@ export function useBandPlay(route: Route, owner: Owner, { mine = [], signal = tr
   const chart = row && songFromSent(row.song);
   const song = useMemo(() => (bandId && row && chart ? bandSong(bandId, row.songId, chart) : undefined), [bandId, row?.songId, chart]);
 
-  const lacking = asked?.visit === visit && !answer && onPhone !== undefined && !song;
-  useEffect(() => {
-    if (lacking) setTries((count) => count + 1);
-  }, [lacking]);
+  // The phone lacks what is up, so this becomes a new visit, and that one asks.
+  if (asked?.visit === visit && !answer && onPhone !== undefined && !song) setTries((count) => count + 1);
 
   const ref = setlist && song ? song.ref : null;
   const semitones = (songId && setlist?.keys?.[songId]) || 0;

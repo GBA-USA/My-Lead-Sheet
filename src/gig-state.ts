@@ -31,7 +31,12 @@ interface Shown {
   scroll: Timeline<Scroll | null>;
 }
 
+/** Semitones from each song as written, for the songs moved from it. */
+export type SongKeys = Record<SongKey, number>;
+
 export interface GigState extends Shown {
+  /** The band's key for each song, from the setlist and then the leader. A state stored before keys were shared has none. */
+  keys?: SongKeys;
   gigId: string;
   rev: number;
   epoch: number;
@@ -46,7 +51,7 @@ export interface GigState extends Shown {
   handoff: { to: UserId; until: BandMs } | null;
   changedAt: BandMs;
   recentOps: string[];
-  last: { opId: string; key: string; at: BandMs; before: Shown } | null;
+  last: { opId: string; key: string; at: BandMs; before: Shown & Pick<GigState, "keys"> } | null;
 }
 
 type Move =
@@ -57,7 +62,8 @@ type Move =
   | { kind: "stop" }
   | { kind: "scrollStart"; version: string | null; rate: number; fromSec: number }
   | { kind: "scrollStop" }
-  | { kind: "reorder"; order: SongKey[] };
+  | { kind: "reorder"; order: SongKey[] }
+  | { kind: "key"; song: SongKey; semitones: number };
 
 type Control =
   | { kind: "undo"; target: string }
@@ -78,6 +84,7 @@ export type Refusal =
   | "same-target"
   | "unknown-song"
   | "changes-songs"
+  | "out-of-range"
   | "not-running"
   | "song-pending"
   | "too-late"
@@ -86,6 +93,8 @@ export type Refusal =
 
 export type Outcome = { ok: true; state: GigState } | { ok: false; refused: Refusal };
 
+/** A key moves a song less than an octave either way. */
+const MAX_SEMITONES = 11;
 const HANDOFF_WAIT_MS = 30_000;
 const IDLE_END_MS = 8 * 3_600_000;
 const RECENT_OPS = 64;
@@ -118,11 +127,13 @@ export function startGig(plan: {
   lineup: UserId[];
   route: RouteChoice;
   scrollAlong: boolean;
+  keys?: SongKeys;
   now: BandMs;
 }): GigState {
-  const { now, order, ...rest } = plan;
+  const { now, order, keys = {}, ...rest } = plan;
   return {
     ...rest,
+    keys,
     claim: claimOf(plan, plan.leader),
     backup: plan.backup === plan.leader ? null : plan.backup,
     rev: 0,
@@ -139,6 +150,9 @@ export function startGig(plan: {
     last: null,
   };
 }
+
+/** The band's key for `song`: semitones from the song as written. */
+export const semitonesOf = (state: GigState, song: SongKey): number => state.keys?.[song] ?? 0;
 
 export const runningScroll = (state: GigState, t: BandMs) => {
   const scroll = valueAt(state.scroll, t);
@@ -168,7 +182,7 @@ export function snapOn(click: Timeline<Grid | null>, rule: SnapRule, earliest: B
   return t;
 }
 
-type Change = { at: BandMs; fields: Partial<Shown> } | Refusal;
+type Change = { at: BandMs; fields: Partial<Shown & Pick<GigState, "keys">> } | Refusal;
 
 function move(state: GigState, op: Move, now: BandMs, lead: number): Change {
   const earliest = (now + lead) as BandMs;
@@ -239,6 +253,12 @@ function move(state: GigState, op: Move, now: BandMs, lead: number): Change {
       if (op.order.every((key, i) => key === order[i])) return "same-target";
       return { at: earliest, fields: { order: put(state.order, op.order, earliest, now) } };
     }
+    case "key":
+      if (!order.includes(op.song)) return "unknown-song";
+      if (!Number.isInteger(op.semitones) || Math.abs(op.semitones) > MAX_SEMITONES) return "out-of-range";
+      if (semitonesOf(state, op.song) === op.semitones) return "same-target";
+      // Each phone shows it as it arrives, so a second step counts from the key on screen.
+      return { at: earliest, fields: { keys: { ...state.keys, [op.song]: op.semitones } } };
   }
 }
 
@@ -253,6 +273,7 @@ const MAY: Record<Op["kind"], (state: GigState, by: UserId) => boolean> = {
   scrollStart: led,
   scrollStop: led,
   reorder: led,
+  key: led,
   undo: led,
   handOff: led,
   setLineup: led,
@@ -303,7 +324,7 @@ function control(state: GigState, op: Control, by: UserId, now: BandMs): Partial
   }
 }
 
-const MOVES: Record<Move["kind"], true> = { goTo: true, section: true, countIn: true, tempo: true, stop: true, scrollStart: true, scrollStop: true, reorder: true };
+const MOVES: Record<Move["kind"], true> = { goTo: true, section: true, countIn: true, tempo: true, stop: true, scrollStart: true, scrollStop: true, reorder: true, key: true };
 const isMove = (op: Op): op is Op & Move => op.kind in MOVES;
 
 const opKey = ({ opId: _id, epoch: _epoch, ...rest }: Op) => JSON.stringify(rest);
@@ -321,7 +342,7 @@ export function reduce(state: GigState, op: Op, ctx: { by: UserId; now: BandMs; 
     if (state.last && state.last.key === key && now < state.last.at) return { ok: false, refused: "same-target" };
     const change = move(state, op, now, lead);
     if (typeof change === "string") return { ok: false, refused: change };
-    const before = { order: state.order, current: state.current, section: state.section, click: state.click, scroll: state.scroll };
+    const before = { order: state.order, current: state.current, section: state.section, click: state.click, scroll: state.scroll, keys: state.keys };
     changes = { ...change.fields, last: { opId: op.opId, key, at: change.at, before } };
   } else {
     const change = control(state, op, by, now);

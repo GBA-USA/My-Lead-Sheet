@@ -1,6 +1,7 @@
 import { songFromSent, type SongContent, type WireSong } from "./band-library-model";
 import type { GigPlan } from "./gig-plan-model";
 import { packKey } from "./data-kinds";
+import type { SongKeys } from "./gig-state";
 import { claimPhone, dropGigPacks, getFromPhone, putOnPhone } from "./phone-db";
 import type { ScrollVersion } from "./scroll-timing";
 import { ApiError, api } from "./sign-in-methods";
@@ -16,10 +17,12 @@ export type StoredGigPackSong = Omit<GigPackSong, "song"> & { song: WireSong };
  * player's pack only and proves the phone is on the lineup when it joins by QR; anyone else who may read the pack gets
  * null. `packRev` goes up when the plan changes, so a phone knows its pack is stale. `expiresAt` is set on a guest's pack.
  * `songIds` is the gig's order as the pack was made, songs no longer in the band included. A pack stored before it existed has none.
+ * `keys` is each song's key in the gig's setlist, or in the live session. A pack stored before it existed has none.
  */
 export type GigPack = {
   gig: GigPlan;
   songIds?: string[];
+  keys?: SongKeys;
   songs: GigPackSong[];
   scrollWithLeader: boolean;
   secret: string | null;

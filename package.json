@@ -236,6 +236,7 @@
                     "check:nav-helpers":  "tsc -p worker && node --experimental-strip-types scripts/check-nav-helpers.ts",
                     "check:nav-hamburger":  "tsc -p worker && node --experimental-strip-types scripts/check-nav-hamburger.ts",
                     "check:nav-bands-tree":  "tsc -p worker && node --experimental-strip-types scripts/check-nav-bands-tree.ts",
+                    "check:back-sweep":  "tsc -p worker && node --experimental-strip-types scripts/check-back-sweep.ts",
                     "dev":  "vite",
                     "lint:report":  "node scripts/lint-report.mjs",
                     "preview":  "vite preview",

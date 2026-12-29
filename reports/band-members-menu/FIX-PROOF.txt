@@ -1,0 +1,121 @@
+FIX-PROOF band-members-menu
+Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_band-members-menu_20261228-180835\tool-logs
+
+== 20261228-182453-218449-red.log
+FAIL unit which rows get a ⋮: memberActions is not exported
+FAIL row-menu: no ⋮ for Terrance Featherstonehaugh Bass
+FAIL no-inline: closed
+FAIL invite-button: the creator sees no Invite
+FAIL invite-same-sheet: no Invite button
+FAIL keyboard: Tab never reached the ⋮
+FAIL hold-still-works: TypeError: Cannot read properties of null (reading 'scrollIntoView')
+FAIL widths: 360px day: no ⋮
+FAIL confirm-steps (a reply that never comes): timed out waiting for a ⋮ for Terrance Featherstonehaugh Bass at http://localhost:50790/#/band/band_qGaOG4L7d3rSrPJpb1sVgw?s=members
+FAIL confirm-steps (Make admin and Remove): timed out waiting for a ⋮ for Terrance Featherstonehaugh Bass at http://localhost:50790/#/band/band_qGaOG4L7d3rSrPJpb1sVgw?s=members
+FAIL member-view: timed out waiting for a ⋮ for Terrance Featherstonehaugh Bass at http://localhost:50790/#/band/band_5iLgKDyloMhjUVmVEWIe8g?s=members
+ok   invite-button (an admin who did not create the band)
+FAIL refused-kind: timed out waiting for a ⋮ for Terrance Featherstonehaugh Bass at http://localhost:50790/#/band/band_5iLgKDyloMhjUVmVEWIe8g?s=members
+ok   no page errors
+check:band-members-menu: 12 failed
+
+== 20261228-190553-220575-invite-red.log
+ok   unit which rows get a ⋮
+ok   row-menu
+ok   no-inline
+FAIL invite-button: the word Invite sits 12.5px off the middle of its button
+ok   invite-same-sheet
+ok   keyboard
+ok   hold-still-works
+ok   widths
+ok   confirm-steps (a reply that never comes)
+ok   confirm-steps (Make admin and Remove)
+ok   member-view
+ok   invite-button (an admin who did not create the band)
+ok   refused-kind
+ok   no page errors
+check:band-members-menu: 1 failed
+
+== 20261228-193402-221646-final-new1.log
+ok   unit which rows get a ⋮
+ok   row-menu
+ok   no-inline
+ok   invite-button
+ok   invite-same-sheet
+ok   keyboard
+ok   hold-still-works
+ok   widths
+ok   confirm-steps (a reply that never comes)
+ok   confirm-steps (Make admin and Remove)
+ok   member-view
+ok   invite-button (an admin who did not create the band)
+ok   refused-kind
+ok   no page errors
+check:band-members-menu passed
+
+== 20261228-193528-221783-final-new2.log
+ok   unit which rows get a ⋮
+ok   row-menu
+ok   no-inline
+ok   invite-button
+ok   invite-same-sheet
+ok   keyboard
+ok   hold-still-works
+ok   widths
+ok   confirm-steps (a reply that never comes)
+ok   confirm-steps (Make admin and Remove)
+ok   member-view
+ok   invite-button (an admin who did not create the band)
+ok   refused-kind
+ok   no page errors
+check:band-members-menu passed
+
+== 20261228-193638-221870-final-new3.log
+ok   unit which rows get a ⋮
+ok   row-menu
+ok   no-inline
+ok   invite-button
+ok   invite-same-sheet
+ok   keyboard
+ok   hold-still-works
+ok   widths
+ok   confirm-steps (a reply that never comes)
+ok   confirm-steps (Make admin and Remove)
+ok   member-view
+ok   invite-button (an admin who did not create the band)
+ok   refused-kind
+ok   no page errors
+check:band-members-menu passed
+
+== 20261228-195643-222747-bite-inline.log
+ok   unit which rows get a ⋮
+ok   row-menu
+FAIL no-inline: closed
+ok   invite-button
+ok   invite-same-sheet
+ok   keyboard
+ok   hold-still-works
+ok   widths
+ok   confirm-steps (a reply that never comes)
+ok   confirm-steps (Make admin and Remove)
+ok   member-view
+ok   invite-button (an admin who did not create the band)
+ok   refused-kind
+ok   no page errors
+check:band-members-menu: 1 failed
+
+== 20261228-195846-222807-bite-own.log
+FAIL unit which rows get a ⋮: an admin's own row has no ⋮
+FAIL row-menu: no control on your own row
+ok   no-inline
+ok   invite-button
+ok   invite-same-sheet
+ok   keyboard
+ok   hold-still-works
+ok   widths
+ok   confirm-steps (a reply that never comes)
+ok   confirm-steps (Make admin and Remove)
+FAIL member-view: a ⋮ on your own row
+ok   invite-button (an admin who did not create the band)
+ok   refused-kind
+ok   no page errors
+check:band-members-menu: 3 failed

@@ -3,7 +3,7 @@
 // Works on one temp copy of the worktree's src, worker, functions, scripts and package.json, never on the worktree itself.
 // It plants one hit per row, runs the check, and takes the hit out again. Exits 1 if any expectation fails.
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,17 +39,17 @@ const PLANTS = [
 ];
 const planted = (plants, body) => {
   const before = plants.map(({ file, add }) => {
-    let old = null;
-    try {
-      old = readFileSync(join(copy, file), "utf8");
-    } catch {}
+    const old = existsSync(join(copy, file)) ? readFileSync(join(copy, file), "utf8") : null;
     writeFileSync(join(copy, file), `${old ?? ""}${old && !old.endsWith("\n") ? "\n" : ""}${add}`);
     return [file, old];
   });
   try {
     body();
   } finally {
-    for (const [file, old] of before.reverse()) old === null ? rmSync(join(copy, file)) : writeFileSync(join(copy, file), old);
+    for (const [file, old] of before.reverse()) {
+      if (old === null) rmSync(join(copy, file));
+      else writeFileSync(join(copy, file), old);
+    }
   }
 };
 

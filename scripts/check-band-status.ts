@@ -16,7 +16,7 @@ import { openSite } from "./chrome.ts";
 /**
  * C23, Band status at a glance (PLAN.md 7.5, FABLE-PLAN C23). The pure model cases, then a Worker-fed lineup of five
  * players (real accounts, a real gig and real pack receipts) joined with the leader's per-player ping statuses, then
- * the strip and the panel in a browser at 390x844.
+ * the strip and the panel in a browser at 390x844, and a one-bar row at five widths in both themes.
  *
  * The contract these cases fix:
  * - `Player.live` is null before a gig goes live. During one, `livePlayers(players, leader, statuses, now)` gives each
@@ -181,7 +181,7 @@ await test("F4 with no feed the panel shows the waiting line and invents no play
 /** The U7 fed pair, Mike in sync and Dana out of sync, now as statuses the strip joins (`livePlayers`). */
 const u7Live = m.livePlayers([pureById["u-mike"], pureById["u-dana"]], "u-terry", [
   { id: "u-mike", route: "wifi", spreadMs: 1.5, p99Ms: 3, lateRate: 0, inTime: true, heardAt: 8_000 },
-  { id: "u-dana", route: "wifi", spreadMs: 11, p99Ms: 15, lateRate: 0.05, inTime: false, heardAt: 5_000 },
+  { id: "u-dana", route: "wifi", spreadMs: 40, p99Ms: 15, lateRate: 0.05, inTime: false, heardAt: 5_000 },
 ], 10_000);
 const u7Heard = (p: (typeof u7Live)[number]) => {
   assert.equal(p.live?.kind, "heard", js(p));
@@ -207,7 +207,7 @@ await test("with sync data the panel renders one amber row, Out of sync, In time
   assert.ok((u7Fed.match(/band-status-amber/g) ?? []).length === 1 && u7Fed.includes("Out of sync") && u7Fed.includes("In time ✓") && u7Fed.includes("Heard 2 s ago"), u7Fed));
 await test("with sync data the amber row carries no inline style", () => assert.ok(!u7Fed.includes("style="), u7Fed));
 await test("with sync data the door carries the amber mark class when a player is amber", () => {
-  const feed = { leader: "u-terry", statuses: () => [{ id: "u-mike", route: "wifi", spreadMs: 1.5, p99Ms: 3, lateRate: 0, inTime: true, heardAt: 8_000 }, { id: "u-dana", route: "wifi", spreadMs: 11, p99Ms: 15, lateRate: 0.05, inTime: false, heardAt: 5_000 }], now: () => 10_000 };
+  const feed = { leader: "u-terry", statuses: () => [{ id: "u-mike", route: "wifi", spreadMs: 1.5, p99Ms: 3, lateRate: 0, inTime: true, heardAt: 8_000 }, { id: "u-dana", route: "wifi", spreadMs: 40, p99Ms: 15, lateRate: 0.05, inTime: false, heardAt: 5_000 }], now: () => 10_000 };
   const html = m.renderToStaticMarkup(m.createElement(m.BandStatusDoor, { players: [pureById["u-mike"], pureById["u-dana"]], status: "live", admin: true, live: feed }));
   assert.equal((html.match(/band-status-door-amber/g) ?? []).length, 1, html);
   assert.ok(!html.includes("band-status-face"), html);
@@ -215,9 +215,9 @@ await test("with sync data the door carries the amber mark class when a player i
 await test("syncBars(1.5) === 4", () => assert.equal(m.syncBars(1.5), 4));
 await test("syncBars(2) === 4", () => assert.equal(m.syncBars(2), 4));
 await test("syncBars(4) === 3", () => assert.equal(m.syncBars(4), 3));
-await test("syncBars(7.5) === 2", () => assert.equal(m.syncBars(7.5), 2));
-await test("syncBars(9) === 0", () => assert.equal(m.syncBars(9), 0));
-await test("barsText(9) === 'Out of sync'", () => assert.equal(m.barsText(9), "Out of sync"));
+await test("syncBars(7.5) === 3", () => assert.equal(m.syncBars(7.5), 3));
+await test("syncBars(36) === 0", () => assert.equal(m.syncBars(36), 0));
+await test("barsText(36) === 'Out of sync'", () => assert.equal(m.barsText(36), "Out of sync"));
 await test("barsText(1) === ''", () => assert.equal(m.barsText(1), ""));
 await test("liveRating of a steady player is Best", () => assert.equal(m.liveRating(u7Heard(u7Live[0])), "Best"));
 await test("liveRating of a late player is Not steady", () => assert.equal(m.liveRating(u7Heard(u7Live[1])), "Not steady"));
@@ -232,9 +232,15 @@ await test("player with lateRate 0.02, spread 1 is amber", () => {
 await test("heardText(2000) === 'Heard 2 s ago'", () => assert.equal(m.heardText(2000), "Heard 2 s ago"));
 await test("heardText(0) === 'Heard 0 s ago'", () => assert.equal(m.heardText(0), "Heard 0 s ago"));
 
-await test("syncBars: four at 2 ms or less, three at 5, two at 8, else none", () =>
-  assert.deepEqual([1.5, 2, 4, 5, 7.5, 8, 9].map(m.syncBars), [4, 4, 3, 3, 2, 2, 0]));
-await test("barsText says Out of sync only past 8 ms", () => assert.deepEqual([m.barsText(9), m.barsText(1)], ["Out of sync", ""]));
+await test("syncBars: four at 3 ms or less, three at 8, two at 15, one at 35, else none", () =>
+  assert.deepEqual([0, 3, 3.1, 8, 8.1, 15, 15.1, 35, 35.1, Infinity, NaN].map(m.syncBars), [4, 4, 3, 3, 2, 2, 1, 1, 0, 0, 0]));
+await test("barsText says Out of sync only past 35 ms", () => assert.deepEqual([m.barsText(35.1), m.barsText(35), m.barsText(1)], ["Out of sync", "", ""]));
+await test("normal 8 to 15 ms jitter is not amber and never says Out of sync", () => {
+  for (const spreadMs of [8, 9, 12, 15, 35]) {
+    const [row] = m.statusRows(m.livePlayers([pureById["u-sam"]], "u-mike", [{ id: "u-sam", route: "wifi", spreadMs, p99Ms: 80, lateRate: 0, inTime: true, heardAt: 0 }], 0));
+    assert.ok(row.tone === "steady" && row.barsText === "" && !row.routeText.includes("Not steady"), `${spreadMs} ms: ${js(row)}`);
+  }
+});
 await test("heardText rounds to whole seconds", () => assert.deepEqual([m.heardText(2000), m.heardText(0), m.heardText(9600)], ["Heard 2 s ago", "Heard 0 s ago", "Heard 10 s ago"]));
 
 const status = (id: string, over: Partial<{ route: "wifi" | "internet" | "server"; spreadMs: number; p99Ms: number; lateRate: number; inTime: boolean; heardAt: number }> = {}) => ({
@@ -258,7 +264,7 @@ await test("the live leader is marked, not the planned one", () => {
   assert.equal(liveOf(live, "u-mike")?.kind, "heard");
 });
 await test("re-added during a reconnect, a player has one row, from the newest status", () => {
-  const live = m.livePlayers(pure, "u-mike", [status("u-sam", { heardAt: 5_000, route: "server", spreadMs: 6 }), status("u-sam", { heardAt: 1_000, route: "wifi", spreadMs: 11 })], 6_000);
+  const live = m.livePlayers(pure, "u-mike", [status("u-sam", { heardAt: 5_000, route: "server", spreadMs: 12 }), status("u-sam", { heardAt: 1_000, route: "wifi", spreadMs: 11 })], 6_000);
   assert.equal(live.filter((p) => p.id === "u-sam").length, 1);
   const sam = m.statusRows(live).find((r) => r.id === "u-sam");
   assert.equal(sam?.routeText, `${ROUTE_WORDS.server} · Good`);
@@ -338,10 +344,10 @@ const statuses = [
   status(ids.sam, { route: "wifi", spreadMs: 1.5, p99Ms: 80, lateRate: 0, inTime: true, heardAt: NOW - 2_000 }),
   status(ids.ana, { route: "internet", spreadMs: 4, p99Ms: 200, lateRate: 0, inTime: true, heardAt: NOW - 1_000 }),
   status(ids.terry, { route: "server", spreadMs: 7.5, p99Ms: 300, lateRate: 0, inTime: true, heardAt: NOW - 3_000 }),
-  status(ids.dana, { route: "wifi", spreadMs: 11, p99Ms: 150, lateRate: 0.05, inTime: false, heardAt: NOW - 4_000 }),
+  status(ids.dana, { route: "wifi", spreadMs: 40, p99Ms: 150, lateRate: 0.05, inTime: false, heardAt: NOW - 4_000 }),
 ];
 const expected: Record<string, { name: string; route: string; bars: number | null; out: boolean; downloaded: string; inTime: boolean; amber: boolean }> = {
-  [ids.terry]: { name: "Terry Bass", route: `${ROUTE_WORDS.server} · Good`, bars: 2, out: false, downloaded: "Not yet", inTime: true, amber: false },
+  [ids.terry]: { name: "Terry Bass", route: `${ROUTE_WORDS.server} · Good`, bars: 3, out: false, downloaded: "Not yet", inTime: true, amber: false },
   [ids.mike]: { name: "Mike Keys", route: "", bars: null, out: false, downloaded: "Downloaded ✓", inTime: false, amber: false },
   [ids.dana]: { name: "Dana Drums", route: `${ROUTE_WORDS.wifi} · Not steady`, bars: 0, out: true, downloaded: "Not yet", inTime: false, amber: true },
   [ids.sam]: { name: "Sam Rivera", route: `${ROUTE_WORDS.wifi} · Best`, bars: 4, out: false, downloaded: "Downloaded ✓", inTime: true, amber: false },
@@ -657,6 +663,29 @@ try {
     assert.equal(await site.evaluate<number>(`document.querySelectorAll(${js(`${SHEET} .band-status-line`)}).length`), 0, "the waiting line is gone once players are heard");
     assert.ok(await site.evaluate<boolean>(`document.querySelector(${js(DOOR)}).classList.contains("band-status-door-amber")`), "the door shows the amber mark");
     await close();
+  });
+
+  await test("a player with one bar fits at 360, 390, 768, 1024 and 1280 px, light and dark, and is not amber", async () => {
+    const oneBar = [status(ids.sam, { spreadMs: 30, heardAt: NOW - 2_000 }), ...statuses.filter((s) => s.id !== ids.sam)];
+    for (const width of [360, 390, 768, 1024, 1280]) {
+      await site.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width < 768 });
+      for (const theme of ["day", "stage"]) {
+        await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}; true`);
+        await mount(ids.terry, asAdmin, oneBar);
+        await tap();
+        await until(`!!document.querySelector(${js(SHEET)})`, `the panel at ${width} px`);
+        const seen = await site.evaluate<{ text: string; amber: boolean; outside: string[]; faint: boolean }>(`(() => {
+          const el = ${row("Sam Rivera")};
+          const sheet = document.querySelector(${js(SHEET)}).getBoundingClientRect();
+          const parts = [...document.querySelectorAll(${js(`${SHEET} .band-status-row, ${SHEET} .band-status-row *`)})];
+          const outside = parts.filter((part) => { const r = part.getBoundingClientRect(); return r.width > 0 && (r.left < Math.max(0, sheet.left) - 0.5 || r.right > Math.min(innerWidth, sheet.right) + 0.5); }).map((part) => part.className || part.tagName);
+          const box = el.querySelector(".band-status-bars-boxes");
+          return { text: el.querySelector(".band-status-bars").textContent.trim(), amber: el.classList.contains("band-status-amber"), outside, faint: getComputedStyle(box).color === getComputedStyle(document.querySelector(${js(SHEET)})).backgroundColor };
+        })()`);
+        assert.deepEqual(seen, { text: "■□□□", amber: false, outside: [], faint: false }, `${width} px, ${theme}`);
+        await close();
+      }
+    }
   });
 } finally {
   await site.close();

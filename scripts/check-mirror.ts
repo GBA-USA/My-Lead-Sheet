@@ -816,13 +816,68 @@ async function fakeClock() {
     live.close();
   });
 
-  await check("drill: spread above 8 ms for 10 s says 'Out of sync · fixing' with click and dot quiet", async () => {
+  // The old rule warned past 8 ms. The interval clock warns and mutes only when its spread is past 35 ms.
+  // The first case keeps the old drill's input; the other two produce the named spread.
+  const steadyDrills = [
+    { name: "old drill, pings 9 ms either side", pattern: [-1, 1], amplitude: 9, spread: null },
+    { name: "spread at 9 ms", pattern: [-1, -0.5, 0, 0.5, 1], amplitude: 23, spread: 9 },
+    { name: "spread at 30 ms", pattern: [-1, 1, 0, 0, 0], amplitude: 33, spread: 30 },
+  ];
+  for (const drill of steadyDrills) {
+    await check("drill: " + drill.name + " for 10 s gives no warning and keeps the click running", async () => {
+      let i = 0;
+      const room = stage("sam", 20, () => drill.pattern[i++ % drill.pattern.length] * drill.amplitude);
+      room.push(lead(begin(), { kind: "countIn", bpm: 120, beatsPerBar: 4, bars: 1, version: null, rate: 1 }), 0);
+      const { live } = phone("sam", room);
+      const warnings: string[] = [];
+      const watch = () => {
+        const now = strip(live, "sam");
+        if ((now.key === "out-of-sync" || now.words.includes("Out of sync")) && warnings.length === 0) warnings.push(now.words);
+      };
+      await advance(6_000, watch);
+      let frames = 0;
+      let clicks = 0;
+      let muted = 0;
+      let lowest = Infinity;
+      let highest = -Infinity;
+      await advance(10_000, () => {
+        watch();
+        frames += 1;
+        const current = strip(live, "sam");
+        if (current.quiet || live.view().confidence !== "synced") muted += 1;
+        const click = live.click();
+        if (click && gridAt(click, live.bandNow())) clicks += 1;
+        lowest = Math.min(lowest, live.view().spread);
+        highest = Math.max(highest, live.view().spread);
+      });
+      const s = strip(live, "sam");
+      if (drill.spread !== null) {
+        assert.ok(lowest >= drill.spread - 1 && highest <= drill.spread + 1,
+          "setup: the spread stays near " + drill.spread + " ms (" + lowest + " to " + highest + ")");
+      }
+      assert.deepEqual(warnings, [], "no warning: " + drill.name);
+      assert.equal(muted, 0, "click and dot never go quiet after settling: " + drill.name);
+      assert.equal(s.key, "synced", js(s));
+      assert.notEqual(s.tone, "amber");
+      assert.equal(s.quiet, false);
+      assert.ok(frames > 0 && clicks === frames, "the click runs on every frame (" + clicks + " of " + frames + ")");
+      const click = live.click();
+      assert.ok(click && gridAt(click, live.bandNow()), "the click is still running");
+      live.close();
+    });
+  }
+
+  await check("drill: spread above 35 ms for 10 s says 'Out of sync · fixing' with click and dot quiet", async () => {
     let flip = 1;
-    const room = stage("sam", 20, () => (flip = -flip) * 9);
+    const room = stage("sam", 20, () => (flip = -flip) * 45);
     room.push(lead(begin(), { kind: "countIn", bpm: 120, beatsPerBar: 4, bars: 1, version: null, rate: 1 }), 0);
     const { live } = phone("sam", room);
-    await advance(16_000);
+    await advance(6_000);
+    const before = strip(live, "sam");
+    await advance(10_000);
     const s = strip(live, "sam");
+    assert.ok(live.view().spread > 35, "setup: the spread is above 35 ms (" + live.view().spread + ")");
+    assert.equal(before.words, "Out of sync · fixing");
     assert.equal(s.words, "Out of sync · fixing");
     assert.equal(s.tone, "amber");
     assert.ok(s.quiet, "the strip says click and dot are quiet");

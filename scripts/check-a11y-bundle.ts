@@ -29,7 +29,7 @@ const WIDE_WIDTHS = [1280, 1920];
 const THEMES = { light: "day", dark: "stage" } as const;
 const only = process.env.CASE ? new RegExp(process.env.CASE, "i") : null;
 
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
 const contentOf = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
 
 let failed = 0;

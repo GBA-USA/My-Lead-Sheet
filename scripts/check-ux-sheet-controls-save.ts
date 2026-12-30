@@ -15,7 +15,7 @@ import { openMetronomeSheet } from "./metronome-page.ts";
 const root = fileURLToPath(new URL("..", import.meta.url));
 execFileSync(join(root, "node_modules/.bin/tsc"), ["-p", "worker"], { cwd: root, stdio: "inherit" });
 
-const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(root, "scripts/fixtures/seed-15.json"), "utf8")) as LibraryFile;
 const CHAIN_BREAKER = 10;
 const TAKE_ME_OUT = 5;
 const WIDTHS = [390, 1280];

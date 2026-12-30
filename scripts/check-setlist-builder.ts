@@ -54,7 +54,7 @@ async function loadStorageBackup(): Promise<StorageBackupMod> {
 }
 
 const appMod = await loadStorageBackup();
-const seedFile = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as LibraryFile;
+const seedFile = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as LibraryFile;
 
 class FakeStorage {
   map = new Map<string, string>();

@@ -170,7 +170,7 @@ try {
     for (const end = Date.now() + 15000; Date.now() < end; await settle(50)) if (await site.evaluate<boolean>(expression)) return;
     throw new Error(`timed out waiting for ${what}`);
   };
-  const songId = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")).songs[0].id;
+  const songId = JSON.parse(readFileSync(join(root, "scripts/fixtures/seed-15.json"), "utf8")).songs[0].id;
   await site.send("Page.navigate", { url: `${site.origin}/#/song/${songId}` });
   await until(`document.readyState === "complete" && !!document.querySelector(".sheet")`, "the sheet to render");
   // R7 measures a chord's width, which moves when a web font lands, so the probe waits for fonts first.

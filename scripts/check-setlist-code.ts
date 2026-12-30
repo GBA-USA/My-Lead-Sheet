@@ -48,7 +48,7 @@ const refusal = (reply: Reply) => [reply.status, reply.body.error];
 const NOT_IN_BAND = "This setlist belongs to a band you're not in";
 const API_MINUTE_MS = 1;
 
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
 const chart = (index: number, title: string, line: string): SongContent => {
   const { id: _id, ...song } = seed.songs[index];
   return { ...song, title, body: [{ heading: "Verse", lines: [{ chords: "G      C", lyrics: line }] }, ...song.body] };

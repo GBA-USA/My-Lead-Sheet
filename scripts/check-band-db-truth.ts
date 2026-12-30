@@ -130,7 +130,7 @@ await check("unit keys: whole numbers from -11 to 11 for listed songs are kept, 
 // Live: the real Worker under Miniflare
 // ---------------------------------------------------------------------------------------------------------------------
 
-const seedSong = (JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] }).songs[0];
+const seedSong = (JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] }).songs[0];
 const chart = (title: string): SongContent => {
   const { id: _id, ...song } = seedSong;
   return { ...song, title, artist: "Band Original", body: [{ heading: "Verse 1", lines: [{ chords: "G       C", lyrics: `${title} all night long` }] }] };

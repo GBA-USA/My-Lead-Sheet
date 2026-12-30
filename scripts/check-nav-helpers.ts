@@ -33,7 +33,7 @@ import { leaveScreen, openSection, SECTION_NAMES, type SectionName, sectionNames
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: { id: number; title: string }[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: { id: number; title: string }[] };
 const SONG = seed.songs[0];
 
 let failed = 0;

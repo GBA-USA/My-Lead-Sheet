@@ -15,7 +15,7 @@ const WIDTHS = [320, 390, 768];
 const shots = process.env.SHOTS;
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(root, "scripts/fixtures/seed-15.json"), "utf8")) as LibraryFile;
 const storage = await bundle({ entryPoints: [join(root, "src/storage.ts")], bundle: true, write: false, format: "esm", platform: "node", logLevel: "silent" });
 const { TEXT_SCALES, TEXT_SCALE_KEY } = (await import(`data:text/javascript,${encodeURIComponent(storage.outputFiles[0].text)}`)) as typeof import("../src/storage.ts");
 

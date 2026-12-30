@@ -277,7 +277,7 @@ await check("each Function file loads straight into Node with no bundler, as che
 
 // ---- the app in headless Chrome, served with the headers ----
 
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const chart = (index: number, title: string): SongContent => {
   const song: Partial<SongContent & { id: number }> = { ...seed.songs[index], title };
   delete song.id;

@@ -1311,7 +1311,7 @@ const wrapLive: Plugin = {
   },
 };
 
-const seedSongs = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: Record<string, unknown>[] };
+const seedSongs = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: Record<string, unknown>[] };
 const stageSong = (songId: string, title: string) => {
   const { ref: _ref, id: _id, copy: _copy, ...song } = seedSongs.songs[0] as Record<string, unknown>;
   return { songId, song: { ...song, title, artist: "The Tin Lanterns", tempo: 60, timeSignature: "4/4" }, bandTiming: null };

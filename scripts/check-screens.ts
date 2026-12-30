@@ -6,7 +6,7 @@ import { build } from "esbuild";
 import type { LibraryFile } from "../src/types.ts";
 import { SEEDED_ID } from "./seeded-keys.ts";
 
-const seed = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(new URL("../scripts/fixtures/seed-15.json", import.meta.url), "utf8")) as LibraryFile;
 
 let failures = 0;
 function check(ok: boolean, message: string) {

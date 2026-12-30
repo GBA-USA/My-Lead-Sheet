@@ -294,7 +294,7 @@ await check("a day before today shows the passed-day note under the Date field; 
 // ---- browser part ---------------------------------------------------------------------------------------------------
 
 type Reply = { status: number; body: Record<string, unknown> };
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
 const content = (song: SongContent & { id: number }): SongContent =>
   Object.fromEntries(Object.entries(song).filter(([key]) => key !== "id")) as SongContent;
 const gigId = () => `gig_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;

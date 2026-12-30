@@ -11,8 +11,10 @@
  * are taps that call `set.go`, and a one-line row carries the landing chip, Undo and a note only while one shows. The
  * cases for the leader's hold-Prev/Next hint and ring, Count in and Stop, − and +, Edit order, section chips, Stage lock
  * and the leader's ••• were retired with those controls; REPORT.md lists each by name.
+ *
+ * STAGE_SHOTS=<dir> also saves the slow-screen note's screenshots at each width, in the stage and day looks.
  */
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
@@ -29,6 +31,12 @@ const BEAT_MS = 60_000 / BPM;
 const BAR_MS = BEAT_MS * 4;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const js = (value: unknown) => JSON.stringify(value);
+
+const SHOTS = process.env.STAGE_SHOTS ?? "";
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+/** The one line a phone shows once its screen has been slow for 5 s, and until it has been well for 5 s. */
+const SLOW_NOTE = "Screen is running slow · battery saver can cause this";
+const SLOW_HOLD_MS = 5_000;
 
 let failures = 0;
 function check(ok: boolean, message: string) {
@@ -135,9 +143,48 @@ const HARNESS = `
     if (w.__chips[w.__chips.length - 1] !== text) w.__chips.push(text);
   }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
 
+  // Held frames for the slow-screen cases: no frame comes by itself. __replay gives the page's own frame callbacks one
+  // frame after another, each [gap in ms, how many], and answers with every change of the stage's note and when it came.
+  const nextFrame = w.requestAnimationFrame.bind(w);
+  const dropFrame = w.cancelAnimationFrame.bind(w);
+  let heldFrames = null;
+  let frameId = 0;
+  let frameAt = 0;
+  w.requestAnimationFrame = (cb) => {
+    if (!heldFrames) return nextFrame(cb);
+    heldFrames.set(--frameId, cb);
+    return frameId;
+  };
+  w.cancelAnimationFrame = (id) => (id < 0 ? void heldFrames?.delete(id) : dropFrame(id));
+  const holdFrames = (on) => {
+    for (const cb of heldFrames?.values() ?? []) nextFrame(cb);
+    heldFrames = on ? new Map() : null;
+    frameAt = performance.now();
+  };
+  const channel = new MessageChannel();
+  const rendered = () => new Promise((done) => { channel.port1.onmessage = done; channel.port2.postMessage(null); });
+  w.__replay = async (runs) => {
+    const note = () => document.querySelector("[data-stage-note]")?.textContent ?? null;
+    const changes = [];
+    let shown = note();
+    let at = 0;
+    for (const [gap, frames] of runs) for (let i = 0; i < frames; i++) {
+      at += gap;
+      frameAt += gap;
+      const due = [...heldFrames.values()];
+      heldFrames.clear();
+      for (const cb of due) cb(frameAt);
+      await rendered();
+      await rendered();
+      if (note() !== shown) changes.push({ at: Math.round(at), words: (shown = note()) });
+    }
+    return changes;
+  };
+
   let mounted = null;
   w.__boot = (cfg) => {
     if (mounted) mounted.unmount();
+    holdFrames(!!cfg.heldFrames);
     if (w.__follower) w.__follower.close();
     w.__follower = null;
     for (const room of [...hub.rooms.values()]) room.close();
@@ -170,12 +217,10 @@ const HARNESS = `
   w.__at = (state, t) => (state ? position(state, t) : null);
   w.__ops = (me) => hub.sends.filter((s) => s.kind === "gig-op" && (!me || s.me === me)).map((s) => s.op);
 
-  // Busy frames for the Low Power Mode case: each frame's callback holds the main thread for ms, n times.
-  w.__slowFrames = (ms, n) => new Promise((done) => {
-    let left = n;
-    const tick = () => { const until = performance.now() + ms; while (performance.now() < until) {} if (--left > 0) requestAnimationFrame(tick); else done(null); };
-    requestAnimationFrame(tick);
-  });
+  // Busy frames for the slow-screen case: each frame's callback holds the main thread for ms, until ms is 0.
+  let busyMs = 0;
+  const busy = () => { const until = performance.now() + busyMs; while (performance.now() < until) {} if (busyMs) requestAnimationFrame(busy); };
+  w.__busyFrames = (ms) => { const idle = !busyMs; busyMs = ms; if (ms && idle) requestAnimationFrame(busy); };
 `;
 
 /** App imports "./gig-live"; only that import is swapped, for the wrapper above. */
@@ -287,8 +332,8 @@ async function run(site: Site, script: string, css: string) {
   };
 
   /** Boots the App as `me`, joins the live gig through the strip, answers the click question, and waits for the gig sheet. */
-  async function joinAs(me: string, options: { songs?: typeof SONGS; wake?: boolean; follower?: boolean } = {}) {
-    await page(`window.__boot(${js({ me, hash: "#/bands", songs: options.songs ?? SONGS, wake: options.wake })})`);
+  async function joinAs(me: string, options: { songs?: typeof SONGS; wake?: boolean; follower?: boolean; heldFrames?: boolean } = {}) {
+    await page(`window.__boot(${js({ me, hash: "#/bands", songs: options.songs ?? SONGS, wake: options.wake, heldFrames: options.heldFrames })})`);
     await until("Join gig on the strip", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`), Boolean);
     await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
     await until("the click question", () => page<boolean>(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Dot only")`), Boolean);
@@ -299,7 +344,7 @@ async function run(site: Site, script: string, css: string) {
       await until("Sam's phone has the gig state", () => followerState(), (state) => state !== null);
     }
   }
-  const asLeader = (options: { songs?: typeof SONGS; wake?: boolean; follower?: boolean } = {}) =>
+  const asLeader = (options: { songs?: typeof SONGS; wake?: boolean; follower?: boolean; heldFrames?: boolean } = {}) =>
     joinAs("terry", options).then(() => until("the stage bar", () => has("[data-stage-bar]"), Boolean));
 
   /**
@@ -652,31 +697,149 @@ async function run(site: Site, script: string, css: string) {
     check(!!(await until("Ann's stage bar", () => has("[data-stage-bar]"), Boolean, 3000).catch(() => false)), "Ann's phone now has the stage bar");
   });
 
-  it("a refused wake lock says 'Your screen may sleep' and a frame interval over 20 ms says 'Turn off Low Power Mode for tight timing'", async () => {
-    const LOW = "Turn off Low Power Mode for tight timing";
+  it("a refused wake lock says 'Your screen may sleep', and a held one says nothing", async () => {
     const words = () => page<string>("document.body.textContent");
     await asLeader({ wake: false });
     await until("the wake-lock note", words, (all) => all.includes("Your screen may sleep"), 3000).catch(() => "");
     check((await words()).includes("Your screen may sleep"), "a refused wake lock says \"Your screen may sleep\"");
-    await sleep(1500);
-    check(!(await words()).includes(LOW), "at the phone's normal frame rate there is no Low Power Mode note");
-    await page("window.__slowFrames(45, 1)");
-    await sleep(800);
-    check(!(await words()).includes(LOW), "one slow 45 ms frame does not nag");
-    await page("window.__slowFrames(70, 3)");
-    await sleep(800);
-    check(!(await words()).includes(LOW), "three long stalls over the 50 ms cap do not nag either");
-    await page("void (window.__slowRun = window.__slowFrames(28, 150))");
-    await sleep(2500);
-    check((await words()).includes(LOW), `a run of 30 ms frames says "${LOW}"`);
-    check((await text("[data-stage-bar] [data-stage-now] [data-stage-note]")) === LOW, `the note is on the bar's one-line row (${js(await text("[data-stage-bar] [data-stage-now] [data-stage-note]"))})`);
-    await page("window.__slowRun");
-    await sleep(2500);
-    check(!(await words()).includes(LOW), "back at the normal frame rate the note goes away");
-    check(!(await has("[data-stage-now]")), "and the row goes with it");
     await asLeader({ wake: true });
     await sleep(500);
     check(!(await words()).includes("Your screen may sleep"), "a held wake lock says nothing");
+  });
+
+  /** Frames as [gap in ms, how many]: a well screen's, a slow one's, and the 22 ms of Terry's Fold as its refresh rate dips. */
+  type Frames = [gapMs: number, frames: number];
+  const well = (ms: number): Frames => [16.7, Math.round(ms / 16.7)];
+  const slow = (ms: number): Frames => [33, Math.round(ms / 33)];
+  const lasts = (runs: Frames[]) => runs.reduce((ms, [gap, frames]) => ms + gap * frames, 0);
+  const replay = (...runs: Frames[]) => page<{ at: number; words: string | null }[]>(`window.__replay(${js(runs)})`);
+  const heldLeader = () => asLeader({ follower: false, heldFrames: true });
+  /** The note follows the middle of the last 30 frames, so it turns up to one second after the 5 s, and never before them. */
+  const justAfterHold = (ms: number) => ms >= SLOW_HOLD_MS && ms <= SLOW_HOLD_MS + 1000;
+
+  it("slow screen (a): short dips in the frame rate never show the note", async () => {
+    const dips = (gapMs: number): Frames[] => Array.from({ length: 26 }, () => [well(6_800 - 15 * gapMs), [gapMs, 15]] as Frames[]).flat();
+    await heldLeader();
+    const fold = await replay(...dips(22));
+    check(fold.length === 0, `0.3 s of 22 ms frames every 6.8 s for 3 minutes, Terry's Fold, shows no note (${fold.filter((c) => c.words).length} shown, first ${js(fold[0] ?? null)})`);
+    await heldLeader();
+    const deep = await replay(...dips(33));
+    check(deep.length === 0, `nor do dips to 33 ms frames (${deep.filter((c) => c.words).length} shown, first ${js(deep[0] ?? null)})`);
+    await heldLeader();
+    const cinema = await replay([20.8, 1000]);
+    check(cinema.length === 0, `nor does a screen that always runs at 48 Hz, 20.8 ms a frame (${js(cinema)})`);
+  });
+
+  it("slow screen (b): steady 33 ms frames show the note after 5 s, not before", async () => {
+    await heldLeader();
+    const lead = [well(2_000)];
+    const seen = await replay(...lead, slow(12_000));
+    const after = seen.length ? seen[0].at - lasts(lead) : NaN;
+    check(seen.length === 1 && seen[0].words === SLOW_NOTE && justAfterHold(after), `the note shows once, ${Math.round(after)} ms after the frames slowed, and stays (${js(seen)})`);
+    await heldLeader();
+    const broken = await replay(well(2_000), slow(4_500), well(1_000), slow(4_500), well(1_000));
+    check(broken.length === 0, `two slow stretches of 4.5 s with a second between them do not add up to one (${js(broken)})`);
+  });
+
+  it("slow screen (c): back at 16.7 ms frames the note clears after 5 s, not before", async () => {
+    await heldLeader();
+    check((await replay(well(2_000), slow(8_000))).at(-1)?.words === SLOW_NOTE, "the note is up");
+    const relapse = await replay(well(4_000), slow(2_000), well(4_000), slow(2_000));
+    check(relapse.length === 0, `4 s of well frames at a time do not clear it (${js(relapse)})`);
+    const seen = await replay(well(12_000));
+    check(seen.length === 1 && seen[0].words === null && justAfterHold(seen[0].at), `it clears once, ${seen[0]?.at} ms after the frames recovered (${js(seen)})`);
+  });
+
+  it("slow screen (e): stalls over 50 ms do not count, and no frames show nothing", async () => {
+    await heldLeader();
+    const stalls = await replay([60, 400]);
+    check(stalls.length === 0, `24 s of nothing but 60 ms stalls, so no frame to go by, shows no note (${js(stalls)})`);
+    const away = await replay(well(2_000), slow(1_500), [10_000, 1], slow(1_500));
+    check(away.length === 0, `10 s with the app in the background is no slow screen (${js(away)})`);
+    await heldLeader();
+    const mixed = await replay(...Array.from({ length: 100 }, () => [[33, 3], [60, 1]] as Frames[]).flat());
+    check(mixed.length === 1 && mixed[0].words === SLOW_NOTE, `stalls among steady 33 ms frames do not hide the slow screen either (${js(mixed)})`);
+  });
+
+  /** What is wrong with where the note stands on the screen now: its words cut or on over two lines, a control under it, a small tap target, a sideways scroll. */
+  const noteFaults = () =>
+    page<string[]>(`(() => {
+      const note = document.querySelector("[data-stage-note]");
+      if (!note) return ["no note"];
+      const faults = [];
+      const range = document.createRange();
+      range.selectNodeContents(note);
+      const print = range.getBoundingClientRect();
+      const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      if (lines > 2) faults.push(lines + " lines");
+      const box = note.getBoundingClientRect();
+      if (print.left < box.left - 1 || print.right > box.right + 1 || print.top < box.top - 1 || print.bottom > box.bottom + 1) faults.push("words cut: " + Math.round(print.width) + " px in " + Math.round(box.width));
+      if (box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight) faults.push("off the screen");
+      for (const control of document.querySelectorAll("button, a, input, select")) {
+        const r = control.getBoundingClientRect();
+        if (!r.width || !r.height || control.closest("[inert]")) continue;
+        const name = control.getAttribute("aria-label") || control.textContent;
+        if (r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top) faults.push("over " + name);
+        if (control.closest(".live-nav, .stage-drawer-body") && (r.width < 43.5 || r.height < 43.5)) faults.push(name + " is " + Math.round(r.width) + "x" + Math.round(r.height));
+      }
+      if (document.documentElement.scrollWidth > innerWidth) faults.push("scrolls sideways");
+      return faults;
+    })()`);
+
+  it("slow screen (d): a screen that stays slow gets the new words, which fit at every width, and nothing says Low Power", async () => {
+    const note = () => text("[data-stage-note]");
+    const lowPower = () => page<boolean>(`/low power/i.test(document.body.textContent)`);
+    async function layouts(who: string) {
+      for (const theme of ["stage", "day"]) {
+        for (const width of [360, 390, 768, 1024, 1280]) {
+          await send("Emulation.setDeviceMetricsOverride", { ...PHONE, width });
+          await page(`document.documentElement.dataset.theme = ${js(theme)}`);
+          await settle(evaluate, "[data-stage-note]");
+          const faults = await noteFaults();
+          check(faults.length === 0, `${who}, ${width} px, ${theme}: the note fits and covers nothing (${faults.join("; ") || "ok"})`);
+          if (!SHOTS) continue;
+          const { data } = await send("Page.captureScreenshot", { format: "png" });
+          writeFileSync(join(SHOTS, `${who.replaceAll(" ", "-")}-${width}-${theme}.png`), Buffer.from(data, "base64"));
+        }
+      }
+      await send("Emulation.setDeviceMetricsOverride", PHONE);
+    }
+    try {
+      await asLeader({ follower: false });
+      await page("window.__busyFrames(28)");
+      const shown = await until("the slow-screen note", note, (words) => words !== null, SLOW_HOLD_MS + 5_000);
+      check(shown === SLOW_NOTE, `a slow screen says "${SLOW_NOTE}" (saw ${js(shown)})`);
+      check(!(await lowPower()), "no text on the leader's screen says Low Power");
+      check(await has("[data-stage-bar] [data-stage-now] [data-stage-note]"), "the note is on the bar's own row");
+      await layouts("leader");
+      await tap("[data-stage-handle]");
+      await layouts("leader drawer");
+      await tap("[data-stage-handle]");
+      await send("Emulation.setDeviceMetricsOverride", { ...PHONE, width: 360 });
+      await afterBarLine(await startClick());
+      await tap(NEXT);
+      const row = await page<{ chip: boolean; undo: boolean; words: string | null; note: number } | null>(`(() => { const row = document.querySelector("[data-stage-now]"); const note = row?.querySelector("[data-stage-note]"); return note ? { chip: !!row.querySelector("[data-stage-chip]"), undo: !!row.querySelector('[data-stage="undo"]'), words: note.textContent, note: Math.round(note.getBoundingClientRect().height) } : null; })()`);
+      check(!!row?.chip && row.undo && row.words === SLOW_NOTE && row.note <= 24, `beside the landing chip and Undo at 360 px the note keeps to one line (${js(row)})`);
+      await send("Emulation.setDeviceMetricsOverride", PHONE);
+      await page(`window.__hub.rooms.get("terry").drop()`);
+      const lost = await until("the lost-reach note", note, (words) => words !== SLOW_NOTE, 3000).catch(note);
+      check(lost === "Your phone isn't reaching anyone", `a phone that reaches nobody says that first (saw ${js(lost)})`);
+      await page(`window.__hub.rooms.get("terry").back()`);
+      await until("the slow-screen note again", note, (words) => words === SLOW_NOTE, 5000);
+      await page("window.__busyFrames(0)");
+      await until("the note to clear", () => has("[data-stage-now]"), (there) => !there, SLOW_HOLD_MS + 5_000);
+      check((await note()) === null, "once the screen has recovered the note goes, and the row with it");
+
+      await joinAs("sam", { follower: false });
+      await page("window.__busyFrames(28)");
+      const follower = await until("the follower's slow-screen note", note, (words) => words !== null, SLOW_HOLD_MS + 5_000);
+      check(follower === SLOW_NOTE && !(await lowPower()), `a follower's phone says the same (saw ${js(follower)})`);
+      await layouts("follower");
+    } finally {
+      await page("window.__busyFrames(0)");
+      await send("Emulation.setDeviceMetricsOverride", PHONE);
+      await page(`delete document.documentElement.dataset.theme`);
+    }
   });
 
   it("a gig with one song disables Prev and Next", async () => {

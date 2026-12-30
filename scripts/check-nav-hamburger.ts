@@ -23,6 +23,8 @@ import { openSite } from "./chrome.ts";
  * - N11 an account switch on the same phone leaves the menu shut and the last account's band name out of the title.
  * - N12 the menu closed twice before the browser has stepped back (✕, the dim, Escape, ✕ then the current row) steps back once: the
  *   screen stays, also when it was opened straight from a link, and two taps on a shut ☰ leave no extra history entry.
+ * - N13 an /api/bands reply that lands while the menu is open: focus on Bands stays on Bands and Tab goes on from there; focus
+ *   anywhere else is not moved.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -295,6 +297,59 @@ try {
     await until(`location.hash === ${js(`#/song/${SONG.id}`)} && ${SHEET}`, "Back after the pick returning to the song");
     assert.ok(await evaluate<boolean>(SHUT), "the menu stays shut");
   });
+
+  const BANDS_ROW = `${PANEL}?.querySelector("[data-nav=bands]")`;
+  const BANDS_TOGGLE = `${PANEL}?.querySelector("button[aria-label='Expand Bands']")`;
+  /** Reloads for a phone with no band list in memory. The old page is marked, so it cannot answer for the new one. */
+  const reloaded = async (ready: string) => {
+    await evaluate("window.__nhOld = true");
+    await site.send("Page.reload");
+    await until(`!window.__nhOld && !!document.querySelector(".shell-header") && ${SONG_LIST} && ${ready}`, "My Songs after a reload", 20000);
+  };
+  /** Opens the menu with the /api/bands reply held, puts focus somewhere, then lets the reply land and the band list show. */
+  const bandsLandAfter = async (focus: () => Promise<void>, focused: string, what: string) => {
+    await go("#/songs", SONG_LIST, "My Songs");
+    const hook = await site.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `(() => {
+        const real = window.fetch;
+        const held = [];
+        window.__nhBands = { held, release: () => held.splice(0).forEach((go) => go()) };
+        window.fetch = async (...args) => {
+          const reply = await real(...args);
+          const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+          if (new URL(url, location.href).pathname === "/api/bands") await new Promise((go) => held.push(go));
+          return reply;
+        };
+      })()`,
+    });
+    try {
+      await reloaded("!!window.__nhBands");
+      await openMenu();
+      await until("window.__nhBands.held.length > 0", "the band list asked for");
+      await focus();
+      assert.ok(await evaluate<boolean>(`document.activeElement === ${focused}`), `focus on ${what} before the reply`);
+      assert.ok(await evaluate<boolean>(`!${BANDS_TOGGLE}`), "no band list before the reply");
+      await evaluate("window.__nhBands.release()");
+      await until(`!!${BANDS_TOGGLE}`, "the band list after the reply");
+      const at = await evaluate<string>("document.activeElement.textContent.trim().slice(0, 40) + ' <' + document.activeElement.tagName + '>'");
+      assert.ok(await evaluate<boolean>(`document.activeElement === ${focused}`), `focus still on ${what} after the reply, not on ${at}`);
+    } finally {
+      await site.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hook.identifier });
+    }
+  };
+  const tabs = (count: number) => async () => {
+    for (let n = 0; n < count; n += 1) await key("Tab");
+  };
+  await check("N13 an /api/bands reply that lands after Tab 2 keeps focus on Bands, and the next Tab goes on from there", async () => {
+    await bandsLandAfter(tabs(2), BANDS_ROW, "Bands");
+    await key("Tab");
+    assert.ok(await evaluate<boolean>(`document.activeElement === ${BANDS_TOGGLE}`), "Tab from Bands reaches the band list's toggle");
+  });
+  await check("N13 an /api/bands reply that lands with focus on Setlists, or on nothing, does not move it", async () => {
+    await bandsLandAfter(tabs(1), `${PANEL}.querySelector("[data-nav=setlists]")`, "Setlists");
+    await bandsLandAfter(async () => void (await evaluate("document.activeElement.blur()")), "document.body", "nothing");
+  });
+  await reloaded("!window.__nhBands");
 
   await check("N6 ✕, a tap outside and Escape shut it; Tab and Shift+Tab stay inside; focus returns to ☰", async () => {
     await go("#/songs", SONG_LIST, "My Songs");

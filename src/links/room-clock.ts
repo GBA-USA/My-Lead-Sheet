@@ -1,9 +1,13 @@
-import { addPing, adoptLead, bandAt, newAnchor, newClock, nextPingMs, rebase, softResync, type BandMs, type Clock, type LocalMs, type Ping } from "../band-time";
+import { addPing, adoptLead, bandAt, newAnchor, newClock, nextPingMs, rebase, settled, softResync, type BandMs, type Clock, type LocalMs, type Ping } from "../band-time";
 import type { RoomIn, RoomLine } from "./server-link";
 import { PING_TIMEOUT_MS, localNow } from "./wire";
 
 /** Pings with no reply yet. More would only pile up behind a slow network. */
 const PINGS_OUT = 12;
+/** Until the clock settles the click is muted, so its pings go twice as fast as `nextPingMs` asks. A slow, jittery path then settles in under 1 s too. */
+const SETTLE_EVERY_MS = 40;
+/** A Room that seemed to keep no time is still asked now and then, since one garbled answer looks the same. */
+const ASK_AGAIN_MS = 2000;
 /** A line that moved further than this at one instant was set again, not eased. The time on screen may then go back. */
 const RESET_MS = 30;
 
@@ -56,7 +60,7 @@ export function roomClock(room: RoomLine, gigId: string, onChange: () => void): 
   function tick() {
     if (timer) clearTimeout(timer);
     timer = null;
-    if (closed || room.state !== "open" || keepsTime === false) return;
+    if (closed || room.state !== "open") return;
     const now = localNow();
     for (const [n, t0] of out) if (now - t0 > PING_TIMEOUT_MS) out.delete(n);
     if (out.size < PINGS_OUT) {
@@ -64,16 +68,18 @@ export function roomClock(room: RoomLine, gigId: string, onChange: () => void): 
       out.set(sent, now);
       room.send({ kind: "time", n: sent, t0: now });
     }
-    timer = setTimeout(tick, nextPingMs(clock, now, sent));
+    timer = setTimeout(tick, keepsTime === false ? ASK_AGAIN_MS : settled(clock) ? nextPingMs(clock, now, sent) : SETTLE_EVERY_MS);
   }
 
   /** A reply counts only if it is to a ping still waiting, word for word. */
   function onTime({ n, t0, at }: RoomIn) {
     if (typeof n !== "number" || typeof at !== "number" || !Number.isFinite(at) || out.get(n) !== t0) return;
-    out.delete(n);
+    // The Room answers in order, so no answer to an earlier ping is still coming.
+    for (const earlier of out.keys()) if (earlier <= n) out.delete(earlier);
+    const wasSilent = keepsTime === false;
     keepsTime = true;
     hear({ t0: t0 as LocalMs, t1: localNow(), band: at as BandMs }, "room");
-    if (!timer) tick();
+    if (wasSilent) tick();
     onChange();
   }
 

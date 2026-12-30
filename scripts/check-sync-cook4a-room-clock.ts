@@ -429,6 +429,13 @@ async function band(seed: number, change: Partial<Record<string, Setup>> = {}) {
   await until(world, "the click on every phone", 5000, () => phones.every((phone) => phone.live.click()?.some((step: any) => step.value)));
   return { world, phones, lee, mo, sam, ana };
 }
+/** Lee, the admin, and Mo, the backup, take the lead from each other. Mo's turn uses up the backup's seat, so Lee gives it back. */
+function takeOver(world: World, lee: Phone, mo: Phone) {
+  const back = world.state.leader === "mo";
+  const out = (back ? lee : mo).tap({ kind: "takeOver" });
+  must(out.ok, `a take-over was refused: ${out.refused}`);
+  if (back) must(lee.tap({ kind: "setBackup", userId: "mo" }).ok, "Lee could not name Mo the backup");
+}
 /** Watches every phone each 20 ms: the largest step in its band time, and any moment with no click or no sync. */
 function watch(phones: Phone[]) {
   const seen = phones.map((phone) => ({ phone, errors: [] as number[], step: 0, muted: 0, out: 0, last: null as number | null, keys: new Set<string>() }));
@@ -459,7 +466,7 @@ await check("finish line: 10 minutes with song changes, hand-offs and signal bli
   for (let i = 0; i < 20; i += 1) {
     const leads = phones.find((phone) => phone.id === world.state.leader)!;
     must(leads.tap({ kind: "goTo", key: keys[i % 3] }).ok, "a song change was refused");
-    if (i % 5 === 4) must((world.state.leader === "lee" ? mo : lee).tap({ kind: "takeOver" }).ok, "a take-over was refused");
+    if (i % 5 === 4) takeOver(world, lee, mo);
     if (i % 7 === 3) {
       phones[2 + (i % 2)].loseSignal();
       world.at(4000, () => phones[2 + (i % 2)].findSignal());
@@ -474,17 +481,21 @@ await check("finish line: 10 minutes with song changes, hand-offs and signal bli
 await check("settle: every phone, the leader too, is in time under 1 s after it joins", async () => {
   const slow: string[] = [];
   let worst = 0;
-  for (let seed = 1; seed <= 10; seed += 1) {
+  for (let seed = 1; seed <= 100; seed += 1) {
     const world = new World(seed);
     const phones = PEOPLE.map(([id, setup]) => world.phone(id, setup));
     for (const phone of phones) phone.join();
     // Lee starts at the first moment the app may: the instant the Room names Lee's phone the leader.
     await until(world, "Lee's phone to lead", 3000, () => phones[0].live.view().leading);
     phones[0].start();
-    for (const phone of phones) {
-      await until(world, `${phone.id} in time`, 3000, () => phone.synced());
-      worst = Math.max(worst, world.now - phone.joinedAt);
-      if (world.now - phone.joinedAt >= 1000) slow.push(`${phone.id} seed ${seed} ${world.now - phone.joinedAt} ms`);
+    const took = new Map<string, number>();
+    await until(world, "everyone in time", 3000, () => {
+      for (const phone of phones) if (!took.has(phone.id) && phone.synced()) took.set(phone.id, world.now - phone.joinedAt);
+      return took.size === phones.length;
+    });
+    for (const [id, ms] of took) {
+      worst = Math.max(worst, ms);
+      if (ms >= 1000) slow.push(`${id} seed ${seed} ${ms} ms`);
     }
     await until(world, "the gig on the Room", 2000, () => world.state !== null);
     must(Math.abs(world.state.changedAt - world.roomMs()) < 3000, `the gig was stamped ${f(world.state.changedAt - world.roomMs())} ms from the Room's clock`);
@@ -499,7 +510,7 @@ await check("hand-offs: 6 in a row move no phone's band time by more than 1 ms, 
   const { seen, look } = watch(phones);
   await world.run(500, look);
   for (let i = 0; i < 6; i += 1) {
-    must((i % 2 ? lee : mo).tap({ kind: "takeOver" }).ok, `take-over ${i + 1} was refused`);
+    takeOver(world, lee, mo);
     await world.run(2500, look);
     must(world.state.leader === (i % 2 ? "lee" : "mo"), `take-over ${i + 1} never reached the Room`);
   }

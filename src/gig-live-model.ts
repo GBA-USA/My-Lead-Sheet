@@ -436,8 +436,7 @@ export function liveGig(options: LiveGigOptions): LiveGig {
   /** The last this phone knows of the leader, from the Room or from the leader's own answers and changes. */
   function leaderHeardAt(): LocalMs {
     const said = byRoom();
-    if (said) heardAt = (said.answering ? localNow() : Math.max(heardAt, said.at ?? 0)) as LocalMs;
-    return heardAt;
+    return said?.answering ? localNow() : (Math.max(heardAt, said?.at ?? 0) as LocalMs);
   }
 
   function onLinks() {
@@ -568,7 +567,7 @@ export function liveGig(options: LiveGigOptions): LiveGig {
         spread: bandClock().spread,
         route: !leading && link?.state === "open" ? link.route : null,
         heard: leading ? "answering" : leaderHeard(localNow() - leaderHeardAt()),
-        heardAt: leading ? null : heardAt,
+        heardAt: leading ? null : leaderHeardAt(),
         signal: room.state === "open" || link?.state === "open",
         offLineup,
         steppedDown: led && !!state && state.leader !== me,

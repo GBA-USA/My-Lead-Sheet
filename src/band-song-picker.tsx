@@ -8,6 +8,7 @@ import { CloseMark } from "./close-mark";
 import { trapTab, useEscape, useKeyboardInset } from "./hooks";
 import { matchingSongs } from "./search";
 import type { ShareChoice } from "./share-rule";
+import { songsInOrder } from "./song-order";
 import { SongRowText } from "./song-row";
 import { backupAccount, leftByOthers, LIBRARY_KEY, loadLibrary, ownLibraryItems, readRaw, SONG_ROW } from "./storage";
 import type { Song, SongRef } from "./types";
@@ -67,7 +68,7 @@ export function BandSongPicker({
   const titleId = useId();
   const keyboard = useKeyboardInset();
   const sheet = useRef<HTMLElement>(null);
-  const [mine] = useState(ownSongs);
+  const [mine] = useState(() => songsInOrder(ownSongs()));
   const [query, setQuery] = useState("");
   /** The picked songs by ref, in the order they were tapped. */
   const [picked, setPicked] = useState<SongRef[]>([]);
@@ -86,8 +87,10 @@ export function BandSongPicker({
     };
   }, []);
 
-  const rows = bandSongs.filter((item) => !songIds.includes(item.songId)).map((item) => ({ item, song: { ...item.song, ref: bandSongRef(band.bandId, item.songId), id: 0 } as Song }));
-  const bandFound = matchingSongs(rows.map((row) => row.song), query);
+  // Band rows all carry id 0, so songsInOrder leaves equal names in the song id order set here.
+  const lacked = bandSongs.filter((item) => !songIds.includes(item.songId)).sort((a, b) => (a.songId < b.songId ? -1 : 1));
+  const rows = lacked.map((item) => ({ item, song: { ...item.song, ref: bandSongRef(band.bandId, item.songId), id: 0 } as Song }));
+  const bandFound = matchingSongs(songsInOrder(rows.map((row) => row.song)), query);
   const mineFound = matchingSongs(mine, query);
 
   /** The band's copy of a picked song. An own one is sent once: a second try finds it in `inBand`. */
@@ -156,7 +159,7 @@ export function BandSongPicker({
             <CloseMark />
           </button>
         </header>
-        <input type="search" className="account-input" aria-label={WORDS.search} placeholder={WORDS.search} autoComplete="off" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input type="search" className="account-input band-song-picker-search" aria-label={WORDS.search} placeholder={WORDS.search} autoComplete="off" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)} />
         <div className="band-song-picker-lists">
           {bandFound.length > 0 ? (
             <section aria-label={WORDS.inBand}>

@@ -1,0 +1,30 @@
+CHECK=check:stage
+CLASS=timing
+WHY=The stage took a median frame gap over 20 ms, read every frame with no minimum duration, as proof of Low Power Mode. A short refresh-rate dip or a 48 Hz screen (20.8 ms) was enough.
+
+Logs: C:\Users\guard\cooks\runs\my-lead-sheet_slow-screen-note_20261230-005113\tool-logs\
+
+BEFORE (src/stage-bar.tsx at 1ce91328, this branch's check)
+node --experimental-strip-types reports/slow-screen-note/proof/variant.mjs base, cases "slow screen (" | exit=1 | 14 FAIL | 20261230-005855-303708-red-base.log
+  (a) Terry's Fold pattern shows the old warning 26 times in 3 minutes, first at 6793 ms
+  (b) steady 33 ms frames show it 495 ms after they start
+  (c) it clears 267 ms after the frames recover
+  (d) saw "Turn off Low Power Mode for tight timing"
+
+AFTER (head)
+npm run check:stage | exit=0, 3 runs in a row | stage-r1, stage-r2, stage-r3, joined in stage.log
+  (a) 0 notes  (b) shown at 5511 ms  (c) cleared at 5277 ms  (d) no "Low Power" on screen
+
+MUTATIONS (one edit each, by variant.mjs, no file in src/ changed; logs *-mutant-<name>-<case>*.log)
+no-hold, SLOW_HOLD_MS = 0             | exit=1 | (a) dips to 33 ms frames show the note, (b) shown at 528 ms
+limit-20                              | exit=1 | (a) a 48 Hz screen shows the note
+clear-at-once                         | exit=1 | (c)
+stretches-add-up, hold never restarts | exit=1 | (b) 4.5 s + 4.5 s shows the note
+background-counts, wall clock         | exit=1 | (e) 10 s in the background shows the note
+stalls-count                          | exit=1 | (e)
+old-words                             | exit=1 | (d)
+no-second-line, note style removed    | exit=1 | (d) words cut at 360 px, and at 390 px with the drawer open
+wraps-beside-chip                     | exit=1 | (d) note is 40 px tall beside the chip and Undo
+slow-note-first                       | exit=1 | (d) "Your phone isn't reaching anyone" no longer wins
+The first no-second-line edit took out only white-space and passed, because text-wrap: balance also turns wrapping on in Chrome.
+It was an edit with no effect. The run above takes out the whole style.

@@ -119,6 +119,7 @@
                     "check:lint-watch":  "node --experimental-strip-types scripts/check-lint-watch.ts",
                     "check:live-banner":  "tsc -p worker && node --experimental-strip-types scripts/check-live-banner.ts",
                     "check:live-bar-slim":  "node --experimental-strip-types scripts/check-live-bar-slim.ts",
+                    "check:live-chord-mode-switch":  "tsc -p worker && node --experimental-strip-types scripts/check-live-chord-mode-switch.ts",
                     "check:live-choice":  "tsc -p worker && node --experimental-strip-types scripts/check-live-choice.ts",
                     "check:live-session-menu":  "tsc -p worker && node --experimental-strip-types scripts/check-live-session-menu.ts",
                     "check:live-session-server":  "tsc -p worker && node --experimental-strip-types scripts/check-live-session-server.ts",

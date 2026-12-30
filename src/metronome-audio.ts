@@ -22,6 +22,12 @@ const SOLO: Timebase = { kind: "solo" };
 const SAME_BEAT_MS = 0.01;
 /** Longer than any output, speaker and dot delay, so the click the dot is showing is never dropped. */
 const HEARD_WITHIN_S = 2;
+const SOLO_AHEAD_S = 0.12;
+/** The band's changes land 150 ms after they are sent, so its beats are queued that far ahead and no further. */
+const BAND_AHEAD_S = 0.15;
+const ANCHOR_STAMPS = 8;
+/** Output stamps this far from the rest are a new output, as when Bluetooth connects, and not a late stamp. */
+const NEW_OUTPUT_MS = 30;
 
 let audio: AudioContext | null = null;
 let timer = 0;
@@ -34,13 +40,15 @@ let timebase: Timebase = SOLO;
 let beats: Timeline<Grid | null> = [];
 let last = -Infinity;
 let clicks: Click[] = [];
+/** The page time, in milliseconds, at which the output presents audio time 0, by each of its latest stamps. */
+let origins: number[] = [];
 let onFail = () => {};
 
 function newContext(): AudioContext {
   const webkit = window as Window & { webkitAudioContext?: typeof AudioContext };
   const Ctor = window.AudioContext ?? webkit.webkitAudioContext;
   if (!Ctor) throw new Error("AudioContext is unavailable");
-  return new Ctor();
+  return new Ctor({ latencyHint: "interactive" });
 }
 
 function context(): AudioContext | null {
@@ -116,12 +124,24 @@ function soloGrid(time: number) {
   last = -Infinity;
 }
 
-/** Read afresh every tick, so the band's clicks follow the output however the audio clock drifts. Null until the output is presenting audio. */
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const half = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+}
+
+/**
+ * Read afresh every tick, so the band's clicks follow the output however the audio clock drifts. The median of the latest
+ * stamps keeps one late stamp from moving a beat. Null until the output is presenting audio.
+ */
 function anchor(ctx: AudioContext): Anchor | null {
   if (timebase.kind === "solo") return { band: 0, ctx: 0 };
   const stamp = ctx.getOutputTimestamp?.();
   if (!stamp?.performanceTime || stamp.contextTime == null) return null;
-  return { band: timebase.bandAt(stamp.performanceTime) + timebase.speakerDelayMs, ctx: stamp.contextTime };
+  const origin = stamp.performanceTime - stamp.contextTime * 1000;
+  if (origins.length > 0 && Math.abs(origin - median(origins)) > NEW_OUTPUT_MS) origins = [];
+  origins = [...origins, origin].slice(-ANCHOR_STAMPS);
+  return { band: timebase.bandAt(median(origins) + stamp.contextTime * 1000) + timebase.speakerDelayMs, ctx: stamp.contextTime };
 }
 
 function queue() {
@@ -139,7 +159,8 @@ function tick() {
     if (timebase.kind === "solo" && nextBeat() < now - 0.05) soloGrid(now + 0.02);
     while (clicks.length > 1 && clicks[1].time < now - HEARD_WITHIN_S) clicks.shift();
     const from = timebase.kind === "band" ? Math.max(last, atOf(now)) : last;
-    for (const at of beatsBetween(from, atOf(now + 0.12))) {
+    const ahead = timebase.kind === "band" ? BAND_AHEAD_S : SOLO_AHEAD_S;
+    for (const at of beatsBetween(from, atOf(now + ahead))) {
       scheduleClick(audio, at, timeOf(at));
       last = at;
     }
@@ -209,13 +230,17 @@ export function setMetronomeBpm(nextBpm: number) {
   soloGrid(next > latest ? Math.max(audio.currentTime + 0.05, latest) : next);
 }
 
+/** Silences every click still to sound, so a start right after gives each beat one click. */
 export function stopMetronome() {
+  const now = audio?.currentTime ?? 0;
+  for (const each of clicks) if (each.time > now) each.gain?.disconnect();
   running = false;
   armed = false;
   timebase = SOLO;
   beats = [];
   last = -Infinity;
   clicks = [];
+  origins = [];
   window.clearTimeout(timer);
   timer = 0;
 }

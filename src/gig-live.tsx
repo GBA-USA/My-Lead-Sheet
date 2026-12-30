@@ -691,10 +691,10 @@ export const countInAt = (song: Song | null, bpm: number): OpBody => ({ kind: "c
 
 /**
  * While this phone follows the gig on screen, the metronome clicks the band's grid on this phone's speaker delay, and
- * the chart scrolls while the band's scroll runs, at the leader's speed. On the leader's phone its own metronome
- * counts the band in and stops it. Call it after App's metronome, so a song change that stops the metronome hands the
- * click back to the band. It hands the scroll the band's steps, and on the leader's phone a way to move the band to
- * where the leader drags the chart. Returns the band clock for the scroll, or undefined outside a gig.
+ * the chart scrolls while the band's scroll runs, at the leader's speed. A new tempo or speaker delay changes the running
+ * click in place, and a change of leader sends nothing. Call it after App's metronome, so a song change that stops the
+ * metronome hands the click back to the band. It hands the scroll the band's steps, and on the leader's phone a way to
+ * move the band to where the leader drags the chart. Returns the band clock for the scroll, or undefined outside a gig.
  */
 export function useBandFollow(following: Following | null, sink: PrefsSink, metronome: MetronomeState, song: Song | null, scroll: { setScrolling(on: boolean): void }) {
   sink.current = metronome.setPrefs;
@@ -708,8 +708,9 @@ export function useBandFollow(following: Following | null, sink: PrefsSink, metr
   useEffect(() => {
     if (!session || !click) return;
     followBand(click, (perfMs) => session.bandAt((window.performance.timeOrigin + perfMs) as LocalMs) ?? Number.NaN, metronome.prefs.speakerDelayMs, () => {});
-    return () => stopMetronome();
   }, [session, clickKey, song?.id, metronome.playing, metronome.prefs.speakerDelayMs]);
+  const clicking = click !== null;
+  useEffect(() => (clicking ? () => stopMetronome() : undefined), [session, clicking]);
 
   useEffect(() => {
     if (!session) return;
@@ -724,12 +725,6 @@ export function useBandFollow(following: Following | null, sink: PrefsSink, metr
   }, [session]);
 
   const leading = !!view?.leading && state !== null;
-  const counting = state !== null && state.click[state.click.length - 1].value !== null;
-  useEffect(() => {
-    if (!session || !leading) return;
-    if (metronome.playing && !counting && metronome.bpm) session.tap(countInAt(song, metronome.bpm));
-    if (!metronome.playing && counting) session.tap({ kind: "stop" });
-  }, [session, leading, metronome.playing]);
 
   // Every phone starts and stops with the band. In between, a follower's own pill pauses and rejoins on that phone alone.
   const bandScrolls = where?.scroll != null;

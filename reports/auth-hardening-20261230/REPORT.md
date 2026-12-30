@@ -57,3 +57,21 @@ Ten shots in `screens/` show the confirm step at 360, 390, 768, 1024 and 1280 px
 
 Loaded and read: poteto-mode, its Claude Code adapter, the Feature playbook, principle-model-the-domain, principle-test-behavior-not-implementation. The unslop and no-comments skills were read in part. No subagent ran, because this session has no Agent tool, so the Comment Sicko review was not done.
 
+## HANDOFF
+
+Logs are in `C:/Users/order/cooks/runs/my-lead-sheet_auth-hardening-20261230_20261230-130554/tool-logs/`. Source under test is commit 9ad2b674. Base is 7bd935c6 with the new check copied in. Each check ran once by itself on the laptop, and no rerun was needed.
+
+| Objective | Proof | Result (PASS/FAIL/UNPROVEN) | Log path |
+|---|---|---|---|
+| F1 confirm before a sign-in method changes | 4 cases (password, no password, last steps, screen) red on base, green after | PASS | auth-hardening-red.log, auth-hardening-green.log |
+| F2 wrong-password limits by network and by day | 4 cases red on base, green after | PASS | auth-hardening-red.log, auth-hardening-green.log |
+| F3 new accounts and sign-in starts | 3 cases, and the shared expiry case, red on base, green after | PASS | auth-hardening-red.log, auth-hardening-green.log |
+| F4 password look-ups | 1 case, and the shared expiry case, red on base, green after | PASS | auth-hardening-red.log, auth-hardening-green.log |
+| U3 workers_dev off in both envs | 1 case red on base, green after | PASS | auth-hardening-red.log, auth-hardening-green.log |
+| Normal sign-in unchanged | `F1 normal sign-in` green on base and after. check:auth, check:account, check:google, check:password exit 0 | PASS | auth-hardening-red.log, auth-hardening-green.log, auth-existing.log |
+| Confirm step on all screens | Fit, 44 px and reduced-motion checks at five widths in both themes. Four of the ten shots were also looked at (360 day, 390 stage, 768 day, 1280 stage) | PASS | auth-hardening-green.log, `screens/` |
+| Other checks this change can reach | check:email-auth, check:account-delete, check:privacy, check:song-import, check:portable, check:one-copy, check:library-consistency exit 0 | PASS | `*-final-<name>.log`, `*-portable.log`, `*-one-copy.log`, `*-library-consistency.log` |
+| Passkey prompt after the password step on a real iPhone | Not run | UNPROVEN | none |
+| `CF-Connecting-IP` through the service binding on Cloudflare | Not run, nothing deployed | UNPROVEN | none |
+
+Not run: the full `npm run verify`, as the brief says. CI Deep verify on Linux is still to come. The branch is not pushed.

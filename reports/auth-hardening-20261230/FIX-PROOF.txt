@@ -3,6 +3,6 @@ CLASS=fix
 WHY=Adding, connecting or removing a way to sign in now takes the current password or a recent sign-in, and new accounts, sign-in starts, password look-ups and wrong passwords have shared limits that end by themselves.
   logs = C:/Users/order/cooks/runs/my-lead-sheet_auth-hardening-20261230_20261230-130554/tool-logs
   BEFORE (base 7bd935c6 with this check copied in): exit=1, 14 cases fail by name, "F1 normal sign-in" ok (logs/auth-hardening-red.log).
-  AFTER: see the HANDOFF table in REPORT.md (logs/auth-hardening-green.log).
+  AFTER (9ad2b674): exit=0, 15 ok (logs/auth-hardening-green.log).
   EXISTING: check:auth, check:account, check:google, check:password (logs/auth-existing.log).
   PAPERWORK: EC-297 in reports/auth-hardening-20261230/EDGE-CASES-row.md.

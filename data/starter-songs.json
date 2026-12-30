@@ -229,9 +229,9 @@
       "officialRuntimeSec": 96,
       "feel": "Fast and bouncy. Keep the beat steady and the strums short.",
       "sourceNote": "Words and music by Stephen Foster, 1848. First verse and chorus. Public domain. Chart by Groovist.",
-      "atAGlance": "Intro (D G A D) → Verse (D A, D A D, twice) → Chorus (G D A, D A D) → Instrumental on the chorus chords → Verse and chorus again, same words → Ending (D A D D).",
-      "howToPlay": "Sing the first word of each verse line on beat 4, then land on D with the next word. The chorus is different: \"Oh!\" lands on beat 1 with the G chord. On guitar, play the bass note on 1 and 3 and strum on 2 and 4. On piano, do the same with the left hand on 1 and 3 and the right hand on 2 and 4. Each line lasts four bars. When a verse line ends on A, hold D for three bars and A for one. When any line ends A then D, hold the first D for two and a half bars, play A for two beats, then D for the last bar. At the start of the chorus, G gets two bars, then D and A get one bar each.",
-      "practiceTip": "Set the metronome to 100 and loop the second line of the verse until the quick A lands on time. Then go up 10 at a time until you reach 160.",
+      "atAGlance": "Intro (D G A D) → Verse (D, D A, D, D A D, twice) → Chorus (G, D A, D, D A D) → Instrumental on the chorus chords → Verse and chorus again, same words → Ending (D A D D).",
+      "howToPlay": "Each line lasts two bars. When words come before the first chord of a line, sing them at the end of the bar before, then land on the chord with the next syllable. The chorus is different: the first \"Oh!\" lands on beat 1 with the G chord. When a line shows one chord, hold it for both bars. When it shows two, give each one bar. When it shows three, D and A get two beats each, then D gets the last bar. On guitar, play the bass note on 1 and 3 and strum on 2 and 4. On piano, do the same with the left hand on 1 and 3 and the right hand on 2 and 4.",
+      "practiceTip": "Set the metronome to 100 and loop \"my true love for to see\" until the quick A lands on time. Then go up 10 at a time until you reach 160.",
       "body": [
         {
           "heading": "INTRO",
@@ -245,20 +245,36 @@
           "heading": "VERSE",
           "lines": [
             {
-              "chords": "  D                                    A",
-              "lyrics": "I came from Alabama wid my banjo on my knee,"
+              "chords": "  D",
+              "lyrics": "I came from Alabama"
             },
             {
-              "chords": "    D                               A      D",
-              "lyrics": "I'm g'wan to Louisiana my true love for to see,"
+              "chords": "       D           A",
+              "lyrics": "wid my banjo on my knee,"
             },
             {
-              "chords": "   D                                                   A",
-              "lyrics": "It rained all night the day I left, the weather it was dry,"
+              "chords": "    D",
+              "lyrics": "I'm g'wan to Louisiana"
             },
             {
-              "chords": "    D                                     A         D",
-              "lyrics": "The sun so hot I froze to death; Susanna, don't you cry."
+              "chords": "   D         A      D",
+              "lyrics": "my true love for to see,"
+            },
+            {
+              "chords": "   D",
+              "lyrics": "It rained all night the day I left,"
+            },
+            {
+              "chords": "    D              A",
+              "lyrics": "the weather it was dry,"
+            },
+            {
+              "chords": "    D",
+              "lyrics": "The sun so hot I froze to death;"
+            },
+            {
+              "chords": "  D      A         D",
+              "lyrics": "Susanna, don't you cry."
             }
           ]
         },
@@ -266,12 +282,20 @@
           "heading": "CHORUS",
           "lines": [
             {
-              "chords": "G                D                 A",
-              "lyrics": "Oh! Susanna, Oh! don't you cry for me,"
+              "chords": "G",
+              "lyrics": "Oh! Susanna,"
             },
             {
-              "chords": "     D                               A     D",
-              "lyrics": "I've come from Alabama, wid my banjo on my knee."
+              "chords": "    D                 A",
+              "lyrics": "Oh! don't you cry for me,"
+            },
+            {
+              "chords": "     D",
+              "lyrics": "I've come from Alabama,"
+            },
+            {
+              "chords": "       D     A     D",
+              "lyrics": "wid my banjo on my knee."
             }
           ]
         },
@@ -290,20 +314,36 @@
           "heading": "VERSE (same words again)",
           "lines": [
             {
-              "chords": "  D                                    A",
-              "lyrics": "I came from Alabama wid my banjo on my knee,"
+              "chords": "  D",
+              "lyrics": "I came from Alabama"
             },
             {
-              "chords": "    D                               A      D",
-              "lyrics": "I'm g'wan to Louisiana my true love for to see,"
+              "chords": "       D           A",
+              "lyrics": "wid my banjo on my knee,"
             },
             {
-              "chords": "   D                                                   A",
-              "lyrics": "It rained all night the day I left, the weather it was dry,"
+              "chords": "    D",
+              "lyrics": "I'm g'wan to Louisiana"
             },
             {
-              "chords": "    D                                     A         D",
-              "lyrics": "The sun so hot I froze to death; Susanna, don't you cry."
+              "chords": "   D         A      D",
+              "lyrics": "my true love for to see,"
+            },
+            {
+              "chords": "   D",
+              "lyrics": "It rained all night the day I left,"
+            },
+            {
+              "chords": "    D              A",
+              "lyrics": "the weather it was dry,"
+            },
+            {
+              "chords": "    D",
+              "lyrics": "The sun so hot I froze to death;"
+            },
+            {
+              "chords": "  D      A         D",
+              "lyrics": "Susanna, don't you cry."
             }
           ]
         },
@@ -311,12 +351,20 @@
           "heading": "CHORUS (same words again)",
           "lines": [
             {
-              "chords": "G                D                 A",
-              "lyrics": "Oh! Susanna, Oh! don't you cry for me,"
+              "chords": "G",
+              "lyrics": "Oh! Susanna,"
             },
             {
-              "chords": "     D                               A     D",
-              "lyrics": "I've come from Alabama, wid my banjo on my knee."
+              "chords": "    D                 A",
+              "lyrics": "Oh! don't you cry for me,"
+            },
+            {
+              "chords": "     D",
+              "lyrics": "I've come from Alabama,"
+            },
+            {
+              "chords": "       D     A     D",
+              "lyrics": "wid my banjo on my knee."
             }
           ]
         },

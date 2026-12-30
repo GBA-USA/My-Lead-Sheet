@@ -199,6 +199,7 @@
                     "check:sql-audit":  "tsc -p worker && node --experimental-strip-types scripts/check-sql-audit.ts",
                     "check:stage":  "node --experimental-strip-types scripts/check-stage.ts",
                     "check:stage-selectors":  "node --experimental-strip-types scripts/check-stage-selectors.ts",
+                    "check:starter-songs":  "node --experimental-strip-types scripts/check-starter-songs.ts",
                     "check:storage":  "node --experimental-strip-types scripts/check-storage.ts",
                     "check:styles-text":  "node --experimental-strip-types scripts/check-styles-text.ts",
                     "check:sync-rating":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-sync-rating.ts",

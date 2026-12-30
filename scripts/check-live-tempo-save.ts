@@ -401,6 +401,24 @@ try {
       gig.page.kill();
     }),
 
+    check("(d3) the sign-in ends mid-song: the tempo waits on the phone, and is saved once after signing in again", async () => {
+      const [bell, mill] = [await share(lee, null), await share(lee, 96)];
+      const on = device(lee);
+      const gig = await stage(on, [{ songId: bell, tempo: null }, { songId: mill, tempo: 96 }]);
+      await gig.does(countIn(78));
+      await gig.plays(9_000);
+      on.storage.set("leadSheetsSessionEnded", "1");
+      await gig.does(gig.next(mill));
+      await gig.plays(9_000);
+      await noSave(on, "with the sign-in ended");
+      gig.page.kill();
+      on.storage.delete("leadSheetsSessionEnded");
+      const again = open(on);
+      await oneSave(on, "after signing in again");
+      assert.equal((await rowOf(bell)).tempo, 78, "the band's row");
+      again.kill();
+    }),
+
     check("(e) the row gained a tempo meanwhile: not overwritten, before the phone looks or between its look and its save", async () => {
       const [bell, late, mill] = [await share(lee, null), await share(lee, null), await share(lee, 96)];
       const on = device(lee);

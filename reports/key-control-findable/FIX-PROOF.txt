@@ -1,0 +1,36 @@
+CHECK=check:key-control-findable
+CLASS=feature
+WHY=New behavior and a new check. On base the top of Live has no key button, so every case that needs one fails.
+
+Commit 1 (a8494bf0) is the check and its package.json line only.
+
+Base, first version of the check: exit 1, 19 failed
+18 cases: "the key button at the top: not within 2 s"
+member: "the top bar open: not within 5 s". This was a fault in the check's setup, not the missing button.
+guest and "no page errors" pass.
+Log: tool-logs/20261230-120051-1247-key-control-base2.log
+
+Setup fixes after commit 1, in a35472f9:
+leader-390 counted the cut-off tail of the title, which repeats the key on base too.
+member reset Mo's sheet while it was still scrolling by itself.
+The room case was added in f7837a03.
+
+Base (src from 86dc49e6), final version of the check: exit 1, 19 failed
+All 19: "the key button at the top: not within 2 s"
+member, guest and "no page errors" pass, since a member and a guest have no key button on base either. The follower-has-it mutant turns member red. No mutant was run against guest.
+Log: tool-logs/20261230-123208-6263-base-final.log
+
+Head (f7837a03), whole check: exit 0, 22 of 22 ok
+Log: tool-logs/key-control-findable.log
+
+Mutants on f7837a03, 8 of 8 caught (proof/mutate.mjs):
+gone: leader-360, leader-1280, one-tap, undo
+tap-changes-key: open-changes-nothing
+lock-ignored: locked
+follower-has-it: member
+unknown-key: no-key
+undo-till-landing: undo
+outside-stays: outside
+one-line: room
+Logs: tool-logs/20261230-122932-5885-mutants.log, tool-logs/20261230-123341-6520-mutant-one-line.log
+The first log shows one-line as survived. That mutant broke nothing, so it was corrected and run again.

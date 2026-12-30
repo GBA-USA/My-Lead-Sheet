@@ -1,0 +1,61 @@
+# key-control-findable
+
+## HANDOFF
+
+GOAL: The band leader can easily find and change the key during Live.
+
+The leader now has a key button at the top of Live, with the bottom drawer closed. One tap opens Down and Up. One more tap moves the key a semitone on every phone in the gig. Members and guests see the key as plain words and cannot change it.
+
+The checks ran on the code in `f7837a03`. The commit after it adds paperwork, new pictures and one fix to the mutation script. Nothing was pushed or deployed.
+
+### One thing to decide
+
+**From 600 px wide, the button says "Change key", not "Key: Ab major".** The title right beside it already shows the key, as in "1 of 4 · Ab major · ~120 bpm", and the brief says not to show the key twice. An existing check, check:gig-mode-sync-fixes, also requires the key to be in the title at those widths. I recommend keeping it this way. Putting the key inside the button would mean taking it out of the title and changing that check.
+
+On a phone the button does read "Key: Ab major · ~120 bpm".
+
+### How it behaves
+
+- **Phones, under 600 px:** the button is a pill around the key and BPM. A tap anywhere on it opens the panel.
+- **600 to 699 px:** there is less room, so the button says "Key".
+- **Folded bar on a phone:** the bar folds to one row when the sheet scrolls, and there is no room for the button. A tap on the bar opens it, as before.
+- **Panel:** it closes on Escape, a tap outside, a second tap on the button, or a change of screen size. A tap outside still does what it was for, so Next still goes to the next song. Scrolling and the metronome keep going.
+- **Open panel on a phone:** it covers part of the yellow "You're leading" strip and the "not ready" line until it closes.
+- **Stage lock:** the button goes away while the stage is locked.
+- **Songs with no known key:** no button. A song whose chart names no key is stored as C major, so it does get the button.
+- **390 to 599 px:** the title still repeats the key where it fits, as it did before. Existing checks fix that text.
+
+### Undo changed for key moves
+
+A key change lands 150 ms after the tap, and Undo used to disappear when it landed. Nobody could tap it in time. Undo for a key change now stays for 5 seconds and puts the old key back with an ordinary key change. This also applies to key changes made in the drawer. It goes away early if the band makes another move. Undo for other moves is as it was. No sync code changed.
+
+While Undo is up and the drawer is closed, it adds a row above Prev and Next.
+
+### Notes for the reviewer
+
+- Commit 1 is `a8494bf0`. It holds only the new check and its `package.json` line.
+- `src/App.tsx` and the other files on the "do not touch" list are unchanged. The row below the key row is free for the chord mode switch.
+- The first full run on the new code had two failures, `leader-390` and `member`. Both were faults in the check's own setup, fixed in `a35472f9`. FIX-PROOF.txt has the details.
+- One mutant, `one-line`, survived its first run because it broke nothing: another line in the same rule also turns wrapping on. I changed the mutant to force one line, and the `room` case caught it.
+- Seven checks beyond the three named ones passed: live-stage-controls, gig-mode-sync-fixes, leader-drawer, song-import, live-return, metronome-icon and gig-corners. No re-pin is needed.
+- eslint shows 25 errors across the three changed code files. `src/stage-bar.tsx` alone had 26 before this change, so none are added overall.
+- Main script: 283.04 KB gzipped, inside the limit in check:song-import. The panel loads in its own script.
+- The full `npm run verify` did not run. CLAUDE.md keeps it off Windows. CI Deep verify is the gate.
+- The repo-root `VERIFY.md` is an old verdict for another cook, so the self-check was one read of the diff and the pictures. It found no P0 to P2.
+- The session had no Agent tool, so the playbook's delegate and comment-review steps did not run.
+- pstack skills loaded: poteto-mode in every session. The first session also read the feature playbook, unslop, technical-writing, laziness-protocol, boundary-discipline, test-behavior-not-implementation, prove-it-works and experience-first.
+- `EDGE-CASES-row.md` claims EC-295. EC-294 was the highest id I found in use.
+
+### Evidence
+
+Logs are in `cooks/runs/my-lead-sheet_key-control-findable_20261230-114852/tool-logs/`.
+
+| Objective | Proof | Result (PASS/FAIL/UNPROVEN) | Log path |
+|---|---|---|---|
+| New check fails on base | Final check on `86dc49e6` source: exit 1, 19 cases red, each for the missing key button | PASS | 20261230-123208-6263-base-final.log |
+| Leader finds and changes key; members cannot | check:key-control-findable, exit 0, 22 of 22 ok | PASS | key-control-findable.log |
+| Each rule of the button is tested | 8 of 8 mutants caught, `one-line` after its fix | PASS | 20261230-122932-5885-mutants.log, 20261230-123341-6520-mutant-one-line.log |
+| Existing Live controls still work | check:live-key-lock, check:stage, check:live-tempo-save, exit 0 each | PASS | existing.log |
+| Layout at five widths, both themes | 20 `leader-*` and `open-*` pictures here; the `leader-*` cases measure sizes and overlaps | PASS | key-control-findable.log |
+| Other checks that limit the Live bar | 7 of 7 exit 0 | PASS | 20261230-*-lane-*.log |
+| Build, portable, one-copy green | exit 0 each | PASS | gates.log |

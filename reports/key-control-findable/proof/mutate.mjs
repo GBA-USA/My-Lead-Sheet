@@ -13,7 +13,7 @@ const MUTANTS = [
   ["unknown-key", BAR, "label={song.keyLabel && displayKeyLabel(song, semitones)}", 'label={displayKeyLabel(song, semitones) || "?"}', "no-key"],
   ["undo-till-landing", BAR, "(pending || !!moved.current.back)", "pending", "undo:"],
   ["outside-stays", KEY, "if (!pill.current?.contains(event.target as Node)) close();", "", "outside"],
-  ["one-line", "src/live-key-control.css", "white-space: normal;", "overflow: hidden;", "room"],
+  ["one-line", "src/live-key-control.css", "text-wrap: balance;", "text-wrap: nowrap;", "room"],
 ];
 let survived = 0;
 for (const [name, file, from, to, only] of MUTANTS.filter(([name]) => name.startsWith(process.argv[2] ?? ""))) {

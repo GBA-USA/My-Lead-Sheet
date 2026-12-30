@@ -4,19 +4,24 @@
  *
  * Ada is the band's admin. Mo, Kit and Lee are plain members, Rex was removed, Gus holds a guest pass and Zed is a
  * stranger. Every case goes live on a setlist of its own, so one case's session never blocks another's.
+ *
+ * The Room's clock answer (`kind: "time"`) and the leader's presence (`kind: "leader-presence"`) are checked twice: on
+ * the real Worker, and on the real `Room` class in Node over SQLite with a clock the case sets, so 10 s and 30 s are
+ * exact and hundreds of random inputs take no waiting.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { build } from "esbuild";
+import { build, type Plugin } from "esbuild";
 import type { GigState, Op } from "../src/gig-state.ts";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 
 type Reply = Awaited<ReturnType<Phone["call"]>>;
 type Json = Reply["body"];
-type Mod = Pick<typeof import("../src/gig-state.ts"), "startGig" | "reduce" | "receive"> & Partial<Pick<typeof import("../worker/room-gig.ts"), "mayAdmit" | "mayEnd">>;
+type Mod = { Room: new (ctx: unknown, env: unknown) => Json } & Pick<typeof import("../src/gig-state.ts"), "startGig" | "reduce" | "receive"> & Pick<typeof import("../src/chordpro.ts"), "chordProToSong"> & Partial<Pick<typeof import("../worker/room-gig.ts"), "mayAdmit" | "mayEnd">>;
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
@@ -41,13 +46,21 @@ async function check(name: string, run: () => Promise<void> | void) {
   }
 }
 
+/** `cloudflare:workers` as a stub, so the Room class loads in Node. */
+const cloudflare: Plugin = {
+  name: "cloudflare-stub",
+  setup(b) {
+    b.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: "cloudflare-workers", namespace: "stub" }));
+    b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }", loader: "js" }));
+  },
+};
 const bundled = await build({
-  stdin: { contents: `export { startGig, reduce, receive } from "./src/gig-state.ts"; export * from "./worker/room-gig.ts";`, resolveDir: root, loader: "ts" },
+  stdin: { contents: `export { startGig, reduce, receive } from "./src/gig-state.ts"; export { chordProToSong } from "./src/chordpro.ts"; export * from "./worker/room-gig.ts"; export { Room } from "./worker/room.ts";`, resolveDir: root, loader: "ts" },
   bundle: true,
   write: false,
   format: "esm",
   platform: "node",
-  external: ["cloudflare:*"],
+  plugins: [cloudflare],
   logLevel: "silent",
 });
 const modFile = join(mkdtempSync(join(tmpdir(), "check-live-session-server-")), "m.mjs");
@@ -56,6 +69,10 @@ const m = (await import(pathToFileURL(modFile).href)) as Mod;
 
 type Player = Phone & { name: string; userId: string };
 type Message = { kind: string } & Json;
+
+const BEAT = "beat";
+/** Every message about the leader's presence, in the order heard. */
+const presences = (heard: Message[], gigId: string) => heard.filter((message) => message.kind === "leader-presence" && message.gigId === gigId);
 
 /** One phone's socket in the band's room, keeping every message it hears. */
 class Sock {
@@ -69,6 +86,7 @@ class Sock {
     this.who = who;
     this.ws = new WebSocket(who.socketUrl(room), { headers: { origin: TEST_ORIGIN, cookie: who.cookie } } as unknown as string[]);
     this.ws.addEventListener("message", (event) => {
+      if (event.data === BEAT) return;
       const message = JSON.parse(String(event.data)) as Message;
       if (message.kind === "gig-state" && message.state) this.held = m.receive(this.held, message.state).state;
       this.heard.push(message);
@@ -116,7 +134,275 @@ function tap(sock: Sock, body: Json, state = sock.state, change: Partial<GigStat
   return next;
 }
 
-const { worker, base } = await startApi();
+// ---- The Room class in Node, on a clock the case sets ------------------------------------------------------------------
+
+/** One socket as the Room sees it. `lastBeat` is when the runtime last answered its heartbeat, which never wakes the Room. */
+class FakeSocket {
+  readyState = 1;
+  lastBeat: number | null = null;
+  readonly heard: Message[] = [];
+  readonly tags: string[];
+  private kept: unknown = { version: 1 };
+  constructor(id: string, userId: string) {
+    this.tags = [id, `user:${userId}`];
+  }
+  send(text: string) {
+    this.heard.push(JSON.parse(text));
+  }
+  close() {
+    this.readyState = 3;
+  }
+  serializeAttachment(value: unknown) {
+    this.kept = structuredClone(value);
+  }
+  deserializeAttachment() {
+    return structuredClone(this.kept);
+  }
+}
+
+const FAKE_START = Date.UTC(2026, 11, 29, 20);
+/** A live gig led by `mo`, with `kit` and `ada` on its lineup, in a Room whose storage, alarm and Directory are counted. */
+class FakeRoom {
+  readonly gigId = newId("gig");
+  readonly sockets: FakeSocket[] = [];
+  readonly counted = { usage: 0, storage: 0 };
+  now = FAKE_START;
+  alarmAt: number | null = null;
+  readonly room: Json;
+
+  constructor() {
+    const db = new DatabaseSync(":memory:");
+    const exec = (query: string, ...args: SQLInputValue[]) => {
+      this.counted.storage += 1;
+      const rows = args.length === 0 && !/^\s*(SELECT|PRAGMA)/i.test(query) ? (db.exec(query), []) : db.prepare(query).all(...args);
+      return { toArray: () => rows, one: () => rows[0], [Symbol.iterator]: () => rows[Symbol.iterator]() };
+    };
+    const ctx = {
+      id: { name: "band_fake" },
+      storage: {
+        sql: { exec },
+        getAlarm: async () => ((this.counted.storage += 1), this.alarmAt),
+        setAlarm: async (at: number) => void ((this.counted.storage += 1), (this.alarmAt = at)),
+        transactionSync: <T>(run: () => T) => run(),
+      },
+      setWebSocketAutoResponse() {},
+      getWebSockets: (tag?: string) => this.sockets.filter((ws) => tag === undefined || ws.tags.includes(tag)),
+      getTags: (ws: FakeSocket) => ws.tags,
+      getWebSocketAutoResponseTimestamp: (ws: FakeSocket) => (ws.lastBeat === null ? null : new Date(ws.lastBeat)),
+    };
+    const recordUsage = async () => void (this.counted.usage += 1);
+    this.room = new m.Room(ctx, { DIRECTORY: { getByName: () => ({ recordUsage }) } });
+    this.room.createBand({ userId: "ada", name: "Ada" }, "The Late Shift", this.now);
+    for (const userId of ["mo", "kit"]) this.room.joinBand({ userId, name: userId }, { inviterId: "ada", madeAt: this.now }, this.now);
+    const song = m.chordProToSong("{title: Porch Light}\n{artist: The Late Shift}\n{key: G}\n[G]Play");
+    const { songId } = this.room.shareSong("ada", { song, print: "p1", choice: "public", sentId: null }, null, this.now);
+    const { setlistId } = this.room.shareSetlist("ada", { name: "Set", songIds: [songId], tags: [], choice: "public" }, this.now);
+    this.room.gigGoLive("mo", { gigId: this.gigId, setlistId, date: new Date(this.now).toISOString().slice(0, 10), lineup: ["mo", "kit", "ada"] }, this.now);
+  }
+
+  open(userId: string): FakeSocket {
+    const ws = new FakeSocket(crypto.randomUUID(), userId);
+    this.sockets.push(ws);
+    return ws;
+  }
+  say(ws: FakeSocket, message: object | string | ArrayBuffer): Promise<void> {
+    return this.room.webSocketMessage(ws, typeof message === "string" || message instanceof ArrayBuffer ? message : js(message));
+  }
+  /** Opens a socket and joins, sending the first beat as a phone does. */
+  async join(userId: string): Promise<FakeSocket> {
+    const ws = this.open(userId);
+    await this.say(ws, { kind: "join-gig", gigId: this.gigId });
+    ws.lastBeat = this.now;
+    return ws;
+  }
+  /** The runtime still lists a socket while its close is handled. */
+  async drop(ws: FakeSocket) {
+    await this.room.webSocketClose(ws, 1000, "");
+    this.sockets.splice(this.sockets.indexOf(ws), 1);
+  }
+  /** Moves the clock on by `ms`, beating `beating` every second and firing only the alarms the Room set itself. */
+  async pass(ms: number, ...beating: FakeSocket[]) {
+    for (const end = this.now + ms; ; ) {
+      const next = Math.min(end, Math.floor(this.now / 1000) * 1000 + 1000);
+      this.now = this.alarmAt !== null && this.alarmAt <= next ? Math.max(this.alarmAt, this.now) : next;
+      if (this.now === next) for (const ws of beating) ws.lastBeat = this.now;
+      if (this.alarmAt !== null && this.alarmAt <= this.now) {
+        this.alarmAt = null;
+        await this.room.alarm();
+        assert.ok(this.alarmAt === null || this.alarmAt > this.now, "the Room looks again later, never at once");
+      }
+      if (this.now >= end && (this.alarmAt === null || this.alarmAt > end)) return;
+    }
+  }
+  told = (ws: FakeSocket) => presences(ws.heard, this.gigId).map(({ leader, state, quietMs }) => [leader, state, quietMs]);
+}
+
+/** Runs a case with the Room's clock in place of the machine's. Nothing else runs meanwhile. */
+async function onFakeClock(run: (fake: FakeRoom) => Promise<void>) {
+  const real = Date.now;
+  (globalThis.WebSocket as unknown as { READY_STATE_OPEN: number }).READY_STATE_OPEN = 1;
+  (globalThis as Json).WebSocketRequestResponsePair ??= class {};
+  let fake: FakeRoom | null = null;
+  Date.now = () => fake?.now ?? FAKE_START;
+  try {
+    fake = new FakeRoom();
+    await run(fake);
+  } finally {
+    Date.now = real;
+  }
+}
+
+/** mulberry32, so a failing input is the same input on every run. */
+function seeded(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const BAD_MESSAGE = { kind: "error", error: "bad-message" };
+
+await check("time-touches-nothing: the Room answers a clock ping from the clock alone, with no storage, no alarm and no usage count", () =>
+  onFakeClock(async (fake) => {
+    const mo = await fake.join("mo");
+    const kit = await fake.join("kit");
+    await fake.say(mo, { kind: "roster-ask", gigId: fake.gigId });
+    assert.ok(fake.counted.usage > 0 && fake.counted.storage > 0, "any other message is counted and reads storage");
+    const before = { ...fake.counted };
+    const [heard, others] = [mo.heard.length, kit.heard.length];
+    await fake.say(mo, { kind: "time", n: 3, t0: 41.75 });
+    await fake.say(mo, `{ "t0": -2, "n": 4, "kind": "time" }`);
+    assert.deepEqual(mo.heard.slice(heard), [{ kind: "time", n: 3, t0: 41.75, at: fake.now + 0.5 }, { kind: "time", n: 4, t0: -2, at: fake.now + 0.5 }], "both answers");
+    assert.equal(kit.heard.length, others, "Kit hears nothing");
+    assert.deepEqual(fake.counted, before, "nothing stored, read or counted");
+  }));
+
+await check("presence-edges: the leader reads answering, quiet at 10 s, dropped at 30 s and answering again, each sent once to everyone", () =>
+  onFakeClock(async (fake) => {
+    const mo = await fake.join("mo");
+    const kit = await fake.join("kit");
+    assert.deepEqual(fake.told(kit), [["mo", "answering", 0]], "Kit is told where the leader stands on joining");
+    const from = [mo, kit].map((ws) => fake.told(ws).length);
+    await fake.pass(60_000, mo, kit);
+    assert.deepEqual([mo, kit].map((ws) => fake.told(ws).length), from, "a minute of beats changes nothing, so nothing is sent");
+    await fake.pass(9_999, kit);
+    assert.equal(fake.told(kit).length, from[1], "9.999 s is still answering");
+    await fake.pass(1, kit);
+    assert.deepEqual(fake.told(kit).at(-1), ["mo", "quiet", 10_000], "10 s is quiet");
+    await fake.pass(19_999, kit);
+    assert.equal(fake.told(kit).length, from[1] + 1, "29.999 s is still quiet, said once");
+    await fake.pass(1, kit);
+    assert.deepEqual(fake.told(kit).at(-1), ["mo", "dropped", 30_000], "30 s is dropped");
+    const late = await fake.join("ada");
+    assert.deepEqual(fake.told(late), [["mo", "dropped", 30_000]], "a phone joining now is told so at once");
+    await fake.pass(5_000, mo, kit);
+    assert.deepEqual(fake.told(kit).at(-1)!.slice(0, 2), ["mo", "answering"], "beats that resume read answering within 5 s");
+    assert.deepEqual(fake.told(mo).map(([, state]) => state).slice(from[0]), ["quiet", "dropped", "dropped", "answering"], "the leader's own phone hears the same, and Ada's join");
+  }));
+
+await check("presence-sockets: two leader phones, a closed one, a return, a hand off, a phone that never beats and an ended gig", () =>
+  onFakeClock(async (fake) => {
+    const kit = await fake.join("kit");
+    assert.deepEqual(fake.told(kit), [["mo", "dropped", null]], "no leader phone in the gig is dropped, with no silence to measure");
+    const pocket = await fake.join("mo");
+    const stand = await fake.join("mo");
+    const from = fake.told(kit).length;
+    await fake.pass(45_000, stand, kit);
+    assert.equal(fake.told(kit).length, from, "one phone silent for 45 s and one beating is still answering");
+    await fake.drop(pocket);
+    assert.equal(fake.told(kit).length, from, "closing the silent one changes nothing");
+    await fake.drop(stand);
+    assert.deepEqual(fake.told(kit).slice(from), [["mo", "dropped", null]], "closing the last one is dropped at once");
+    const back = await fake.join("mo");
+    assert.deepEqual(fake.told(kit).at(-1), ["mo", "answering", 0], "a phone that comes back is answering");
+
+    const asked = async (ws: FakeSocket) => {
+      await fake.say(ws, { kind: "gig-state", gigId: fake.gigId });
+      return ws.heard.findLast((message) => message.kind === "gig-state")!.state as GigState;
+    };
+    const act = async (ws: FakeSocket, userId: string, body: Json) => {
+      const held = await asked(ws);
+      const op = { ...body, opId: `fake-${(ops += 1)}`, epoch: held.epoch } as Op;
+      const out = m.reduce(held, op, { by: userId, now: fake.now as never, lead: 0 });
+      assert.ok(out.ok, `${userId}'s ${body.kind}`);
+      await fake.say(ws, { kind: "gig-op", op, state: out.state, at: fake.now });
+    };
+    await fake.pass(12_000, kit);
+    assert.deepEqual(fake.told(kit).at(-1)!.slice(0, 2), ["mo", "quiet"], "Mo's phone goes quiet");
+    await act(back, "mo", { kind: "handOff", to: "kit" });
+    await act(kit, "kit", { kind: "accept" });
+    assert.deepEqual([fake.told(kit).at(-1), fake.told(back).at(-1)], Array(2).fill(["kit", "answering", 0]), "the new leader is the one measured now");
+
+    const watcher = await fake.join("ada");
+    await fake.drop(kit);
+    const silent = fake.open("kit");
+    await fake.say(silent, { kind: "join-gig", gigId: fake.gigId });
+    const joined = fake.told(watcher).length;
+    await fake.pass(30_000, watcher);
+    assert.deepEqual(fake.told(watcher).slice(joined), [["kit", "quiet", 10_000], ["kit", "dropped", 30_000]], "a phone that never beats is measured from its join");
+    const heard = fake.told(watcher).length;
+    fake.room.gigEnd("ada", fake.gigId, fake.now);
+    await fake.drop(silent);
+    assert.equal(fake.told(watcher).length, heard, "an ended gig says nothing more");
+  }));
+
+await check("seeded-loop: 600 random clock pings and 600 random heartbeat histories give the right answer, no crash and no usage", () =>
+  onFakeClock(async (fake) => {
+    const random = seeded(20261229);
+    const pick = <T>(from: readonly T[]): T => from[Math.floor(random() * from.length)];
+    const number = () => pick([0, 1, -1, 0.25, Math.floor(random() * 1e6), random() * 1e13, -random() * 1e9, Number.MAX_SAFE_INTEGER, 1e300]);
+    const notNumber = () => pick(["null", `"12"`, "true", "[]", "{}", "1e999", "-1e999", `""`]);
+    const ping = await fake.join("mo");
+    const peer = await fake.join("kit");
+    const before = { ...fake.counted };
+    const others = peer.heard.length;
+    for (let i = 0; i < 600; i += 1) {
+      fake.now += Math.floor(random() * 50);
+      const [n, t0] = [number(), number()];
+      const good = random() < 0.5;
+      const text = good
+        ? pick([js({ kind: "time", n, t0 }), js({ t0, n, kind: "time" }), js({ kind: "time", n, t0, more: "x" })])
+        : pick([
+            `{"kind":"time","n":${notNumber()},"t0":${t0}}`,
+            `{"kind":"time","n":${n},"t0":${notNumber()}}`,
+            js({ kind: "time", t0 }),
+            js({ kind: "time", n }),
+            `{"kind":"time","n":NaN,"t0":${t0}}`,
+            js({ kind: "time", n, t0 }).slice(0, 14 + Math.floor(random() * 4)),
+            js({ kind: "time", n, t0, pad: "x".repeat(300 + Math.floor(random() * 5000)) }),
+            js({ pad: "x".repeat(300), n, t0, kind: "time" }),
+          ]);
+      const from = ping.heard.length;
+      await fake.say(ping, text);
+      assert.deepEqual(ping.heard.slice(from), [good ? { kind: "time", n, t0, at: fake.now + 0.5 } : BAD_MESSAGE], `ping ${i}: ${text.slice(0, 90)}`);
+    }
+    assert.equal(peer.heard.length, others, "no ping reaches a peer");
+    assert.deepEqual(fake.counted, before, "no ping is stored or counted");
+
+    await fake.drop(ping);
+    const leaders: FakeSocket[] = [];
+    const seen = new Set<string>();
+    for (let i = 0; i < 600; i += 1) {
+      const roll = random();
+      if (roll < 0.15 && leaders.length < 4) leaders.push(await fake.join("mo"));
+      else if (roll < 0.25 && leaders.length > 0) await fake.drop(leaders.splice(Math.floor(random() * leaders.length), 1)[0]);
+      else for (const ws of leaders) if (random() < 0.3) ws.lastBeat = fake.now;
+      fake.now += pick([0, 1, 2_000, 9_999, 10_000, Math.floor(random() * 40_000)]);
+      const from = fake.told(peer).length;
+      const was = fake.told(peer).at(-1)![1];
+      fake.alarmAt = null;
+      await fake.room.alarm();
+      const quietMs = leaders.length === 0 ? null : Math.min(...leaders.map((ws) => fake.now - ws.lastBeat!));
+      const state = quietMs === null || quietMs >= 30_000 ? "dropped" : quietMs >= 10_000 ? "quiet" : "answering";
+      seen.add(state);
+      assert.deepEqual(fake.told(peer).slice(from), was === state ? [] : [["mo", state, quietMs]], `history ${i}: ${js(leaders.map((ws) => fake.now - ws.lastBeat!))}`);
+    }
+    assert.equal(seen.size, 3, "every state came up");
+  }));
+
+const ADMIN_TOKEN = "check-live-session-server-usage";
+const { worker, base } = await startApi({ ADMIN_TOKEN });
 const socks: Sock[] = [];
 
 try {
@@ -173,6 +459,103 @@ try {
     tap(to, { kind: "accept" });
     await from.stateWhere((state) => state.leader === to.who.userId, `${to.who.name} leading`);
   };
+
+  /** Socket messages counted so far, once the count has stopped moving. */
+  const usage = async () => {
+    const read = async () => {
+      const reply = await fetch(new URL("/api/admin/usage", base), { headers: { Authorization: `Bearer ${ADMIN_TOKEN}` } });
+      return ((await reply.json()) as Json).days.reduce((sum: number, row: Json) => sum + row.messages, 0) as number;
+    };
+    for (let last = await read(); ; ) {
+      await pause(300);
+      const next = await read();
+      if (next === last) return next;
+      last = next;
+    }
+  };
+
+  await check("time-ping: the Worker answers the sender alone with its n, its t0 and the Room's clock, and counts no usage", async () => {
+    const gigId = await started(mo, await newSet("Clock set"), ids(mo, kit));
+    const leader = await sock(mo, gigId);
+    const peer = await sock(kit, gigId);
+    const before = await usage();
+    const heard = peer.heard.length;
+    const from = Date.now();
+    for (let n = 0; n < 15; n += 1) leader.send({ kind: "time", n, t0: n * 80 + 0.125 });
+    await leader.hear((message) => message.kind === "time" && message.n === 14, "the last answer");
+    const until = Date.now();
+    const answers = leader.heard.filter((message) => message.kind === "time");
+    assert.deepEqual(answers.map(({ kind, n, t0 }) => ({ kind, n, t0 })), Array.from({ length: 15 }, (_, n) => ({ kind: "time", n, t0: n * 80 + 0.125 })), "one answer each, in order");
+    // The Worker's clock can read some ms off Node's on one machine (check:api saw 8). The exact stamp is time-touches-nothing's.
+    for (const { at } of answers) assert.ok(at % 1 === 0.5 && at >= from - 100 && at <= until + 100, `${at} is the Room's clock, half a ms on, between ${from} and ${until}`);
+    assert.equal(await usage(), before, "no usage counted");
+    leader.send({ kind: "roster-ask", gigId });
+    await pause(200);
+    assert.equal(await usage(), before + 1, "any other message is still counted");
+    assert.deepEqual(peer.heard.slice(heard).filter((message) => message.kind === "time"), [], "Kit hears none of it");
+  });
+
+  await check("time-malformed: a broken clock ping is refused cleanly, counts no usage and leaves the socket working", async () => {
+    const gigId = await started(mo, await newSet("Broken clock set"), ids(mo));
+    const leader = await sock(mo, gigId);
+    const before = await usage();
+    const broken = [
+      js({ kind: "time" }),
+      js({ kind: "time", n: 1 }),
+      js({ kind: "time", t0: 1 }),
+      js({ kind: "time", n: NaN, t0: 1 }),
+      js({ kind: "time", n: 1, t0: "1" }),
+      `{"kind":"time","n":1e999,"t0":1}`,
+      `{"kind":"time","n":NaN,"t0":1}`,
+      `{"kind":"time",`,
+      js({ kind: "time", n: 1, t0: 1, pad: "x".repeat(100_000) }),
+    ];
+    const heard = leader.heard.length;
+    for (const text of broken) leader.ws.send(text);
+    leader.send({ kind: "time", n: 99, t0: 1 });
+    await leader.hear((message) => message.kind === "time", "an answer after the broken ones");
+    assert.deepEqual(leader.heard.slice(heard, -1), broken.map(() => BAD_MESSAGE), "each broken one is a bad message");
+    assert.equal(await usage(), before, "no usage counted");
+    assert.equal(leader.closeCode, null, "the socket stays open");
+  });
+
+  // Runs beside the cases below, since it waits out a real 30 s of silence. The two cases above read the usage count, so they go first.
+  const slow = check("leader-presence: on the Worker, two leader phones, then 10 s and 30 s of real silence, a return and a close", async () => {
+    const gigId = await started(mo, await newSet("Presence set"), ids(mo, kit));
+    const pocket = await sock(mo, gigId);
+    const stand = await sock(mo, gigId);
+    const follower = await sock(kit, gigId);
+    const states = () => presences(follower.heard, gigId).map((message) => message.state);
+    const next = async (state: string, ms: number) => {
+      const from = presences(follower.heard, gigId).length;
+      for (const end = Date.now() + ms; Date.now() < end; await pause(25)) {
+        const said = presences(follower.heard, gigId)[from];
+        if (said) return (assert.deepEqual([said.leader, said.state], [mo.userId, state], `then ${state}`), said);
+      }
+      throw new Error(`Kit never heard the leader ${state} within ${ms} ms (heard ${js(states())})`);
+    };
+    await follower.hear((message) => message.kind === "leader-presence" && message.gigId === gigId, "where the leader stands on joining");
+    assert.deepEqual(states(), ["answering"], "answering");
+    pocket.ws.send(BEAT);
+    for (let beat = 0; beat < 5; beat += 1) {
+      stand.ws.send(BEAT);
+      await pause(2500);
+    }
+    stand.ws.send(BEAT);
+    const lastBeat = Date.now();
+    assert.deepEqual(states(), ["answering"], "one phone silent for 12 s and one beating is still answering");
+    const quiet = await next("quiet", 13_000);
+    const quietAfter = Date.now() - lastBeat;
+    assert.ok(quietAfter >= 9_900 && quiet.quietMs >= 10_000 && quiet.quietMs < 13_000, `quiet after 10 s (${quietAfter} ms, said ${quiet.quietMs})`);
+    const dropped = await next("dropped", 23_000);
+    const droppedAfter = Date.now() - lastBeat;
+    assert.ok(droppedAfter >= 29_900 && dropped.quietMs >= 30_000 && dropped.quietMs < 33_000, `dropped after 30 s (${droppedAfter} ms, said ${dropped.quietMs})`);
+    pocket.ws.send(BEAT);
+    await next("answering", 7_000);
+    stand.ws.close();
+    pocket.ws.close();
+    assert.equal((await next("dropped", 5_000)).quietMs, null, "no leader phone left");
+  });
 
   await check("member-starts: a member who is no admin goes live and leads, whatever role or leader the body names", async () => {
     const setlistId = await newSet("Tuesday run");
@@ -362,6 +745,19 @@ try {
     assert.deepEqual(member.heard.filter((message) => message.kind === "lineup-asks"), [], "Kit hears no ask");
   });
 
+  await check("presence-to-guest: a guest in the gig hears where the leader stands, and a player on the band's socket but not in the gig does not", async () => {
+    const gigId = await started(mo, await newSet("Guest clock set"), ids(mo, kit));
+    await guestOn(gigId);
+    const outside = new Sock(kit, bandId);
+    socks.push(outside);
+    await outside.hear((message) => message.kind === "hello", "the hello");
+    const guest = await sock(gus, gigId);
+    await sock(mo, gigId);
+    await guest.hear((message) => message.kind === "leader-presence" && message.leader === mo.userId && message.state === "answering", "Mo answering");
+    assert.deepEqual(presences(guest.heard, gigId).map((message) => message.state), ["dropped", "answering"], "dropped before Mo's phone joined, then answering");
+    assert.deepEqual(presences(outside.heard, gigId), [], "Kit's phone is not in the gig");
+  });
+
   await check("outsiders-refused: a guest, a removed member, a stranger and a signed-out caller are refused on go-live, ask and admit, with no data", async () => {
     const setlistId = await newSet("Door set");
     const gigId = await started(mo, setlistId, ids(mo));
@@ -420,6 +816,8 @@ try {
     assert.deepEqual(allowed(mayEnd, rows.ended), ["admin", "now", "live-backup"], "end again");
     assert.deepEqual(allowed(mayEnd, rows["ended unplayed"]), ["admin", "before", "planned-backup"], "end again on a gig that never started");
   });
+
+  await slow;
 } finally {
   for (const one of socks) one.ws.close();
   await worker.dispose();

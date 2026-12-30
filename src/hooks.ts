@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type DependencyList, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SetStateAction, type TouchEvent as ReactTouchEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type DependencyList, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SetStateAction, type TouchEvent as ReactTouchEvent } from "react";
 import { dragTo, initialLook, release, showBandLine, startDrag, tagText, tick, touchAction } from "./look-ahead";
 import { parseHash } from "./route";
 import { READING_LINE, atSpeed, chordCount, runScroll, type BandFollow, type BandStep, type LaidSection, type Motion, type Section, type TimeSource } from "./scroll-timing";
@@ -468,6 +468,12 @@ export function useKeyboardInset() {
     };
   }, []);
   return inset;
+}
+
+/** The props of every bottom sheet's backdrop, which holds the sheet above the on-screen keyboard. */
+export function useBottomBackdrop() {
+  const keyboard = useKeyboardInset();
+  return { className: "bottom-backdrop", style: keyboard ? ({ "--keyboard": `${keyboard}px` } as CSSProperties) : undefined };
 }
 
 export const HOLD_MS = 500;

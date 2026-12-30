@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { StepButton } from "./controls";
-import { useEscape } from "./hooks";
+import { useBottomBackdrop, useEscape } from "./hooks";
 import { LearnChooser } from "./learn-chooser";
 import { SCROLL_MAX, SCROLL_MIN, SCROLL_STEP } from "./music";
 
@@ -49,9 +49,10 @@ export function ScrollSheet({
 function SpeedSheet({ percent, onPercent, onLearn, onClose }: { percent: number; onPercent: (next: number) => void; onLearn: () => void; onClose: () => void }) {
   const titleId = useId();
   useEscape(onClose);
+  const backdrop = useBottomBackdrop();
 
   return (
-    <div className="bottom-backdrop" onClick={onClose}>
+    <div {...backdrop} onClick={onClose}>
       <section className="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
         <header className="bottom-sheet-top">
           <h2 id={titleId}>Scroll</h2>

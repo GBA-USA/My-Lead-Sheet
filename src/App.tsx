@@ -12,9 +12,8 @@ import { APP_NAME } from "./data-kinds";
 import { LiveGigStrip, useBandFollow, useGigStage } from "./gig-live";
 import { GigSongMissing, GigViewScreen } from "./gig-view";
 import { GuestHome } from "./guest-home"; import { GuestPassSheet } from "./guest-pass"; import { useGuestPhone } from "./guest-phone";
-import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
+import { LiveButton, liveOffers } from "./live-return"; import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
 import { LearnSong } from "./learn-sheet"; import { LiveExit } from "./live-exit";
-import { LiveButton, liveOffers } from "./live-return";
 import { SetlistList, SongBody, SongList } from "./library-lists";
 import { useSendSong } from "./send-song";
 import { initialMetronomeBpm } from "./metronome";
@@ -155,7 +154,6 @@ export function App() {
 
   const back = backHref(route);
   const play = useBandPlay(route, owner, { mine: library.setlists, signal, ended, onEnded: endSession }), source = liveSource(library, useHeldBandSongs(owner ?? null), route, play);
-  // A guest with a live pass stays in the session off the gig's screens too, so Live leads back to it.
   const { live, pack, position, following, sink, unread } = useGigStage({ me: onStage ? gigMe : (me ?? (guest.passes.length > 0 ? guest.me : null)), route: gigRoute, personal, setPersonal }), offers = liveOffers(live.sessions, route);
   const stage = onStage || liveRoute ? stageSetOf(route, source.library, play, pack, position, source.held) : null;
   const stageCanMove = !gigRoute || position.canMove;
@@ -271,8 +269,7 @@ export function App() {
               {notOwn ? null : sendSong.item(activeSong, closeMenu)}
             </OverflowMenu>
           ) : null}
-          <LiveButton offers={offers} />
-          <SettingsDoor account={account} owner={owner} unread={unread(inbox.chats, inbox.unread)} />
+          <LiveButton offers={offers} /><SettingsDoor account={account} owner={owner} unread={unread(inbox.chats, inbox.unread)} />
           {activeSong && !onStage ? <SongLine key={activeSong.ref} state={songVersion} menu={menu} onToggleMenu={toggleMenu} onCloseMenu={closeMenu} /> : null}
         </header>
         {gigTitle?.keyLine}

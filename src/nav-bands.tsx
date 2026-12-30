@@ -52,7 +52,8 @@ function ChevronGlyph() {
  * The Bands row in the ☰ menu and its expandable band tree. Signed out, or offline with no cached list, it stays
  * a plain Bands button. Signed in (or session-ended with no signal and a cached list) it pairs the Bands button with
  * a separate toggle that opens the player's bands (server sort order), each opening to Setlists, Chat (with unread
- * count from App's inbox), Members, and Invite when `created === true`.
+ * count from App's inbox), Members, and Invite when `created === true`. The Bands button sits in the same row either way,
+ * so it stays the same element, with its keyboard focus, when the list lands while the menu is open.
  */
 export function NavBandsRow({
   label,
@@ -131,20 +132,6 @@ export function NavBandsRow({
 
   const bands = ownerId !== null && cache?.userId === ownerId ? cache.bands : null;
 
-  const bandsButton = (
-    <button
-      type="button"
-      data-nav="bands"
-      aria-current={current ? "page" : undefined}
-      className={current ? "is-current" : undefined}
-      onClick={() => onPick(to)}
-    >
-      {label}
-    </button>
-  );
-
-  if (bands === null) return bandsButton;
-
   const inBandsSection = navSection(route) === "bands";
   const activeBandId = activeBandOf(route);
   const activePart = activePartOf(route);
@@ -160,73 +147,85 @@ export function NavBandsRow({
   return (
     <>
       <div className="nav-tree-row nav-tree-row-bands">
-        {bandsButton}
         <button
           type="button"
-          className="nav-tree-toggle"
-          aria-expanded={bandsOpen}
-          aria-controls={listId}
-          aria-label={bandsOpen ? "Collapse Bands" : "Expand Bands"}
-          onClick={() => setBandsOverride((prev) => !(prev ?? inBandsSection))}
+          data-nav="bands"
+          aria-current={current ? "page" : undefined}
+          className={current ? "is-current" : undefined}
+          onClick={() => onPick(to)}
         >
-          <ChevronGlyph />
+          {label}
         </button>
-      </div>
-      <div id={listId} className="nav-tree-bands" hidden={!bandsOpen}>
-        {bandsOpen ? (
-          bands.length === 0 ? (
-            <p className="nav-tree-empty">No bands yet.</p>
-          ) : (
-            bands.map((band) => {
-              const bandOpen = isBandOpen(band.bandId);
-              const partsId = `${listId}-${band.bandId}`;
-              const bandHref = bandMenuHref(band.bandId, "setlists");
-              const chatEntry = inbox.chats?.find((c) => c.roomId === band.bandId);
-              const chatUnread = chatEntry ? unread(chatEntry) : 0;
-              const parts: BandPart[] = band.created === true ? ["setlists", "chat", "members", "invite"] : ["setlists", "chat", "members"];
-              return (
-                <div key={band.bandId} className="nav-tree-band-group">
-                  <div className="nav-tree-row">
-                    <a href={bandHref} className="nav-tree-link nav-tree-band" title={band.name} onClick={followLink(bandHref)}>
-                      <span className="nav-tree-label">{band.name}</span>
-                    </a>
-                    <button
-                      type="button"
-                      className="nav-tree-toggle"
-                      aria-expanded={bandOpen}
-                      aria-controls={partsId}
-                      aria-label={bandOpen ? `Collapse ${band.name}` : `Expand ${band.name}`}
-                      onClick={() => setBandOverrides((prev) => ({ ...prev, [band.bandId]: !(prev[band.bandId] ?? band.bandId === activeBandId) }))}
-                    >
-                      <ChevronGlyph />
-                    </button>
-                  </div>
-                  <div id={partsId} className="nav-tree-parts" hidden={!bandOpen}>
-                    {bandOpen
-                      ? parts.map((part) => {
-                          const partHref = bandMenuHref(band.bandId, part);
-                          const isCurrent = activeBandId === band.bandId && activePart === part;
-                          return (
-                            <a
-                              key={part}
-                              href={partHref}
-                              aria-current={isCurrent ? "page" : undefined}
-                              className={isCurrent ? "nav-tree-link nav-tree-part is-current" : "nav-tree-link nav-tree-part"}
-                              onClick={followLink(partHref)}
-                            >
-                              <span className="nav-tree-label">{PART_LABELS[part]}</span>
-                              {part === "chat" && chatUnread > 0 ? <span className="chat-badge">{chatUnread}</span> : null}
-                            </a>
-                          );
-                        })
-                      : null}
-                  </div>
-                </div>
-              );
-            })
-          )
+        {bands !== null ? (
+          <button
+            type="button"
+            className="nav-tree-toggle"
+            aria-expanded={bandsOpen}
+            aria-controls={listId}
+            aria-label={bandsOpen ? "Collapse Bands" : "Expand Bands"}
+            onClick={() => setBandsOverride((prev) => !(prev ?? inBandsSection))}
+          >
+            <ChevronGlyph />
+          </button>
         ) : null}
       </div>
+      {bands !== null ? (
+        <div id={listId} className="nav-tree-bands" hidden={!bandsOpen}>
+          {bandsOpen ? (
+            bands.length === 0 ? (
+              <p className="nav-tree-empty">No bands yet.</p>
+            ) : (
+              bands.map((band) => {
+                const bandOpen = isBandOpen(band.bandId);
+                const partsId = `${listId}-${band.bandId}`;
+                const bandHref = bandMenuHref(band.bandId, "setlists");
+                const chatEntry = inbox.chats?.find((c) => c.roomId === band.bandId);
+                const chatUnread = chatEntry ? unread(chatEntry) : 0;
+                const parts: BandPart[] = band.created === true ? ["setlists", "chat", "members", "invite"] : ["setlists", "chat", "members"];
+                return (
+                  <div key={band.bandId} className="nav-tree-band-group">
+                    <div className="nav-tree-row">
+                      <a href={bandHref} className="nav-tree-link nav-tree-band" title={band.name} onClick={followLink(bandHref)}>
+                        <span className="nav-tree-label">{band.name}</span>
+                      </a>
+                      <button
+                        type="button"
+                        className="nav-tree-toggle"
+                        aria-expanded={bandOpen}
+                        aria-controls={partsId}
+                        aria-label={bandOpen ? `Collapse ${band.name}` : `Expand ${band.name}`}
+                        onClick={() => setBandOverrides((prev) => ({ ...prev, [band.bandId]: !(prev[band.bandId] ?? band.bandId === activeBandId) }))}
+                      >
+                        <ChevronGlyph />
+                      </button>
+                    </div>
+                    <div id={partsId} className="nav-tree-parts" hidden={!bandOpen}>
+                      {bandOpen
+                        ? parts.map((part) => {
+                            const partHref = bandMenuHref(band.bandId, part);
+                            const isCurrent = activeBandId === band.bandId && activePart === part;
+                            return (
+                              <a
+                                key={part}
+                                href={partHref}
+                                aria-current={isCurrent ? "page" : undefined}
+                                className={isCurrent ? "nav-tree-link nav-tree-part is-current" : "nav-tree-link nav-tree-part"}
+                                onClick={followLink(partHref)}
+                              >
+                                <span className="nav-tree-label">{PART_LABELS[part]}</span>
+                                {part === "chat" && chatUnread > 0 ? <span className="chat-badge">{chatUnread}</span> : null}
+                              </a>
+                            );
+                          })
+                        : null}
+                    </div>
+                  </div>
+                );
+              })
+            )
+          ) : null}
+        </div>
+      ) : null}
     </>
   );
 }

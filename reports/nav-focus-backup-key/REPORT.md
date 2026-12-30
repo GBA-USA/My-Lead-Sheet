@@ -51,4 +51,20 @@ P5 allows the exact name `leadSheetsBackupV2` when its value names `freshAccount
 
 Logs are in `C:\Users\order\cooks\runs\my-lead-sheet_nav-focus-backup-key_20261230-050926\tool-logs`.
 
-RESULTS PENDING
+The final code is f4056a3a. The final runs ran at fb0a304d, which adds only these reports. The nav and settings checks ran at the same time, up to three at once.
+
+| Objective | Proof | Result | Log |
+|---|---|---|---|
+| Regression fails before the fix | check:nav-hamburger at 4d013f5b | exit 1. Only N13 "after Tab 2" fails, focus on BODY | 20261230-051358-350-nav-red.log |
+| Bands keeps focus, held reply included | check:nav-hamburger, 3 runs | exit 0, 0, 0 | 20261230-051726-1964-nav-final-1.log, 20261230-051806-2030-nav-final-2.log, 20261230-051837-2059-nav-final-3.log |
+| Focus elsewhere is not moved | second N13 case, with focus on Setlists and on nothing | ok in all three runs | same logs |
+| P5 accepts only the signed-in account's key | check:settings-panel, 3 runs | exit 0, 0, 0. P8 passed too | 20261230-051726-1966-settings-final-1.log, 20261230-051925-2128-settings-final-2.log, 20261230-051726-1967-settings-final-3.log |
+| Backup write path, unmodified | probe, 6 rounds | no key written | the p5-natural log from 05:11:47 |
+| Backup write path, slow /api/chat, old P5 | probe, 3 rounds | 3 of 3 fail with CI's line | 20261230-051242-1908-p5-held.log |
+| Same, new P5 | probe, 3 rounds | 3 of 3 pass | the p5-held-after log |
+| Band tree still works | check:nav-bands-tree | exit 0 | 20261230-051912-2088-bands-tree.log |
+| No visible change signed out | proof/row-parity.ts, 5 widths, light and dark | boxes and pixels identical in all 10 | the second row-parity log |
+| Build | npm run build | exit 0 | 20261230-051712-1483-gates-build.log |
+| Windows portability | check:portable | exit 0 | 20261230-051722-1511-gates-portable.log |
+
+The first row-parity run compared screenshots before the picture had settled, and 4 of 10 differed with identical boxes. The probe now waits for three equal captures in a row.

@@ -6,4 +6,8 @@ Before the fix, commit 4d013f5b (test only), exit 1:
 FAIL N13 an /api/bands reply that lands after Tab 2 keeps focus on Bands, and the next Tab goes on from there: focus still on Bands after the reply, not on My SongsSetlistsBandsGroovist – My Songs <BODY>
 check:nav-hamburger: 1 failed
 
+After the fix, exit 0 in three runs:
+ok   N13 an /api/bands reply that lands after Tab 2 keeps focus on Bands, and the next Tab goes on from there
+check:nav-hamburger passed
+
 The P5 change is test-only. With /api/chat sent just after the test's sign-out, P5 at db3c1be9 fails 3 of 3 rounds with "new stored keys: leadSheetsBackupV2", and passes 3 of 3 with the new rule (reports/nav-focus-backup-key/proof/make-p5-probe.mjs).

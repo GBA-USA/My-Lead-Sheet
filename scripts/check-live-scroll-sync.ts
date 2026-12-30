@@ -446,7 +446,7 @@ await check("walks: 500 random walks hold S1 (all phones agree), S2 (a follower 
 
 // ---------------------------------------------------------------- three phones
 
-const LIVE = ["start-all", "stop-all", "speed-all", "follower-pause", "follower-sends-nothing", "follower-alone", "next-song", "chart-end", "own-timing", "late-joiner", "count-in-setting", "no-signal-leader", "take-over", "solo-unchanged", "widths"];
+const LIVE = ["start-all", "stop-all", "speed-all", "follower-pause", "follower-sends-nothing", "follower-alone", "next-song", "chart-end", "own-timing", "late-joiner", "count-in-setting", "no-signal-leader", "take-over", "take-it", "solo-unchanged", "widths"];
 const newId = (kind: string) => `${kind}_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
 const today = new Date();
 const TODAY = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;

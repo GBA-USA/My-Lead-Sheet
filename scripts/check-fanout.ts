@@ -1280,7 +1280,7 @@ try {
   });
 
   await check("old clock: in a gig on the Room's clock, a lineup phone on a build that reads another clock is asked to update, once, and no other phone is", async () => {
-    const BUILD = "0123456789ab";
+    const [BUILD, NEW_BUILD] = ["0123456789ab", "ba9876543210"];
     const asked = (opened: Opened) => opened.received.filter((m) => m.kind === "update-now" && m.gigId === gateGig).length;
     const joins = async (who: Parameters<typeof socket>[0], extra: object) => {
       const opened = await socket(who, bandId);
@@ -1292,7 +1292,7 @@ try {
     await until("the ask to update", async () => asked(old), (n) => n === 1);
     old.ws.send(js({ kind: "gig-state", gigId: gateGig, build: BUILD }));
     old.ws.send(js({ kind: "join-gig", gigId: gateGig, build: BUILD }));
-    const quiet = [await joins(gus, { build: BUILD, clock: "room" }), await joins(gus, {})];
+    const quiet = [await joins(gus, { build: NEW_BUILD, clock: "room" }), await joins(gus, {})];
     const odd = await joins(gus, { build: BUILD, clock: { room: true } });
     await until("the ask on a clock that is no name", async () => asked(odd), (n) => n === 1);
     await sleep(500);

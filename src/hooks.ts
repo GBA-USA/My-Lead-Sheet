@@ -472,7 +472,8 @@ export function useKeyboardInset() {
 
 /** The props of every bottom sheet's backdrop, which holds the sheet above the on-screen keyboard. */
 export function useBottomBackdrop() {
-  return { className: "bottom-backdrop", style: { "--keyboard": `${useKeyboardInset()}px` } as CSSProperties };
+  const keyboard = useKeyboardInset();
+  return { className: "bottom-backdrop", style: keyboard ? ({ "--keyboard": `${keyboard}px` } as CSSProperties) : undefined };
 }
 
 export const HOLD_MS = 500;

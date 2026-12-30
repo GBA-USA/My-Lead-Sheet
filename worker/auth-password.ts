@@ -1,5 +1,6 @@
+import type { SignInName } from "../src/email";
 import { fromBase64Url, toBase64Url, utf8 } from "./bytes";
-import { revokedSession, signedIn, type Context, type User } from "./directory-http";
+import { revokedSession, signedIn, type Context, type Reply, type User } from "./directory-http";
 import { Refused } from "./refused";
 import { callerNetwork, countUse, dailyMisses, fullFor, type RequestCounter } from "./request-limits";
 import { cookieValue, freshSession, hmacKey, sessionKey, type Session } from "./session";
@@ -78,6 +79,27 @@ export async function addressCounter(c: Context, secrets: PasswordSecrets): Prom
   return network ? [{ key: await counterKey(secrets, "address", network), rule: secrets.forAddress }] : [];
 }
 
+/** The password row of the account a typed sign-in name belongs to. One indexed lookup for an email or an @name, found or not. */
+export function passwordOwner(sql: SqlStorage, typed: SignInName) {
+  type Owner = { user_id: string; salt: string; key_mac: string };
+  const found =
+    typed.kind === "email"
+      ? sql.exec<Owner>(`SELECT p.user_id, p.salt, p.key_mac FROM account_emails e JOIN passwords p ON p.user_id = e.user_id WHERE e.email = ?`, typed.email)
+      : sql.exec<Owner>(`SELECT p.user_id, p.salt, p.key_mac FROM users u JOIN passwords p ON p.user_id = u.user_id WHERE u.handle = ?`, typed.handle);
+  return found.toArray()[0];
+}
+
+/**
+ * The wait counters for one try: the name as typed, an email or an @name, and the network address. An account's two names
+ * wait apart: a wait they shared would tell a stranger that an email and an @name are one account.
+ */
+export async function passwordCounters(c: Context, secrets: PasswordSecrets, typed: string): Promise<{ name: Counter; all: Counter[] }> {
+  const name = { key: await counterKey(secrets, "name", typed), rule: secrets.forName };
+  return { name, all: [name, ...(await addressCounter(c, secrets))] };
+}
+
+export const typedText = (typed: SignInName) => (typed.kind === "email" ? typed.email : typed.handle);
+
 const DEVICE_COOKIE = "mls_device";
 const DEVICE_ATTRIBUTES = "Path=/api/auth; HttpOnly; Secure; SameSite=Lax";
 const DEVICE_DAYS = 90;
@@ -108,7 +130,7 @@ export async function knownDevice(c: Context, userId: string): Promise<string | 
 }
 
 /** The cookie Sign out leaves, so this phone still counts as one the account has used. Read only by sign-in with a password. */
-export async function deviceCookie(c: Context, session: Session): Promise<string> {
+async function deviceCookie(c: Context, session: Session): Promise<string> {
   const key = await hmacKey(c.env.SESSION_SECRET);
   const id = sessionKey(session);
   const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, markText(session.userId, id, String(c.now))));
@@ -117,6 +139,9 @@ export async function deviceCookie(c: Context, session: Session): Promise<string
   const marks = [`${id}.${c.now}.${toBase64Url(signature)}`, ...others].slice(0, DEVICE_MARKS);
   return `${DEVICE_COOKIE}=${marks.join("~")}; ${DEVICE_ATTRIBUTES}; Max-Age=${(DEVICE_DAYS * DAY_MS) / 1000}`;
 }
+
+/** What a sign-out leaves on the phone. Nothing for a session already signed out, so a copy of its cookie earns no mark. */
+export const leftOnPhone = async (c: Context): Promise<Pick<Reply, "cookies">> => (c.session && !revokedSession(c.sql, c.session) ? { cookies: [await deviceCookie(c, c.session)] } : {});
 
 /** The day's wrong passwords on one phone the account has used. No other phone's tries count there. */
 export const deviceMisses = (c: Context, userId: string, device: string) => dailyMisses(c, `device:${userId}:${device}`);

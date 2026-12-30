@@ -48,6 +48,9 @@ let hosts = 0;
 const newIp = () => `203.0.${(hosts += 1) >> 8}.${hosts & 255}`;
 
 /** A phone with every cookie its browser would keep, on one network. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a reply is read a field at a time
+type Json = Record<string, any>;
+
 class Player extends Phone {
   readonly jar = new Map<string, string>();
   ip = newIp();
@@ -70,7 +73,7 @@ class Player extends Phone {
 
   override async call(path: string, body?: object) {
     const response = await this.raw(path, body);
-    return { status: response.status, body: (await response.json()) as Record<string, any> };
+    return { status: response.status, body: (await response.json()) as Json };
   }
 
   at(ip: string) {
@@ -79,8 +82,8 @@ class Player extends Phone {
   }
 }
 
-const said = ({ status, body }: { status: number; body: Record<string, any> }) => [status, body.error ?? "ok"];
-const kinds = (reply: { body: Record<string, any> }) => reply.body.account.ways.map((way: { kind: string }) => way.kind);
+const said = ({ status, body }: { status: number; body: Json }) => [status, body.error ?? "ok"];
+const kinds = (reply: { body: Json }) => reply.body.account.ways.map((way: { kind: string }) => way.kind);
 const until = async (what: string, ms: number, done: () => Promise<boolean>) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((next) => setTimeout(next, 100))) if (await done()) return;
   throw new Error(`timed out waiting for ${what}`);

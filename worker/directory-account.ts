@@ -1,33 +1,11 @@
-import { signInName, type SignInName } from "../src/email";
+import { signInName } from "../src/email";
 import { handleFromName, normalizeHandle, reservedHandle } from "../src/handle";
 import { authorizeUrl, googleClient, identityFromCode, type GoogleClient } from "./auth-google";
-import {
-  addressCounter,
-  bytesField,
-  counterKey,
-  deviceCookie,
-  deviceMisses,
-  hasPepper,
-  KEY_BYTES,
-  keyMac,
-  knownDevice,
-  longestWait,
-  madeUpSalt,
-  passwordSecrets,
-  proofProblem,
-  readProof,
-  refuseMiss,
-  refuseProof,
-  SALT_BYTES,
-  sameText,
-  withProof,
-  type Counter,
-  type PasswordSecrets,
-} from "./auth-password";
+import { bytesField, deviceMisses, hasPepper, KEY_BYTES, keyMac, knownDevice, leftOnPhone, longestWait, madeUpSalt, passwordCounters, passwordOwner, passwordSecrets, proofProblem, readProof, refuseMiss, refuseProof, SALT_BYTES, sameText, typedText, withProof, type PasswordSecrets } from "./auth-password";
 import { clientChallenge, creationOptions, relyingParty, requestOptions, verifyAssertion, verifyRegistration, type Ceremony } from "./auth-passkey";
 import { fromBase64Url, randomBytes, toBase64Url } from "./bytes";
 import type { Env } from "./index";
-import { currentUser, revokedSession, signedIn, userById, type Context, type Reply, type Route, type User } from "./directory-http";
+import { currentUser, signedIn, userById, type Context, type Reply, type Route, type User } from "./directory-http";
 import { mailReady } from "./mail";
 import { dropHidden, Refused } from "./refused";
 import { createLimitTables, dailyMisses, fullFor, networkCounter, requireRoom, takeRoom, type RequestCounter } from "./request-limits";
@@ -316,6 +294,8 @@ function requireGoogle(env: Env): { client: GoogleClient; secret: string } {
 async function finishGoogle(c: Context, flow: ChallengeRow, state: string, code: string): Promise<Reply> {
   const { client, secret } = requireGoogle(c.env);
   const identity = await identityFromCode(client, secret, state, code, c.now);
+  const accounts = await networkCounter(c, "new-account");
+  // Nothing waits from here to the write, so two returns at once make one account.
   const linked = c.sql.exec<{ user_id: string }>(`SELECT user_id FROM google_logins WHERE sub = ?`, identity.sub).toArray()[0];
   const touch = (userId: string) =>
     c.sql.exec(
@@ -339,7 +319,6 @@ async function finishGoogle(c: Context, flow: ChallengeRow, state: string, code:
   }
   // Cleaned again after the cut, which can leave a joiner with no emoji after it.
   const name = flow.display_name || cleanName(cleanName(identity.name).slice(0, 40)) || "Player";
-  const accounts = await networkCounter(c, "new-account");
   const user = c.storage.transactionSync(() => {
     takeRoom(c, accounts);
     const made = insertUser(c, ulid(c.now), name);
@@ -348,27 +327,6 @@ async function finishGoogle(c: Context, flow: ChallengeRow, state: string, code:
   });
   return { googleReturn: "new", signIn: user };
 }
-
-/** The password row of the account a typed sign-in name belongs to. One indexed lookup for an email or an @name, found or not. */
-function passwordOwner(sql: SqlStorage, typed: SignInName) {
-  type Owner = { user_id: string; salt: string; key_mac: string };
-  const found =
-    typed.kind === "email"
-      ? sql.exec<Owner>(`SELECT p.user_id, p.salt, p.key_mac FROM account_emails e JOIN passwords p ON p.user_id = e.user_id WHERE e.email = ?`, typed.email)
-      : sql.exec<Owner>(`SELECT p.user_id, p.salt, p.key_mac FROM users u JOIN passwords p ON p.user_id = u.user_id WHERE u.handle = ?`, typed.handle);
-  return found.toArray()[0];
-}
-
-/**
- * The wait counters for one try: the name as typed, an email or an @name, and the network address. An account's two names
- * wait apart: a wait they shared would tell a stranger that an email and an @name are one account.
- */
-async function passwordCounters(c: Context, secrets: PasswordSecrets, typed: string): Promise<{ name: Counter; all: Counter[] }> {
-  const name = { key: await counterKey(secrets, "name", typed), rule: secrets.forName };
-  return { name, all: [name, ...(await addressCounter(c, secrets))] };
-}
-
-const typedText = (typed: SignInName) => (typed.kind === "email" ? typed.email : typed.handle);
 
 function credentialId(body: Record<string, unknown>): string {
   if (typeof body.id !== "string" || !fromBase64Url(body.id)) throw new Refused("bad-request");
@@ -388,9 +346,6 @@ function insertPasskey(sql: SqlStorage, userId: string, passkey: { credentialId:
   const key = passkey.publicKey.buffer.slice(passkey.publicKey.byteOffset, passkey.publicKey.byteOffset + passkey.publicKey.byteLength);
   sql.exec(`INSERT INTO passkeys (credential_id, user_id, public_key, sign_count, created_at) VALUES (?, ?, ?, ?, ?)`, passkey.credentialId, userId, key, passkey.signCount, now);
 }
-
-/** What a sign-out leaves on the phone. Nothing for a session already signed out, so a copy of its cookie earns no mark. */
-const leftOnPhone = async (c: Context): Promise<Pick<Reply, "cookies">> => (c.session && !revokedSession(c.sql, c.session) ? { cookies: [await deviceCookie(c, c.session)] } : {});
 
 export const ACCOUNT_ROUTES: Record<string, Route> = {
   async "POST /api/auth/passkey/create/options"(c) {

@@ -512,6 +512,10 @@ try {
   });
 
   await check("no-live: with no live session, and with a live list that can't be read, neither control shows and the app works", async () => {
+    // The band's page can follow a live session through its room, without reading the live list.
+    // Check what the live list offers from My Songs, however the previous case left this phone.
+    await moPhone.evaluate('(location.hash = "#/songs", window.__old = true, location.reload())');
+    await moPhone.until('!window.__old && location.hash === "#/songs" && document.querySelector(".shell-header")', "My Songs", 20_000);
     await moPhone.look();
     await pause(500);
     await neither(moPhone, "with nothing live");

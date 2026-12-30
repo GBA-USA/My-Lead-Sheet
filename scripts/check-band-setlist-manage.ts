@@ -1043,9 +1043,18 @@ try {
               const paint = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
               const out = [];
               const scroller = document.getElementById("sheet-scroll");
+              // Let the new width, theme and fonts lay out before the first scroll.
+              await document.fonts.ready;
+              await paint();
               for (const top of [0, 1e6]) {
                 scroller.scrollTop = top;
                 await paint();
+                // The first resize can leave the page short of the end. Scroll to the end again, then check the layout.
+                for (let tries = 0; top && tries < 3 && scroller.scrollTop < scroller.scrollHeight - scroller.clientHeight - 1; tries++) {
+                  scroller.scrollTop = top;
+                  await paint();
+                }
+                if (top && scroller.scrollTop < scroller.scrollHeight - scroller.clientHeight - 1) out.push("the setlist did not scroll to its end");
                 const live = ${four.button("Live")};
                 const box = live.getBoundingClientRect();
                 const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);

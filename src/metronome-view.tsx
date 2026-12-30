@@ -99,7 +99,8 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
 
   useEffect(() => {
     if (!playing || bpm == null) {
-      stopMetronome();
+      // On the gig stage the audio is the band's click, which runs on through a song change.
+      if (!onGigStage()) stopMetronome();
       return;
     }
     startMetronome(bpmRef.current ?? bpm, stop);

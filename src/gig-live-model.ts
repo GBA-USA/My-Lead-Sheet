@@ -1,4 +1,4 @@
-import { adoptLead, bandAt as onLine, bandNow as estimate, beatTime, confidence, leadMs, snap, type BandMs, type Confidence, type Grid, type Line, type LinkRoute, type LocalMs } from "./band-time";
+import { adoptLead, bandAt as onLine, beatTime, confidence, leadMs, snap, type BandMs, type Confidence, type Grid, type Line, type LinkRoute, type LocalMs } from "./band-time";
 import { isMuted, unread, type ChatEntry } from "./chat-model";
 import { latest, position, runningScroll, snapOn, startGig, type GigState, type Op, type Outcome, type RouteChoice, type Scroll, type SongKey, type SongKeys, type Timeline, type UserId } from "./gig-state";
 import { KEEPING_THE_BEAT, gigSync } from "./leader-fanout";
@@ -310,6 +310,9 @@ const ASK_TO_LEAD = "ask-to-lead";
 const PING_OVERDUE_MS = 6_000;
 /** A page hidden this long comes back through Syncing. */
 const WAKE_AFTER_MS = 2_000;
+/** A phone that gave the lead away eases onto the new leader's clock 1 ms a second, as band-time.ts eases any clock. Past the second one it steps, as there. */
+const EASE_RATE = 0.001;
+const EASE_MAX_MS = 50;
 
 /**
  * One phone's live gig (PLAN.md 7.9-7.13): its link to the leader and the gig state it follows or leads. It holds no
@@ -321,6 +324,8 @@ export function liveGig(options: LiveGigOptions): LiveGig {
   const own = options.clock ?? (() => localNow() as number);
   let closed = false;
   let adopted: Line | null = null;
+  /** The line this phone led on, kept once someone else leads. `since` is when the new leader's clock was first measured, and from then the phone eases onto it. */
+  let held: { line: Line; since: LocalMs | null } | null = null;
   let heardAt = localNow();
   let lastPoint: number | null = null;
   let wasLeading = false;
@@ -343,9 +348,21 @@ export function liveGig(options: LiveGigOptions): LiveGig {
     return state ? state.leader === me : !!links?.leading();
   };
 
+  const ownLine = (): Line => adopted ?? { at: localNow(), offset: own() - localNow(), skew: 0 };
+
+  /** The band line this phone follows: the leader's clock as measured, or while that is still to come after this phone led, its own line carried on. */
+  function followed(local: LocalMs): Line | null {
+    const measured = adoptLead(links.clock(), local);
+    if (!held || !measured) return measured ?? held?.line ?? null;
+    const gap = onLine(measured, local) - onLine(held.line, local);
+    const room = EASE_RATE * Math.max(0, local - (held.since ?? local));
+    if (Math.abs(gap) <= room || Math.abs(gap) > EASE_MAX_MS) return measured;
+    return { ...measured, offset: measured.offset - gap + Math.sign(gap) * room };
+  }
+
   function bandAt(local: LocalMs): BandMs | null {
-    if (isLeader()) return (adopted ? onLine(adopted, local) : own() - localNow() + local) as BandMs;
-    return estimate(links.clock(), local);
+    const line = isLeader() ? ownLine() : followed(local);
+    return line && onLine(line, local);
   }
 
   function bandNow(): BandMs | null {
@@ -410,7 +427,12 @@ export function liveGig(options: LiveGigOptions): LiveGig {
       if (now - heardAt > PING_OVERDUE_MS) heardAt = Math.max(heardAt, now - (t === null ? 0 : Math.max(0, t - state.changedAt))) as LocalMs;
     }
     const leadingNow = isLeader();
-    if (wasLeading && !leadingNow) heardAt = localNow();
+    if (wasLeading && !leadingNow) {
+      heardAt = localNow();
+      if (led) held = { line: ownLine(), since: null };
+    }
+    if (leadingNow) held = null;
+    else if (held && adoptLead(links.clock(), localNow())) held.since ??= localNow();
     wasLeading = leadingNow;
     if (state) {
       if (state.leader === me) led = true;
@@ -425,8 +447,10 @@ export function liveGig(options: LiveGigOptions): LiveGig {
       refused = latest.refused;
       if (refused === "stale-epoch" || refused === "not-allowed") room.send({ kind: "gig-state", gigId });
     }
-    if (confidenceNow() !== "synced") joinFrom = null;
-    else if (joinFrom === null && state) {
+    // A clock being measured again after a change of leader or link leaves the click running on the line it has. A clock known to be off does not.
+    const clock = confidenceNow();
+    if (clock === "out-of-sync") joinFrom = null;
+    else if (clock === "synced" && joinFrom === null && state) {
       const t = bandNow();
       const grid = t === null ? null : gridAt(state.click, t);
       if (t !== null) joinFrom = grid ? snap("song", t, grid) : t;
@@ -462,6 +486,7 @@ export function liveGig(options: LiveGigOptions): LiveGig {
     if (closed || isLeader()) return;
     heardAt = localNow();
     joinFrom = null;
+    held = null;
     relink();
   }
 
@@ -514,7 +539,7 @@ export function liveGig(options: LiveGigOptions): LiveGig {
       const before = sync.state();
       const wasLeader = before?.leader === me;
       if (!wasLeader) {
-        const line = adoptLead(links.clock(), localNow());
+        const line = followed(localNow());
         adopted = line ?? (Number.isFinite(shown) ? { at: localNow(), offset: shown - localNow(), skew: 0 } : null);
       }
       const out = sync.tap({ ...body, opId: `${me}-${Date.now().toString(36)}-${(ops += 1)}`, epoch: before?.epoch ?? 0 } as Op);

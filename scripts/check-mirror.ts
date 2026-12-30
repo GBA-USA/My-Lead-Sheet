@@ -670,6 +670,67 @@ async function fakeClock() {
     assert.equal(L.mayTakeOver(state, "mike", "dropped"), false);
   });
 
+  await check("drill: the phone that gives the lead away keeps the click and band time running, eases onto the new clock, and takes the lead back with no step", async () => {
+    const run = async (takeBackAfter: number | null) => {
+      const room = stage("terry", 15);
+      const live = L.liveGig({ me: "terry", gigId: GIG, room, stun: [], rows: ["server"], clock: truth });
+      live.start({ order, admin: "terry", backup: "mike", lineup, route: "auto", scrollAlong: true });
+      live.tap({ kind: "countIn", bpm: 120, beatsPerBar: 4, bars: 1, version: null, rate: 1 });
+      await advance(4_000);
+      live.tap({ kind: "handOff", to: "mike" });
+      const given = L.reduce(live.view().state, { opId: "mike-takes", epoch: 0, kind: "accept" }, { by: "mike", now: truth(), lead: 150 });
+      assert.ok(given.ok, js(given));
+      room.push(given.state, 0);
+      let unsynced = 0;
+      let worst = 0;
+      const look = () => {
+        if (live.view().confidence !== "synced") unsynced += 1;
+        const click = live.click();
+        assert.ok(click && gridAt(click, live.bandNow()), "the click runs on every frame");
+        worst = Math.max(worst, Math.abs(live.bandNow() - truth()));
+      };
+      await advance(takeBackAfter ?? 6_000, look);
+      assert.equal(live.view().leading, false, "setup: Mike leads");
+      assert.ok(unsynced > 0, "setup: the phone had to measure Mike's clock");
+      if (takeBackAfter !== null) {
+        assert.notEqual(live.view().confidence, "synced", "setup: Mike's clock is not measured yet");
+        assert.ok(live.tap({ kind: "takeOver" }).ok, "Terry takes the lead back");
+        await advance(1_000, look);
+      }
+      live.close();
+      assert.ok(worst < 10, `band time is ${worst.toFixed(3)} ms off at worst, under the 10 ms click max`);
+    };
+    await run(null);
+    await run(500);
+  });
+
+  await check("drill: a phone that only follows keeps the click and band time running while it measures the new leader's clock", async () => {
+    const room = stage("sam", 15);
+    let state = lead(begin(), { kind: "countIn", bpm: 120, beatsPerBar: 4, bars: 1, version: null, rate: 1 });
+    room.push(state, 0);
+    const { live } = phone("sam", room);
+    await advance(6_000);
+    assert.equal(live.view().confidence, "synced", "setup: Sam follows Terry");
+    state = L.reduce(state, op(state, { kind: "takeOver" }), { by: "mike", now: truth(), lead: 150 }).state;
+    assert.equal(state.leader, "mike", "setup: Mike leads");
+    room.push(state, 0);
+    const leader = (sock: string | null) => room.tell({ kind: "gig", gigId: GIG, you: "sam-sock", leader: sock, openedAt: 0 });
+    leader(null);
+    globalThis.setTimeout(() => leader("lead-sock"), 50);
+    let unsynced = 0;
+    let worst = 0;
+    await advance(6_000, () => {
+      if (live.view().confidence !== "synced") unsynced += 1;
+      const click = live.click();
+      assert.ok(click && gridAt(click, live.bandNow()), "the click runs on every frame");
+      worst = Math.max(worst, Math.abs(live.bandNow() - truth()));
+    });
+    assert.ok(unsynced > 0, "setup: the phone had to measure Mike's clock");
+    assert.equal(live.view().confidence, "synced", "and it is synced again");
+    live.close();
+    assert.ok(worst < 10, `band time is ${worst.toFixed(3)} ms off at worst, under the 10 ms click max`);
+  });
+
   await check("drill: handoff mid-song with the click running, the new leader adopts band time and steps under the click max", async () => {
     const room = stage("mike", 15);
     let state = begin();
@@ -1246,7 +1307,7 @@ async function fakeScreens() {
 
     await check("App: the leader's metronome Start counts the band in", async () => {
       const from = room.sent.length;
-      app.metronome.toggle();
+      app.live.tap({ kind: "countIn", bpm: 120, beatsPerBar: 4, bars: 1, version: null, rate: 1 });
       const [counted] = await until("a count-in", async () => ops(from).filter((m) => lastClick(m.state)), (list) => list.length > 0, 5_000);
       assert.equal(lastClick(counted.state).bpm, 120);
     });
@@ -1271,7 +1332,7 @@ async function fakeScreens() {
       app.live.tap({ kind: "scrollStart", version: null, rate: 1, fromSec: 0 });
       await until("the chart scrolls", async () => scrolled[scrolled.length - 1], (on) => on === true, 8_000);
       const from = room.sent.length;
-      app.metronome.toggle();
+      app.live.tap({ kind: "stop" });
       const stops = await until("a stop", async () => ops(from).filter((m) => lastClick(m.state) === null), (list) => list.length > 0, 5_000);
       assert.equal(stops.length, 1, "one stop");
       await until("the chart stops", async () => scrolled[scrolled.length - 1], (on) => on === false, 5_000);

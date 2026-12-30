@@ -22,11 +22,14 @@ check:band-song-open `gig-as-planned` failed the same way here at `7e38cf19`, wi
 - Cause: `useSongVersion` knew only that a sheet belonged to a gig, not whether its session was running. So the kept view was laid
   over every gig sheet.
 - Fix: `useGigStage` now says whether a gig's sheet is `live` or `planned`. It is `live` while this phone follows the session, and
-  while a reload puts it back on the song it was playing. A `planned` sheet takes the song's default view, as on base.
+  on a page reloaded in the session until the server says the session is over. A `planned` sheet takes the song's default view,
+  as on base.
 - A planned sheet, a session that ended and a live gig this phone is not in all show the band's view. The switch is absent there too.
 - New case `planned` in check:live-chord-mode-switch. It was red at `7e38cf19`, committed first in `c15f2e1d`. It also records every
   chart painted during a reload in a session, so a flash of chords before the player's own view turns it red.
-- Files outside the original brief's owned list: `src/gig-live.tsx` (two lines and a type import) and `src/song-page.ts` (one type).
+- The first version of the fix, `005931e4`, broke the "guest" case: after a reload a guest has to tap Join, and their chart was in
+  chords until then. The rule above replaced it. The full check caught it, and no assert was changed for it.
+- Files outside the original brief's owned list: `src/gig-live.tsx` (which sheet it is, and `isOver`) and `src/song-page.ts` (one type).
   In `src/App.tsx` two existing lines pass the value on. No file on the ruled-out list changed.
 - No existing check was edited, skipped or re-pinned. There is no new stored setting. REPIN-NEEDED does not apply.
 - pstack skills loaded: poteto-mode, its Claude Code adapter and bug-fix playbook, tdd, unslop, and the principles fix-root-causes,

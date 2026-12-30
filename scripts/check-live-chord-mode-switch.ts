@@ -547,8 +547,13 @@ try {
     await asPlanned("while another session runs");
     await moPhone.go(sheet(session));
     await moPhone.shows("Nashville", "back in the session", LIVE, 10_000);
+    // The session ends while the phone is on another site, and Back opens the page it played from.
+    await moPhone.site.send("Page.navigate", { url: "about:blank" });
+    await moPhone.until(`location.href === "about:blank"`, "another site");
     await lee.post("/api/bands/gig/end", session);
-    await moPhone.until(`${STRIP}?.dataset.strip === "ended"`, "the end of the session");
+    await moPhone.evaluate("history.back()");
+    await moPhone.until(`location.hash.startsWith(${js(`#/gig/${bandId}/${session.gigId}/`)}) && history.state?.gigSong && document.querySelector("#root")?.childElementCount`, "the page it played from", 20_000);
+    await asPlanned("on the way back to a session that ended meanwhile");
     await moPhone.go("#/songs");
     await moPhone.go(sheet(session));
     await asPlanned("after the session");

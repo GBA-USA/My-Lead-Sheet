@@ -8,6 +8,7 @@ import { passwordKey } from "../src/password.ts";
 import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { settle } from "./settle.ts";
 import { setMetronome } from "./metronome-page.ts";
 
 /**
@@ -1329,7 +1330,7 @@ try {
     for (const [label, title] of [["Previous song", TITLES[0]], ["Next song", TITLES[1]]] as const) {
       await Promise.all([leeMoves(label, title), openPanel("the gig sheet")]);
       await until(onSong(title), `${title} under the panel`, 10000);
-      await sleep(800);
+      await settle(evaluate, ".settings-panel");
       assert.ok(await panelOpen(), "the panel closed when the song under it changed");
       await closeBy("Close");
       assert.ok(await evaluate<boolean>(onSong(title)), `closing the panel does not show ${title}`);

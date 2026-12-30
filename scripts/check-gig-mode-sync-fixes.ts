@@ -832,6 +832,9 @@ await check("B1 fresh song changes from the leader clear the not-answering and d
 });
 
 await check("B1r a leader the Room no longer hears, and who answers no ping, reads quiet then dropped, and fresh song changes clear both at once", async () => {
+  // B1 leaves the band on song 2, or on song 3 when it stops early.
+  if ((await lead.song()) === SONGS[2].title) await step("Previous");
+  await isSong(member, 2);
   await lead.evaluate("void (window.__noBeats = true)");
   await member.evaluate("void (window.__noPongs = true)");
   try {

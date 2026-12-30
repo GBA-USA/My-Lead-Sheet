@@ -1,0 +1,134 @@
+/* The leader's key button at the top of a live gig. On a phone it is one pill round the key and BPM; from 600 px the title names the key, so it is a button beside it. */
+.live-key {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 12px;
+  border: var(--control-border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.live-key-btn {
+  flex: none;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+/* The whole pill takes the tap, the key's name too. */
+.live-key-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.live-key-btn:focus-visible {
+  outline: none;
+}
+
+.live-key-btn:focus-visible::after {
+  border-radius: 999px;
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.live-key .gig-key-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-key-mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--accent);
+}
+
+.live-key-panel {
+  position: fixed;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: 0 12px 32px var(--shadow);
+}
+
+.live-key-panel .stage-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 17px;
+}
+
+.live-key-panel p {
+  grid-column: 1 / -1;
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+@media (max-width: 599px) {
+  .live-key-long,
+  .live-key-short {
+    display: none;
+  }
+
+  /* Folded, the bar is one row with no room for it, and a tap on the bar opens it. The key's name stands where it does for the band. */
+  .gig-stage .song-chrome-bar[data-folded] .live-key {
+    display: contents;
+  }
+
+  .gig-stage .song-chrome-bar[data-folded] :is(.live-key-btn, .live-key-mark) {
+    display: none;
+  }
+}
+
+@media (min-width: 600px) {
+  .live-key-colon {
+    display: none;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]) .live-key {
+    order: 1;
+  }
+
+  .app.gig-stage .song-chrome-bar[data-folded]:has(.live-key) {
+    grid-template-columns: 48px minmax(0, 1fr) auto auto auto auto;
+    grid-template-areas: "back title key metro more door";
+  }
+
+  .gig-stage .song-chrome-bar[data-folded] .live-key {
+    grid-area: key;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 699px) {
+  .live-key-long {
+    display: none;
+  }
+}
+
+@media (min-width: 700px) {
+  .live-key-short {
+    display: none;
+  }
+}

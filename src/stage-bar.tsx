@@ -6,7 +6,7 @@ import type { GigPosition } from "./gig-position";
 import { latest, position, semitonesOf, type GigState, type Refusal, type SongKey, type UserId } from "./gig-state";
 import { countInAt, useStageLive, type StageLive } from "./gig-live";
 import { mayTakeOver, type LeaderHeard, type LiveGig, type OpBody } from "./gig-live-model";
-import { placeOnScreen, shownRate, useEscape } from "./hooks";
+import { placeOnScreen, shared, shownRate, useEscape } from "./hooks";
 import { useLiveTempoSave } from "./live-tempo-save";
 import { displayKeyLabel } from "./music";
 import { bandLiveHref, type Route } from "./route";
@@ -63,7 +63,7 @@ const titleKey = (label: string) => (label.length > TITLE_KEY_CHARS ? `${label.s
 /**
  * A gig sheet's top bar: the title, which is the place in the set with the key and BPM, or the count alone below 390 px,
  * and the key and BPM again on a line of their own, for a phone too narrow to hold them beside the buttons. In a live gig
- * the metronome icon is on that line. Null with no gig song up.
+ * the metronome icon is on that line, and the leader's key button. Null with no gig song up.
  */
 export function useGigTitle(set: StageSet | null, song: Song | null | undefined, semitones: number | undefined): { title: string; keyLine: ReactNode } | null {
   const narrow = useSyncExternalStore(watchNarrow, isNarrow, () => false);
@@ -73,11 +73,24 @@ export function useGigTitle(set: StageSet | null, song: Song | null | undefined,
     title: narrow ? `${set.index + 1}/${set.count}` : `${set.index + 1} of ${set.count} · ${keyAndBpm}`,
     keyLine: (
       <div className="gig-key-row">
-        <p className="gig-key-line" aria-hidden={!narrow}>{keyAndBpm}</p>
+        <GigKey key={song.id} label={song.keyLabel && displayKeyLabel(song, semitones)}>
+          <p className="gig-key-line" aria-hidden={!narrow}>{keyAndBpm}</p>
+        </GigKey>
         <GigIcon song={song} />
       </div>
     ),
   };
+}
+
+export type KeyStep = (by: 1 | -1) => void;
+/** Moves the band's key for the song it plays, one step at a time. Null on a phone that may not: it doesn't lead, its stage is locked, or no song is up. */
+const keyStep = shared<KeyStep | null>(null);
+
+/** The key and BPM, in the leader's key button (live-key-control.tsx) while this phone may change the key. A song whose key is unknown has no `label`. */
+function GigKey({ label, children }: { label: string; children: ReactNode }) {
+  const [parts] = useLiveParts();
+  const step = keyStep.use();
+  return parts && step && label ? <parts.LiveKeyControl label={label} step={step}>{children}</parts.LiveKeyControl> : children;
 }
 
 /** The metronome icon of a live gig (live-session-menu.tsx), once its script is here. */
@@ -126,7 +139,7 @@ export function StageBar({ set, canMove, scroll, note, marks, more = <span /> }:
 
 /** A change that moves the band needs a half-second hold (PLAN.md 8.3 rule 1). The ring's CSS animation runs this long too. */
 const HOLD_MS = 500;
-/** Undo is offered this long after a band move, and only until the move lands, since a landed move can't be undone. */
+/** Undo is offered this long after a band move, and only until the move lands, since a landed move can't be undone. A key change lands at once, so its Undo stays the whole time and sends the old key. */
 const UNDO_MS = 5_000;
 const NOTE_MS = 2_500;
 /** check:scroll-sync (part 2) counts a gap over 50 ms as a stall: a hiccup, not the phone's frame rate, so it never counts here. */
@@ -219,12 +232,12 @@ export type Hold = (id: string, fire: () => void, attrs: Record<string, string>,
 /**
  * The panels (live-session-menu.tsx) load as their own script, so the main script keeps its size. A phone in a live
  * gig asks for them as the bar mounts, so ••• opens with no signal; a load that failed is tried again on each open. The
- * top bar's metronome icon and the exit's question (live-exit.tsx) come with them.
+ * top bar's metronome icon, the exit's question (live-exit.tsx) and the leader's key button come with them.
  */
-let parts: typeof import("./live-session-menu") | null = null;
+let parts: (typeof import("./live-session-menu") & typeof import("./live-key-control")) | null = null;
 export function useLiveParts() {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
-  const load = () => void import("./live-session-menu").then((module) => (parts = module), () => {}).then(redraw);
+  const load = () => void Promise.all([import("./live-session-menu"), import("./live-key-control")]).then(([menu, key]) => (parts = { ...menu, ...key }), () => {}).then(redraw);
   useEffect(load, []);
   return [parts, load] as const;
 }
@@ -265,7 +278,9 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
   const swipe = useRef<{ y: number; swiped: boolean } | null>(null);
   const holds = useRef(new Map<string, Held>());
   const note = useRef<Note | null>(null);
-  const moved = useRef<{ opId: string; until: number } | null>(null);
+  const moved = useRef<{ opId: string; until: number; back?: OpBody } | null>(null);
+  /** Whether Undo is up for `last`: until it lands, or for its whole time when `back` is the change that takes it back. */
+  const offersUndo = (last: GigState["last"], pending: boolean) => !!last && moved.current?.opId === last.opId && (pending || !!moved.current.back) && performance.now() < moved.current.until;
   const landing = useRef<{ opId: string; ms: number } | null>(null);
   const more = useRef<HTMLButtonElement>(null);
 
@@ -339,7 +354,7 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
       const now = performance.now();
       if (note.current && now >= note.current.until) note.current = null;
       const pending = s.last && band < s.last.at ? s.last.opId : "";
-      const undo = pending && moved.current?.opId === pending && now < moved.current.until ? "undo" : "";
+      const undo = offersUndo(s.last, pending !== "") ? "undo" : "";
       const key = `${pending}|${undo}|${note.current?.words ?? ""}`;
       if (key !== shown) {
         shown = key;
@@ -382,22 +397,36 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
   };
 
   const fresh = () => session.view().state;
-  /** A change that moves the band, through `send`; one that made a new move gets Undo until it lands. */
-  function act(body: OpBody): boolean {
+  /** A change that moves the band, through `send`; one that made a new move gets Undo, by `back` if it has one. */
+  function act(body: OpBody, back?: OpBody): boolean {
     const before = fresh()?.last?.opId;
     if (!send(body)) return false;
     const last = fresh()?.last;
-    if (last && last.opId !== before) moved.current = { opId: last.opId, until: performance.now() + UNDO_MS };
+    if (last && last.opId !== before) moved.current = { opId: last.opId, until: performance.now() + UNDO_MS, back };
     redraw();
     return true;
   }
+  /** One step from the key every phone shows `song` in. */
+  function rekey(song: SongKey, step: 1 | -1) {
+    const held = fresh();
+    if (!held) return;
+    const semitones = semitonesOf(held, song);
+    act({ kind: "key", song, semitones: semitones + step }, { kind: "key", song, semitones });
+  }
   const band = session.bandNow();
   const pending = !!state.last && band !== null && band < state.last.at;
-  const undoable = pending && moved.current?.opId === state.last!.opId && performance.now() < moved.current.until;
+  const undoable = !locked && offersUndo(state.last, pending);
   if (pending && landing.current?.opId !== state.last!.opId) landing.current = { opId: state.last!.opId, ms: Math.max(0, state.last!.at - band!) };
   const words = note.current?.words ?? (leading && !view.signal ? NOT_REACHING : slow ? SLOW_SCREEN : null);
   const roles = stageMenu(state, me, view.heard);
   const where = band === null ? null : position(state, band);
+  const playing = where?.song.key;
+  const keyed = leading && !locked && song && playing ? playing : null;
+  useEffect(() => {
+    if (!keyed) return;
+    keyStep.set((by) => rekey(keyed, by));
+    return () => keyStep.set(null);
+  }, [session, keyed]);
   const ringTime = { "--stage-hold": `${HOLD_MS}ms` } as CSSProperties;
 
   const shown = !panel ? null : live && parts ? (
@@ -410,7 +439,7 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
 
   const noteLine = words ? (
     // The slow-screen words are longer than a narrow phone is wide, so they take a second line there, unless the chip and Undo share the row.
-    <p className="stage-note" role="status" data-stage-note="" style={words === SLOW_SCREEN && !pending ? { whiteSpace: "normal", textWrap: "balance" } : undefined}>
+    <p className="stage-note" role="status" data-stage-note="" style={words === SLOW_SCREEN && !pending && !undoable ? { whiteSpace: "normal", textWrap: "balance" } : undefined}>
       {words}
     </p>
   ) : null;
@@ -453,15 +482,15 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
   // The pill itself shows the scroll's changes, so they add no line, which would move the speed steps under the finger.
   const showsLanding = pending && !state.last!.key.startsWith('{"kind":"scroll');
   const status =
-    showsLanding || words ? (
+    showsLanding || undoable || words ? (
       <div className="stage-now" data-stage-now="">
         {showsLanding ? (
           <span key={state.last!.opId} className="stage-chip" data-stage-chip="" style={{ "--stage-land": `${landing.current!.ms}ms` } as CSSProperties}>
             {landingWords(state)}
           </span>
         ) : null}
-        {undoable && !locked ? (
-          <button type="button" className="stage-btn" data-stage="undo" onClick={() => send({ kind: "undo", target: state.last!.opId })}>
+        {undoable ? (
+          <button type="button" className="stage-btn" data-stage="undo" onClick={() => send(moved.current?.back ?? { kind: "undo", target: state.last!.opId })}>
             Undo
           </button>
         ) : null}
@@ -477,12 +506,6 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
     const running = fresh() && latest(fresh()!.click);
     if (running) act({ kind: "tempo", bpm: running.bpm + step });
     else say(MESSAGES["not-running"]);
-  };
-  // A hold steps the song it was pressed on, from the key every phone shows it in.
-  const playing = where?.song.key;
-  const rekey = (song: SongKey, step: 1 | -1) => () => {
-    const held = fresh();
-    if (held) act({ kind: "key", song, semitones: semitonesOf(held, song) + step });
   };
   // The leader's Scroll pill is the band's: it starts every phone from the place on this screen, and stops every phone.
   const bandPill = scroll && {
@@ -516,11 +539,11 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
       )}
       {!locked && song && playing ? (
         <span className="drawer-tempo" role="group" aria-label="Key">
-          <button {...hold("key-down", rekey(playing, -1), { "data-stage": "key-down", "aria-label": "Key down" })}>−</button>
+          <button {...hold("key-down", () => rekey(playing, -1), { "data-stage": "key-down", "aria-label": "Key down" })}>−</button>
           <span data-stage-key="">
             {titleKey(displayKeyLabel(song, semitonesOf(state, playing)))}
           </span>
-          <button {...hold("key-up", rekey(playing, 1), { "data-stage": "key-up", "aria-label": "Key up" })}>+</button>
+          <button {...hold("key-up", () => rekey(playing, 1), { "data-stage": "key-up", "aria-label": "Key up" })}>+</button>
         </span>
       ) : null}
     </div>

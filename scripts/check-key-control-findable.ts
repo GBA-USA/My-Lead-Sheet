@@ -294,7 +294,10 @@ try {
     await toSong(0, PORCH);
     await lead({ kind: "key", song: porch, semitones: 0 });
     await allShow(0, 3_000);
-    await Promise.all(phones.map((phone) => phone.top()));
+    for (const phone of phones) {
+      await phone.until(`!${SCROLL} || ${SCROLL}.getAttribute("aria-pressed") === "false"`, "the scroll stopped");
+      await phone.top();
+    }
   };
 
   for (const px of WIDTHS) {
@@ -312,8 +315,9 @@ try {
         assert.match(button.words, /^(Change key|Key:?)$/, "its words say what it is for");
         assert.equal(button.expanded, "false");
         assert.ok(button.row, "it is in the key row");
-        const shown = await leePhone.evaluate<string>(`${BAR}.innerText`);
-        assert.equal(shown.split("Ab major").length - 1, 1, `the bar names the key once (${js(shown)})`);
+        // From 600 px the title names the key and the row does not repeat it. Under that the row does, and the title's tail is as it was.
+        const shown = await leePhone.evaluate<string>(px < 600 ? `[...document.querySelector(".gig-key-row").children].map((el) => el.innerText).join(" ")` : `${BAR}.innerText`);
+        assert.equal(shown.split("Ab major").length - 1, 1, `the key is there once (${js(shown)})`);
         assert.deepEqual(await leePhone.evaluate(wrongWith(STAGE_CONTROLS)), [], `every stage control is whole and clear in ${theme}`);
         assert.ok(await leePhone.evaluate<boolean>("document.documentElement.scrollWidth <= innerWidth"), "the page does not scroll sideways");
         notes.add(button.words);

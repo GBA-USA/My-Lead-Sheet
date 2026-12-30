@@ -571,11 +571,12 @@ try {
 
   if (onStage) {
     const [leePhone, moPhone, adaPhone] = await Promise.all([lee, mo, ada].map((who, i) => phoneOn(sites[i], who)));
-    const songIds = [await share(lee, 120, "Porch Light Waltz"), await share(lee, null, "Harbor Bell"), await share(lee, 96, "Mill Road")];
-    const setlistId = (await post(lee, "/api/bands/library/share-setlist", { bandId, name: "Tonight", songIds, tags: [], choice: "public", localId: null })).setlistId as string;
+    const [porch, mill] = [await share(lee, 120, "Porch Light Waltz"), await share(lee, 96, "Mill Road")];
     const NEXT = `document.querySelector('.live-nav [aria-label="Next song"]')`;
-    const live = async (followers: (typeof moPhone)[]) => {
+    /** Each case has songs of its own, because a tempo one case gives a song stays with it. */
+    const live = async (name: string, songIds: string[], followers: (typeof moPhone)[]) => {
       const gigId = newId("gig");
+      const { setlistId } = await post(lee, "/api/bands/library/share-setlist", { bandId, name, songIds, tags: [], choice: "public", localId: null });
       await post(lee, "/api/bands/gig/go-live", { bandId, gigId, setlistId, date: TODAY, lineup: [lee, mo, ada].map((who) => who.userId) });
       await Promise.all([leePhone.into(gigId, "leading"), ...followers.map((phone) => phone.into(gigId, "synced"))]);
       return () => post(lee, "/api/bands/gig/end", { bandId, gigId });
@@ -589,7 +590,7 @@ try {
     };
 
     await check("stage (first step): with the click stopped, Lee taps the metronome on a song with no tempo, types 77, taps it again, and the band counts in at 77", async () => {
-      const end = await live([]);
+      const end = await live("First step", [porch, await share(lee, null, "Harbor Bell"), mill], []);
       await leePhone.tap(NEXT, "Next");
       await leePhone.title("Harbor Bell");
       await leePhone.tap(ICON, "the metronome");
@@ -608,14 +609,14 @@ try {
     });
 
     await check("stage (g): the click runs into a song with no tempo: Mo is silent until Lee sets one, then clicks from a bar line with no tap, and Ada, whose click is off, stays silent", async () => {
-      const end = await live([moPhone, adaPhone]);
+      const end = await live("Case g", [porch, await share(lee, null, "Harbor Light"), mill], [moPhone, adaPhone]);
       await leePhone.tap(ICON, "the metronome");
       await waitFor("Ada's click", 8_000, async () => (await adaPhone.clicks(0)).length > 0);
       await adaPhone.tap(ICON, "the metronome, off");
       await adaPhone.until(`${ICON}.getAttribute("aria-pressed") === "false"`, "the button off");
       await adaPhone.quiet("silence");
       await leePhone.tap(NEXT, "Next");
-      await Promise.all([leePhone, moPhone].map((phone) => phone.title("Harbor Bell")));
+      await Promise.all([leePhone, moPhone].map((phone) => phone.title("Harbor Light")));
       await Promise.all([leePhone, moPhone].map((phone) => phone.quiet("silence on a song with no tempo")));
       const from = Date.now();
       await pause(1_500);

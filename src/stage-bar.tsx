@@ -130,7 +130,10 @@ const UNDO_MS = 5_000;
 const NOTE_MS = 2_500;
 /** check:scroll-sync (part 2) counts a gap over 50 ms as a stall: a hiccup, not the phone's frame rate, so it never counts here. */
 const STALL_MS = 50;
-const SLOW_FRAME_MS = 20;
+/** A frame that takes longer than this is slow. A 48 Hz screen, at 20.8 ms a frame, is not. */
+const SLOW_FRAME_MS = 25;
+/** The slow-screen note comes, and goes, only after the frames have asked for it this long, so a short dip never flashes it. */
+const SLOW_HOLD_MS = 5_000;
 const FRAMES_KEPT = 30;
 const FRAMES_NEEDED = 20;
 
@@ -140,7 +143,7 @@ const SWIPE_PX = 24;
 const HOLD_HINT = "Hold to move the band";
 const UNLOCK_HINT = "Hold to unlock";
 const NOT_REACHING = "Your phone isn't reaching anyone";
-const LOW_POWER = "Turn off Low Power Mode for tight timing";
+const SLOW_SCREEN = "Screen is running slow · battery saver can cause this";
 
 /** What the leader reads when the gig refuses a change. */
 const MESSAGES: Record<Refusal, string> = {
@@ -168,6 +171,16 @@ export function stageMenu(state: GigState, me: UserId, heard: LeaderHeard): Stag
 }
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+
+/** Whether the slow-screen note is up, and the time since which the frames have said otherwise, null while they agree. */
+type SlowScreen = { shown: boolean; since: number | null };
+/** The slow-screen note at `now`, from the median frame gap, null until there are enough frames to tell. */
+function slowScreen(was: SlowScreen, gap: number | null, now: number): SlowScreen {
+  const slow = gap !== null && gap > SLOW_FRAME_MS;
+  if (slow === was.shown) return was.since === null ? was : { shown: slow, since: null };
+  if (was.since === null) return { shown: was.shown, since: now };
+  return now - was.since < SLOW_HOLD_MS ? was : { shown: slow, since: null };
+}
 /** "VERSE 1 (bass walk: Am - D)" and "CHORUS — repeat" are "VERSE 1" and "CHORUS" on a chip. */
 const chipLabel = (heading: string) => heading.split(/\s+[(—–]/)[0].trim() || heading;
 
@@ -242,7 +255,7 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
   const state = view.state!;
   const leading = view.leading && state.leader === me && state.status === "live";
   const [, redraw] = useReducer((n: number) => n + 1, 0);
-  const [lowPower, setLowPower] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [holding, setHolding] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   // The leader's drawer: closed until the leader opens it, and Lock keeps only the click's own controls in it.
@@ -297,14 +310,19 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
     let shown = "";
     let turned = "";
     const gaps: number[] = [];
+    // The time the counted frames took. A stall, or a while in the background, adds nothing to it.
+    let counted = 0;
+    let screen: SlowScreen = { shown: false, since: null };
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame);
       if (last >= 0 && t - last <= STALL_MS) {
+        counted += t - last;
         gaps.push(t - last);
         if (gaps.length > FRAMES_KEPT) gaps.shift();
       }
       last = t;
-      setLowPower(gaps.length >= FRAMES_NEEDED && median(gaps) > SLOW_FRAME_MS);
+      screen = slowScreen(screen, gaps.length >= FRAMES_NEEDED ? median(gaps) : null, counted);
+      setSlow(screen.shown);
       for (const held of holds.current.values()) {
         if (!held.armed || held.startedAt === null || t - held.startedAt < HOLD_MS) continue;
         held.armed = false;
@@ -375,7 +393,7 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
   const pending = !!state.last && band !== null && band < state.last.at;
   const undoable = pending && moved.current?.opId === state.last!.opId && performance.now() < moved.current.until;
   if (pending && landing.current?.opId !== state.last!.opId) landing.current = { opId: state.last!.opId, ms: Math.max(0, state.last!.at - band!) };
-  const words = note.current?.words ?? (leading && !view.signal ? NOT_REACHING : lowPower ? LOW_POWER : null);
+  const words = note.current?.words ?? (leading && !view.signal ? NOT_REACHING : slow ? SLOW_SCREEN : null);
   const roles = stageMenu(state, me, view.heard);
   const where = band === null ? null : position(state, band);
   const ringTime = { "--stage-hold": `${HOLD_MS}ms` } as CSSProperties;
@@ -389,7 +407,8 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
   );
 
   const noteLine = words ? (
-    <p className="stage-note" role="status" data-stage-note="">
+    // The slow-screen words are longer than a narrow phone is wide, so they take a second line there, unless the chip and Undo share the row.
+    <p className="stage-note" role="status" data-stage-note="" style={words === SLOW_SCREEN && !pending ? { whiteSpace: "normal", textWrap: "balance" } : undefined}>
       {words}
     </p>
   ) : null;

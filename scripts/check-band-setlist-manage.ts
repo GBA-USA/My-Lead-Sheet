@@ -1043,9 +1043,30 @@ try {
               const paint = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
               const out = [];
               const scroller = document.getElementById("sheet-scroll");
+              // Wait for layout that has stopped changing, whatever that layout is. The assertions below stay the same.
+              const stable = async () => {
+                const deadline = performance.now() + 5000;
+                let previous = "";
+                let same = 0;
+                while (same < 3) {
+                  await new Promise((done) => requestAnimationFrame(done));
+                  const last = [...document.querySelectorAll(".band-setlist-edit > li, .band-setlist-songs > li")].at(-1);
+                  const bar = document.querySelector(".band-setlist-bar");
+                  const now = JSON.stringify([
+                    innerWidth, innerHeight, scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight,
+                    last ? last.getBoundingClientRect().bottom : null,
+                    bar ? [bar.getBoundingClientRect().top, bar.getBoundingClientRect().height] : null,
+                  ]);
+                  same = now === previous && document.fonts.status !== "loading" ? same + 1 : 0;
+                  previous = now;
+                  if (same < 3 && performance.now() > deadline) throw new Error("setlist layout did not settle: " + now);
+                }
+              };
+              await stable();
               for (const top of [0, 1e6]) {
                 scroller.scrollTop = top;
                 await paint();
+                await stable();
                 const live = ${four.button("Live")};
                 const box = live.getBoundingClientRect();
                 const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);

@@ -13,6 +13,7 @@
                     "check:add-songs-az":  "node --experimental-strip-types scripts/check-add-songs-az.ts",
                     "check:api":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-api.ts",
                     "check:auth":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-auth.ts",
+                    "check:auth-hardening":  "tsc -p worker && node --experimental-strip-types scripts/check-auth-hardening.ts",
                     "check:backup":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-backup.ts",
                     "check:backup-on-hide":  "node --experimental-strip-types scripts/check-backup-on-hide.ts",
                     "check:backup-periodic-pull":  "node --experimental-strip-types scripts/check-backup-periodic-pull.ts",

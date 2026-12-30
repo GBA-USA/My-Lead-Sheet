@@ -135,7 +135,7 @@ export const DATA_KINDS: readonly DataKind[] = [
     what: "One row per phone you sign in with Face ID or fingerprint: the passkey id and public key, a use counter, and when it was added and last used. Your face and fingerprint never leave your phone.",
   },
   { key: "backup_codes", place: "server", what: "Backup codes made by an older version of the app, kept only as one-way hashes. No new ones are made and none are read." },
-  { key: "challenges", place: "server", what: "A random value for a sign-in in progress, with the name you typed, deleted when you finish or after 5 minutes." },
+  { key: "challenges", place: "server", what: "A random value for a sign-in in progress, with the name you typed and, when you add a way to sign in, a random id for the sign-in that asked. Deleted when you finish or after 5 minutes." },
   { key: "open_rooms", place: "server", what: "Which bands and chats you have opened since you last signed out everywhere, so signing out everywhere can close them." },
   { key: "room_closes", place: "server", what: "Rooms still to be told you signed out, deleted once each one is told." },
   {
@@ -157,6 +157,11 @@ export const DATA_KINDS: readonly DataKind[] = [
     key: "password_misses",
     place: "server",
     what: "Each wrong password try, kept as one-way codes of the username typed and of the network address it came from, with the time, so waits can grow. A try stops counting after a day and is cleared out at the next wrong try.",
+  },
+  {
+    key: "request_counts",
+    place: "server",
+    what: "How many new accounts, sign-in starts and password look-ups came from one network, and how many wrong passwords one username or one of your phones had in a day, kept under one-way codes so nobody can flood sign-in. Each count ends after 10 minutes to a day and is cleared out at the next one. When you sign out, your phone keeps a random id in the mls_device cookie for 90 days, signed by the server, so these limits never lock you out of a phone you already use.",
   },
   {
     key: "account_emails",

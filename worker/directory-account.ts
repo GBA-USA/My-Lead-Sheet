@@ -1,13 +1,36 @@
 import { signInName, type SignInName } from "../src/email";
 import { handleFromName, normalizeHandle, reservedHandle } from "../src/handle";
 import { authorizeUrl, googleClient, identityFromCode, type GoogleClient } from "./auth-google";
-import { addressCounter, bytesField, counterKey, hasPepper, KEY_BYTES, keyMac, longestWait, madeUpSalt, passwordSecrets, proofProblem, readProof, recordMiss, refuseProof, SALT_BYTES, sameText, type Counter, type PasswordSecrets } from "./auth-password";
+import {
+  addressCounter,
+  bytesField,
+  counterKey,
+  deviceCookie,
+  deviceMisses,
+  hasPepper,
+  KEY_BYTES,
+  keyMac,
+  knownDevice,
+  longestWait,
+  madeUpSalt,
+  passwordSecrets,
+  proofProblem,
+  readProof,
+  refuseMiss,
+  refuseProof,
+  SALT_BYTES,
+  sameText,
+  withProof,
+  type Counter,
+  type PasswordSecrets,
+} from "./auth-password";
 import { clientChallenge, creationOptions, relyingParty, requestOptions, verifyAssertion, verifyRegistration, type Ceremony } from "./auth-passkey";
 import { fromBase64Url, randomBytes, toBase64Url } from "./bytes";
 import type { Env } from "./index";
-import { currentUser, signedIn, userById, type Context, type Reply, type Route, type User } from "./directory-http";
+import { currentUser, revokedSession, signedIn, userById, type Context, type Reply, type Route, type User } from "./directory-http";
 import { mailReady } from "./mail";
 import { dropHidden, Refused } from "./refused";
+import { createLimitTables, dailyMisses, fullFor, networkCounter, requireRoom, takeRoom, type RequestCounter } from "./request-limits";
 import { cookieValue, sessionKey } from "./session";
 import { deleteAccount, heldHandle, handlesInUse } from "./account-delete";
 
@@ -95,7 +118,7 @@ const SCHEMA = [
 const REVOKED_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
 
 type PasskeyRow = { credential_id: string; user_id: string; public_key: ArrayBuffer; sign_count: number; created_at: number; last_used_at: number | null };
-type ChallengeRow = { purpose: Purpose; user_id: string; display_name: string; expires_at: number };
+type ChallengeRow = { purpose: Purpose; user_id: string; display_name: string; expires_at: number; session_key: string };
 type Purpose = "create" | "add" | "sign-in" | "google" | "google-link";
 type WayKind = "passkey" | "google" | "password";
 type Way = { kind: WayKind; id: string; detail?: string; createdAt: number; lastUsedAt: number | null };
@@ -120,6 +143,10 @@ export function createAccountTables(sql: SqlStorage) {
   // A queued close names one session (`sid`) for plain Sign out, or none ('') for a `session_version` close. Added only when missing; no row is rewritten.
   const closeColumns = sql.exec<{ name: string }>(`PRAGMA table_info("room_closes")`).toArray().map((row) => row.name);
   if (!closeColumns.includes("sid")) sql.exec(`ALTER TABLE room_closes ADD COLUMN sid TEXT NOT NULL DEFAULT ''`);
+  // The sign-in (`sessionKey`) that proved itself to start adding a way, or '' for a flow that adds none.
+  const challengeColumns = sql.exec<{ name: string }>(`PRAGMA table_info("challenges")`).toArray().map((row) => row.name);
+  if (!challengeColumns.includes("session_key")) sql.exec(`ALTER TABLE challenges ADD COLUMN session_key TEXT NOT NULL DEFAULT ''`);
+  createLimitTables(sql);
 }
 
 /** A name with nothing hidden in it (`HIDDEN` in worker/refused.ts), its spaces trimmed and collapsed. */
@@ -185,12 +212,19 @@ const REMOVE_WAY: Record<WayKind, (sql: SqlStorage, userId: string, id: string) 
   password: (sql, userId) => sql.exec(`DELETE FROM passwords WHERE user_id = ?`, userId),
 };
 
-function removeWay(c: Context, kind: WayKind): Reply {
-  const user = signedIn(c);
-  const list = ways(c.sql, user.user_id);
-  if (!list.some((way) => way.kind === kind && way.id === c.body.id)) throw new Refused("not-found", 404);
-  if (list.length <= 1) throw new Refused("last-way", 409);
-  REMOVE_WAY[kind](c.sql, user.user_id, c.body.id as string);
+async function removeWay(c: Context, kind: WayKind): Promise<Reply> {
+  const requireRemovable = (user: User) => {
+    const list = ways(c.sql, user.user_id);
+    if (!list.some((way) => way.kind === kind && way.id === c.body.id)) throw new Refused("not-found", 404);
+    if (list.length <= 1) throw new Refused("last-way", 409);
+  };
+  // A removal that cannot happen is refused before the password is asked about.
+  requireRemovable(signedIn(c));
+  const user = await withProof(c, (user) => {
+    requireRemovable(user);
+    REMOVE_WAY[kind](c.sql, user.user_id, c.body.id as string);
+    return user;
+  });
   return { body: { account: accountView(c.sql, user) } };
 }
 
@@ -230,18 +264,24 @@ export function queueVersionClose(c: Context, user: User): number {
   return version;
 }
 
-function newChallenge(sql: SqlStorage, env: Env, now: number, purpose: Purpose, userId: string, name: string) {
-  const ttlMs = (Number(env.CHALLENGE_TTL_SECONDS) || 300) * 1000;
+/** Stores one flow's challenge, counted against the caller's network. A flow that adds a way (`add`, `google-link`) is minted only inside `withProof` and belongs to that sign-in. */
+function newChallenge(c: Context, starts: RequestCounter | null, purpose: Purpose, userId: string, name: string) {
+  takeRoom(c, starts);
+  const ttlMs = (Number(c.env.CHALLENGE_TTL_SECONDS) || 300) * 1000;
   const challenge = toBase64Url(randomBytes(32));
-  sql.exec(`DELETE FROM challenges WHERE expires_at <= ?`, now);
-  sql.exec(`INSERT INTO challenges (challenge, purpose, user_id, display_name, expires_at) VALUES (?, ?, ?, ?, ?)`, challenge, purpose, userId, name, now + ttlMs);
+  const provenBy = c.session && (purpose === "add" || purpose === "google-link") ? sessionKey(c.session) : "";
+  c.sql.exec(`DELETE FROM challenges WHERE expires_at <= ?`, c.now);
+  c.sql.exec(`INSERT INTO challenges (challenge, purpose, user_id, display_name, expires_at, session_key) VALUES (?, ?, ?, ?, ?, ?)`, challenge, purpose, userId, name, c.now + ttlMs, provenBy);
   return { challenge, ttlMs };
 }
+
+/** True when this sign-in is the one that proved itself for the flow, so the last step needs no second password. */
+const provenHere = (c: Context, flow: ChallengeRow, user: User) => flow.user_id === user.user_id && !!c.session && flow.session_key === sessionKey(c.session);
 
 /** Uses up the challenge the browser signed. A second use, an expired one, or one from another flow is refused. */
 function takeChallenge(sql: SqlStorage, clientDataJSON: Uint8Array, ceremony: Ceremony, purpose: Purpose, env: Env, now: number): ChallengeRow {
   const challenge = clientChallenge(clientDataJSON, ceremony, relyingParty(env));
-  const row = sql.exec<ChallengeRow>(`DELETE FROM challenges WHERE challenge = ? RETURNING purpose, user_id, display_name, expires_at`, challenge).toArray()[0];
+  const row = sql.exec<ChallengeRow>(`DELETE FROM challenges WHERE challenge = ? RETURNING purpose, user_id, display_name, expires_at, session_key`, challenge).toArray()[0];
   if (!row || row.purpose !== purpose) throw new Refused("wrong-challenge");
   if (row.expires_at <= now) throw new Refused("challenge-expired");
   return row;
@@ -288,7 +328,7 @@ async function finishGoogle(c: Context, flow: ChallengeRow, state: string, code:
     );
   if (flow.purpose === "google-link") {
     const user = signedIn(c);
-    if (user.user_id !== flow.user_id) throw new Refused("wrong-state");
+    if (!provenHere(c, flow, user)) throw new Refused("wrong-state");
     if (linked && linked.user_id !== user.user_id) throw new Refused("google-taken", 409);
     touch(user.user_id);
     return { googleReturn: "linked" };
@@ -299,7 +339,9 @@ async function finishGoogle(c: Context, flow: ChallengeRow, state: string, code:
   }
   // Cleaned again after the cut, which can leave a joiner with no emoji after it.
   const name = flow.display_name || cleanName(cleanName(identity.name).slice(0, 40)) || "Player";
+  const accounts = await networkCounter(c, "new-account");
   const user = c.storage.transactionSync(() => {
+    takeRoom(c, accounts);
     const made = insertUser(c, ulid(c.now), name);
     touch(made.user_id);
     return made;
@@ -347,18 +389,25 @@ function insertPasskey(sql: SqlStorage, userId: string, passkey: { credentialId:
   sql.exec(`INSERT INTO passkeys (credential_id, user_id, public_key, sign_count, created_at) VALUES (?, ?, ?, ?, ?)`, passkey.credentialId, userId, key, passkey.signCount, now);
 }
 
+/** What a sign-out leaves on the phone. Nothing for a session already signed out, so a copy of its cookie earns no mark. */
+const leftOnPhone = async (c: Context): Promise<Pick<Reply, "cookies">> => (c.session && !revokedSession(c.sql, c.session) ? { cookies: [await deviceCookie(c, c.session)] } : {});
+
 export const ACCOUNT_ROUTES: Record<string, Route> = {
   async "POST /api/auth/passkey/create/options"(c) {
     const name = displayName(c.body.name);
     const userId = ulid(c.now);
-    const { challenge, ttlMs } = newChallenge(c.sql, c.env, c.now, "create", userId, name);
+    // Asked here too, so nobody saves a passkey on their phone for an account the last step would refuse.
+    requireRoom(c, await networkCounter(c, "new-account"));
+    const { challenge, ttlMs } = newChallenge(c, await networkCounter(c, "sign-in-start"), "create", userId, name);
     const user = { id: userId, handle: freeHandle(c.sql, name, c.now), displayName: name };
     return { body: { options: creationOptions(relyingParty(c.env), challenge, user, [], ttlMs) } };
   },
 
   async "POST /api/auth/passkey/create/finish"(c) {
     const { challenge, passkey } = await registeredPasskey(c, "create");
+    const accounts = await networkCounter(c, "new-account");
     const user = c.storage.transactionSync(() => {
+      takeRoom(c, accounts);
       const made = insertUser(c, challenge.user_id, challenge.display_name);
       insertPasskey(c.sql, challenge.user_id, passkey, c.now);
       return made;
@@ -367,8 +416,9 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
   },
 
   async "POST /api/auth/passkey/add/options"(c) {
-    const user = signedIn(c);
-    const { challenge, ttlMs } = newChallenge(c.sql, c.env, c.now, "add", user.user_id, user.display_name);
+    signedIn(c);
+    const starts = await networkCounter(c, "sign-in-start");
+    const { user, challenge, ttlMs } = await withProof(c, (user) => ({ user, ...newChallenge(c, starts, "add", user.user_id, user.display_name) }));
     const exclude = ways(c.sql, user.user_id)
       .filter((way) => way.kind === "passkey")
       .map((way) => way.id);
@@ -380,13 +430,13 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
     signedIn(c);
     const { challenge, passkey } = await registeredPasskey(c, "add");
     const user = signedIn(c);
-    if (challenge.user_id !== user.user_id) throw new Refused("wrong-challenge");
+    if (!provenHere(c, challenge, user)) throw new Refused("wrong-challenge");
     insertPasskey(c.sql, user.user_id, passkey, c.now);
     return { body: { account: accountView(c.sql, user) } };
   },
 
   async "POST /api/auth/passkey/sign-in/options"(c) {
-    const { challenge, ttlMs } = newChallenge(c.sql, c.env, c.now, "sign-in", "", "");
+    const { challenge, ttlMs } = newChallenge(c, await networkCounter(c, "sign-in-start"), "sign-in", "", "");
     return { body: { options: requestOptions(relyingParty(c.env), challenge, ttlMs) } };
   },
 
@@ -437,16 +487,21 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
     if (!previewOpen(c.env)) throw new Refused("not-found", 404);
     const current = currentUser(c.sql, c.session);
     if (current) return { body: { account: accountView(c.sql, current) } };
-    const user = insertUser(c, ulid(c.now), PREVIEW_NAME, previewHandle(c.sql, c.now));
+    const accounts = await networkCounter(c, "new-account");
+    const user = c.storage.transactionSync(() => {
+      takeRoom(c, accounts);
+      return insertUser(c, ulid(c.now), PREVIEW_NAME, previewHandle(c.sql, c.now));
+    });
     return { body: { account: accountView(c.sql, user) }, signIn: user };
   },
 
   async "POST /api/auth/google/start"(c) {
     const { client, secret } = requireGoogle(c.env);
     const link = c.body.intent === "link";
-    const user = link ? signedIn(c) : null;
+    if (link) signedIn(c);
     const name = !link && c.body.name !== undefined ? displayName(c.body.name) : "";
-    const { challenge: state, ttlMs } = newChallenge(c.sql, c.env, c.now, link ? "google-link" : "google", user?.user_id ?? "", name);
+    const starts = await networkCounter(c, "sign-in-start");
+    const { challenge: state, ttlMs } = link ? await withProof(c, (user) => newChallenge(c, starts, "google-link", user.user_id, "")) : newChallenge(c, starts, "google", "", name);
     return { body: { url: await authorizeUrl(client, secret, state) }, cookies: [googleCookie(state, ttlMs)] };
   },
 
@@ -456,7 +511,7 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
     try {
       requireGoogle(c.env);
       if (!state || !sameText(state, cookieValue(c.request.headers.get("Cookie"), GOOGLE_COOKIE))) throw new Refused("wrong-state");
-      const flow = c.sql.exec<ChallengeRow>(`DELETE FROM challenges WHERE challenge = ? RETURNING purpose, user_id, display_name, expires_at`, state).toArray()[0];
+      const flow = c.sql.exec<ChallengeRow>(`DELETE FROM challenges WHERE challenge = ? RETURNING purpose, user_id, display_name, expires_at, session_key`, state).toArray()[0];
       if (!flow || (flow.purpose !== "google" && flow.purpose !== "google-link")) throw new Refused("wrong-state");
       if (flow.expires_at <= c.now) throw new Refused("challenge-expired");
       if (params.has("error")) throw new Refused("google-cancelled");
@@ -471,6 +526,7 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
     const secrets = await passwordSecrets(c.env);
     const typed = signInName(c.body.handle);
     const madeUp = await madeUpSalt(secrets, typedText(typed));
+    takeRoom(c, await networkCounter(c, "password-salt"));
     return { body: { salt: passwordOwner(c.sql, typed)?.salt ?? madeUp } };
   },
 
@@ -480,7 +536,9 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
     const handle = pickedHandle(c.body.handle);
     const password = await passwordFields(c, secrets);
     const userId = ulid(c.now);
+    const accounts = await networkCounter(c, "new-account");
     const user = c.storage.transactionSync(() => {
+      takeRoom(c, accounts);
       if (c.sql.exec(`SELECT 1 FROM users WHERE handle = ?`, handle).toArray().length || heldHandle(c.sql, handle, c.now)) throw new Refused("handle-taken", 409);
       const made = insertUser(c, userId, name, handle);
       storePassword(c, userId, password);
@@ -495,16 +553,15 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
     const mac = await keyMac(secrets, bytesField(c.body, "key", KEY_BYTES));
     const counters = await passwordCounters(c, secrets, typedText(typed));
     // The address counter runs first. The typed name's wait never blocks the right password, so wrong tries by someone
-    // else cannot lock the owner out; a wrong try during that wait is refused `wait` and still counts.
-    const addressWait = longestWait(c, counters.all.filter((counter) => counter !== counters.name));
-    if (addressWait > 0) throw new Refused("wait", 429, { waitMs: addressWait });
+    // else cannot lock the owner out; a wrong try during that wait is refused `wait` and still counts. The day's limit
+    // does stop a right password, but only on phones the account has not used: a known phone has its own.
+    const userId = passwordOwner(c.sql, typed)?.user_id ?? "";
+    const device = await knownDevice(c, userId);
+    const daily = await (device ? deviceMisses(c, userId, device) : dailyMisses(c, `name:${typedText(typed)}`));
+    const waitMs = Math.max(longestWait(c, counters.all.filter((counter) => counter !== counters.name)), fullFor(c, daily));
+    if (waitMs > 0) throw new Refused("wait", 429, { waitMs });
     const found = passwordOwner(c.sql, typed);
-    if (!found || !sameText(found.key_mac, mac)) {
-      const waiting = longestWait(c, [counters.name]);
-      const started = recordMiss(c, secrets, counters.all);
-      if (waiting > 0) throw new Refused("wait", 429, { waitMs: started });
-      throw new Refused("wrong-password", 401, started > 0 ? { waitMs: started } : {});
-    }
+    if (!found || !sameText(found.key_mac, mac)) refuseMiss(c, secrets, counters.name, counters.all, daily);
     c.sql.exec(`DELETE FROM password_misses WHERE counter = ?`, counters.name.key);
     const user = userById(c.sql, found.user_id);
     return { body: { account: accountView(c.sql, user) }, signIn: user };
@@ -532,6 +589,7 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
 
   async "POST /api/auth/sign-out"(c) {
     const user = currentUser(c.sql, c.session);
+    const known = await leftOnPhone(c);
     if (user && c.session) {
       // Ends this one session on the server: every copy of its cookie, renewed or not, is signed out, and its room
       // sockets close. The account's other phones stay signed in (Sign out everywhere is the route below).
@@ -548,12 +606,12 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
       });
       await closeRooms(c.storage, c.env);
     }
-    return { body: { ok: true }, signOut: true };
+    return { body: { ok: true }, signOut: true, ...known };
   },
 
   async "POST /api/auth/sign-out-everywhere"(c) {
     await bumpSession(c);
-    return { body: { ok: true }, signOut: true };
+    return { body: { ok: true }, signOut: true, ...(await leftOnPhone(c)) };
   },
 };
 

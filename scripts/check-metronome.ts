@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,6 +23,7 @@ const entry = `
   export { useMetronome } from "./src/metronome-view.tsx";
   export * as band from "./src/band-time.ts";
   export * as gig from "./src/gig-state.ts";
+  export { useBandFollow } from "./src/gig-live.tsx";
   export { createElement } from "react";
   export { createRoot } from "react-dom/client";
 `;
@@ -66,7 +68,9 @@ class FakeAudioContext {
   base = 0;
   since = 0;
   rate = 1;
-  constructor() {
+  /** How far off, in milliseconds, the next output timestamp says the page time is. */
+  jitter = () => 0;
+  constructor(readonly options?: AudioContextOptions) {
     FakeAudioContext.last = this;
     FakeAudioContext.made += 1;
   }
@@ -85,7 +89,7 @@ class FakeAudioContext {
   }
   getOutputTimestamp() {
     if (!this.rendering) return { contextTime: 0, performanceTime: 0 };
-    return { contextTime: this.currentTime - (this.outputLatency ?? 0), performanceTime: now * 1000 };
+    return { contextTime: this.currentTime - (this.outputLatency ?? 0), performanceTime: now * 1000 + this.jitter() };
   }
   resume() {
     if (resumeRejects) return Promise.reject(new Error("NotAllowedError"));
@@ -169,6 +173,7 @@ type Ui = {
   useMetronome: typeof import("../src/metronome-view.tsx").useMetronome;
   band: typeof import("../src/band-time.ts");
   gig: typeof import("../src/gig-state.ts");
+  useBandFollow: typeof import("../src/gig-live.tsx").useBandFollow;
   createElement: (type: unknown, props?: object | null, ...children: unknown[]) => unknown;
   createRoot: (container: unknown) => { render: (element: unknown) => void; unmount: () => void };
 };
@@ -609,11 +614,330 @@ if (nearBeat.length !== 1 || Math.abs(nearBeat[0] - newStart) > 0.1) fail(`a new
 audio.stopMetronome();
 console.log("Stop then a count-in whose first beat is 15 µs after a queued beat: one click, on the new grid");
 
+// ---- a live gig that changes hands, tempo or speaker while the click runs ----------------------------------------
+
+let caseFailures = 0;
+async function check(name: string, body: () => Promise<string> | string) {
+  try {
+    console.log(`ok   ${name} (${await body()})`);
+  } catch (error) {
+    caseFailures += 1;
+    console.log(`FAIL ${name}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+/** The clicks still to sound that nothing has silenced. */
+const queued = () => scheduled.filter((click) => click.time > speaker.currentTime && click.gain.cutAt === null);
+type Click = Parameters<typeof audio.followBand>[0];
+/** Every beat of the click from `from` up to `to`, in band time. Each step's beats end where the next step begins. */
+function beatsOf(click: Click, from: number, to: number) {
+  const beats: number[] = [];
+  click.forEach(({ at, value }, i) => {
+    if (!value) return;
+    const end = Math.min(to, (click[i + 1]?.at ?? Infinity) - 0.01);
+    for (let n = 0; ui.band.beatTime(value, n) < end; n += 1) if (ui.band.beatTime(value, n) >= Math.max(from, at - 0.01)) beats.push(ui.band.beatTime(value, n));
+  });
+  return beats;
+}
+/** Asserts each beat is heard once, within `near` milliseconds of its band time, and nothing else is heard. */
+function eachOnce(beats: number[], heard: number[], near: number) {
+  assert.ok(beats.length > 0, "setup: there are beats to hear");
+  const counts = beats.map((beat) => heard.filter((at) => Math.abs(at - beat) <= near).length);
+  const twice = counts.filter((count) => count > 1).length;
+  const never = counts.filter((count) => count === 0).length;
+  assert.ok(!twice && !never && heard.length === beats.length, `${beats.length} beats, ${heard.length} clicks heard: ${twice} beats doubled, ${never} missed`);
+}
+
+fakeWindow.performance = { timeOrigin: ORIGIN };
+audio.setMetronomeSound(true);
+speaker.outputLatency = 0.012;
+speaker.jitter = () => 0;
+
+/** One phone of a two-player gig that Lee starts leading: App's `useBandFollow` on the real gig state, with every tap written down. */
+async function bandPhone(me: "lee" | "mo", speakerDelayMs: number) {
+  let state = ui.gig.startGig({ gigId: "gig", order: ["song"], leader: "lee", admin: "lee", backup: null, lineup: ["lee", "mo"], route: "auto", scrollAlong: false, now: bandNow() as never });
+  let ops = 0;
+  let render = () => {};
+  const taps: string[] = [];
+  const scrolling: boolean[] = [];
+  const act = (by: "lee" | "mo", op: { kind: string }) => {
+    const out = ui.gig.reduce(state, { opId: `op-${(ops += 1)}`, epoch: state.epoch, ...op } as never, { by, now: bandNow() as never, lead: 150 });
+    assert.ok(out.ok, `${by}'s ${op.kind} is taken (${JSON.stringify(out)})`);
+    state = out.state;
+  };
+  const session = {
+    view: () => ({ state, leading: state.leader === me }),
+    bandNow,
+    bandAt: (local: number) => ui.band.bandAt(follower as never, local as never),
+    click: () => state.click,
+    tap(op: { kind: string }) {
+      taps.push(op.kind);
+      act(me, op);
+      render();
+      return { ok: true };
+    },
+  };
+  let delay = speakerDelayMs;
+  const song = { id: 1, ref: "local:1", timeSignature: "4/4" };
+  const scroll = { setScrolling: (on: boolean) => void scrolling.push(on) };
+  function Phone() {
+    const metronome = { bpm: 120, playing: false, prefs: { ...model.DEFAULT_METRONOME_PREFS, speakerDelayMs: delay }, setPrefs() {} };
+    ui.useBandFollow({ pack: null, session } as never, { current: () => {} }, metronome as never, song as never, scroll);
+    return null;
+  }
+  const page = ui.createRoot(dom.container);
+  render = () => page.render(ui.createElement(Phone));
+  render();
+  await settle();
+  return {
+    taps,
+    scrolling,
+    state: () => state,
+    async does(by: "lee" | "mo", op: { kind: string }) {
+      act(by, op);
+      render();
+      await settle();
+    },
+    async delayBy(ms: number) {
+      delay = ms;
+      render();
+      await settle();
+    },
+    async leave() {
+      page.unmount();
+      await settle();
+    },
+  };
+}
+const COUNT_IN = { kind: "countIn", bpm: 120, beatsPerBar: 4, bars: 1, version: null, rate: 1 };
+const SCROLL = { kind: "scrollStart", version: null, rate: 1, fromSec: 0 };
+/** Runs until a click is queued but has not sounded. */
+function untilQueued() {
+  for (let i = 0; i < 400 && queued().length === 0; i += 1) run(0.005, moduleDot);
+  assert.ok(queued().length > 0, "setup: a click is queued");
+}
+
+await check("lead hand-off: the phone handed the lead sends no stop, and the click and the scroll run on", async () => {
+  const phone = await bandPhone("mo", 0);
+  await phone.does("lee", COUNT_IN);
+  await phone.does("lee", SCROLL);
+  const from = scheduled.length;
+  const begun = bandNow();
+  run(3, moduleDot);
+  for (const [giver, taker] of [["lee", "mo"], ["mo", "lee"], ["lee", "mo"]] as const) {
+    untilQueued();
+    await phone.does(giver, { kind: "handOff", to: taker });
+    await phone.does(taker, { kind: "accept" });
+    run(2, moduleDot);
+  }
+  const { click, scroll, leader } = phone.state();
+  const end = bandNow();
+  const heard = heardClicks(from).map((time) => bandAt(speaker.presented(time) * 1000));
+  const stops = phone.taps.filter((kind) => kind === "stop").length;
+  const scrolls = [...phone.scrolling];
+  await phone.leave();
+  assert.equal(leader, "mo", "setup: the lead has moved");
+  assert.equal(stops, 0, `the phone sent ${stops} stop ops`);
+  assert.ok(ui.gig.latest(click) && ui.gig.latest(scroll), "the band's click and scroll still run");
+  assert.ok(scrolls.lastIndexOf(false) < scrolls.indexOf(true), `the chart never stops once it scrolls: ${scrolls}`);
+  eachOnce(beatsOf(click, begun, end - 200), heard.filter((at) => at < end - 200), 1);
+  return `3 hand-offs, 0 stops, ${heard.length} clicks`;
+});
+
+await check("tempo and speaker delay: an update moves the running click in place, with no beat doubled or missed and no stray click", async () => {
+  const phone = await bandPhone("lee", 40);
+  await phone.does("lee", COUNT_IN);
+  run(3, moduleDot);
+  const from = scheduled.length;
+  const begun = bandNow() + 200;
+  let updates = 0;
+  for (const [bpm, delay] of [[126, 10], [96, 45], [150, 0], [120, 30]]) {
+    for (const update of [() => phone.delayBy(delay), () => phone.does("lee", { kind: "tempo", bpm })]) {
+      untilQueued();
+      const lit = audio.secondsSinceHeardClick(0);
+      await update();
+      updates += 1;
+      assert.ok(lit !== null && audio.secondsSinceHeardClick(0) !== null, "the click carries on: the last beat heard is still known after the update");
+      run(2.5, moduleDot);
+    }
+  }
+  const { click } = phone.state();
+  const end = bandNow();
+  // A click already queued keeps its time when the speaker delay moves, so a beat may be up to that move off.
+  const heard = heardClicks(from).map((time) => bandAt(speaker.presented(time) * 1000)).filter((at) => at >= begun && at < end - 200);
+  untilQueued();
+  await phone.leave();
+  assert.equal(queued().length, 0, "leaving the gig silences what was queued");
+  const beats = beatsOf(click, 0, end + 1_000);
+  const near = heard.map((at) => beats.findIndex((beat) => Math.abs(beat - at) <= 60));
+  assert.ok(near.every((n) => n >= 0), `${near.filter((n) => n < 0).length} clicks off the band's grid`);
+  const doubled = near.length - new Set(near).size;
+  assert.equal(doubled, 0, `${doubled} beats clicked twice`);
+  assert.equal(near[near.length - 1] - near[0] + 1, near.length, "no beat is missed");
+  return `${updates} updates, ${heard.length} clicks`;
+});
+
+const gridFrom = (startAt: number, bpm: number) => [{ at: startAt, value: { bpm, beatsPerBar: 4, startAt, firstBar: 0 } }] as never as Click;
+const follow = (click: Click) => audio.followBand(click, bandAt as never, SPEAKER_MS, () => failures++);
+
+await check("stop and restart: stopMetronome silences every queued click, so a quick restart never doubles one", async () => {
+  const from = scheduled.length;
+  const begun = bandNow() + 100;
+  const click = gridFrom(begun, 240);
+  let leaked = 0;
+  for (let i = 0; i < 40; i += 1) {
+    follow(click);
+    await settle();
+    run(0.03 + (i % 7) * 0.02, moduleDot);
+    audio.stopMetronome();
+    leaked += queued().length;
+    follow(click);
+  }
+  run(1, moduleDot);
+  const end = bandNow();
+  audio.stopMetronome();
+  leaked += queued().length;
+  assert.equal(leaked, 0, `${leaked} queued clicks outlived a stop`);
+  const heard = heardClicks(from).map(heardBand);
+  eachOnce(beatsOf(click, begun, end - 200), heard.filter((at) => at < end - 200), 0.1);
+
+  startOrFail(200);
+  await settle();
+  untilQueued();
+  audio.stopMetronome();
+  assert.equal(queued().length, 0, "a solo stop silences its queued click too");
+  return `41 stops, ${heard.length} clicks`;
+});
+
+await check("audio route: a jump past 30 ms is followed at once, and a stamp of 0 mid-gig is ignored", async () => {
+  // Late stamps on every third read, as an Android phone gives, so only a smoothed anchor holds the beat.
+  let stamps = 0;
+  speaker.jitter = () => ((stamps += 1) % 3 === 0 ? 20 : 0);
+  try {
+    const from = scheduled.length;
+    const click = gridFrom(bandNow() + 100, 200);
+    follow(click);
+    await settle();
+    run(2, moduleDot);
+    for (const latency of [0.2, 0.012, 0.09]) {
+      for (let i = 0; i < 4; i += 1) {
+        speaker.rendering = false;
+        run(0.03, moduleDot);
+        speaker.rendering = true;
+        run(0.3, moduleDot);
+      }
+      speaker.outputLatency = latency;
+      stamps = 0;
+      const moved = scheduled.length;
+      run(1.5, moduleDot);
+      const off = scheduled.slice(moved).map(({ time }) => {
+        const [beat] = beatsOf(click, heardBand(time) - 150, heardBand(time) + 150);
+        return Math.abs(heardBand(time) - beat);
+      });
+      assert.ok(off.length >= 4 && off.every((ms) => ms <= 0.1), `clicks queued after the output moved to ${latency * 1000} ms are ${Math.max(...off).toFixed(2)} ms off`);
+    }
+    assert.ok(scheduled.slice(from).every(({ time }) => Number.isFinite(time)), "every click has a time");
+    audio.stopMetronome();
+    assert.equal(queued().length, 0, "the stop silences what was queued");
+    return `3 moves, 12 zero stamps, ${scheduled.length - from} clicks`;
+  } finally {
+    speaker.jitter = () => 0;
+    speaker.rendering = true;
+    speaker.outputLatency = 0.012;
+    audio.stopMetronome();
+  }
+});
+
+await check("lookahead: a page held still for 120 ms misses no band beat, and the audio clock is asked for low latency", async () => {
+  const from = scheduled.length;
+  const begun = bandNow() + 200;
+  const click = gridFrom(begun, 187);
+  follow(click);
+  await settle();
+  for (let i = 0; i < 60; i += 1) {
+    run(0.2 + (i % 11) * 0.007, moduleDot);
+    now += 0.12;
+  }
+  run(0.5, moduleDot);
+  const end = bandNow();
+  audio.stopMetronome();
+  eachOnce(beatsOf(click, begun, end - 200), heardClicks(from).map(heardBand).filter((at) => at < end - 200), 0.1);
+  assert.equal(speaker.options?.latencyHint, "interactive", "the AudioContext's latencyHint");
+  return "60 holds";
+});
+
+await check("500 seeded gigs of late stamps, output moves, stops and starts: every beat within 2 ms, none doubled, no click left behind", async () => {
+  let seed = Number(process.env.SEED ?? 20261229);
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const between = (low: number, high: number) => low + random() * (high - low);
+  // Every stamp is up to 2 ms off, and every third one after a start or an output move is 8 to 24 ms off.
+  let stamps = 0;
+  speaker.jitter = () => ((stamps += 1) % 3 === 0 ? (random() < 0.5 ? -1 : 1) * between(8, 24) : between(-2, 2));
+  let worst = 0;
+  let leaked = 0;
+  let doubled = 0;
+  let clicks = 0;
+  try {
+    for (let input = 0; input < 500; input += 1) {
+      const click = gridFrom(bandNow() + between(-3_000, 200), Math.round(between(40, 240)));
+      let from = scheduled.length;
+      const close = () => {
+        const beats = heardClicks(from).map((time) => Math.round(((heardBand(time) - click[0].value!.startAt) * click[0].value!.bpm) / 60_000));
+        doubled += beats.length - new Set(beats).size;
+      };
+      const start = async () => {
+        stamps = 0;
+        from = scheduled.length;
+        follow(click);
+        await settle();
+      };
+      await start();
+      for (let step = 0; step < 4; step += 1) {
+        const mark = scheduled.length;
+        run(between(0.05, 0.5), moduleDot);
+        for (const { time } of scheduled.slice(mark)) {
+          const { bpm, startAt } = click[0].value!;
+          const beat = ((heardBand(time) - startAt) * bpm) / 60_000;
+          worst = Math.max(worst, Number.isFinite(beat) ? (Math.abs(beat - Math.round(beat)) * 60_000) / bpm : Infinity);
+          clicks += 1;
+        }
+        if (random() < 0.5) {
+          audio.stopMetronome();
+          leaked += queued().length;
+          close();
+          await start();
+        } else {
+          close();
+          from = scheduled.length;
+          // A move of 40 ms or more is a new output. Its first stamps are good ones, as after a start.
+          speaker.outputLatency = (speaker.outputLatency ?? 0) > 0.1 ? between(0.005, 0.05) : between(0.15, 0.3);
+          stamps = 0;
+        }
+      }
+      audio.stopMetronome();
+      leaked += queued().length;
+      close();
+    }
+  } finally {
+    speaker.jitter = () => 0;
+    speaker.outputLatency = 0.012;
+    audio.stopMetronome();
+  }
+  const result = `worst ${worst.toFixed(2)} ms, ${doubled} doubled, ${leaked} left behind, ${clicks} clicks`;
+  assert.ok(clicks > 1_000 && worst <= 2.001 && doubled === 0 && leaked === 0, result);
+  return result;
+});
+
 const css = stylesText();
 const dotRule = css.match(/\.beat-dot \{[^}]*\}/)?.[0] ?? fail("no .beat-dot rule");
 if (!/width: 12px/.test(dotRule) || !/height: 12px/.test(dotRule)) fail("the beat dot must be 12 px");
 if (/\.beat-dot[^{]*\{[^}]*(opacity|transition|animation)/.test(css)) fail("the beat dot must flash hard: no dim, fade or animation");
 console.log("dot style: 12 px, no dim, fade or animation");
 
+if (caseFailures) fail(`${caseFailures} live gig cases failed`);
 console.log("metronome checks passed");
 process.exit(0);

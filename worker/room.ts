@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { NOT_A_MEMBER_CLOSE, type ChatMessage } from "../src/chat-model";
-import { anyBeat, asBuildId, BEAT, nextLookAt, rosterKey, rosterRows, type Roster, type RosterAsk, type UpdateNow, type UpdateRefused } from "../src/gig-check-in-model";
+import { anyBeat, asBuildId, BEAT, nextLookAt, QUIET_AFTER_MS, rosterKey, rosterRows, type Roster, type RosterAsk, type UpdateNow, type UpdateRefused } from "../src/gig-check-in-model";
 import { GIG_SEND_MAX_CHARS, asGigSend, type GigCopy, type GigRefused, type GigSend } from "../src/leader-fanout";
 import { NOT_ON_LINEUP_CLOSE, type GigPeers, type Hello, type JoinGig, type OnLineup } from "../src/links/link";
 import type { Person } from "./directory-http";
@@ -35,8 +35,16 @@ type Inbound =
   | RosterAsk
   | UpdateNow;
 
+/** A clock ping. `n` and `t0` are the phone's own and come back untouched. */
+type TimePing = { n: number; t0: number };
+
+/** `quietMs` is how long ago the leader's phone was last heard, null when no phone of theirs is in the gig. */
+type LeaderStand = { state: "answering" | "quiet" | "dropped"; quietMs: number | null };
+
 type Outbound =
   | Hello
+  | ({ kind: "time"; at: number } & TimePing)
+  | ({ kind: "leader-presence"; gigId: string; leader: string } & LeaderStand)
   | { kind: RelayKind; from: string; body: unknown; rx: number; tx: number }
   | { kind: "message"; message: ChatMessage }
   | GigPeers
@@ -54,20 +62,52 @@ type Outbound =
  * the lineup check passed, and a fingerprint of the last roster sent to it, so an unchanged roster is not sent again.
  * `build` is the version id its phone reported on attaching to the gig. `asked` marks a leader's socket that asked the
  * lineup to update, so a phone that joins later on another version is asked too; `told` marks a socket already sent that
- * ask, so the same socket joining again is not asked twice. Neither is ever stored in a table.
+ * ask, so the same socket joining again is not asked twice. Neither is ever stored in a table. `presenceKey` is the
+ * leader's presence last sent to it, so it hears only a change.
  */
-type Attachment = { version: number; sid?: string; gigId?: string; openedAt?: number; joinedAt?: number; rosterKey?: string; build?: string | null; asked?: boolean; told?: boolean };
+type Attachment = { version: number; sid?: string; gigId?: string; openedAt?: number; joinedAt?: number; rosterKey?: string; presenceKey?: string; build?: string | null; asked?: boolean; told?: boolean };
 
-function parseInbound(message: string | ArrayBuffer): Inbound | null {
+function parseJson(message: string | ArrayBuffer): Record<string, unknown> | null {
   if (typeof message !== "string") return null;
-  let value: unknown;
   try {
-    value = JSON.parse(message);
+    const value: unknown = JSON.parse(message);
+    return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
   } catch {
     return null;
   }
-  if (typeof value !== "object" || value === null) return null;
-  const { kind, to, body, gigId, openedAt, build } = value as Record<string, unknown>;
+}
+
+const TIME_START = `{"kind":"time"`;
+const TIME_MAX_CHARS = 256;
+
+/** Whether a message is a clock ping, a broken one included, so a broken one is refused on the same free path. */
+const isTime = (message: string | ArrayBuffer, value: Record<string, unknown> | null) =>
+  value ? value.kind === "time" : typeof message === "string" && message.startsWith(TIME_START);
+
+function asTimePing(message: string | ArrayBuffer, value: Record<string, unknown> | null): TimePing | null {
+  if (typeof message !== "string" || message.length > TIME_MAX_CHARS || !value) return null;
+  const { n, t0 } = value;
+  return typeof n === "number" && Number.isFinite(n) && typeof t0 === "number" && Number.isFinite(t0) ? { n, t0 } : null;
+}
+
+const DROPPED_AFTER_MS = 30_000;
+
+/**
+ * Where the leader stands, from when each of their open sockets in the gig was last heard, and when that next changes if
+ * none is heard again. Any one phone still answering is enough.
+ */
+function leaderStand(heard: readonly number[], now: number): LeaderStand & { changesAt: number | null } {
+  if (heard.length === 0) return { state: "dropped", quietMs: null, changesAt: null };
+  const last = Math.max(...heard);
+  const quietMs = Math.max(0, now - last);
+  if (quietMs < QUIET_AFTER_MS) return { state: "answering", quietMs, changesAt: last + QUIET_AFTER_MS };
+  if (quietMs < DROPPED_AFTER_MS) return { state: "quiet", quietMs, changesAt: last + DROPPED_AFTER_MS };
+  return { state: "dropped", quietMs, changesAt: null };
+}
+
+function parseInbound(message: string | ArrayBuffer, value: Record<string, unknown> | null): Inbound | null {
+  if (typeof message !== "string" || !value) return null;
+  const { kind, to, body, gigId, openedAt, build } = value;
   if (kind === "gig-state") return typeof gigId === "string" ? { kind, gigId, build: asBuildId(build) } : null;
   if (kind === "roster-ask" || kind === "update-now") return typeof gigId === "string" ? { kind, gigId } : null;
   if (kind === "gig-op" || kind === "gig-start") return message.length <= GIG_SEND_MAX_CHARS ? asGigSend(value) : null;
@@ -585,7 +625,7 @@ export class Room extends DurableObject<Env> {
       send(to, { kind: "gig", gigId, you: this.socketId(to), leader: leaderSocket ? this.socketId(leaderSocket) : null, openedAt: opened(to) });
     if (leaderSocket === ws) for (const other of sockets) if (other !== ws) tell(other);
     tell(ws);
-    this.pushRoster(gigId);
+    this.pushRoster(gigId, { joined: true });
     this.askedBefore(ws, gigId);
   }
 
@@ -646,9 +686,13 @@ export class Room extends DurableObject<Env> {
    * socket is sent a roster only when it differs from the last one sent there, except to a socket that asked. `gone` is a
    * socket that is closing but still listed. Returns when the Room should look again, and sets the alarm for it unless
    * the alarm itself is asking. The alarm sends only for beats: in a gig where no socket has beaten, every change it
-   * could see (a join, a close, a receipt) has already sent its own roster.
+   * could see (a join, a close, a receipt) has already sent its own roster. The leader's presence is looked at with it,
+   * and `joined` sends that to everyone even when it has not changed.
    */
-  private pushRoster(gigId: string, { gone = null, asker = null, timer = false }: { gone?: WebSocket | null; asker?: WebSocket | null; timer?: boolean } = {}): number | null {
+  private pushRoster(
+    gigId: string,
+    { gone = null, asker = null, timer = false, joined = false }: { gone?: WebSocket | null; asker?: WebSocket | null; timer?: boolean; joined?: boolean } = {},
+  ): number | null {
     const source = gigRoom.roster(this.band, gigId);
     if (!source) return null;
     const open = this.gigSockets(gigId, gone).filter((ws) => ws.readyState === WebSocket.READY_STATE_OPEN);
@@ -662,7 +706,8 @@ export class Room extends DurableObject<Env> {
     const roster: Roster = { kind: "roster", gigId, packRev: source.packRev, rows: rosterRows(source.lineup, sockets, source.receipts, now) };
     const key = rosterKey(roster);
     const to = open.filter((ws) => source.to.has(this.userOf(ws)));
-    const next = to.length > 0 ? nextLookAt(sockets, now) : null;
+    const looks = [to.length > 0 ? nextLookAt(sockets, now) : null, this.pushPresence(gigId, open, now, joined)].filter((at) => at !== null);
+    const next = looks.length > 0 ? Math.min(...looks) : null;
     if (!timer && next !== null) void this.armLook(next);
     if (timer && !anyBeat(sockets)) return next;
     for (const ws of to) {
@@ -671,6 +716,28 @@ export class Room extends DurableObject<Env> {
       send(ws, roster);
     }
     return next;
+  }
+
+  /**
+   * Tells every phone in a live gig, a guest's included, whether the phone of the player leading now still answers. A
+   * socket hears it when it changed since the last one sent there, or always for `everyone`. A phone that has not beaten
+   * since it joined is measured from its join. Returns when the presence next changes if the leader stays silent; the
+   * roster's own looks notice beats that resume.
+   */
+  private pushPresence(gigId: string, open: readonly WebSocket[], now: number, everyone: boolean): number | null {
+    const leader = gigRelay.copy(this.ctx.storage.sql, gigId).state?.leader;
+    if (!leader) return null;
+    const heard = open
+      .filter((ws) => this.userOf(ws) === leader)
+      .map((ws) => Math.max(this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0, attachment(ws).joinedAt ?? 0, attachment(ws).openedAt ?? 0));
+    const { state, quietMs, changesAt } = leaderStand(heard, now);
+    const presenceKey = `${gigId} ${leader} ${state}`;
+    for (const ws of open) {
+      if (!everyone && attachment(ws).presenceKey === presenceKey) continue;
+      ws.serializeAttachment({ ...attachment(ws), presenceKey });
+      send(ws, { kind: "leader-presence", gigId, leader, state, quietMs });
+    }
+    return changesAt;
   }
 
   /** Every live gig with a socket in it, after a change that can touch any of them: a member removed, a sign-out. */
@@ -733,9 +800,16 @@ export class Room extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
     const rx = Date.now();
     if (message === BEAT) return;
+    const value = parseJson(message);
+    // A clock ping is answered before anything else: no storage, no Directory call and no usage count, so nothing delays its stamp.
+    if (isTime(message, value)) {
+      const ping = asTimePing(message, value);
+      // Date.now() is whole ms, so the middle of that ms is the closest guess.
+      return send(ws, ping ? { kind: "time", ...ping, at: rx + 0.5 } : { kind: "error", error: "bad-message" });
+    }
     const bytes = typeof message === "string" ? new TextEncoder().encode(message).byteLength : message.byteLength;
     try {
-      this.takeMessage(ws, message, rx);
+      this.takeMessage(ws, parseInbound(message, value), rx);
     } finally {
       try {
         await this.env.DIRECTORY.getByName("directory").recordUsage(1, bytes);
@@ -745,8 +819,7 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  private takeMessage(ws: WebSocket, message: string | ArrayBuffer, rx: number) {
-    const inbound = parseInbound(message);
+  private takeMessage(ws: WebSocket, inbound: Inbound | null, rx: number) {
     if (!inbound) return send(ws, { kind: "error", error: "bad-message" });
     if (inbound.kind === "join-gig") return this.joinGig(ws, inbound);
     if (inbound.kind === "gig-state") return this.askGig(ws, inbound.gigId, inbound.build);

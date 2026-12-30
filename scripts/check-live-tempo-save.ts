@@ -9,10 +9,10 @@
  * Chrome: Lee leads, Mo's click is on, Ada's is off.
  *
  * `ONLY=<starts of case names, by comma>` runs some of the cases: `ONLY="("` the Node ones, with no Chrome, and
- * `ONLY=stage` the ones on three phones.
+ * `ONLY=stage` the ones on three phones. `SHOTS=<folder>` keeps a picture of the stage note at each width.
  */
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -510,6 +510,9 @@ try {
     window.__clicks = [];
     const start = OscillatorNode.prototype.start;
     OscillatorNode.prototype.start = function (at) { const s = this.context.getOutputTimestamp(); window.__clicks.push(performance.timeOrigin + s.performanceTime + (at - s.contextTime) * 1000); return start.call(this, at); };
+    window.__edits = [];
+    const ask = window.fetch;
+    window.fetch = (path, init) => (path === ${js(EDIT)} && window.__edits.push(JSON.parse(init.body).songId), ask(path, init));
     window.__sent = [];
     for (const line of [WebSocket, RTCDataChannel]) {
       const send = line.prototype.send;
@@ -544,9 +547,17 @@ try {
     await shellUp("the app, signed in");
     const phone = {
       evaluate, until,
+      /** Touches the target once it has stopped moving: the landing chip's row comes and goes above the bar and shifts the drawer's handle. */
       async tap(target: string, what: string) {
         await until(`${target}?.getClientRects().length`, what);
-        const at = await evaluate<object>(`(() => { const r = ${target}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        const place = () => evaluate<{ x: number; y: number }>(`(() => { const r = ${target}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        let at = await place();
+        await waitFor(`${who.name}'s phone: ${what}, standing still`, 10_000, async () => {
+          const was = at;
+          await pause(150);
+          at = await place();
+          return was.x === at.x && was.y === at.y;
+        });
         await site.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
         await site.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       },
@@ -572,6 +583,8 @@ try {
       },
       title: (words: string) => until(`document.querySelector(".sheet-name")?.textContent === ${js(words)}`, `the song ${words}`),
       sent: () => evaluate<Sent[]>("window.__sent"),
+      /** The `edit-song` requests this page has sent for a song. A save the page before left waiting is another song's. */
+      edits: (songId: string) => evaluate<number>(`window.__edits.filter((id) => id === ${js(songId)}).length`),
       /** The clicks this phone sounded after wall time `from`. */
       clicks: (from: number) => evaluate<number[]>(`window.__clicks.filter((at) => at > ${from})`),
       quiet: (what: string) => waitFor(`${who.name}'s phone: ${what}`, 8_000, async () => {
@@ -623,6 +636,70 @@ try {
       await leePhone.hold("faster");
       await leePhone.until(`document.querySelector("[data-stage-bpm]")?.textContent === "78"`, "78 in the drawer");
       await end();
+      await leePhone.home();
+    });
+
+    await check("stage (save): Lee sets 77, nudges to 78 and taps Next: one save, the note for 2.5 s, and it fits at five widths in stage and day; the end of the gig saves too", async () => {
+      const NOTE = `document.querySelector("[data-stage-note]")`;
+      const [first, second, last] = [await share(lee, null, "Quiet Street"), await share(lee, null, "Blue Lantern"), await share(lee, null, "Closing Time")];
+      const end = await live("Case save", [first, second, last], []);
+      const setSpeed = async (bpm: string) => {
+        await leePhone.tap(ICON, "the metronome");
+        await leePhone.until(`${SHEET} && document.activeElement?.getAttribute("aria-label") === "Metronome speed in bpm"`, "the Tempo sheet, in its speed field");
+        await leePhone.evaluate("document.activeElement.select()");
+        await leePhone.type(bpm);
+        await leePhone.tap(`${SHEET}.querySelector('[aria-label="Close"]')`, "Close");
+        await leePhone.until(`!${SHEET}`, "the sheet closed");
+      };
+      await setSpeed("77");
+      await leePhone.tap(ICON, "the metronome again");
+      await leePhone.tap(`document.querySelector("[data-stage-handle]")`, "the drawer's handle");
+      await leePhone.hold("faster");
+      await leePhone.until(`document.querySelector("[data-stage-bpm]")?.textContent === "78"`, "78 in the drawer");
+      await leePhone.tap(`document.querySelector("[data-stage-handle]")`, "the drawer's handle, to close it");
+      // The nudge lands on a bar line, up to 3.2 s away.
+      await pause(4_000);
+      await leePhone.tap(NEXT, "Next");
+      await leePhone.title("Blue Lantern");
+      await leePhone.until(`${NOTE}?.textContent === "Tempo 78 saved to this song"`, "the note");
+      const from = Date.now();
+      await leePhone.until(`!${NOTE}`, "the note gone", 5_000);
+      const shownMs = Date.now() - from;
+      assert.ok(shownMs > 1_800 && shownMs < 3_200, `the note is up for about 2.5 s (${shownMs} ms)`);
+      assert.equal((await rowOf(first)).tempo, 78, "the band's row");
+      assert.equal(await leePhone.edits(first), 1, "edit-song requests for Quiet Street");
+
+      await setSpeed("90");
+      await pause(4_000);
+      await leePhone.tap(NEXT, "Next");
+      await leePhone.until(`${NOTE}?.textContent === "Tempo 90 saved to this song"`, "the second note");
+      // The stage takes a note down from its frame loop, so with no more frames this one stays up to be measured.
+      await leePhone.evaluate("(window.requestAnimationFrame = () => 0, true)");
+      await pause(100);
+      for (const theme of ["stage", "day"]) {
+        await leePhone.evaluate(`(document.documentElement.dataset.theme = ${js(theme)}, true)`);
+        for (const width of [360, 390, 768, 1024, 1280]) {
+          await sites[0].send("Emulation.setDeviceMetricsOverride", { width, height: width < 700 ? 844 : 900, deviceScaleFactor: 1, mobile: true });
+          await pause(150);
+          const fit = await leePhone.evaluate<Json>(`(() => { const n = ${NOTE}; const r = n.getBoundingClientRect(); return { words: n.textContent, left: r.left, right: r.right, bottom: r.bottom, cut: n.scrollWidth > n.clientWidth, page: document.documentElement.scrollWidth, wide: innerWidth, high: innerHeight }; })()`);
+          assert.ok(fit.wide === width && fit.page <= width && !fit.cut && fit.left >= 0 && fit.right <= width && fit.bottom <= fit.high, `the note fits at ${width} px in ${theme} (${js(fit)})`);
+          if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `note-${width}-${theme}.png`), Buffer.from((await sites[0].send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+        }
+      }
+      await sites[0].send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      assert.equal((await rowOf(second)).tempo, 90, "the band's second row");
+      assert.deepEqual([await leePhone.edits(first), await leePhone.edits(second)], [1, 1], "edit-song requests for each song");
+      await end();
+      await leePhone.home();
+
+      const closing = await live("Case end", [last], []);
+      await setSpeed("85");
+      await leePhone.tap(ICON, "the metronome again");
+      await leePhone.until(`document.querySelector('[data-stage-handle]')`, "the stage");
+      await pause(1_000);
+      await closing();
+      await waitFor("the tempo saved after the end of the gig", 15_000, async () => (await rowOf(last)).tempo === 85);
+      assert.equal(await leePhone.edits(last), 1, "edit-song requests for the last song");
       await leePhone.home();
     });
 

@@ -7,6 +7,7 @@ import { latest, position, semitonesOf, type GigState, type Refusal, type SongKe
 import { countInAt, useStageLive, type StageLive } from "./gig-live";
 import { mayTakeOver, type LeaderHeard, type LiveGig, type OpBody } from "./gig-live-model";
 import { placeOnScreen, shownRate, useEscape } from "./hooks";
+import { useLiveTempoSave } from "./live-tempo-save";
 import { displayKeyLabel } from "./music";
 import { bandLiveHref, type Route } from "./route";
 import { setlistSong } from "./setlist-band-songs";
@@ -272,6 +273,7 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
     note.current = { words, until: performance.now() + NOTE_MS };
     redraw();
   };
+  useLiveTempoSave(live, song, say);
   const close = useCallback(() => setPanel(null), []);
   // The drawer, its Lock and an open panel belong to one stretch of leading. Losing the lead or winning it starts them
   // closed, here in the render, so a follower never sees the leader's Order list for even a frame.

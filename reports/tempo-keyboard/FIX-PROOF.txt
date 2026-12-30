@@ -1,0 +1,10 @@
+check:bottom-sheet-keyboard, 884x870 case
+
+Base 837802ef (exit 1, 11 of 11 fail)
+FAIL 884x870 ...: the bpm field is in full view above the keyboard's top at 468 (it is 784 to 832, covered)
+
+Fixed 7cea95db (exit 0, 11 of 11 pass)
+ok   884x870 the metronome on a setlist song with no tempo opens the Tempo sheet above the keyboard, and the bpm field takes a speed
+
+Bite: "padding-bottom: var(--keyboard, 0px)" removed from .bottom-backdrop (exit 1, 9 of 11 fail)
+FAIL 884x870 ...: the bpm field is in full view above the keyboard's top at 468 (it is 784 to 832, covered)

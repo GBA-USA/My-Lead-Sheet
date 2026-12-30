@@ -579,8 +579,9 @@ await check("wake: from the first moment back, no phone says Synced while its ba
   must(lee.synced() && sam.synced(), "a phone is still not in time 2 s after the wake");
 });
 
-await check("reconnect: a phone whose first line went dead before any answer is in time under 1 s after the next one opens", async () => {
-  const { world } = await band(21);
+await check("reconnect: with the leader's page frozen, a phone whose first line went dead before any answer is in time under 1 s after the next one opens", async () => {
+  const { world, lee } = await band(21);
+  lee.freeze();
   let hellos = 0;
   let openedAt = 0;
   const kit = world.phone("kit", {

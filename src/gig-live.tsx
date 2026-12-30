@@ -9,7 +9,7 @@ import { asRoster, type UpdateNow } from "./gig-check-in-model";
 import { atPassEnd, downloadPack, packToShow, type GigPack } from "./gig-pack";
 import { todayOf, type GigList, type GigPlan } from "./gig-plan-model";
 import { useGigPosition, type GigPosition } from "./gig-position";
-import { latest, position as positionAt, semitonesOf, type SongKeys } from "./gig-state";
+import { clickWaits, latest, position as positionAt, semitonesOf, type SongKeys } from "./gig-state";
 import { asLineupAsks, useAdmitted, useGigPack, useGigScreens, type LineupAsk } from "./gig-view";
 import {
   CLICK_ANSWERS,
@@ -31,7 +31,7 @@ import {
 } from "./gig-live-model";
 import { bandSongRef } from "./band-library-model";
 import { roomLine, type RoomLine } from "./links/server-link";
-import type { MetronomePrefs } from "./metronome";
+import { initialMetronomeBpm, type MetronomePrefs } from "./metronome";
 import { followBand, stopMetronome } from "./metronome-audio";
 import { shareBandClick, type MetronomeState } from "./metronome-view";
 import type { PersonalDefaults } from "./personal-settings-model";
@@ -311,7 +311,7 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
   function follow(gig: GigPlan, pack: GigPack, starting: boolean, watched: RoomLine | null = null) {
     if (!me) return watched?.close();
     const room = watched ?? use.room(gig.bandId);
-    const session = liveGig({ me, gigId: gig.gigId, room, stun: FREE_STUN, onChange: changed });
+    const session = withSongTempos(liveGig({ me, gigId: gig.gigId, room, stun: FREE_STUN, onChange: changed }), pack);
     setJoining(null);
     setEnded(null);
     setJoined({ gig, pack, room, session, starting, began: starting });
@@ -585,6 +585,19 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
   };
 }
 
+const beatsPerBarOf = (song: Pick<Song, "timeSignature"> | null) => parseInt(song?.timeSignature ?? "", 10) || 4;
+
+/** The session, sending the new song's tempo with every song change from any control, so the band's click carries on into it. */
+function withSongTempos(session: LiveGig, pack: GigPack): LiveGig {
+  return {
+    ...session,
+    tap(body) {
+      const next = body.kind === "goTo" ? pack.songs.find((item) => item.songId === body.key)?.song : undefined;
+      return session.tap(next ? ({ ...body, tempo: { bpm: initialMetronomeBpm(next.tempo), beatsPerBar: beatsPerBarOf(next) } } as OpBody) : body);
+    },
+  };
+}
+
 type GigRoute = Extract<Route, { name: "gig" }>;
 type Following = { pack: GigPack; session: LiveGig };
 type PrefsSink = { current: (patch: Partial<MetronomePrefs>) => void };
@@ -687,13 +700,13 @@ export function useGigStage({ me, route, personal, setPersonal, deps }: { me: st
 }
 
 /** The leader's count-in: one bar at `bpm`, and the speed the scroll goes at when the band's setting starts it too. */
-export const countInAt = (song: Song | null, bpm: number): OpBody => ({ kind: "countIn", bpm, beatsPerBar: parseInt(song?.timeSignature ?? "", 10) || 4, bars: 1, version: null, rate: shownRate() });
+export const countInAt = (song: Song | null, bpm: number): OpBody => ({ kind: "countIn", bpm, beatsPerBar: beatsPerBarOf(song), bars: 1, version: null, rate: shownRate() });
 
 /**
  * While this phone follows the gig on screen, the metronome clicks the band's grid on this phone's speaker delay, and
  * the chart scrolls while the band's scroll runs, at the leader's speed. A new tempo or speaker delay changes the running
- * click in place, and a change of leader sends nothing. Call it after App's metronome, so a song change that stops the
- * metronome hands the click back to the band. It hands the scroll the band's steps, and on the leader's phone a way to
+ * click in place, and a change of leader or song sends no stop. A song with no tempo is silent until the leader's phone has
+ * one for it, which it sends to the band. Call it after App's metronome, whose sheet clock hands the audio back to the band. It hands the scroll the band's steps, and on the leader's phone a way to
  * move the band to where the leader drags the chart. Returns the band clock for the scroll, or undefined outside a gig.
  */
 export function useBandFollow(following: Following | null, sink: PrefsSink, metronome: MetronomeState, song: Song | null, scroll: { setScrolling(on: boolean): void }) {
@@ -725,6 +738,13 @@ export function useBandFollow(following: Following | null, sink: PrefsSink, metr
   }, [session]);
 
   const leading = !!view?.leading && state !== null;
+  const { bpm } = metronome;
+
+  // The band's click ran into a song with no tempo and waits for one. The leader's phone sends it once that song is on screen here.
+  const awaited = leading && following && clickWaits(state) !== null && song?.ref === bandSongRef(following.pack.gig.bandId, latest(state.current)) ? bpm : null;
+  useEffect(() => {
+    if (awaited !== null) session?.tap({ kind: "tempo", bpm: awaited });
+  }, [session, awaited]);
 
   // Every phone starts and stops with the band. In between, a follower's own pill pauses and rejoins on that phone alone.
   const bandScrolls = where?.scroll != null;
@@ -734,7 +754,6 @@ export function useBandFollow(following: Following | null, sink: PrefsSink, metr
 
   // The band's rate counts from the song's own pace, at the click's tempo while the click runs. The leader's percent is
   // read back from it, so a phone that takes the lead shows the speed the band is at. One that stops leading goes back to 100%.
-  const { bpm } = metronome;
   const bandRate = (state && latest(state.scroll)?.rate) ?? null;
   const clickBpm = state && latest(state.click)?.bpm;
   const base = () => ownPace() * (clickBpm && bpm ? clickBpm / bpm : 1);

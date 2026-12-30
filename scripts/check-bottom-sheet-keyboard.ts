@@ -57,14 +57,15 @@ const KEYBOARD = `(() => {
   };
 })();`;
 
-/** `clear` is false when anything, the keyboard or the screen's edge, covers a corner of the element. */
+/** `clear` is false when anything, the keyboard or the screen's edge, covers the middle of one of the element's edges. */
 const LOOK = (expression: string) => `(() => {
   const el = ${expression};
   if (!el) return null;
   const { left, top, right, bottom } = el.getBoundingClientRect();
   const inset = 6;
-  const corners = [[left + inset, top + inset], [right - inset, top + inset], [left + inset, bottom - inset], [right - inset, bottom - inset]];
-  return { top, bottom, clear: corners.every(([x, y]) => { const hit = document.elementFromPoint(x, y); return !!hit && (hit === el || el.contains(hit)); }) };
+  const midX = (left + right) / 2, midY = (top + bottom) / 2;
+  const edges = [[midX, top + inset], [midX, bottom - inset], [left + inset, midY], [right - inset, midY]];
+  return { top, bottom, clear: edges.every(([x, y]) => { const hit = document.elementFromPoint(x, y); return !!hit && (hit === el || el.contains(hit)); }) };
 })()`;
 type Look = { top: number; bottom: number; clear: boolean };
 
@@ -112,13 +113,13 @@ try {
     assert.ok(await site.evaluate<boolean>(`(() => { const el = ${expression}; el?.click(); return !!el; })()`), `${what} to tap`);
   };
 
-  /** A new page with the made-up library, then Setlists and the setlist's own Live link, as a player opens it. */
+  /** A phone holding only the made-up library, with no speed kept from the last case, then Setlists and the setlist's own Live link, as a player opens it. */
   const openFromSetlist = async (width: number, height: number, homeBar = 0) => {
     await site.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
     await site.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: homeBar } });
     await site.send("Page.navigate", { url: `${site.origin}/#/songs` });
     await until(`!!document.querySelector(".app")`, "the app");
-    await site.evaluate(`localStorage.setItem("leadSheetsLibraryV2", ${js(js(library))})`);
+    await site.evaluate(`localStorage.clear(); localStorage.setItem("leadSheetsLibraryV2", ${js(js(library))})`);
     await site.send("Page.navigate", { url: `${site.origin}/?size=${width}x${height}#/setlists` });
     const launch = `document.querySelector('.setlists-mine a.live-launch[href="#/live/${SETLIST}/0"]')`;
     await until(`!!${launch}`, "the setlist's Live link");

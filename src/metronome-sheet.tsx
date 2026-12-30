@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { useEscape } from "./hooks";
+import { useBottomBackdrop, useEscape } from "./hooks";
 import { MetronomeControl, type MetronomeState } from "./metronome-view";
 
 /** The Tempo sheet: the speed as − bpm +, and the dot's earlier and later nudge when it needs one. With `focusSpeed` the bpm field takes focus. */
@@ -16,10 +16,11 @@ export function MetronomeSheet({
 }) {
   const titleId = useId();
   useEscape(onClose);
+  const backdrop = useBottomBackdrop();
 
   return (
     <div
-      className="bottom-backdrop"
+      {...backdrop}
       // Opened from the song chrome, whose bar unfolds on a tap that reaches it.
       onClick={(event) => {
         event.stopPropagation();

@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { livePlayers, opensBandStatus, panelLine, statusRows, waitingPlayers, type Player, type PlayerStatus, type StatusRow } from "./band-status-model";
 import type { GigStatus } from "./gig-plan-model";
-import { useEscape } from "./hooks";
+import { useBottomBackdrop, useEscape } from "./hooks";
 import "./band-status.css";
 
 /**
@@ -23,10 +23,11 @@ const ROW_TONE: Record<StatusRow["tone"], string> = { steady: "band-status-row",
 export function BandStatusPanel({ players, note = null, onClose }: { players: Player[]; note?: string | null; onClose: () => void }) {
   const titleId = useId();
   useEscape(onClose);
+  const backdrop = useBottomBackdrop();
   const line = panelLine(players);
 
   return (
-    <div className="bottom-backdrop" onClick={onClose}>
+    <div {...backdrop} onClick={onClose}>
       <section className="bottom-sheet band-status-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
         <header className="bottom-sheet-top">
           <h2 id={titleId}>Band status</h2>

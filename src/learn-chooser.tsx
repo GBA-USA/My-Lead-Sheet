@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { BpmFinder } from "./bpm-finder";
-import { useEscape } from "./hooks";
+import { useBottomBackdrop, useEscape } from "./hooks";
 
 /** Learn this song: listen to the song, scroll it yourself, or find its BPM. A live setlist leaves out `onListen`. */
 export function LearnChooser({
@@ -18,9 +18,10 @@ export function LearnChooser({
 }) {
   const titleId = useId();
   useEscape(onClose);
+  const backdrop = useBottomBackdrop();
 
   return (
-    <div className="bottom-backdrop" onClick={onClose}>
+    <div {...backdrop} onClick={onClose}>
       <section className="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
         <header className="bottom-sheet-top">
           <h2 id={titleId}>Learn this song</h2>

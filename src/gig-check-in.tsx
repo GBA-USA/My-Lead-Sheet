@@ -6,7 +6,7 @@ import type { BandView } from "./bands-model";
 import { BUILD_ID, publishedBuild, reloadOntoPublished } from "./app-build";
 import { checkInOf, notReady, QUIET_AFTER_MS, versionOf, type RosterRow } from "./gig-check-in-model";
 import type { GigView } from "./gig-plan-model";
-import { useEscape } from "./hooks";
+import { useBottomBackdrop, useEscape } from "./hooks";
 import type { LOST_AFTER_MS } from "./links/attempt";
 import type { RoomState } from "./links/server-link";
 import { ApiError, api } from "./sign-in-methods";
@@ -357,6 +357,7 @@ export function TonightsPlayers(props: TonightProps) {
 function TonightSheet({ me, band, view, status, onSaved, onClose }: TonightProps & { onClose(): void }) {
   const titleId = useId();
   useEscape(onClose);
+  const backdrop = useBottomBackdrop();
   const [stored, setStored] = useState(view.gig.lineup);
   const [ticks, setTicks] = useState<string[]>(view.gig.lineup);
   const [error, setError] = useState("");
@@ -398,7 +399,7 @@ function TonightSheet({ me, band, view, status, onSaved, onClose }: TonightProps
   };
 
   return (
-    <div className="bottom-backdrop" onClick={onClose}>
+    <div {...backdrop} onClick={onClose}>
       <section className="bottom-sheet tonight-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
         <header className="bottom-sheet-top">
           <h2 id={titleId}>Tonight's players</h2>

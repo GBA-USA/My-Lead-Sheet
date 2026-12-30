@@ -62,9 +62,14 @@ test("rateRoute: spread 7.5 p99 300 -> Good", () => {
   assertEqual(rateRoute(s), "Good", "rating");
 });
 
-test("rateRoute: spread 9 p99 100 -> Not steady", () => {
-  const s: RouteSummary = { spreadMs: 9, p99Ms: 100, ageDays: 1, tries: [true] };
+test("rateRoute: spread 36 p99 100 -> Not steady", () => {
+  const s: RouteSummary = { spreadMs: 36, p99Ms: 100, ageDays: 1, tries: [true] };
   assertEqual(rateRoute(s), "Not steady", "rating");
+});
+
+test("rateRoute: normal 8 to 15 ms jitter is Good, and only past 35 ms is Not steady", () => {
+  const at = (spreadMs: number) => rateRoute({ spreadMs, p99Ms: 100, ageDays: 1, tries: [true] });
+  assertEqual([3, 3.1, 8, 8.1, 12, 15, 35, 35.1, NaN].map(at).join(","), "Best,Better,Better,Good,Good,Good,Good,Not steady,Not steady", "ratings");
 });
 
 test("rateRoute: spread 1.5 p99 80 lateRate 0.02 -> Not steady", () => {
@@ -201,7 +206,7 @@ function memoryStore() {
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h, 0).getTime();
 const NOW = at(2026, 11, 22); // a Sunday
 const GOOD = { spreadMs: 1.5, p99Ms: 80, lateRate: 0, tries: [true] };
-const BAD = { spreadMs: 9, p99Ms: 100, lateRate: 0, tries: [true] };
+const BAD = { spreadMs: 40, p99Ms: 100, lateRate: 0, tries: [true] };
 
 // ------------------------------------------------------------------------------------------ 1. history (pure)
 
@@ -243,13 +248,13 @@ await check("1d. the newest days count most", async () => {
   await h.saveRun(goodNow, "server", { ...BAD, source: "gig" }, NOW - 20 * 86_400_000);
   await h.saveRun(goodNow, "server", { ...GOOD, source: "gig" }, NOW - 1 * 86_400_000);
   const newGood = (await h.loadSummaries(goodNow, NOW)).server!;
-  is.ok(newGood.spreadMs! < 3.5, `a recent Best outweighs an old 9 ms (${newGood.spreadMs})`);
+  is.ok(newGood.spreadMs! < 11.5, `a recent Best outweighs an old 40 ms (${newGood.spreadMs})`);
   is.ok(newGood.spreadMs! > 1.5, "the old day still counts a little");
   const badNow = memoryStore();
   await h.saveRun(badNow, "server", { ...GOOD, source: "gig" }, NOW - 20 * 86_400_000);
   await h.saveRun(badNow, "server", { ...BAD, source: "gig" }, NOW - 1 * 86_400_000);
   const newBad = (await h.loadSummaries(badNow, NOW)).server!;
-  is.ok(newBad.spreadMs! > 7, `a recent 9 ms outweighs an old Best (${newBad.spreadMs})`);
+  is.ok(newBad.spreadMs! > 30, `a recent 40 ms outweighs an old Best (${newBad.spreadMs})`);
   is.equal(rateRoute(newBad), "Not steady");
 });
 

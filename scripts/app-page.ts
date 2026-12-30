@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import jsQR from "jsqr";
@@ -15,11 +15,11 @@ const js = (value: unknown) => JSON.stringify(value);
 export const settle = (ms = 250) => new Promise((done) => setTimeout(done, ms));
 
 /**
- * The storage keys and the exact text src/storage.ts stores on a phone's first launch, `seedPrints` included, with
- * scripts/fixtures/seed-15.json in place of the list the app bundles.
+ * The storage keys and the exact text an existing player's phone holds: the 15 songs of scripts/fixtures/seed-15.json as the
+ * app stored them while it shipped them, `seedPrints` included (src/storage.ts works those out for a library that has none).
  */
 async function firstLibrary() {
-  const seed = fileURLToPath(new URL("./fixtures/seed-15.json", import.meta.url));
+  const seed = readFileSync(new URL("./fixtures/seed-15.json", import.meta.url), "utf8");
   const out = await build({
     entryPoints: [fileURLToPath(new URL("../src/storage.ts", import.meta.url))],
     bundle: true,
@@ -27,10 +27,9 @@ async function firstLibrary() {
     format: "esm",
     platform: "neutral",
     logLevel: "silent",
-    plugins: [{ name: "seed-fixture", setup: (setup) => setup.onResolve({ filter: /\/library\.json$/ }, () => ({ path: seed })) }],
   });
   const storage = (await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`)) as typeof import("../src/storage.ts");
-  return { key: storage.LIBRARY_KEY, oldKey: storage.OLD_LIBRARY_KEY, text: storage.withOwnLibraryItems(null, new Map()) };
+  return { key: storage.LIBRARY_KEY, oldKey: storage.OLD_LIBRARY_KEY, text: storage.withOwnLibraryItems(seed, new Map()) };
 }
 let first: ReturnType<typeof firstLibrary> | undefined;
 

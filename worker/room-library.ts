@@ -1,4 +1,4 @@
-import seedLibrary from "../data/library.json" with { type: "json" };
+import starterFile from "../data/starter-songs.json" with { type: "json" };
 import type { BandSetlist, BandSong, SetlistKeys } from "../src/band-library-model";
 import { chartStamp } from "../src/chart-key";
 import { chordProToSong, normalizeChordPro, songToChordPro, type SentSong, type SongContent } from "../src/chordpro";
@@ -6,6 +6,7 @@ import type { ChartLine, ChartSection } from "../src/types";
 import { randomBytes, toBase64Url } from "./bytes";
 import { liveCode } from "./codes";
 import { caller, signedIn, wantsChordPro, type Context, type Route, type User } from "./directory-http";
+import { LEGACY_PRINTS } from "./legacy-prints";
 import { dropHidden, fromRoom, Refused, roomRefused as refused } from "./refused";
 import { selfRoomId } from "./room-backup";
 import { addColumns } from "./room-chat";
@@ -782,11 +783,12 @@ export const selfRoom = (c: Context, userId: string) => c.env.ROOM.getByName(sel
 let commonPrints: Promise<Set<string>> | undefined;
 
 /**
- * Every phone ships the built-in library, and every chart with nothing shown yet (a sheet started from the song catalog)
- * prints the same, so holding one of these says nothing about where a player got it.
+ * Every new player starts with the same three songs, every player from before Dec 2026 holds the 15 the app shipped then, and
+ * every chart with nothing shown yet (a sheet started from the song catalog) prints the same, so holding one of these says
+ * nothing about where a player got it.
  */
 async function isCommon(print: string) {
-  commonPrints ??= Promise.all([...seedLibrary.songs, { body: [] }].map((song) => printOf(song as SongContent))).then((prints) => new Set(prints));
+  commonPrints ??= Promise.all([...starterFile.songs, { body: [] }].map((song) => printOf(song as SongContent))).then((prints) => new Set([...prints, ...LEGACY_PRINTS]));
   return (await commonPrints).has(print);
 }
 

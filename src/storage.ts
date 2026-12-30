@@ -1,4 +1,4 @@
-import seedLibrary from "../data/library.json";
+import starterFile from "../data/starter-songs.json";
 import { backupKindOf, PER_ACCOUNT, SONG_SETTING_KEYS } from "./backup-keys";
 import { freezeSent } from "./band-library-model";
 import { chordProToSong, normalizeChordPro, songToChordPro, type SongContent } from "./chordpro";
@@ -244,16 +244,40 @@ export function songToStored(song: Omit<Song, "ref">): ChordProStoredSong {
   return { id, ...(copy !== undefined ? { copy } : {}), chordpro: songToChordPro(content) };
 }
 
-/** Fingerprint of each seed item as it was stored, by id. An item whose stored copy no longer matches was edited. */
+/** Prints of the items the app itself put in the library, by id. An item whose print still matches is one nobody has changed. */
 type SeedPrints = Record<string, string>;
 
-interface StoredLibrary extends Omit<LibraryFile, "songs" | "setlists"> {
+interface StoredLibrary {
   songs: StoredSong[];
   setlists: StoredSetlist[];
+  /**
+   * What the app put here and no account has taken as its own: a new phone's three starter songs, or the 15 songs and 2
+   * setlists the app shipped until Dec 2026. An edited one keeps its print until then. Nothing is added or dropped by it at launch.
+   */
   seedPrints: { songs: SeedPrints; setlists: SeedPrints };
   /** The highest song id this library has ever held. A deleted song's id stays taken, so nothing keyed by it (a send, a band copy) passes to a new song. */
   lastSongId: number;
+  /** Starter songs deleted here with no account, so an account made here is not given them again. */
+  startersDeleted?: number[];
 }
+
+/** The highest id among the songs the app shipped until Dec 2026. Existing players hold those as songs of their own, so no other song takes one. */
+const LAST_SHIPPED_SONG_ID = 16;
+/** The setlists the app shipped until Dec 2026, which an existing phone holds: what one goes back to when a phone on the build before undoes its edit. */
+const SHIPPED_SETLISTS: StoredSetlist[] = [
+  { id: 1, name: "Worship Set", songIds: [11, 8, 10, 9] },
+  { id: 2, name: "Biker church", songIds: [10, 11, 9, 8] },
+];
+
+/**
+ * The first id of the starter songs, far past any a phone has counted up to. They are the same on every phone, so an account
+ * holds each once however many phones it signs in on, and its backup naming all three, deleted or not, says it had them.
+ */
+const FIRST_STARTER_ID = 100_001;
+const STARTER_IDS = starterFile.songs.map((_, at) => FIRST_STARTER_ID + at);
+const isStarter = (id: number) => STARTER_IDS.includes(id);
+const starterSongs = (): StoredSong[] =>
+  (starterFile.songs as (SongContent & { starterKey: string })[]).map(({ starterKey: _key, ...song }, at) => songToStored({ ...song, id: STARTER_IDS[at] }));
 
 function fingerprint(item: unknown): string {
   let hash = 0x811c9dc5;
@@ -261,37 +285,29 @@ function fingerprint(item: unknown): string {
   return (hash >>> 0).toString(36);
 }
 
-const ownItems = <T extends { id: number }>(stored: T[], prints: SeedPrints | undefined) =>
-  stored.filter((item) => prints && prints[item.id] !== fingerprint(item));
+const printsOf = (items: { id: number }[]): SeedPrints => Object.fromEntries(items.map((item) => [item.id, fingerprint(item)]));
+const isUntouched = (item: { id: number }, prints: SeedPrints) => prints[item.id] === fingerprint(item);
+const isPrints = (value: unknown): value is SeedPrints => !!value && typeof value === "object";
 
-/**
- * Seed items win unless the stored copy is the user's: added (no print) or edited (print differs).
- * A library stored before prints existed holds only seed copies, so `prints` is undefined there.
- */
-function mergeSeed<T extends { id: number }>(seed: T[], stored: T[], prints: SeedPrints | undefined) {
-  const own = new Map(ownItems(stored, prints).map((item) => [item.id, item]));
-  const seedIds = new Set(seed.map((item) => item.id));
-  const items = [...seed.map((item) => own.get(item.id) ?? item), ...[...own.values()].filter((item) => !seedIds.has(item.id))];
-  const nextPrints: SeedPrints = {};
-  for (const item of items) {
-    const print = own.has(item.id) ? prints?.[item.id] : fingerprint(item);
-    if (print !== undefined) nextPrints[item.id] = print;
-  }
-  return { items, prints: nextPrints };
-}
-
-function parseStored(raw: string | null): Partial<StoredLibrary> | null {
+/** The library in `raw`, every field it holds kept in place, or null when `raw` is no library. One stored before prints existed holds only what the app put there. */
+function parseStored(raw: string | null): StoredLibrary | null {
   if (!raw) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
     const record = parsed as Partial<StoredLibrary>;
     if (!Array.isArray(record.songs) || !Array.isArray(record.setlists)) return null;
-    return { songs: record.songs.filter(isStoredSong), setlists: record.setlists.filter(isSetlist).map(withGoodFields), seedPrints: record.seedPrints, lastSongId: Number.isSafeInteger(record.lastSongId) ? record.lastSongId : undefined };
+    const songs = record.songs.filter(isStoredSong);
+    const setlists = record.setlists.filter(isSetlist).map(withGoodFields);
+    const { songs: songPrints, setlists: setlistPrints } = record.seedPrints ?? {};
+    const seedPrints = { songs: isPrints(songPrints) ? songPrints : printsOf(songs), setlists: isPrints(setlistPrints) ? setlistPrints : printsOf(setlists) };
+    return { ...record, songs, setlists, seedPrints, lastSongId: highestId(songs, Number.isSafeInteger(record.lastSongId) ? record.lastSongId! : 0) };
   } catch {
     return null;
   }
 }
+
+const highestId = (songs: StoredSong[], last: number) => Math.max(LAST_SHIPPED_SONG_ID, last, ...songs.map((song) => song.id));
 
 const LOCAL = "local/";
 
@@ -304,14 +320,12 @@ function refKey(ref: SongRef): string {
   return ref.startsWith(LOCAL) ? ref.slice(LOCAL.length) : ref;
 }
 
-const seedCopy = () => JSON.parse(JSON.stringify(seedLibrary)) as LibraryFile;
-
-function storedLibrary(stored: Partial<StoredLibrary> | null): StoredLibrary {
-  const seed = seedCopy();
-  const songs = mergeSeed<StoredSong>(seed.songs, stored?.songs ?? [], stored?.seedPrints?.songs);
-  const setlists = mergeSeed<StoredSetlist>(seed.setlists, stored?.setlists ?? [], stored?.seedPrints?.setlists);
-  const lastSongId = Math.max(stored?.lastSongId ?? 0, ...songs.items.map((song) => song.id));
-  return { ...seed, songs: songs.items, setlists: setlists.items, seedPrints: { songs: songs.prints, setlists: setlists.prints }, lastSongId };
+/** The stored library. A phone with none starts with the starter songs, unless an account backs up here: that one's songs come from its backup. */
+function storedLibrary(raw: string | null): StoredLibrary {
+  const stored = parseStored(raw);
+  if (stored) return stored;
+  const songs = raw || accountIn(readRaw(BACKUP_KEY)) !== null ? [] : starterSongs();
+  return { songs, setlists: [], seedPrints: { songs: printsOf(songs), setlists: {} }, lastSongId: highestId(songs, 0) };
 }
 
 const takenTag = (key: string, value: string) => `${key}:${valuePrint(value)}`;
@@ -391,7 +405,7 @@ export function takeInOldLibrary(): boolean {
   if (pendingSongs.length === 0 && pendingSetlists.length === 0) return false;
 
   const newOwn = ownLibraryItems(newRaw);
-  const newLib = storedLibrary(parseStored(newRaw));
+  const newLib = storedLibrary(newRaw);
   const changes = new Map<string, string>();
   const movedSongs = new Map<number, number>();
   const usedSongIds: number[] = [];
@@ -500,6 +514,88 @@ export function clearOldKeys(): void {
 
 let openedFor: Storage | null = null;
 
+/** Where library text this phone could not read whole is kept, one text per line, so nothing in it is lost. */
+const UNREADABLE_KEY = `${SET_ASIDE_KEY}.unreadable`;
+
+function readsWhole(raw: string): boolean {
+  try {
+    const { songs, setlists } = JSON.parse(raw) as { songs?: unknown; setlists?: unknown };
+    return listOf(isStoredSong)(songs) && listOf(isSetlist)(setlists);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A library that is gone, or that this phone cannot read whole: its text is kept aside, and the account's backup is asked for
+ * everything again. Without that the next sync would take each missing song for one the player deleted.
+ */
+function saveDamagedLibrary() {
+  const raw = readRaw(LIBRARY_KEY);
+  if (raw && readsWhole(raw)) return;
+  const kept = readRaw(UNREADABLE_KEY);
+  if (raw && !kept?.includes(raw)) {
+    const text = kept === null ? raw : `${kept}\n${raw}`;
+    // With no room for a second copy the text moves instead.
+    if (!writeRaw(UNREADABLE_KEY, text) && removeRaw(LIBRARY_KEY) && !writeRaw(UNREADABLE_KEY, text)) writeRaw(LIBRARY_KEY, raw);
+  }
+  const state = readObject(BACKUP_KEY);
+  if (typeof state.account !== "string" || !state.synced || typeof state.synced !== "object") return;
+  const here = ownLibraryItems(raw);
+  const synced = Object.entries(state.synced as Record<string, unknown>);
+  const DELETED = "-";
+  const found = synced.filter(([key, entry]) => !/^leadSheets(Song|Setlist)\.\d+$/.test(key) || here.has(key) || (entry as unknown[])?.[1] === DELETED);
+  if (found.length < synced.length) writeRaw(BACKUP_KEY, JSON.stringify({ ...state, pulled: 0, synced: Object.fromEntries(found) }));
+}
+
+/**
+ * The songs and setlists the app shipped are one copy on this phone, and the account that syncs here next takes them as its
+ * own. So each other account that used this phone gets a copy in its set-aside entry, which its next sign-in here brings
+ * back. A shipped setlist one of them renamed moves there too, and the shipped one takes its place.
+ */
+function keepShippedForOthers() {
+  const raw = readRaw(LIBRARY_KEY);
+  const library = parseStored(raw);
+  if (!library || (Object.keys(library.seedPrints.songs).length === 0 && Object.keys(library.seedPrints.setlists).length === 0)) return;
+  const account = accountIn(readRaw(BACKUP_KEY));
+  const leftBy = readLeftBy();
+  const own = ownLibraryItems(raw);
+  const asides = new Map<string, Record<string, unknown>>();
+  const asideOf = (holder: string) => asides.get(holder) ?? asides.set(holder, readObject(`${SET_ASIDE_KEY}.${holder}`)).get(holder)!;
+  const changed = new Set<string>();
+
+  const renamed = [...leftByOthers(own, account, leftBy)].filter(([key]) => SHIPPED_SETLISTS.some(({ id }) => key === `${SETLIST_ROW}.${id}` && library.seedPrints.setlists[id] !== undefined));
+  for (const [key, holder] of renamed) {
+    asideOf(holder)[key] = own.get(key);
+    delete leftBy[key];
+    changed.add(holder);
+  }
+  const settled = renamed.length === 0 ? library : parseStored(withOwnLibraryItems(raw, new Map(renamed.map(([key]) => [key, null]))))!;
+
+  const rows = shippedRows(settled);
+  const holders = new Set(Object.values(leftBy).flatMap((entry) => (Array.isArray(entry) && typeof entry[0] === "string" ? [entry[0]] : [])));
+  for (const holder of holders) {
+    if (holder === account || holder === PHONE_HOLDER) continue;
+    const aside = asideOf(holder);
+    if (STARTER_IDS.some((id) => aside[`${SONG_ROW}.${id}`] !== undefined || leftBy[`${SONG_ROW}.${id}`]?.[0] === holder)) continue;
+    for (const [key, value] of rows) {
+      if (aside[key] !== undefined) continue;
+      aside[key] = value;
+      changed.add(holder);
+    }
+  }
+  for (const holder of changed) if (!writeRaw(`${SET_ASIDE_KEY}.${holder}`, JSON.stringify(asides.get(holder)))) return;
+  if (renamed.length > 0 && writeRaw(LIBRARY_KEY, JSON.stringify(settled))) writeRaw(LEFT_BY_KEY, JSON.stringify(leftBy));
+}
+
+/** The songs and setlists the app shipped that nobody here has changed, as set-aside rows. */
+function shippedRows({ songs, setlists, seedPrints }: StoredLibrary): [key: string, value: string][] {
+  return [
+    ...songs.filter((song) => !isStarter(song.id) && isUntouched(song, seedPrints.songs)).map((song): [string, string] => [`${SONG_ROW}.${song.id}`, ownEntry(song, seedPrints.songs)]),
+    ...setlists.filter((setlist) => isUntouched(setlist, seedPrints.setlists)).map((setlist): [string, string] => [`${SETLIST_ROW}.${setlist.id}`, ownEntry(setlist, seedPrints.setlists)]),
+  ];
+}
+
 /** Copies old keys on first open and takes in any new saves from an old tab once per page open. */
 export function ensureOpened(): void {
   if (typeof localStorage === "undefined") return;
@@ -510,6 +606,9 @@ export function ensureOpened(): void {
   openedFor = localStorage;
   const copied = needLibCopy || needBakCopy ? copyOldToV2() : false;
   if (!copied && readRaw(OLD_LIBRARY_KEY) !== null && readRaw(LIBRARY_KEY) !== null) takeInOldLibrary();
+  if (!firstForStore) return;
+  saveDamagedLibrary();
+  keepShippedForOthers();
 }
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -545,7 +644,7 @@ export function loadLibrary(): Library {
   ensureOpened();
   const v2 = readRaw(LIBRARY_KEY);
   const raw = v2 ?? readRaw(OLD_LIBRARY_KEY);
-  const library = storedLibrary(parseStored(raw));
+  const library = storedLibrary(raw);
   const next = JSON.stringify(library);
   if ((v2 !== null && v2 !== otherTabWrote) || raw === null) {
     if (next !== v2) writeRaw(LIBRARY_KEY, next);
@@ -557,7 +656,9 @@ export function loadLibrary(): Library {
   for (const key of parsedByText.keys()) {
     if (!activeTexts.has(key)) parsedByText.delete(key);
   }
-  const shown = readRaw(LIBRARY_MODE_KEY) === PER_ACCOUNT ? withoutOthers(library, next) : library;
+  const mine = readRaw(LIBRARY_MODE_KEY) === PER_ACCOUNT ? withoutOthers(library, next) : library;
+  // Starter songs no account was given: the account here has its own songs, and its first sync settles these (`takeSongIds`).
+  const shown = backupAccount() === null ? mine : { ...mine, songs: mine.songs.filter((song) => !(isStarter(song.id) && isUntouched(song, library.seedPrints.songs))) };
   return {
     songs: shown.songs.map((song) => songFromStored(song)),
     setlists: shown.setlists.map((stored) => {
@@ -567,12 +668,12 @@ export function loadLibrary(): Library {
   };
 }
 
-/** The library without the own songs and setlists other accounts left here. A seed song one of them edited shows as the seed. */
+/** The library without the own songs and setlists other accounts left here. */
 function withoutOthers(library: StoredLibrary, raw: string): StoredLibrary {
   const others = leftByOthers(ownLibraryItems(raw), backupAccount());
   if (others.size === 0) return library;
   const kept = (row: string) => (item: { id: number }) => !others.has(`${row}.${item.id}`);
-  return storedLibrary({ ...library, songs: library.songs.filter(kept(SONG_ROW)), setlists: library.setlists.filter(kept(SETLIST_ROW)) });
+  return { ...library, songs: library.songs.filter(kept(SONG_ROW)), setlists: library.setlists.filter(kept(SETLIST_ROW)) };
 }
 
 /** The account this phone backs up to, or null signed out. */
@@ -623,7 +724,7 @@ export const dropPhoneAsk = () => askPhone(null);
 
 /**
  * How many own songs and setlists made on this phone with no account wait for Move them: held by `phone` and unchanged since
- * (one an account edited is that account's), or set aside under `phone`. Built-in songs nobody edited are never counted.
+ * (one an account edited is that account's), or set aside under `phone`. Songs the app put here and nobody edited are never counted.
  */
 export function waitingOnPhone(): { songs: number; setlists: number } {
   ensureOpened();
@@ -640,18 +741,20 @@ export const SETLIST_ROW = "leadSheetsSetlist";
 
 type OwnEntry<T> = { item: T; print?: string };
 
-const ownEntry = <T extends { id: number }>(item: T, prints: SeedPrints | undefined) =>
-  JSON.stringify(prints?.[item.id] === undefined ? { item } : { item, print: prints[item.id] });
+const ownEntry = (item: { id: number }, prints: SeedPrints) => JSON.stringify(prints[item.id] === undefined ? { item } : { item, print: prints[item.id] });
 
 /**
- * The songs and setlists this phone added or edited, from stored library text, one entry each. The value holds the
- * item and, for an edited seed item, the seed print it was edited from. Seed copies are left out: every phone has them.
+ * The player's own songs and setlists, from stored library text, one entry each. The value holds the item and, for an
+ * edited one the app put here, the print it was edited from. The ones nobody has changed or taken are left out.
  */
 export function ownLibraryItems(raw: string | null): Map<string, string> {
   const stored = parseStored(raw);
-  const songs = ownItems(stored?.songs ?? [], stored?.seedPrints?.songs).map((song) => [`${SONG_ROW}.${song.id}`, ownEntry(song, stored?.seedPrints?.songs)] as const);
-  const setlists = ownItems(stored?.setlists ?? [], stored?.seedPrints?.setlists).map((setlist) => [`${SETLIST_ROW}.${setlist.id}`, ownEntry(setlist, stored?.seedPrints?.setlists)] as const);
-  return new Map([...songs, ...setlists]);
+  if (!stored) return new Map();
+  const { songs, setlists, seedPrints } = stored;
+  return new Map([
+    ...songs.filter((song) => !isUntouched(song, seedPrints.songs)).map((song) => [`${SONG_ROW}.${song.id}`, ownEntry(song, seedPrints.songs)] as const),
+    ...setlists.filter((setlist) => !isUntouched(setlist, seedPrints.setlists)).map((setlist) => [`${SETLIST_ROW}.${setlist.id}`, ownEntry(setlist, seedPrints.setlists)] as const),
+  ]);
 }
 
 function parseEntry<T>(value: string, check: Check): OwnEntry<T> | null {
@@ -663,42 +766,40 @@ function parseEntry<T>(value: string, check: Check): OwnEntry<T> | null {
   }
 }
 
-function setOwn<T extends { id: number }>(items: T[], prints: SeedPrints, seed: T[], id: number, entry: OwnEntry<T> | null) {
+function setOwn<T extends { id: number }>(items: T[], prints: SeedPrints, id: number, entry: OwnEntry<T> | null) {
   const at = items.findIndex((item) => item.id === id);
-  const seedItem = seed.find((item) => item.id === id);
-  const next = entry?.item ?? seedItem;
-  if (entry?.print !== undefined) prints[id] = entry.print;
-  else if (entry || !seedItem) delete prints[id];
-  else prints[id] = fingerprint(seedItem);
-  if (at >= 0 && next) items[at] = next;
-  else if (at >= 0) items.splice(at, 1);
-  else if (next) {
-    const seedIds = new Set(seed.map((item) => item.id));
-    const after = items.findIndex((item) => !seedIds.has(item.id) && item.id > id);
-    items.splice(after < 0 ? items.length : after, 0, next);
+  if (entry?.print === undefined) delete prints[id];
+  else prints[id] = entry.print;
+  if (!entry) {
+    if (at >= 0) items.splice(at, 1);
+  } else if (at >= 0) items[at] = entry.item;
+  else {
+    const after = items.findIndex((item) => item.id > id);
+    items.splice(after < 0 ? items.length : after, 0, entry.item);
   }
 }
 
 /**
- * Stored library text with own songs and setlists set (an `ownLibraryItems` value) or removed (null). A removed seed
- * item goes back to its seed copy. A new item goes in id order after the seed, so every phone stores the same text.
+ * Stored library text with own songs and setlists set (an `ownLibraryItems` value) or removed (null). A removed setlist
+ * that still has its print goes back to the one the app shipped. A new item goes in id order, so every phone stores the same text.
  */
 export function withOwnLibraryItems(raw: string | null, changes: Map<string, string | null>): string {
-  const library = storedLibrary(parseStored(raw));
-  const seed = seedCopy();
+  const library = storedLibrary(raw);
+  const { songs, setlists, seedPrints } = library;
   for (const [key, value] of changes) {
     const id = Number(key.slice(key.indexOf(".") + 1));
     if (!Number.isInteger(id)) continue;
     if (key.startsWith(`${SONG_ROW}.`)) {
       const entry = value === null ? null : parseEntry<StoredSong>(value, isStoredSong);
-      if (value === null || entry?.item.id === id) setOwn(library.songs, library.seedPrints.songs, seed.songs, id, entry);
+      if (value === null || entry?.item.id === id) setOwn(songs, seedPrints.songs, id, entry);
     } else if (key.startsWith(`${SETLIST_ROW}.`)) {
-      const parsed = value === null ? null : parseEntry<StoredSetlist>(value, isSetlist);
+      const shipped = value === null && seedPrints.setlists[id] !== undefined ? SHIPPED_SETLISTS.find((setlist) => setlist.id === id) : undefined;
+      const parsed = shipped ? { item: shipped, print: fingerprint(shipped) } : value === null ? null : parseEntry<StoredSetlist>(value, isSetlist);
       const entry = parsed && { ...parsed, item: withGoodFields(parsed.item) };
-      if (value === null || entry?.item.id === id) setOwn(library.setlists, library.seedPrints.setlists, seed.setlists, id, entry);
+      if (value === null || entry?.item.id === id) setOwn(setlists, seedPrints.setlists, id, entry);
     }
   }
-  return JSON.stringify(storedLibrary(library));
+  return JSON.stringify({ ...library, lastSongId: highestId(songs, library.lastSongId) });
 }
 
 /**
@@ -707,8 +808,8 @@ export function withOwnLibraryItems(raw: string | null, changes: Map<string, str
  * may still hold its id, so a new setlist never takes it. With no backup the id is free again, as in the build before.
  */
 export function freeOwnId(raw: string | null, key: typeof SONG_ROW | typeof SETLIST_ROW, taken: number[]): number {
-  const library = storedLibrary(parseStored(raw));
-  const used = key === SONG_ROW ? [library.lastSongId] : [...library.setlists.map((setlist) => setlist.id), ...backedUpIds(SETLIST_ROW)];
+  const library = storedLibrary(raw);
+  const used = key === SONG_ROW ? [library.lastSongId] : [SHIPPED_SETLISTS.length, ...library.setlists.map((setlist) => setlist.id), ...backedUpIds(SETLIST_ROW)];
   return Math.max(0, ...used, ...taken) + 1;
 }
 
@@ -723,11 +824,117 @@ function backedUpIds(prefix: string): number[] {
   }
 }
 
-/** Keeps every song id a backup reply names taken, a deleted song's too, though this phone never held it. Throws when the browser refuses the write, like the rest of a sync's writes. */
+/**
+ * After each backup reply: keeps every song id it names taken, a deleted song's too, though this phone never held it, and
+ * settles what the app put here (`settleShipped`). Throws when the browser refuses the write, like the rest of a sync's writes.
+ */
 export function takeSongIds(ids: number[]) {
-  const library = storedLibrary(parseStored(localStorage.getItem(LIBRARY_KEY)));
-  const lastSongId = Math.max(library.lastSongId, ...ids);
-  if (lastSongId > library.lastSongId) localStorage.setItem(LIBRARY_KEY, JSON.stringify({ ...library, lastSongId }));
+  const raw = localStorage.getItem(LIBRARY_KEY);
+  const library = storedLibrary(raw);
+  library.lastSongId = Math.max(library.lastSongId, ...ids);
+  const settled = settleShipped(library, raw, ids);
+  const text = JSON.stringify(library);
+  if (text !== raw) localStorage.setItem(LIBRARY_KEY, text);
+  if (settled) storageChanged();
+}
+
+/**
+ * Settles the songs and setlists the app put here, now that the account's backup has been heard (`named`: the song ids this
+ * reply names). Whatever the account's backup holds has already taken its place under its id, so what is left is either the
+ * account's to take or not its at all:
+ * - Starter songs were given to accounts made here (`giveStarters`), so these are nobody's and go. One in a setlist that waits
+ *   for Move them waits with it.
+ * - The 15 songs and 2 setlists the app used to ship become the account's own, edited ones too, and the next sync backs them
+ *   up. If another phone of the account did that before, the ones still here are ones the player deleted there, and they go.
+ *   An account that started with the starter songs never had them, so they wait for Move them as this phone's.
+ * True when anything changed.
+ */
+function settleShipped(library: StoredLibrary, raw: string | null, named: number[]): boolean {
+  const { seedPrints } = library;
+  const account = backupAccount();
+  const marked = library.startersDeleted !== undefined || Object.keys(seedPrints.songs).length > 0 || Object.keys(seedPrints.setlists).length > 0;
+  if (account === null || !marked) return false;
+  const leftBy = readLeftBy();
+  const own = ownLibraryItems(raw);
+  const others = leftByOthers(own, account, leftBy);
+  const isMine = (row: string, prints: SeedPrints) => (item: { id: number }) => prints[item.id] === undefined && !others.has(`${row}.${item.id}`);
+  const mySongs = library.songs.filter(isMine(SONG_ROW, seedPrints.songs)).map((song) => song.id);
+  const mySetlists = library.setlists.filter(isMine(SETLIST_ROW, seedPrints.setlists)).map((setlist) => setlist.id);
+  const known = new Set([...named, ...backedUpIds(SONG_ROW), ...mySongs]);
+
+  const going = new Set<string>();
+  const wait = (key: string, item: { id: number }) => (leftBy[key] = [PHONE_HOLDER, valuePrint(JSON.stringify({ item }))]);
+
+  const inWaitingSetlist = waitingSetlistSongs(own, others);
+  for (const song of library.songs.filter(({ id }) => isStarter(id))) {
+    if (!isUntouched(song, seedPrints.songs)) continue;
+    const key = `${SONG_ROW}.${song.id}`;
+    if (inWaitingSetlist.has(song.id)) wait(key, song);
+    else going.add(key);
+  }
+
+  const shipped = shippedRows(library);
+  const shippedSongs = library.songs.filter((song) => !isStarter(song.id) && isUntouched(song, seedPrints.songs));
+  const startedNew = STARTER_IDS.every((id) => known.has(id));
+  const tookThemBefore =
+    mySongs.some((id) => id <= LAST_SHIPPED_SONG_ID) || mySetlists.some((id) => id <= SHIPPED_SETLISTS.length) || (shippedSongs.length > 0 && shippedSongs.every((song) => known.has(song.id)));
+  for (const [key, value] of shipped) {
+    if (startedNew) wait(key, (JSON.parse(value) as OwnEntry<{ id: number }>).item);
+    else if (tookThemBefore) going.add(key);
+  }
+  if (startedNew && shipped.length > 0) askPhone(account);
+
+  for (const song of library.songs) {
+    const key = `${SONG_ROW}.${song.id}`;
+    if (going.has(key) && isStarter(song.id)) removeSongKeys(song.id);
+    if (!others.has(key)) delete seedPrints.songs[song.id];
+  }
+  for (const setlist of library.setlists) if (!others.has(`${SETLIST_ROW}.${setlist.id}`)) delete seedPrints.setlists[setlist.id];
+  library.songs = library.songs.filter((song) => !going.has(`${SONG_ROW}.${song.id}`));
+  library.setlists = library.setlists.filter((setlist) => !going.has(`${SETLIST_ROW}.${setlist.id}`));
+  delete library.startersDeleted;
+  localStorage.setItem(LEFT_BY_KEY, JSON.stringify(leftBy));
+  return true;
+}
+
+/** The songs in the setlists that wait for Move them, on their keys here or set aside. */
+function waitingSetlistSongs(own: Map<string, string>, others: Map<string, string>): Set<number> {
+  const rows = [
+    ...[...own].filter(([key]) => others.get(key) === PHONE_HOLDER),
+    ...Object.entries(readObject(`${SET_ASIDE_KEY}.${PHONE_HOLDER}`)),
+  ].filter((row): row is [string, string] => row[0].startsWith(`${SETLIST_ROW}.`) && typeof row[1] === "string");
+  return new Set(rows.flatMap(([, value]) => parseEntry<StoredSetlist>(value, isSetlist)?.item.songIds ?? []));
+}
+
+/**
+ * Gives an account just made on this phone its starter songs, as songs of its own: call it before backup turns on for the
+ * account. The ones on this phone become the account's, edited or not. One deleted here first is not given again, and one
+ * another account holds under the id stays that account's. A phone with the songs the app used to ship gives none: its
+ * player keeps those.
+ */
+export function giveStarters(account: string): void {
+  ensureOpened();
+  if (backupAccount() === account) return;
+  const raw = readRaw(LIBRARY_KEY);
+  const library = storedLibrary(raw);
+  const prints = library.seedPrints;
+  if (Object.keys(prints.setlists).length > 0 || Object.keys(prints.songs).some((id) => !isStarter(Number(id)))) return;
+  const leftBy = readLeftBy();
+  const others = leftByOthers(ownLibraryItems(raw), account, leftBy);
+  const aside = readObject(`${SET_ASIDE_KEY}.${account}`);
+  for (const starter of starterSongs()) {
+    if (library.startersDeleted?.includes(starter.id)) continue;
+    const key = `${SONG_ROW}.${starter.id}`;
+    const here = library.songs.find((song) => song.id === starter.id);
+    if (here && !others.has(key)) {
+      delete prints.songs[here.id];
+      leftBy[key] = [account, valuePrint(JSON.stringify({ item: here }))];
+    } else aside[key] = JSON.stringify({ item: starter });
+  }
+  delete library.startersDeleted;
+  if (!writeRaw(LIBRARY_KEY, JSON.stringify(library))) return;
+  writeRaw(LEFT_BY_KEY, JSON.stringify(leftBy));
+  if (Object.keys(aside).length > 0) writeRaw(`${SET_ASIDE_KEY}.${account}`, JSON.stringify(aside));
 }
 
 /** False when the song has no title, the browser refused the write or the song isn't one this phone can show. */
@@ -735,7 +942,9 @@ function writeOwnSong(raw: string | null, id: number, song: Omit<Song, "ref" | "
   // A song from another phone is read here first, so a title that is no text is refused the same way, not thrown on.
   const model = { ...song, id };
   if (typeof song.title !== "string" || !song.title.trim() || !isLegacySong(model)) return false;
-  if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, new Map([[`${SONG_ROW}.${id}`, JSON.stringify({ item: songToStored(model) })]])))) return false;
+  // An edit to a song the app used to ship keeps its print, so the others still count as ones the account has yet to take (`settleShipped`).
+  const entry = ownEntry(songToStored(model), isStarter(id) ? {} : storedLibrary(raw).seedPrints.songs);
+  if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, new Map([[`${SONG_ROW}.${id}`, entry]])))) return false;
   storageChanged();
   return loadLibrary().songs.some((stored) => stored.id === id);
 }
@@ -782,10 +991,8 @@ export function addOwnSetlist(setlist: Omit<StoredSetlist, "id">): number | null
   return id;
 }
 
-const SEED_SETLIST_IDS = new Set(seedLibrary.setlists.map((setlist) => setlist.id));
-
-/** True for a setlist shipped with the app, whether or not the player renamed or reordered it. */
-export const isBuiltInSetlist = (id: number): boolean => SEED_SETLIST_IDS.has(id);
+/** No setlist is built in any more: every one is the player's to rename, share or delete. Kept for the screens that ask. */
+export const isBuiltInSetlist = (_id: number): boolean => false;
 
 /** An own song's id from its ref, or null for a band's or a friend's song. */
 export function localSongId(ref: SongRef): number | null {
@@ -801,7 +1008,7 @@ export function localSongId(ref: SongRef): number | null {
 export function saveOwnSetlist(id: number, name: string, refs: readonly SongRef[]): boolean {
   ensureOpened();
   const raw = readRaw(LIBRARY_KEY);
-  const current = storedLibrary(parseStored(raw));
+  const current = storedLibrary(raw);
   const existing = current.setlists.find((item) => item.id === id);
   if (!existing || existing.band) return false;
   if (!refs.every(isRef)) return false;
@@ -823,7 +1030,7 @@ export type LinkWrite = { id: number; band: BandLink | null; name?: string; refs
 export function saveBandLinks(writes: readonly LinkWrite[]): boolean {
   ensureOpened();
   const raw = readRaw(LIBRARY_KEY);
-  const library = storedLibrary(parseStored(raw));
+  const library = storedLibrary(raw);
   const changes = new Map<string, string | null>();
   let nextId = freeOwnId(raw, SETLIST_ROW, []);
   for (const write of writes) {
@@ -856,14 +1063,13 @@ export function backupCaughtUp(): boolean {
   return Number(pulled) > 0 || typeof at === "number";
 }
 
-/** Removes a player-made setlist without touching any song. False for a built-in setlist, a missing id, or when the browser refused the write. */
+/** Removes a setlist without touching any song. False for a missing id, or when the browser refused the write. */
 export function removeOwnSetlist(id: number): boolean {
   ensureOpened();
-  if (isBuiltInSetlist(id)) return false;
-  const raw = readRaw(LIBRARY_KEY);
-  const existing = storedLibrary(parseStored(raw)).setlists.find((item) => item.id === id);
-  if (!existing) return false;
-  if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, new Map([[`${SETLIST_ROW}.${id}`, null]])))) return false;
+  const library = storedLibrary(readRaw(LIBRARY_KEY));
+  if (!library.setlists.some((item) => item.id === id)) return false;
+  delete library.seedPrints.setlists[id];
+  if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(JSON.stringify(library), new Map([[`${SETLIST_ROW}.${id}`, null]])))) return false;
   storageChanged();
   return true;
 }
@@ -874,10 +1080,8 @@ export const replaceOwnSong = (id: number, song: Omit<Song, "ref" | "id">) => {
   return writeOwnSong(readRaw(LIBRARY_KEY), id, song);
 };
 
-const SEED_SONG_IDS = new Set(seedLibrary.songs.map((song) => song.id));
-
-/** A song the player made: not a built-in song, edited or not, and not a copy from a band or a friend. Only these can be edited or deleted. */
-export const madeHere = (song: Pick<Song, "id" | "copy">) => !SEED_SONG_IDS.has(song.id) && song.copy === undefined;
+/** A song that is the player's to edit or delete: any but a copy from a band or a friend. */
+export const madeHere = (song: Pick<Song, "copy">) => song.copy === undefined;
 
 /**
  * Removes a song the player made from the library, from every own setlist, and its per-song settings and drafts. Its
@@ -887,24 +1091,27 @@ export const madeHere = (song: Pick<Song, "id" | "copy">) => !SEED_SONG_IDS.has(
 export function removeOwnSong(id: number): boolean {
   ensureOpened();
   const raw = readRaw(LIBRARY_KEY);
-  const song = storedLibrary(parseStored(raw)).songs.find((item) => item.id === id);
+  const library = storedLibrary(raw);
+  const song = library.songs.find((item) => item.id === id);
   if (!song || !madeHere(song)) return false;
+  const others = leftByOthers(ownLibraryItems(raw), backupAccount());
   const changes = new Map<string, string | null>([[`${SONG_ROW}.${id}`, null]]);
-  for (const [key, value] of ownLibraryItems(raw)) {
-    if (!key.startsWith(`${SETLIST_ROW}.`)) continue;
-    const entry = JSON.parse(value) as OwnEntry<StoredSetlist>;
-    const refs = setlistRefs(entry.item);
-    if (refs.includes(localRef(id))) changes.set(key, JSON.stringify({ ...entry, item: withRefs(entry.item, refs.filter((ref) => ref !== localRef(id))) }));
+  for (const setlist of library.setlists) {
+    const key = `${SETLIST_ROW}.${setlist.id}`;
+    // Another account's setlist may name its own song under this id: the songs the app shipped have the same ids for everyone.
+    if (others.has(key)) continue;
+    const refs = setlistRefs(setlist);
+    if (refs.includes(localRef(id))) changes.set(key, ownEntry(withRefs(setlist, refs.filter((ref) => ref !== localRef(id))), library.seedPrints.setlists));
   }
-  if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, changes))) return false;
+  if (isStarter(id) && backupAccount() === null) library.startersDeleted = [...(library.startersDeleted ?? []), id];
+  if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(JSON.stringify(library), changes))) return false;
   removeSongKeys(id);
   storageChanged();
   return true;
 }
 
 /**
- * Clears what a deleted account kept on this phone, once the server has deleted it: its own songs and setlists (a
- * built-in song it edited goes back to the built-in), the per-song settings it set, its drafts and kept edits, its set-aside
+ * Clears what a deleted account kept on this phone, once the server has deleted it: its own songs and setlists, the per-song settings it set, its drafts and kept edits, its set-aside
  * entry, its marks in leadSheetsLeftBy, its text sizes, Settings defaults and band click choice, and, while it is the account
  * backed up here, the backup state, so the sign-out after it marks nothing as this account's and a sync still on its way writes
  * nothing back. Its values are the ones `leftByOthers` gives it: while it is signed in, everything no other account left
@@ -940,6 +1147,7 @@ export function forgetAccountHere(account: string): boolean {
     if (draft !== undefined && rest.includes(".") && rest.slice(rest.indexOf(".") + 1) === account) ok = removeRaw(key) && ok;
   }
   ok = removeRaw(`${SET_ASIDE_KEY}.${account}`) && ok;
+  ok = removeRaw(UNREADABLE_KEY) && ok;
   const marks = Object.keys(leftBy).filter((key) => leftBy[key]?.[0] === account);
   for (const key of marks) delete leftBy[key];
   if (marks.length > 0) ok = writeRaw(LEFT_BY_KEY, JSON.stringify(leftBy)) && ok;
@@ -987,7 +1195,7 @@ export const isSavedLink = (item: { copy?: CopyMark }): boolean => {
  * setlist. Null when no saved link is gone, so nothing is written. Every other item is left as it was.
  */
 export function withoutSavedLinks(raw: string | null, gone: ReadonlySet<string>): { text: string; songIds: number[]; setlistIds: number[] } | null {
-  const library = storedLibrary(parseStored(raw));
+  const library = storedLibrary(raw);
   const goneLink = (item: { copy?: CopyMark }) => isSavedLink(item) && gone.has(item.copy!.id);
   const own = ownLibraryItems(raw);
   const songIds = library.songs.filter((song) => goneLink(song) && own.has(`${SONG_ROW}.${song.id}`)).map((song) => song.id);

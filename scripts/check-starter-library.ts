@@ -687,8 +687,8 @@ async function workerCases() {
     const path = "worker/legacy-prints.ts";
     assert.ok(existsSync(join(root, path)), `${path} exists`);
     const { LEGACY_PRINTS } = (await import(new URL(`../${path}`, import.meta.url).href)) as { LEGACY_PRINTS: readonly string[] };
-    const out = await build({ stdin: { contents: `export { chartStamp } from "./src/band-library-model.ts";`, resolveDir: root, loader: "ts" }, bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
-    const { chartStamp } = (await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`)) as typeof import("../src/band-library-model.ts");
+    const out = await build({ stdin: { contents: `export { chartStamp } from "./src/chart-key.ts";`, resolveDir: root, loader: "ts" }, bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+    const { chartStamp } = (await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`)) as typeof import("../src/chart-key.ts");
     const prints = await Promise.all(old.songs.map(async (song) => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(chartStamp(song as never)))).toString("base64url")));
     assert.deepEqual([...LEGACY_PRINTS], prints);
   });

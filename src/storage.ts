@@ -905,8 +905,8 @@ export function removeOwnSong(id: number): boolean {
 /**
  * Clears what a deleted account kept on this phone, once the server has deleted it: its own songs and setlists (a
  * built-in song it edited goes back to the built-in), the per-song settings it set, its drafts and kept edits, its set-aside
- * entry, its marks in leadSheetsLeftBy, its text sizes and Settings defaults, and, while it is the account backed up
- * here, the backup state, so the sign-out after it marks nothing as this account's and a sync still on its way writes
+ * entry, its marks in leadSheetsLeftBy, its text sizes, Settings defaults and band click choice, and, while it is the account
+ * backed up here, the backup state, so the sign-out after it marks nothing as this account's and a sync still on its way writes
  * nothing back. Its values are the ones `leftByOthers` gives it: while it is signed in, everything no other account left
  * here; otherwise what it left and nobody changed since. What other accounts left stays, and so does the phone's own
  * text scale and keep-awake. False when the browser refused a write.
@@ -949,6 +949,7 @@ export function forgetAccountHere(account: string): boolean {
     delete entries[account];
     ok = writeRaw(key, JSON.stringify(entries)) && ok;
   }
+  ok = saveBandOff(account, false) && ok;
   delete unsavedSizes[account];
   if (signedIn) {
     ok = removeRaw(BACKUP_KEY) && ok;
@@ -1134,8 +1135,29 @@ export function loadMetronomePrefs(): unknown {
   }
 }
 
+/** Keeps the band click choices stored beside the settings, which `prefs` does not hold. */
 export function saveMetronomePrefs(prefs: object): boolean {
-  return writeRaw(METRONOME_PREFS_KEY, JSON.stringify(prefs));
+  const { bandOff } = readObject(METRONOME_PREFS_KEY);
+  return writeRaw(METRONOME_PREFS_KEY, JSON.stringify(bandOff === undefined ? prefs : { ...prefs, bandOff }));
+}
+
+/** The accounts whose last choice on the gig stage was the band's click off on this phone, "" for signed out. */
+function bandOffs(): Record<string, true> {
+  const { bandOff } = readObject(METRONOME_PREFS_KEY);
+  return bandOff && typeof bandOff === "object" ? { ...(bandOff as Record<string, true>) } : {};
+}
+
+export function loadBandOff(owner: string): boolean {
+  return Object.hasOwn(bandOffs(), owner);
+}
+
+export function saveBandOff(owner: string, off: boolean): boolean {
+  const offs = bandOffs();
+  if (Object.hasOwn(offs, owner) === off) return true;
+  if (off) offs[owner] = true;
+  else delete offs[owner];
+  const { bandOff: _, ...prefs } = readObject(METRONOME_PREFS_KEY);
+  return writeRaw(METRONOME_PREFS_KEY, JSON.stringify(Object.keys(offs).length > 0 ? { ...prefs, bandOff: offs } : prefs));
 }
 
 /** This phone's own Connection choice, used outside a gig. A value this build doesn't know reads as Auto. */

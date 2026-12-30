@@ -33,7 +33,7 @@ import {
 } from "./metronome";
 import { parseHash, screenHash } from "./route";
 import { METRONOME_ARM, METRONOME_BODY, StepIcon } from "./settings-rows";
-import { loadMetronomePrefs, saveMetronomePrefs } from "./storage";
+import { SIGNED_IN_KEY, loadBandOff, loadMetronomePrefs, readRaw, saveBandOff, saveMetronomePrefs } from "./storage";
 import "./metronome.css";
 
 const onHashChange = (listener: () => void) => {
@@ -42,6 +42,8 @@ const onHashChange = (listener: () => void) => {
 };
 /** With no page address (a sheet rendered outside the app's page) there is no gig stage. */
 const onGigStage = () => parseHash(screenHash(window.location?.hash ?? "")).name === "gig";
+/** Whose on or off choice this is: the account signed in on this phone, "" for signed out. */
+const musician = () => readRaw(SIGNED_IN_KEY) ?? "";
 
 /**
  * Performance tempo for the current song. A song change restores song.tempo
@@ -49,11 +51,12 @@ const onGigStage = () => parseHash(screenHash(window.location?.hash ?? "")).name
  * written back to the song, and nothing here feeds auto-scroll. With `held`,
  * the bpm is the song's draft (`src/song-version.ts`) instead.
  *
- * On or off belongs to the sheet in view and is never stored: a song change puts it back to off, and off stops the clock.
+ * The musician's last tap on the icon holds from song to song: on, the next song runs at its own tempo,
+ * and a song with no tempo waits at off and starts once it has one. That choice is kept until a reload and never stored.
  * Settings' Metronome sound and Beat dot are the stored defaults, and a change to one moves a running sheet at once. The
  * beat pill's tap saves its mode as those two, so they are the last mode the icon turns back on at (metronome-toggle). On
  * the gig stage the band runs the click, so a tap there never starts or stops this phone's clock: the beat pill moves and
- * saves the defaults, and the icon turns the band's click off and back on for this phone, until the player leaves the stage.
+ * saves the defaults, and the icon turns the band's click off and back on for this phone, stored for each musician.
  * With Start with each song on, a song opens in the mode the two defaults give, once the audio clock runs; until a tap
  * lets the browser sound, it waits at off, and starts when the clock turns running if it is still in view at off. The
  * gig stage and a metronome with no song id never start by themselves.
@@ -65,9 +68,13 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
   const [boundId, setBoundId] = useState<number | null>(songId);
   const [prefs, setPrefsState] = useState(() => parseMetronomePrefs(loadMetronomePrefs()));
   const onStage = useSyncExternalStore(onHashChange, onGigStage, () => false);
-  /** The icon turned the band's click off on this phone. Nothing is saved, so the next gig and every song keep the defaults. */
-  const [bandOff, setBandOff] = useState(false);
-  if (bandOff && !onStage) setBandOff(false);
+  /** The musician on the gig stage, and whether their last tap on the icon there turned the band's click off on this phone. */
+  const [stage, setStage] = useState<{ of: string | null; bandOff: boolean }>({ of: null, bandOff: false });
+  const stageOf = onStage ? musician() : null;
+  if (stage.of !== stageOf) setStage({ of: stageOf, bandOff: stageOf !== null && loadBandOff(stageOf) });
+  const { bandOff } = stage;
+  /** The musician whose last tap on a sheet's icon was on. */
+  const turnedOn = useRef<string | null>(null);
   const bpmRef = useRef(bpm);
   const modeRef = useRef(sheetMode);
   const prefsRef = useRef(prefs);
@@ -116,6 +123,14 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
     });
   }, [songId]);
 
+  useEffect(() => {
+    const waits = () => turnedOn.current === musician() && modeRef.current === "off" && songId != null && bpmRef.current != null && !onGigStage();
+    if (!waits()) return;
+    return whenAudioRuns(() => {
+      if (waits()) toMode(startMode());
+    });
+  }, [songId, unset, onStage]);
+
   // On the gig stage the band's click starts with no tap here, so any tap lets this phone sound it.
   const tapped = prefs.startWithSong || onStage;
   useEffect(() => (tapped ? unlockAudioOnTap() : undefined), [tapped]);
@@ -147,6 +162,7 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
   const toMode = (next: MetronomeMode) => {
     const current = bpmRef.current;
     if (current == null && next !== "off") return;
+    if (next === "off") turnedOn.current = null;
     const was = modeRef.current;
     modeRef.current = next;
     setSheetMode(next);
@@ -185,11 +201,17 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
     return saved === "off" ? "dot" : saved;
   };
   /** One tap on the metronome icon (COS-112): from off, the last mode; from any running state, off. */
-  const toggle = () => toMode(modeRef.current === "off" ? startMode() : "off");
+  const toggle = () => {
+    if (modeRef.current !== "off") return toMode("off");
+    turnedOn.current = musician();
+    toMode(startMode());
+  };
   /** The same tap on the gig stage, for the band's click on this phone. No clock starts here. */
   const toggleBand = () => {
-    if (mode === "off") setPrefs(clickOf(startMode()));
-    setBandOff(mode !== "off");
+    const next = { of: musician(), bandOff: mode !== "off" };
+    if (!next.bandOff) setPrefs(clickOf(startMode()));
+    saveBandOff(next.of, next.bandOff);
+    setStage(next);
   };
 
   const state: MetronomeState = { bpm, playing, setBpm, nudge, toggle, toggleBand, stop, prefs, setPrefs, mode, click, step };

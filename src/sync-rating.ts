@@ -1,3 +1,4 @@
+import { MUTE_MS } from "./band-time";
 import { ROUTE_WORDS, type LinkRoute } from "./routes";
 
 /** The three routes a rating covers (no relay). The words for each come from the shared table in `routes.ts`. */
@@ -17,13 +18,13 @@ export function rateRoute(s: RouteSummary | undefined): Rating {
   const spread = s.spreadMs;
   const lateRate = s.lateRate ?? 0;
 
-  if (spread > 8 || lateRate > 0.01) return "Not steady";
+  if (spread > MUTE_MS || lateRate > 0.01) return "Not steady";
 
   const p99 = s.p99Ms ?? 0;
 
-  if (spread <= 2 && p99 <= 120) return "Best";
-  if (spread <= 5 && p99 <= 250) return "Better";
-  if (spread <= 8 && p99 <= 370) return "Good";
+  if (spread <= 3 && p99 <= 120) return "Best";
+  if (spread <= 8 && p99 <= 250) return "Better";
+  if (spread <= MUTE_MS && p99 <= 370) return "Good";
 
   return "Not steady";
 }

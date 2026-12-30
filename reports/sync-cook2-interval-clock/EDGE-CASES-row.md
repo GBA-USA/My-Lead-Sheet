@@ -1,0 +1,8 @@
+# Proposed EDGE-CASES.md row for sync-cook2-interval-clock
+
+EDGE-CASES.md is outside this cook's path jail. The CoS should paste this after the last row. EC-286 is the highest id in
+the repo and EC-256 the highest in the ledger file on Dec 30 2026, so EC-287 was free then. Check it again before pasting.
+
+| id | Edge case | Where it bit | Test that must exist | Trigger (when a cook must pull this row) |
+|----|-----------|--------------|----------------------|----------------------------------------|
+| EC-287 | A clock that reads its error from how far its fastest pings scatter calls normal jitter "Out of sync". On paths with 35 ms jitter it muted the click for 169 of 175 s while band time was at most 12 ms off. Take what each ping proves instead (offset between `band - t1` and `band - t0`), keep the tightest of each side, age them by the clock's rate error, and drop old bounds that contradict new ones, or a rate turn after a long steady stretch leaves band time up to 55 ms off. One good ping must not clear a clash, or a clock whose pings alternate between two answers settles on one and says Synced. A rate fitted from 4 slots can line up by luck and run band time up to 78 ms off with no warning. A path that is always slower one way stays invisible. | sync-cook2-interval-clock, the Dec 29 2026 sync review | check:interval-clock: 19 single-link scenarios, 30 minutes of warm-up, a server 10 to 30 ms late, whole-ms stamps, a rate that turns after 10 and 16 steady minutes, one stray stamp, pings that never agree (in turn, at random, from the first ping), the 10 hardest relay paths, malformed pings | any cook that touches src/band-time.ts, ping pacing or link changes in src/links/attempt.ts, server time stamps, or the warn, mute and bar limits |

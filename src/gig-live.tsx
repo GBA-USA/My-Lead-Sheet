@@ -1,4 +1,4 @@
-/** The live gig on screen: the strip, Join gig and the click question, and the hooks App runs for the gig sheet. */
+/** The live gig on screen: the strip, its Live button and the click question, and the hooks App runs for the gig sheet. */
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import type { LocalMs } from "./band-time";
 import type { BandView } from "./bands-model";
@@ -178,7 +178,7 @@ export const useStageLive = stageLive.use;
 const NO_ASKS: LineupAsk[] = [];
 
 /**
- * The live gig for this phone (PLAN.md 8.2): which of its gigs is live, Join gig, the click question once per account,
+ * The live gig for this phone (PLAN.md 8.2): which of its gigs is live, joining one, the click question once per account,
  * and the session that follows the leader. Screen on is held while joined. App reads the session for the sheet, the
  * click and the scroll; the strip reads it every frame for its words and its hand-off flash.
  */
@@ -208,7 +208,7 @@ export function useLiveGig({ me, poll = true, stage = null, metronome, personal,
   const [version, changed] = useReducer((n: number) => n + 1, 0);
   const [, setFrame] = useState("");
   const release = useRef<(() => void) | null>(null);
-  /** The server has yet to say which gigs are live, or that it can't. `gigs` keeps its last answer meanwhile, so Join gig stays on the strip. */
+  /** The server has yet to say which gigs are live, or that it can't. `gigs` keeps its last answer meanwhile, so Live stays on the strip. */
   const [pending, setPending] = useState(true);
   const admitted = useAdmitted();
   const joinedGig = useRef<string | null>(null);
@@ -865,7 +865,7 @@ export function GigStrip({ strip, sleepy, error = null, on }: { strip: Strip; sl
       ) : null}
       {strip.join ? (
         <button type="button" style={BUTTON_STYLE} onClick={on.join}>
-          Join gig
+          Live
         </button>
       ) : null}
       {strip.start ? <HoldButton label="Hold to start the gig" onHeld={on.start} /> : null}

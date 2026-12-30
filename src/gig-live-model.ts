@@ -107,7 +107,7 @@ export type StripKey =
   | "off-lineup";
 
 export const STRIP_WORDS: Record<StripKey, (facts: StripFacts) => string> = {
-  join: (f) => `${f.gig} is live · Join gig`,
+  join: (f) => `${f.gig} is live`,
   getting: () => "Getting the setlist…",
   start: (f) => `${f.gig} · You're leading tonight`,
   leading: () => "You're leading",

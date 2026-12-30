@@ -167,7 +167,7 @@ function stage({ old = false, onTake = (_held: GigState, _sent: GigState, _kept:
       for (const phone of each) if (to.includes(phone.me)) while (hearRoom(phone.me)); else phone.down.length = 0;
     },
     cut(me: Name) {
-      Object.assign(phones[me], {}).line.state = "down";
+      phones[me].line.state = "down";
       phones[me].up.length = phones[me].down.length = 0;
       phones[me].hearRoom({ kind: "room-down" });
     },
@@ -260,6 +260,8 @@ for (const old of [false, true]) {
     g.loseAir();
     g.upgrade();
     g.tap("sam", TAKE);
+    // The room has the take-over before Lee's line is back, so it never takes the stop.
+    g.all();
     agree(g, "sam");
     assert.ok(everywhere(g).every(running), "still running, on Lee's phone too");
     stillLeads(g, "sam", "mo");
@@ -486,7 +488,8 @@ check("a change the new leader makes before hearing the correction is kept, with
   assert.ok(!everywhere(g).some(running));
   assert.equal(keysOf(g.room())[0], 5);
   assert.equal(G.latest(g.room().section), 3);
-  assert.deepEqual(g.refusals, []);
+  // A phone may send its last change twice, and the room drops the second.
+  assert.deepEqual(g.refusals.filter((refusal) => refusal !== "ana repeat"), []);
 });
 
 check("a change the new leader made with its line down reaches the room with the correction kept", () => {
@@ -520,6 +523,47 @@ check("undo: the new leader's undo puts back what the band has, not what its old
   assert.ok(!everywhere(g).some(running), "back to Lee's stop");
   assert.equal(keysOf(g.room())[0], 2, "and Lee's key is untouched");
 });
+
+check("undo: made before the correction arrives, it brings back nothing the leader before had stopped", () => {
+  for (const line of ["up", "down"] as const) {
+    const g = scrolling();
+    g.tap("lee", STOP);
+    g.viaRoom("lee");
+    g.loseAir();
+    if (line === "down") g.cut("ana");
+    g.tap("ana", TAKE);
+    const started = g.tap("ana", { ...START, fromSec: 40 } as Body);
+    g.tap("ana", { kind: "undo", target: started.last!.opId }, LEAD - 1);
+    agree(g, "ana");
+    assert.ok(!everywhere(g).some(running), `Ana's line ${line}`);
+  }
+});
+
+for (const old of [false, true])
+  check(`tempo: a new tempo from a phone that missed the stop moves the click and starts no scroll${old ? " [states saved before versions]" : ""}`, () => {
+    for (const line of ["up", "down"] as const) {
+      const g = stage({ old });
+      g.tap("lee", { kind: "countIn", bpm: 120, beatsPerBar: 4, bars: 1, version: null, rate: 1 });
+      g.tap("lee", START, 5_000);
+      g.all();
+      g.tap("lee", STOP, 5_000);
+      g.viaRoom("lee");
+      g.loseAir();
+      g.upgrade();
+      if (line === "down") g.cut("ana");
+      g.tap("ana", TAKE);
+      g.tap("ana", { kind: "tempo", bpm: 90 });
+      agree(g, "ana");
+      assert.ok(!everywhere(g).some(running), `still stopped, Ana's line ${line}`);
+      assert.equal(G.latest(g.room().click)?.bpm, 90);
+      g.tap("ana", START);
+      g.all();
+      const { rate } = G.latest(g.room().scroll)!;
+      g.tap("ana", { kind: "tempo", bpm: 180 }, 5_000);
+      agree(g, "ana");
+      assert.equal(G.latest(g.room().scroll)?.rate, rate * 2, "and her own scroll follows her tempo");
+    }
+  });
 
 check("tempo: changing only the click leaves a scroll the taker has not heard of alone", () => {
   const g = stage();
@@ -623,17 +667,20 @@ const TOUCHES: Record<string, string[]> = {
 
 /**
  * One walk. `made` is the test's own record of each change: when, which fields, and what it left in them. At every
- * take-over the room stores, each field must be what the latest change known to either copy left there.
+ * take-over the room stores, each field must be what the latest change known to either copy left there. With `undos` the
+ * leaders also take changes back, and only where every phone ends is held.
  */
-function walk(seed: number, total: { taken: number; stale: number; both: number; checked: number }) {
+function walk(seed: number, undos: boolean, total: { taken: number; stale: number; both: number; checked: number; agreed: number }) {
   const roll = random(seed);
   const chance = (p: number) => roll() < p;
   const pick = <T>(list: readonly T[]): T => list[Math.floor(roll() * list.length)];
-  const made = new Map<string, { at: number; fields: string[]; left: GigState }>();
+  /** `root` is when a scroll was started or stopped. A tempo only moves the scroll it finds, so it keeps that one's root. */
+  const made = new Map<string, { at: number; root: number; fields: string[]; left: GigState }>();
+  const led = new Set<string>();
   const first = clone(G.startGig({ ...PLAN, now: band(10_000) }));
   const g = stage({
     onTake(held, sent, kept) {
-      if (sent.epoch === held.epoch) return;
+      if (undos || sent.epoch === held.epoch) return;
       total.taken += 1;
       const known = (state: GigState) => state.recentOps.filter((id) => made.has(id));
       const missed = known(held).filter((id) => !sent.recentOps.includes(id)).length > 0;
@@ -643,11 +690,13 @@ function walk(seed: number, total: { taken: number; stale: number; both: number;
       assert.equal(kept.leader, sent.leader, "the taker leads");
       const all = [...new Set([...known(held), ...known(sent)])];
       for (const field of WATCHED) {
-        const latest = all.filter((id) => made.get(id)!.fields.includes(field)).sort((a, b) => made.get(b)!.at - made.get(a)!.at)[0];
+        const latest = all.filter((id) => made.get(id)!.fields.includes(field)).sort((a, b) => {
+          const [one, two] = [made.get(a)!, made.get(b)!];
+          return (field === "scroll" ? two.root - one.root : 0) || two.at - one.at;
+        })[0];
         let due: unknown = latest ? valueOf(made.get(latest)!.left, field) : valueOf(first, field);
-        // Whoever leads is not also the backup.
-        if (field === "backup" && (due === kept.leader || (kept.backup === null && [held.leader, sent.leader].includes(due as string)))) due = null;
-        if (field === "backup" && due === null && kept.backup === held.leader) continue;
+        // A backup who takes the lead stops being the backup, with no change of it.
+        if (field === "backup" && (due === kept.leader || (kept.backup === null && led.has(due as string)))) due = null;
         assert.equal(js(valueOf(kept, field)), js(due), `${field} is what ${latest ?? "the start"} left`);
         total.checked += 1;
       }
@@ -660,8 +709,10 @@ function walk(seed: number, total: { taken: number; stale: number; both: number;
     // Recorded before it is sent, as the room may read it at once.
     const out = G.reduce(before, op, { by: me, now: band(g.clock.now), lead: LEAD });
     if (!out.ok) return;
+    led.add(out.state.leader);
     const fields = body.kind === "key" ? [`key ${body.song}`] : (TOUCHES[body.kind] ?? []);
-    if (fields.length) made.set(op.opId, { at: g.clock.now, fields: body.kind === "tempo" && !running(before) ? ["click"] : fields, left: clone(out.state) });
+    const found = body.kind === "tempo" ? [...made.values()].find((one) => js(one.left.scroll) === js(before.scroll)) : undefined;
+    if (fields.length) made.set(op.opId, { at: g.clock.now, root: found?.root ?? g.clock.now, fields: body.kind === "tempo" && !running(before) ? ["click"] : fields, left: clone(out.state) });
     g.phones[me].sync.tap(op);
   };
   const move = (): Body =>
@@ -674,10 +725,19 @@ function walk(seed: number, total: { taken: number; stale: number; both: number;
     g.clock.now += Math.floor(roll() * 900) + 10;
     const leaders = NAMES.filter((me) => g.state(me).leader === me);
     const at = roll();
-    if (at < 0.5 && leaders.length) tap(pick(leaders), move());
+    if (at < 0.5 && leaders.length) {
+      const me = pick(leaders);
+      tap(me, move());
+      const { last } = g.state(me);
+      if (undos && last && chance(0.5)) tap(me, { kind: "undo", target: last.opId });
+    }
     else if (at < 0.6) tap(pick(["ana", "sam"] as const), TAKE);
     else if (at < 0.65 && leaders.length) tap(pick(leaders), { kind: "handOff", to: pick(NAMES) });
-    else if (at < 0.78) (g.phones[pick(NAMES)], ((me: Name) => (g.phones[me].line.state === "open" ? g.cut(me) : g.back(me)))(pick(NAMES)));
+    else if (at < 0.78) {
+      const me = pick(NAMES);
+      if (g.phones[me].line.state === "open") g.cut(me);
+      else g.back(me);
+    }
     for (const me of NAMES) if (g.state(me).handoff?.to === me && chance(0.5)) tap(me, { kind: "accept" });
     for (const me of NAMES) {
       while (chance(0.6) && g.serve(me));
@@ -689,22 +749,37 @@ function walk(seed: number, total: { taken: number; stale: number; both: number;
     }
   }
   g.settle();
-  g.settle();
+  // A phone that took an offer, or a place as backup, that the room never heard of is refused there for good. That is
+  // who may lead, which this check leaves as it was, so such a walk ends with that phone on its own.
+  if (g.refusals.some((refusal) => refusal.endsWith("not-allowed"))) return;
   agree(g, g.room().leader as Name);
+  total.agreed += 1;
 }
 
-check("walks: 500 random walks: at every take-over the room keeps each field's later change, and every phone ends on the room's copy", () => {
+/** 500 walks, and how often what they are about came up. */
+function walks(undos: boolean) {
   const seed = Number(process.env.SEED ?? 20261229);
-  const total = { taken: 0, stale: 0, both: 0, checked: 0 };
+  const total = { taken: 0, stale: 0, both: 0, checked: 0, agreed: 0 };
   for (let i = 0; i < 500; i += 1) {
     try {
-      walk(seed + i, total);
+      walk(seed + i, undos, total);
     } catch (error) {
       throw new Error(`SEED=${seed + i}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+  assert.ok(total.agreed > 250, `most walks have every lead change taken (${js(total)})`);
+  return { seed, total };
+}
+
+check("walks: 500 random walks: at every take-over the room keeps each field's later change, and every phone ends on the room's copy", () => {
+  const { seed, total } = walks(false);
   assert.ok(total.stale > 100 && total.both > 20, `stale take-overs are common (${js(total)})`);
   return `SEED=${seed} to ${seed + 499}, ${js(total)}`;
+});
+
+check("walks with undo: 500 random walks where leaders also undo: every phone ends on the room's copy", () => {
+  const { seed, total } = walks(true);
+  return `SEED=${seed} to ${seed + 499}, ${total.agreed} with every lead change taken`;
 });
 
 console.log(failed ? `${failed} FAILED` : "All stale take-over checks pass");

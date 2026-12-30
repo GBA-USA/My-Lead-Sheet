@@ -33,19 +33,21 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const isId = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 64;
 const isTimeline = (value: unknown) => Array.isArray(value) && value.length > 0 && value.every((step) => isObject(step) && isNumber(step.at));
+const isVersion = (value: unknown): boolean => isObject(value) && isNumber(value.at) && isNumber(value.epoch) && isId(value.by) && (value.from === undefined || value.from === null || isVersion(value.from));
 const CLAIMS: Record<GigState["claim"], true> = { admin: true, backup: true, other: true };
 const STATUSES: Record<GigState["status"], true> = { live: true, ended: true };
 
 /** A state from a link or the room, with every field `receive`, the room's rules and `position` read. */
 export function asGigState(value: unknown): GigState | null {
   if (!isObject(value)) return null;
-  const { gigId, rev, epoch, changedAt, status, claim, leader, admin, backup, lineup, recentOps, handoff, last } = value;
+  const { gigId, rev, epoch, changedAt, status, claim, leader, admin, backup, lineup, recentOps, handoff, last, changed } = value;
   const ok =
     isId(gigId) && isNumber(rev) && isNumber(epoch) && isNumber(changedAt) && isId(leader) && isId(admin) && (backup === null || isId(backup)) &&
     typeof status === "string" && Object.hasOwn(STATUSES, status) && typeof claim === "string" && Object.hasOwn(CLAIMS, claim) &&
     Array.isArray(lineup) && lineup.every(isId) && Array.isArray(recentOps) && recentOps.every(isId) &&
     (handoff === null || (isObject(handoff) && isId(handoff.to) && isNumber(handoff.until))) &&
     (last === null || (isObject(last) && isId(last.opId) && isNumber(last.at))) &&
+    (changed === undefined || (isObject(changed) && !Array.isArray(changed) && Object.values(changed).every(isVersion))) &&
     ["order", "current", "section", "click", "scroll"].every((field) => isTimeline(value[field]));
   return ok ? (value as unknown as GigState) : null;
 }
@@ -120,7 +122,15 @@ const keep = <T>(list: T[], entry: T, max: number) => {
  */
 export function gigSync(options: GigSyncOptions): GigSync {
   const { me, gigId, room } = options;
+  /** What this phone shows: `line`, with the later changes of `kept`. */
   let state: GigState | null = null;
+  /** What whoever leads and the room have said since the lead last changed. */
+  let line: GigState | null = null;
+  /**
+   * What this phone showed when it heard of the new leader from another phone, whose copy may miss a change this one has.
+   * The room's copy settles that: it kept every later change it had, and one it never got is lost to the whole band.
+   */
+  let kept: GigState | null = null;
   /** The send that made `state`, while this phone made it. A reconnect sends it again if the room's copy is older. */
   let mine: GigSend | null = null;
   let closed = false;
@@ -141,7 +151,8 @@ export function gigSync(options: GigSyncOptions): GigSync {
 
   function send(message: GigSend) {
     mine = message;
-    state = message.state;
+    state = line = message.state;
+    kept = null;
     spread({ kind: "gig-state", state: message.state, at: message.at });
     room.send(message);
     changed();
@@ -149,8 +160,8 @@ export function gigSync(options: GigSyncOptions): GigSync {
 
   /** The gig ended while this phone held it live: it stops leading, and the phones it links to hear the end from it too. */
   function end(ended: GigState) {
-    state = ended;
-    mine = null;
+    state = line = ended;
+    kept = mine = null;
     spread({ kind: "gig-state", state: ended, at: options.bandNow() ?? ended.changedAt });
     changed();
   }
@@ -159,16 +170,26 @@ export function gigSync(options: GigSyncOptions): GigSync {
     if (copy.state === null) return catchUp(null);
     const incoming = copy.state;
     if (incoming.gigId !== gigId) return;
-    const { state: next, result } = receive(state, incoming);
+    const { state: joined, result } = receive(line, incoming);
+    const sameLead = !line || (incoming.epoch === line.epoch && incoming.leader === line.leader);
+    const newLead = !sameLead && result === "applied";
+    const settles = via === "room" && (newLead || (sameLead && kept !== null));
+    if (newLead) kept = state;
+    if (settles) kept = null;
+    line = newLead ? incoming : joined;
+    const next = kept ? receive(kept, line).state : line;
     const heardAt = options.bandNow();
     const lateMs = result === "applied" && incoming.last && heardAt !== null ? heardAt - incoming.last.at : null;
     keep(heard, { rev: incoming.rev, epoch: incoming.epoch, result, via, heardAt, lateMs }, HEARD_KEPT);
     // The room refuses every send once its gig ended, so its ended copy ends this phone even past a take-over it never took.
     const ends = state?.status === "live" && incoming.status === "ended" && (result === "applied" || via === "room");
     if (ends) end(result === "applied" ? next : { ...state!, status: "ended" });
-    else if (result === "applied") {
+    else if (result === "applied" || settles) {
       state = next;
-      mine = null;
+      // This phone leads and the copy lacked its last change: what goes to the room again is that change on top of the copy.
+      mine = mine && next.leader === me && next !== incoming ? { ...mine, state: next } : null;
+      // The room set this leader right, and a follower with no signal hears that only from here.
+      if (via === "room" && next.leader === me) spread({ kind: "gig-state", state: next, at: copy.at });
       changed();
     }
     if (via === "room") catchUp(incoming);

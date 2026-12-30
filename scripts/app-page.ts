@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import jsQR from "jsqr";
+import { ACCOUNT_REQUIRED_KEY } from "../src/data-kinds.ts";
 import { newSalt, passwordKey } from "../src/password.ts";
 import { Phone } from "./api-session.ts";
 import type { Site } from "./chrome.ts";
@@ -10,6 +13,47 @@ export const WIDTH = 390;
 export const PASSWORD_PEPPER = "check-only-password-pepper-0123456789abcdef";
 const js = (value: unknown) => JSON.stringify(value);
 export const settle = (ms = 250) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * The storage keys and the exact text src/storage.ts stores on a phone's first launch, `seedPrints` included, with
+ * scripts/fixtures/seed-15.json in place of the list the app bundles.
+ */
+async function firstLibrary() {
+  const seed = fileURLToPath(new URL("./fixtures/seed-15.json", import.meta.url));
+  const out = await build({
+    entryPoints: [fileURLToPath(new URL("../src/storage.ts", import.meta.url))],
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "neutral",
+    logLevel: "silent",
+    plugins: [{ name: "seed-fixture", setup: (setup) => setup.onResolve({ filter: /\/library\.json$/ }, () => ({ path: seed })) }],
+  });
+  const storage = (await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`)) as typeof import("../src/storage.ts");
+  return { key: storage.LIBRARY_KEY, oldKey: storage.OLD_LIBRARY_KEY, text: storage.withOwnLibraryItems(null, new Map()) };
+}
+let first: ReturnType<typeof firstLibrary> | undefined;
+
+/**
+ * Stores the 15 seed songs on a phone that holds no library, each time a page of the app is about to run. It waits until
+ * the page is parsed, which is after every script a check adds for new documents and before the app's own module, so what a
+ * check or an earlier launch stored is always there first and is never written over. An older build's library counts as one.
+ * The app reads "no library" as a brand-new phone (src/account.tsx, `required`), so the answer it would store goes in too.
+ */
+async function seedLibrary(site: Site) {
+  const { key, oldKey, text } = await (first ??= firstLibrary());
+  await site.send("Page.enable");
+  await site.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `document.addEventListener("readystatechange", () => {
+      if (document.readyState !== "interactive" || !document.getElementById("root")) return;
+      try {
+        if (localStorage.getItem(${js(key)}) !== null || localStorage.getItem(${js(oldKey)}) !== null) return;
+        if (localStorage.getItem(${js(ACCOUNT_REQUIRED_KEY)}) === null) localStorage.setItem(${js(ACCOUNT_REQUIRED_KEY)}, "1");
+        localStorage.setItem(${js(key)}, ${js(text)});
+      } catch {}
+    });`,
+  });
+}
 
 /**
  * Starts this tab as a phone that signed in to `userId` before: every new document writes the `leadSheetsSignedIn` mark when it is absent,
@@ -23,6 +67,7 @@ export async function returningPhone(site: Site, userId = SEEDED_ID) {
   const key = js("leadSheetsSignedIn");
   // New-document scripts run only while the Page domain is on; a second enable from appPage is harmless.
   await site.send("Page.enable");
+  await seedLibrary(site);
   // about:blank and 404 pages have no localStorage; their SecurityError must not reach a check's page-error list (as openSite's hold-tip script).
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `try { if (localStorage.getItem(${key}) === null) localStorage.setItem(${key}, ${js(userId)}); } catch {}`,
@@ -32,7 +77,7 @@ export async function returningPhone(site: Site, userId = SEEDED_ID) {
 /** Drives the app in one Chrome tab the way a player taps it, at phone size, with a phone's Face ID authenticator. */
 export async function appPage(site: Site) {
   await site.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: 844, deviceScaleFactor: 2, mobile: true });
-  await site.send("Page.enable");
+  await seedLibrary(site);
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `window.__errors = []; addEventListener("error", (e) => __errors.push(String(e.message))); addEventListener("unhandledrejection", (e) => __errors.push(String(e.reason)));`,
   });

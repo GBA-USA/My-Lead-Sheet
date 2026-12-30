@@ -563,6 +563,45 @@ await check("wake: a leader hidden 30 s, its clock stopped for 20 of them, is ba
   return `${took} ms`;
 });
 
+await check("wake: from the first moment back, no phone says Synced while its band time is wrong", async () => {
+  const { world, lee, sam } = await band(8);
+  await world.run(60_000);
+  for (const phone of [lee, sam]) {
+    phone.hide();
+    phone.freeze();
+  }
+  await world.run(30_000);
+  for (const phone of [lee, sam]) phone.show(20_000);
+  for (let ms = 0; ms <= 2000; ms += 10) {
+    for (const phone of [lee, sam]) must(!phone.synced() || Math.abs(phone.error()!) <= 10, `${phone.id} says Synced ${ms} ms after the wake, ${f(phone.error()!)} ms off`);
+    await world.run(10);
+  }
+  must(lee.synced() && sam.synced(), "a phone is still not in time 2 s after the wake");
+});
+
+await check("reconnect: a phone whose first line went dead before any answer is in time under 1 s after the next one opens", async () => {
+  const { world } = await band(21);
+  let hellos = 0;
+  let openedAt = 0;
+  const kit = world.phone("kit", {
+    ppm: 20, off: -7000, path: { up: 40, down: 40, jitter: 20 },
+    hears: (message: any) => {
+      if (message.kind !== "hello") return hellos === 1 ? null : message;
+      hellos += 1;
+      openedAt = world.now;
+      return message;
+    },
+  });
+  kit.join();
+  await world.run(1500);
+  must(hellos === 1 && !kit.synced(), "the first line was not a dead one");
+  kit.loseSignal();
+  kit.findSignal();
+  await until(world, "the next line", 5000, () => hellos === 2);
+  await until(world, "Kit in time", 1000, () => kit.synced() && Math.abs(kit.error()!) <= 10);
+  return `${Math.round(world.now - openedAt)} ms`;
+});
+
 await check("hard reset: when the band clock goes back a minute, the time on screen goes back with it", async () => {
   const { world, phones, sam } = await band(9);
   await world.run(20_000);

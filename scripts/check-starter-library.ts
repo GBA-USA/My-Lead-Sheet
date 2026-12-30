@@ -744,16 +744,16 @@ async function screenCases() {
     await site.send("Page.navigate", { url: "about:blank" });
     await site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
     await site.send("Network.clearBrowserCookies");
+    await site.send("WebAuthn.disable");
+    await site.send("WebAuthn.enable");
+    await site.send("WebAuthn.addVirtualAuthenticator", {
+      options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+    });
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
     await page.until(`${SHEET}?.dataset.step === "start"`, "the sign-in screen", 15000);
   };
   const signUp = async (name: string) => {
-    await page.click("New here? Create an account", SHEET);
-    await page.type("Your name (what bandmates see)", name);
-    await page.click("Sign in with Face ID or fingerprint", SHEET);
-    await page.until(`["nudge", "account"].includes(${SHEET}?.dataset.step) || !${SHEET}`, "the end of Create account", 15000);
-    if ((await site.evaluate(`${SHEET}?.dataset.step`)) === "nudge") await page.click("Not now", SHEET);
-    await page.until(`!${SHEET}`, "the app");
+    await page.signUp(name);
     await page.until(`document.querySelectorAll(".song-list .song-title").length > 0`, "My Songs");
     await settle(400);
   };
@@ -792,7 +792,13 @@ async function screenCases() {
     const ids = await site.evaluate<number[]>(`JSON.parse(localStorage.getItem(${js(LIBRARY)})).songs.map((song) => song.id)`);
     for (const id of ids) {
       await go(`#/song/${id}`, `document.body.innerText.includes("Verse")`);
-      assert.ok(await site.evaluate<boolean>(`[...document.querySelectorAll("button")].some((el) => /^(Edit|More|Menu)$/.test((el.getAttribute("aria-label") ?? el.textContent).trim()))`), `song ${id} opens`);
+      await go("#/songs", `!!document.querySelector('.song-row[href$="/${id}"]')`);
+      await site.evaluate(`document.querySelector('.song-row[href$="/${id}"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+      await page.until(`document.querySelectorAll(".hold-menu-item").length > 0`, `song ${id}'s menu`);
+      const offered = await site.evaluate<string[]>(`[...document.querySelectorAll(".hold-menu-item")].map((el) => el.textContent.trim())`);
+      assert.ok(offered.includes("Edit") && offered.includes("Delete"), `song ${id} can be edited and deleted (${js(offered)})`);
+      await site.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await page.until(`document.querySelectorAll(".hold-menu-item").length === 0`, "the menu to close");
     }
     await look("new");
   });

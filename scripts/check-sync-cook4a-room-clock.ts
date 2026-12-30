@@ -340,9 +340,11 @@ class World {
         world.at(2, () => world.direct.get(a)?.links[to]?.end("The link to the leader dropped"));
       },
     };
-    const app = new Function("performance", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "document", "WebSocket", "fetch", "crypto", "__direct", "window", code)(
+    const app = new Function("performance", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "document", "WebSocket", "fetch", "crypto", "__direct", "window", "Date", code)(
       { timeOrigin: origin, now: clockMs }, after, clear, (run: () => void, ms: number) => after(run, ms, true), clear, document, FakeSocket,
       () => Promise.reject(new Error("no network")), { randomUUID: () => `peer-${(world.n += 1)}` }, direct, undefined,
+      // An op's id holds the time it was made. On the real clock two pages of one player could make the same id.
+      class extends Date { static now = () => Math.floor(origin + clockMs()); },
     );
     let changes = 0;
     const local = () => origin + clockMs();

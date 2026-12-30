@@ -23,9 +23,10 @@
   display: none;
 }
 
-/* A phone has the key and BPM on a line of their own, then the switch with the metronome icon at its right. */
+/* A phone has the key and BPM on a line of their own, then the switch with the metronome icon at its right. 3 px of the space above the buttons goes to that line, so its words clear both rows in the 116 px the bar may have. */
 @media (max-width: 599px) {
   .gig-stage .song-chrome-bar:not([data-folded]):has(> .live-chord-mode) {
+    --shell-pad-top: 5px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -41,7 +42,7 @@
 
   .gig-stage .song-chrome-bar:not([data-folded]):has(> .live-chord-mode) .gig-key-line {
     grid-column: 1 / -1;
-    line-height: 16px;
+    line-height: 19px;
   }
 
   .gig-stage .song-chrome-bar:not([data-folded]) > .live-chord-mode {

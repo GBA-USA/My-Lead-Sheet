@@ -547,7 +547,13 @@ try {
       }
       const key = document.querySelector(innerWidth < 600 ? ".gig-key-line" : ".shell-header .shell-title");
       if (!${SHOWN}(key) || !/A/.test(key.textContent)) bad.push("no key above the switch");
-      else if (box(key).bottom > box(sw).top + 0.5) bad.push("the switch is not below the key");
+      else {
+        const words = document.createRange();
+        words.selectNodeContents(key);
+        const w = words.getBoundingClientRect();
+        if (w.bottom > box(sw).top + 0.5) bad.push("the switch is not below the key");
+        if ([...document.querySelectorAll(".song-chrome-bar button")].some((el) => ${SHOWN}(el) && !el.closest(".nav-menu-panel") && over(w, box(el)))) bad.push("the key's words touch a button");
+      }
       const others = [...document.querySelectorAll(".song-chrome-bar button, .song-chrome-bar a, .song-chrome-bar .shell-title, .gig-key-line, .gig-strip, .gig-strip button")].filter((el) => !sw.contains(el) && !el.closest(".nav-menu-panel") && ${SHOWN}(el));
       if (!others.some((el) => el.matches(".metronome-pill"))) bad.push("no metronome");
       for (const el of others) if (over(box(sw), box(el))) bad.push("the switch is over " + (el.getAttribute("aria-label") ?? el.textContent));

@@ -1,4 +1,4 @@
-import { receive, type GigState, type UserId } from "../src/gig-state";
+import { receive, withPlayer, type GigState, type UserId } from "../src/gig-state";
 import type { GigCopy, GigSend, RoomRefusal } from "../src/leader-fanout";
 import { inRoom } from "./room-members";
 
@@ -44,21 +44,6 @@ export function judge(held: GigState | null, sent: GigSend, by: UserId, plan: Pl
   return order === "duplicate" || order === "old" ? "repeat" : "stale-epoch";
 }
 
-/**
- * A leader's op as the room keeps it. When the room let a player in and this op was made before that copy reached its
- * phone, the op's state has neither the player nor a rev past the room's, so it is kept with the player, one rev past
- * both, and goes back to its sender too. Only an op made on top of the last one the room holds, or in a newer epoch, is
- * carried over. Any other is judged as it came.
- */
-function withLetIn(held: GigState | null, sent: GigSend): GigState {
-  const { state } = sent;
-  if (!held || sent.kind !== "gig-op" || sent.op.kind === "setLineup" || held.recentOps.includes(sent.op.opId)) return state;
-  const missed = held.lineup.filter((id) => !state.lineup.includes(id));
-  const last = held.recentOps.at(-1);
-  if (missed.length === 0 || !(state.epoch > held.epoch || last === undefined || state.recentOps.includes(last))) return state;
-  return { ...state, lineup: [...state.lineup, ...missed], rev: Math.max(state.rev, held.rev) + 1 };
-}
-
 export type Taken = { stored: true; copy: Extract<GigCopy, { state: GigState }> } | { stored: false; refused: RoomRefusal };
 
 const rowOf = (sql: SqlStorage, gigId: string) => sql.exec<GigRow>(`SELECT leader, lineup, status, state FROM gigs WHERE gig_id = ?`, gigId).toArray()[0];
@@ -99,7 +84,7 @@ export const gigRelay = {
   letIn(sql: SqlStorage, gigId: string, userId: UserId): GigCopy | null {
     const held = heldOf(rowOf(sql, gigId));
     if (!held || held.status === "ended" || held.lineup.includes(userId)) return null;
-    const state: GigState = { ...held, lineup: [...held.lineup, userId], rev: held.rev + 1 };
+    const state = withPlayer(held, userId);
     sql.exec(`UPDATE gigs SET state = ? WHERE gig_id = ?`, JSON.stringify(state), gigId);
     return { kind: "gig-state", state, at: state.changedAt };
   },
@@ -114,9 +99,10 @@ export const gigRelay = {
     if (!row) return { stored: false, refused: "not-on-lineup" };
     const plan: Planned = { leader: row.leader, lineup: JSON.parse(row.lineup), ended: row.status === "ended", isAdmin: (userId) => isAdmin(sql, userId) };
     const held = heldOf(row);
-    const state = withLetIn(held, sent);
-    const refused = judge(held, { ...sent, state }, by, plan);
+    const refused = judge(held, sent, by, plan);
     if (refused) return { stored: false, refused };
+    // The room may hold a change this phone has not heard of: a player it let in, or the last leader's stop.
+    const { state } = receive(held, sent.state);
     if (sent.kind === "gig-op") {
       if (sql.exec(`SELECT 1 FROM gig_ops WHERE gig_id = ? AND op_id = ?`, gigId, sent.op.opId).toArray().length) return { stored: false, refused: "repeat" };
       sql.exec(`INSERT INTO gig_ops (gig_id, op_id, rev, at) VALUES (?, ?, ?, ?)`, gigId, sent.op.opId, state.rev, now);

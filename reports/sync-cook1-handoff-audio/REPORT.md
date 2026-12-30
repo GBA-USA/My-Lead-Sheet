@@ -114,4 +114,22 @@ principle-prove-it-works. There was no Agent tool, so no subagent reviewed this.
 
 Logs are in `C:/Users/order/cooks/runs/my-lead-sheet_sync-cook1-handoff-audio_20261230-002737/tool-logs/`.
 
-The final runs on the committed code come next. Until then every row is UNPROVEN.
+The final runs are on commit 4d8facf3. Only these report files changed after it.
+
+| Objective | Proof | Result (PASS/FAIL/UNPROVEN) | Log path |
+|---|---|---|---|
+| 1. The phone that gives the lead away never goes quiet or stops scrolling | D5: both phones 18 clicks, 652 to 653 ms apart, sheet still for 250 ms at most. The limit is 978 ms | PASS | `20261230-011452-3369-final-gmsf.log` |
+| 1. A phone that only follows keeps its click | `check:mirror` drill, fake clock | PASS | `20261230-011740-3722-final-mirror.log` |
+| 1. Mutation: the hold removed | D5 red, mirror drill red | PASS | `20261230-004608-2487-mut-hold-D5.log`, `20261230-004735-2751-mut-hold-mirror.log` |
+| 2. Terry's rule, song and lead changes | D3, D6, D7, and two `check:gig` cases | PASS | `20261230-011452-3369-final-gmsf.log`, `20261230-011451-3365-final-gig.log` |
+| New cases red on d3abc486's source | D3, D5, D6 and D7 each alone; `check:mirror`; `check:gig` | PASS | `*-red2-D3.log`, `*-red2-D5.log`, `*-red2-D6.log`, `*-red2-D7.log`, `*-follower-drill-red.log`, `*-red-gig.log` |
+| 3. check:mirror | exit 0 | PASS | `20261230-011740-3722-final-mirror.log` |
+| 4. Hand-off words on the two phones that swap the lead | read off both phones in D5 | PASS | `20261230-011315-3048-probe-words.log` |
+| 4. Hand-off words on a third phone | read from the code | UNPROVEN | none |
+| Build | exit 0 | PASS | `20261230-011440-3211-final-build.log` |
+| check:portable | exit 0 | PASS | `20261230-011452-3361-final-portable.log` |
+| check:one-copy | exit 0 | PASS | `20261230-011451-3360-final-one-copy.log` |
+| check:metronome | exit 0 | PASS | `20261230-011740-3719-final-metronome.log` |
+| check:metronome-start | exit 0 | PASS | `20261230-011942-3798-final-metronome-start.log` |
+| check:gig-mode-sync-fixes | exit 0 | PASS | `20261230-011452-3369-final-gmsf.log` |
+| CI Deep verify on Linux, and real phones | not run | UNPROVEN | none |

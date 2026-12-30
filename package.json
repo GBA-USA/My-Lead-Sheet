@@ -165,6 +165,7 @@
                     "check:scroll-sync":  "node --experimental-strip-types scripts/check-scroll-sync.ts",
                     "check:search":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-search.ts",
                     "check:seed-and-labels":  "node --experimental-strip-types scripts/check-seed-and-labels.ts",
+                    "check:seed-fixture":  "node --experimental-strip-types scripts/check-seed-fixture.ts",
                     "check:saved-links":  "tsc -p worker && node --experimental-strip-types scripts/check-saved-links.ts",
                     "check:security-headers":  "tsc -p worker && node --experimental-strip-types scripts/check-security-headers.ts",
                     "check:send-song":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-send-song.ts",

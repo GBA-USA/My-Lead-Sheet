@@ -107,7 +107,7 @@ const { openSite } = await import("./chrome.ts");
 const { bandSectionSelected, openBandSection } = await import("./nav-band.ts");
 const { leaveScreen } = await import("./nav-shell.ts");
 
-const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts/fixtures/seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
 const FIRST_SONGS = seed.songs.slice(0, 2).map(content);
 

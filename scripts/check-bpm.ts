@@ -193,7 +193,7 @@ function submit(form: FakeElement) {
   }
 }
 
-const library = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as { songs: Song[] };
+const library = JSON.parse(readFileSync(new URL("../scripts/fixtures/seed-15.json", import.meta.url), "utf8")) as { songs: Song[] };
 const song = library.songs.find((each) => each.tempo != null && each.tempo !== 120)!;
 const saved: SongData[] = [];
 let closed = 0;

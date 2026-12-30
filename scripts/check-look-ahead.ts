@@ -347,7 +347,7 @@ async function browserCases(): Promise<number> {
     if (!ok) failures += 1;
     console.log(`${ok ? "ok  " : "FAIL"} ${message}`);
   };
-  const library = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: { title: string; body: unknown[] }[] };
+  const library = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: { title: string; body: unknown[] }[] };
   const base = library.songs.find((song) => song.title === "Give Me One Reason")!;
   const song = { ...base, body: [...base.body, ...base.body, ...base.body] };
   const bundled = await bundle({

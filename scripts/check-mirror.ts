@@ -211,7 +211,7 @@ async function realTabs() {
   const sockets: WebSocket[] = [];
   let apiBase = "";
   let stopWorker = async () => {};
-  const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+  const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
   try {
     const pageDir = writeHarness();
     for (const name of ["terry", "mike", "sam", "ben"]) sites.push(await openSite(pageDir, `check-mirror-${name}`, () => apiBase));

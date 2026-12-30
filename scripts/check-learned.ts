@@ -13,7 +13,7 @@ const NO_HALF_STEPPIN = 13;
 const TRUTH = 8;
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(root, "scripts/fixtures/seed-15.json"), "utf8")) as LibraryFile;
 const original = JSON.parse(readFileSync(join(root, "docs/handoff/lead-sheets-data-export.json"), "utf8")) as LibraryFile;
 const modules = await bundle({
   stdin: { contents: 'export * from "./src/storage.ts"; export * from "./src/metronome.ts";', resolveDir: root, loader: "ts" },

@@ -17,7 +17,7 @@ const SCALES = [1, 1.3, 1.5, 1.7];
 const shots = process.env.SHOTS;
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(root, "scripts/fixtures/seed-15.json"), "utf8")) as LibraryFile;
 const modules = await bundle({
   stdin: { contents: 'export * from "./src/storage.ts"; export * from "./src/music.ts";', resolveDir: root, loader: "ts" },
   bundle: true,

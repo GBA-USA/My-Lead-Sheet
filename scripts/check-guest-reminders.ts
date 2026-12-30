@@ -30,7 +30,7 @@ const oneHourWords = (gig: string) => `Your guest pass for ${gig} ends in 1 hour
 const endedWords = (band: string) => `Your 7 days with ${band} are up. Create an account to keep using ${APP_NAME}. To see that gig again, ask the band for a new invite.`;
 
 type Seed = { songs: (SongContent & { id: number; title: string })[] };
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as Seed;
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as Seed;
 const chart = (index: number, title: string): SongContent => {
   const { id: _id, ...song } = seed.songs[index];
   return { ...song, title, body: [{ heading: "Tag", lines: [{ chords: "G      D", lyrics: `${title} tag line` }] }, ...song.body] };

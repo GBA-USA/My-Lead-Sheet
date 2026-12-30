@@ -17,7 +17,7 @@ import {
   toNashvilleSymbol,
 } from "../src/music.ts";
 
-const library = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as {
+const library = JSON.parse(readFileSync(new URL("../scripts/fixtures/seed-15.json", import.meta.url), "utf8")) as {
   songs: Song[];
 };
 

@@ -152,7 +152,7 @@ try {
     `stage is the default with nothing stored, and an unknown stored name falls back to stage (nothing → ${nothingStored.theme}, purple → ${unknownSaved.theme})`,
   );
 
-  const songId = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")).songs[0].id;
+  const songId = JSON.parse(readFileSync(join(root, "scripts/fixtures/seed-15.json"), "utf8")).songs[0].id;
   await open(`${site.origin}/#/song/${songId}`);
   await site.send("Page.reload");
   await until(`!!document.querySelector(".app") && !!document.querySelector(".sheet")`, "the sheet to render");

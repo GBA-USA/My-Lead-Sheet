@@ -1414,7 +1414,7 @@ api.close();
 // ---------------------------------------------------------------------------------------------- Worker case
 
 await check("10. a player's own catalog picks send on after a friend's Private pick arrived, while the friend's Private words still stay put", async () => {
-  const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: Record<string, unknown>[] };
+  const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: Record<string, unknown>[] };
   const { id: _id, ...base } = seed.songs[0];
   const pick = (title: string, artist: string) => ({ ...base, title, artist, body: [], officialRuntimeSec: 232 });
   const withWords = (title: string, words: string) => ({ ...base, title, artist: "Bea", body: [{ heading: "Verse 1", lines: [{ chords: "G", lyrics: words }] }] });

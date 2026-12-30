@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.SHOTS;
 const pass = (message: string) => console.log(`ok   ${message}`);
 
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[]; setlists: { id: number; name: string; songIds: number[] }[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: (SongContent & { id: number })[]; setlists: { id: number; name: string; songIds: number[] }[] };
 const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
 const chart = (title: string, artist: string, lyric: string): SongContent => ({
   ...content(seed.songs[0]),

@@ -14,7 +14,7 @@ import { openSite, type Site } from "./chrome.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as LibraryFile;
 
 let failures = 0;
 const check = (ok: boolean, message: string) => {

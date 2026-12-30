@@ -20,7 +20,7 @@ const BAND_LINE = "Sign in to join the band.";
 const OFFLINE = "Can't reach the server. Check your connection and try again.";
 const CLIENT = { clientId: "check-client.apps.example", clientSecret: "check-only-google-secret" };
 
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
 const chart = (index: number, title: string): SongContent => {
   const { id: _id, ...song } = seed.songs[index];
   return { ...song, title };

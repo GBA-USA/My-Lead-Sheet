@@ -41,7 +41,7 @@ const SONG_BPM = 78;
 const PREFS_KEY = "leadSheetsMetronome";
 const js = (value: unknown) => JSON.stringify(value);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts/fixtures/seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 
 /**
  * At `#/song/10` with Song info closed, relative to `article.sheet`: the first chord glyph, the left edge, and the

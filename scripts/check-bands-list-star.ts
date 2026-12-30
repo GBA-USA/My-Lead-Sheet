@@ -34,7 +34,7 @@ const WIDTHS = [344, 360, 390, 768, 1024, 1280, 1440] as const;
 const shots = process.env.SHOTS;
 const EMPTY_TEXT = "No bands yet. Make one, or scan a bandmate's code.";
 
-const seed = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(new URL("../scripts/fixtures/seed-15.json", import.meta.url), "utf8")) as { songs: (SongContent & { id: number })[] };
 const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
 
 const over = (top: Rgba, under: Rgba): Rgba => [

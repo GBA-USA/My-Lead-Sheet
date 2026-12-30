@@ -11,7 +11,7 @@ import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts"
 import { openSite } from "./chrome.ts";
 import { openBandSection } from "./nav-band.ts";
 
-const seed = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(new URL("../scripts/fixtures/seed-15.json", import.meta.url), "utf8")) as LibraryFile;
 const local = (id: number): SongRef => `local/${id}`;
 const mine: Song[] = seed.songs.map((song) => ({ ...song, ref: local(song.id) }));
 const extra: Song = { ...mine[0], ref: local(900), id: 900, title: "Café Del Mar", artist: "Beyoncé" };

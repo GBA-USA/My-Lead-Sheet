@@ -79,7 +79,7 @@ const shares = (await import(`data:text/javascript;base64,${Buffer.from(sharesBu
   ): { band: unknown[]; friends: unknown[]; codes: unknown[]; skipped: number };
 };
 
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
 const content = (song: SongContent & { id: number }): SongContent => {
   const copy: Partial<SongContent & { id: number }> = { ...song };
   delete copy.id;

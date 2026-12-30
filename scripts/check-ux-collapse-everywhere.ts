@@ -32,7 +32,7 @@ const SIZES: Size[] = [
 const TALL = 120;
 const FOLD_BY = 40;
 const js = (value: unknown) => JSON.stringify(value);
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[]; setlists: { id: number; name: string; songIds: number[] }[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: (SongContent & { id: number })[]; setlists: { id: number; name: string; songIds: number[] }[] };
 const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
 const chart = (title: string): SongContent => ({ ...content(seed.songs[0]), title, artist: "Terry Bass" });
 const newId = () => crypto.randomUUID().replace(/-/g, "");

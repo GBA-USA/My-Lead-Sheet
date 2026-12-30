@@ -70,7 +70,7 @@ const BASE_FACTS_1 = '<span class="song-title">Fire Away</span><span class="song
 
 // ---------------------------------------------------------------- render SongRowText in node
 
-const library = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as { songs: Song[] };
+const library = JSON.parse(readFileSync(join(root, "scripts/fixtures/seed-15.json"), "utf8")) as { songs: Song[] };
 const builtIn = library.songs;
 const out = mkdtempSync(join(tmpdir(), "check-theme-river-chip-"));
 type Render = (song: object, props: Record<string, unknown>) => string;

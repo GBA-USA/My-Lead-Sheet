@@ -122,6 +122,7 @@
                     "check:live-session-menu":  "tsc -p worker && node --experimental-strip-types scripts/check-live-session-menu.ts",
                     "check:live-session-server":  "tsc -p worker && node --experimental-strip-types scripts/check-live-session-server.ts",
                     "check:live-key-lock":  "tsc -p worker && node --experimental-strip-types scripts/check-live-key-lock.ts",
+                    "check:live-return":  "tsc -p worker && node --experimental-strip-types scripts/check-live-return.ts",
                     "check:live-scroll-sync":  "tsc -p worker && node --experimental-strip-types scripts/check-live-scroll-sync.ts",
                     "check:stale-takeover":  "tsc -p worker && node --experimental-strip-types scripts/check-stale-takeover.ts",
                     "check:live-speed-pill":  "tsc -p worker && node --experimental-strip-types scripts/check-live-speed-pill.ts",

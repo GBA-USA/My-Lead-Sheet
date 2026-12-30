@@ -1,0 +1,10 @@
+CHECK=check:stale-takeover
+CLASS=state-machine
+WHY=receive() in src/gig-state.ts let a higher epoch replace the whole copy, so a take-over or an accepted hand-off from a phone that missed a stop or a key change undid it on every phone. Each shared field now has the version of its last change. A change of leader leaves the versions alone, and copies are joined field by field.
+  logs = C:/Users/order/cooks/runs/My-Lead-Sheet_stale-takeover_20261229-185437/tool-logs
+  BEFORE (check at 34699a42, app source as at 837802ef): exit=1, B, F, B-key and F-key red with new and with old states; A, C, D, E, G and taker-newer green (logs/20261229-190456-131-red-first.log).
+  BEFORE (today's check on 837802ef's source): exit=1, 29 red (logs/20261229-193627-3837-bites.log).
+  AFTER: npm run check:stale-takeover exit=0, 47 ok (logs/20261229-193725-4204-check-stale-takeover.log).
+  MUTATION: 16 of 16 mutants red (logs/20261229-193627-3837-bites.log), node reports/stale-takeover/proof/bites.mjs.
+  RE-PINNED: none. No existing check was edited.
+  PAPERWORK: EC-286 in reports/stale-takeover/EDGE-CASES-row.md, not pasted into cooks/EDGE-CASES.md.

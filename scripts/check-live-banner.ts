@@ -172,7 +172,7 @@ try {
       await app.until(`!${EXIT} && !location.hash.startsWith("#/gig/")`, "Sam out of the session", 15000);
       await openSet(name, "shared");
     }
-    await app.until(offers(gigId, "Join Live"), "Join Live", SOON);
+    await app.until(offers(gigId, "Live"), "Live", SOON);
   };
   const reload = async () => {
     await site.evaluate("window.__before = true; location.reload()");
@@ -182,7 +182,7 @@ try {
   await check("no-gigs-in-menu: the band menu lists Setlists, Chat and Members, and a live session adds nothing to it", async () => {
     const gigId = await goLive("Quiet", [samId]);
     await openBand();
-    await app.until(offers(gigId, "Join Live"), "the banner", SOON);
+    await app.until(offers(gigId, "Live"), "the banner", SOON);
     assert.deepEqual(await bandSectionNames(site), [...BAND_SECTION_NAMES]);
     const PANEL = `document.querySelector(".nav-menu-panel")`;
     const toggle = (href: string) => `${PANEL}?.querySelector(${js(href)})?.parentElement?.querySelector("button[aria-expanded]")`;
@@ -201,7 +201,7 @@ try {
   await check("four-reads: the band page reads the gig list every 15 s, 4 times a minute, also with a setlist open and a session live", async () => {
     const gigId = await goLive("Reads", [samId]);
     await openSet("Reads", "band");
-    await app.until(offers(gigId, "Join Live"), "the banner over the open setlist", SOON);
+    await app.until(offers(gigId, "Live"), "the banner over the open setlist", SOON);
     assert.equal(await site.evaluate<number>(`document.querySelectorAll(".live-banner").length`), 1, "one banner, not one more in the setlist");
     const from = await listReads();
     await app.until(`window.__calls.filter((path) => path === "/api/bands/gig/list").length > ${from}`, "a read", SOON);
@@ -218,7 +218,7 @@ try {
     asked = await goLive("Asked");
     await lookAgain();
     await app.until(offers(asked, ASK), "the ask on the band page", SOON);
-    assert.equal(await site.evaluate<boolean>(`!!${button("Join Live")}`), false, "no Join Live for a member who isn't on the lineup");
+    assert.equal(await site.evaluate<boolean>(`!!${button("Live")}`), false, "no Join Live for a member who isn't on the lineup");
     await trap("/api/bands/gig/ask", 500, "server-error");
     await app.click(ASK, BANNER);
     await app.until(`!!${BANNER}?.querySelector(".live-banner-error") && ${offers(asked, ASK)}`, "an ask that failed says so and can be sent again");
@@ -241,7 +241,7 @@ try {
     await app.until(`${row(asked)}?.textContent.includes(${js(ASKED)})`, "the ask waiting");
     await site.evaluate("window.__same = true");
     await did(mike, "/api/bands/gig/admit", { bandId, gigId: asked, userId: samId }, "Mike lets Sam in");
-    await app.until(offers(asked, "Join Live"), "Join Live", SOON);
+    await app.until(offers(asked, "Live"), "Live", SOON);
     assert.equal(await site.evaluate<boolean>("window.__same === true"), true, "the same page, never reloaded");
     await end(asked);
     await lookAgain();
@@ -260,10 +260,10 @@ try {
   await check("offline: with no signal the banner says so, takes no tap but Try again, and comes back with the signal", async () => {
     const gigId = await goLive("Signal", [samId]);
     await openBand();
-    await app.until(offers(gigId, "Join Live"), "the banner", SOON);
+    await app.until(offers(gigId, "Live"), "the banner", SOON);
     try {
       await offline(true);
-      await app.until(`${BANNER}?.textContent.includes(${js(NO_SIGNAL)}) && ${button("Join Live")}?.disabled === true`, "the no-signal words");
+      await app.until(`${BANNER}?.textContent.includes(${js(NO_SIGNAL)}) && ${button("Live")}?.disabled === true`, "the no-signal words");
       await app.click("Try again", BANNER);
       await app.until(`!!${button("Try again")} && !${button("Try again")}.disabled`, "Try again back after a failed try");
       assert.ok((await bannerWords()).includes(NO_SIGNAL));
@@ -271,10 +271,10 @@ try {
       await offline(false);
     }
     await lookAgain();
-    await app.until(offers(gigId, "Join Live"), "Join Live once the signal is back", SOON);
+    await app.until(offers(gigId, "Live"), "Join Live once the signal is back", SOON);
     // A phone with bars and a server it can't reach: only a try can tell.
     await openSet("Signal", "shared");
-    await app.until(offers(gigId, "Join Live"), "the setlist's banner", SOON);
+    await app.until(offers(gigId, "Live"), "the setlist's banner", SOON);
     try {
       await offline(true);
       await app.until(`!!${button("Try again")}`, "Try again on the setlist");
@@ -288,14 +288,14 @@ try {
     assert.ok((await bannerWords()).includes(NO_SIGNAL), "bars alone don't clear a try the server never answered");
     await untrap();
     await app.click("Try again", BANNER);
-    await app.until(`${offers(gigId, "Join Live")} && !(${BANNER}.textContent.includes(${js(NO_SIGNAL)}))`, "Try again brings Join Live back", 4000);
+    await app.until(`${offers(gigId, "Live")} && !(${BANNER}.textContent.includes(${js(NO_SIGNAL)}))`, "Try again brings Join Live back", 4000);
     await end(gigId);
   });
 
   await check("screens: a session to join and one to ask into fit every screen, in both themes, with full-size buttons", async () => {
     const gigs = [await goLive("Wide", [samId]), await goLive("Wider")];
     await openBand();
-    await app.until(`${offers(gigs[0], "Join Live")} && ${offers(gigs[1], ASK)}`, "both rows", SOON);
+    await app.until(`${offers(gigs[0], "Live")} && ${offers(gigs[1], ASK)}`, "both rows", SOON);
     try {
       for (const width of [360, 390, 768, 1024, 1280]) {
         await site.send("Emulation.setDeviceMetricsOverride", { width, height: width < 700 ? 844 : 800, deviceScaleFactor: 1, mobile: width < 1100 });
@@ -320,7 +320,7 @@ try {
   await check("setlist-refused: a setlist's banner goes when the server refuses its band's gigs", async () => {
     const gigId = await goLive("Refused", [samId]);
     await openSet("Refused", "shared");
-    await app.until(offers(gigId, "Join Live"), "the banner", SOON);
+    await app.until(offers(gigId, "Live"), "the banner", SOON);
     await trap("/api/bands/gig/list", 403, "not-a-member");
     await lookAgain();
     await app.until(`!${BANNER}`, "no banner once refused", SOON);
@@ -332,14 +332,14 @@ try {
   await check("ticked-sees-join: within 20 s of Go Live a ticked member sees Join Live on the band page and the setlist, and joins", async () => {
     await openBand();
     friday = await goLive("Friday", [samId]);
-    await app.until(offers(friday, "Join Live"), "Join Live on the band page", SOON);
+    await app.until(offers(friday, "Live"), "Join Live on the band page", SOON);
     assert.ok((await bannerWords()).includes("Friday is live"), await bannerWords());
     await openSet("Quiet", "shared");
     await settle(1500);
     assert.equal(await site.evaluate<boolean>(`!!${BANNER}`), false, "another setlist says nothing");
     await openSet("Friday", "shared");
-    await app.until(offers(friday, "Join Live"), "Join Live on the setlist", SOON);
-    await app.click("Join Live", BANNER);
+    await app.until(offers(friday, "Live"), "Join Live on the setlist", SOON);
+    await app.click("Live", BANNER);
     await app.until(`!!document.querySelector(".gig-question")`, "the click question", 15000);
     await app.click("Dot only", `document.querySelector(".gig-question")`);
     await app.until(`location.hash.startsWith(${js(`#/gig/${bandId}/${friday}`)}) && ["waiting", "syncing", "synced"].includes(${STRIP}?.dataset.strip)`, "the session", 15000);
@@ -402,8 +402,8 @@ try {
     await openSet("Wider", "shared");
     await app.until(offers(waiting, ASK), "the ask", SOON);
     await openSet("Nearly", "shared");
-    await app.until(`window.__calls.filter((path) => path === "/api/bands/gig/list").length > ${from} && ${offers(playing, "Join Live")}`, "Join Live", SOON);
-    await app.click("Join Live", BANNER);
+    await app.until(`window.__calls.filter((path) => path === "/api/bands/gig/list").length > ${from} && ${offers(playing, "Live")}`, "Live", SOON);
+    await app.click("Live", BANNER);
     await app.until(`!!document.querySelector(".gig-question") || location.hash.startsWith("#/gig/")`, "the way in", 15000);
     if (await site.evaluate<boolean>(`!!document.querySelector(".gig-question")`)) await app.click("Dot only", `document.querySelector(".gig-question")`);
     await app.until(`location.hash.startsWith(${js(`#/gig/${bandId}/${playing}`)}) && ["waiting", "syncing", "synced", "quiet", "dropped"].includes(${STRIP}?.dataset.strip)`, "the session", 15000);
@@ -439,7 +439,7 @@ try {
       new MutationObserver(note).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-strip"] });
     })()`);
     await leftIdle(gigId, 9);
-    await app.click("Join Live", BANNER);
+    await app.click("Live", BANNER);
     await app.until(`${STRIP}?.dataset.strip === "ended"`, "the strip says it ended", SOON);
     await settle(1500);
     const strips = await site.evaluate<string[]>("window.__strips");
@@ -465,7 +465,7 @@ try {
     await app.until(`${offers(waiting, ASK)} && ${offers(playing, ASK)}`, "Lee's own ask on both", SOON);
     await settle(1000);
     assert.ok(!(await bannerWords()).includes(ASKED), "Sam's ask is not Lee's");
-    assert.equal(await site.evaluate<boolean>(`!!${button("Join Live")}`), false, "Sam's place is not Lee's");
+    assert.equal(await site.evaluate<boolean>(`!!${button("Live")}`), false, "Sam's place is not Lee's");
     for (const gigId of [waiting, playing]) await end(gigId);
   });
 

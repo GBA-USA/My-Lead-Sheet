@@ -791,8 +791,8 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
       await member.go(`#/gig/${bandId}/${gigId}`, `!!${gigView} && !${gigView}.textContent.includes("Loading")`, "the gig's screen on the member's phone", 15000);
       await member.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
       if (await member.has(member.buttonIn(gigView, "Get ready"))) await member.evaluate(`${member.buttonIn(gigView, "Get ready")}.click()`);
-      await member.until(`!!${member.buttonIn(`document.querySelector(".gig-strip")`, "Join gig")}`, "Join gig on the member's strip", 20000);
-      await member.evaluate(`${member.buttonIn(`document.querySelector(".gig-strip")`, "Join gig")}.click()`);
+      await member.until(`!!${member.buttonIn(`document.querySelector(".gig-strip")`, "Live")}`, "Join gig on the member's strip", 20000);
+      await member.evaluate(`${member.buttonIn(`document.querySelector(".gig-strip")`, "Live")}.click()`);
       const joined = `window.__sent.some((each) => each.includes('"join-gig"') && each.includes(${js(gigId)}))`;
       for (const end = Date.now() + 15000; Date.now() < end && !(await member.evaluate<boolean>(joined)); await sleep(100)) {
         if (await member.has(member.buttonIn(`document.querySelector(".gig-question")`, "Click out loud"))) await member.evaluate(`${member.buttonIn(`document.querySelector(".gig-question")`, "Click out loud")}.click()`);

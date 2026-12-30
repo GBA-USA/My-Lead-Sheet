@@ -1,0 +1,11 @@
+CHECK=check:live-return
+CLASS=feature
+WHY=There was no way back to a live session from another screen but the strip, which can be closed. The menu and the header now offer it from one list.
+  logs = C:/Users/order/cooks/runs/my-lead-sheet_live-return_20261230-034908/tool-logs
+  BEFORE (ac4b45da, src/ as at c9977be9): exit=1, 13 cases red for "has no Live button" (logs/20261230-0357*-base2-0..4.log).
+  AFTER (167bea77), 3 runs: every case green but follower-off (logs/live-return.log). So the whole check still exits 1 on this branch.
+  follower-off: base behavior, src/metronome-view.tsx:57, off limits here. With PR #363 (a5ed7ef0) merged: green 3 of 3 (logs/*-final363-*.log).
+  MUTATION: no pill, no menu rows, ended gigs not remembered: 3 of 3 red (logs/*-mut-*.log).
+  GATES, 3 runs each: build, portable, one-copy, nav-hamburger, a11y-basics, ux-theme-sweep exit=0 (logs/gates.log).
+  REPIN-NEEDED, not owned: check:live-banner and check:settings-panel find the buttons by "Join Live" and "Join gig". With reports/live-return/repin.patch: exit=0, 3 runs each.
+  PAPERWORK: EC-291 in reports/live-return/EDGE-CASES-row.md, not pasted into cooks/EDGE-CASES.md.

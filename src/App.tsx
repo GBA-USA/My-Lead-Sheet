@@ -12,7 +12,7 @@ import { APP_NAME } from "./data-kinds";
 import { LiveGigStrip, useBandFollow, useGigStage } from "./gig-live";
 import { GigSongMissing, GigViewScreen } from "./gig-view";
 import { GuestHome } from "./guest-home"; import { GuestPassSheet } from "./guest-pass"; import { useGuestPhone } from "./guest-phone";
-import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
+import { LiveButton, liveOffers } from "./live-return"; import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
 import { LearnSong } from "./learn-sheet"; import { LiveExit } from "./live-exit";
 import { SetlistList, SongBody, SongList } from "./library-lists";
 import { useSendSong } from "./send-song";
@@ -154,7 +154,7 @@ export function App() {
 
   const back = backHref(route);
   const play = useBandPlay(route, owner, { mine: library.setlists, signal, ended, onEnded: endSession }), source = liveSource(library, useHeldBandSongs(owner ?? null), route, play);
-  const { live, pack, position, following, sink, unread } = useGigStage({ me: onStage ? gigMe : me, route: gigRoute, personal, setPersonal });
+  const { live, pack, position, following, sink, unread } = useGigStage({ me: onStage ? gigMe : (me ?? (guest.passes.length > 0 ? guest.me : null)), route: gigRoute, personal, setPersonal }), offers = liveOffers(live.sessions, route);
   const stage = onStage || liveRoute ? stageSetOf(route, source.library, play, pack, position, source.held) : null;
   const stageCanMove = !gigRoute || position.canMove;
   const { song: activeSong, originals } = useMemberSong(route.name === "song" ? songByRef(library.songs, localRef(route.id)) : route.name === "band-song" ? play.song : stage?.song, owner, onStage, library.songs, songData);
@@ -260,7 +260,7 @@ export function App() {
     <div className={onStage ? "app gig-stage" : "app"} role="main">
       <SongChromeSlot chrome={chrome} list={fold === "list"}>
         <header className={activeSong ? "shell-header song-header" : "shell-header"}>
-          <NavMenu route={route} me={me} kept={kept} inbox={inbox} guest={guest.me !== null}
+          <NavMenu route={route} me={me} kept={kept} inbox={inbox} guest={guest.me !== null} live={offers}
             song={activeSong ? (gigTitle?.title ?? APP_NAME) : null} />
           {activeSong ? <TextSizeButtons {...text.steps} /> : null}
           {gigRoute ? gigRoute.index !== null && <LiveExit ended={live.strip?.key === "ended"} /> : activeSong ? (
@@ -269,7 +269,7 @@ export function App() {
               {notOwn ? null : sendSong.item(activeSong, closeMenu)}
             </OverflowMenu>
           ) : null}
-          <SettingsDoor account={account} owner={owner} unread={unread(inbox.chats, inbox.unread)} />
+          <LiveButton offers={offers} /><SettingsDoor account={account} owner={owner} unread={unread(inbox.chats, inbox.unread)} />
           {activeSong && !onStage ? <SongLine key={activeSong.ref} state={songVersion} menu={menu} onToggleMenu={toggleMenu} onCloseMenu={closeMenu} /> : null}
         </header>
         {gigTitle?.keyLine}

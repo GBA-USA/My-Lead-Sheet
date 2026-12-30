@@ -579,17 +579,17 @@ const joinsSent = (gigId: string) => `window.__sent.filter((m) => m.includes('"j
 /** The phone follows the gig: it sent join-gig for it, and its strip is a followed one with no Join gig. Watching is not following. */
 const follows = (gigId: string, ms: number, what: string) =>
   until(
-    `${sentJoin(gigId)} && (() => { const s = document.querySelector(".gig-strip"); return !!s && !${js(NOT_FOLLOWING)}.includes(s.dataset.strip ?? "") && ![...s.querySelectorAll("button")].some((b) => b.textContent.trim() === "Join gig"); })()`,
+    `${sentJoin(gigId)} && (() => { const s = document.querySelector(".gig-strip"); return !!s && !${js(NOT_FOLLOWING)}.includes(s.dataset.strip ?? "") && ![...s.querySelectorAll("button")].some((b) => b.textContent.trim() === "Live"); })()`,
     what,
     ms,
   );
-const joinOnStrip = `[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`;
+const joinOnStrip = `[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Live")`;
 
 /** Taps Join gig on the strip, and answers the click question if this account was never asked. */
 async function tapJoin(gigId: string) {
   await until(joinOnStrip, "Join gig on the strip", 10000);
   const before = await evaluate<number>(joinsSent(gigId));
-  await clickButton("Join gig", `document.querySelector(".gig-strip")`);
+  await clickButton("Live", `document.querySelector(".gig-strip")`);
   await waitFor("the phone to join, answering the click question if asked", 15000, async () => {
     if (await has(".gig-question")) await evaluate(`document.querySelectorAll(".gig-question button")[1].click()`);
     return (await evaluate<number>(joinsSent(gigId))) > before;
@@ -1017,13 +1017,13 @@ try {
     const leader = await startBySocket(band, gigId);
     await openBandPage(band);
     await visibleAgain();
-    await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`, "Join gig on Mo's strip", 10000);
+    await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Live")`, "Join gig on Mo's strip", 10000);
     const shownAt = Date.now();
     await pause(3000);
     const before = await askRoster(leader, gigId, "Lee's ask 3 s after Mo sees Join gig");
     assert.equal(before.rows.find((row) => row.userId === mo.userId)?.connected, false, "Mo is not connected before he taps");
     assert.ok(leader.rosters(gigId).filter((m) => (m as Json).heardAt >= shownAt).every((m) => !m.rows.find((row) => row.userId === mo.userId)?.connected), "Mo never read Connected before his tap");
-    await clickButton("Join gig", `document.querySelector(".gig-strip")`);
+    await clickButton("Live", `document.querySelector(".gig-strip")`);
     await until(`!!document.querySelector(".gig-question")`, "the click question");
     await evaluate(`document.querySelectorAll(".gig-question button")[1].click()`);
     await reads(leader, gigId, mo, true, 5000, "Lee's roster reads Mo Connected within 5 s of his answer");
@@ -1038,8 +1038,8 @@ try {
     const first = await startBySocket(band, earlier);
     await openBandPage(band);
     await visibleAgain();
-    await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`, "Join gig on Bo's strip for the earlier gig", 10000);
-    await clickButton("Join gig", `document.querySelector(".gig-strip")`);
+    await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Live")`, "Join gig on Bo's strip for the earlier gig", 10000);
+    await clickButton("Live", `document.querySelector(".gig-strip")`);
     await until(`!!document.querySelector(".gig-question")`, "the click question on the earlier gig");
     await evaluate(`document.querySelectorAll(".gig-question button")[1].click()`);
     await reads(first, earlier, bo, true, 5000, "Bo Connected on the earlier gig");

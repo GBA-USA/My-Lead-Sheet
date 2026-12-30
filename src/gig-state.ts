@@ -129,8 +129,13 @@ const KEY = "key:";
 const keyField = (song: SongKey) => KEY + song;
 
 type Fields = Partial<GigState>;
-/** Each field any of these copies holds. A song put back as written has no key, only the version of that change. */
-const fieldsOf = (...copies: Fields[]) => [...new Set([...FIELDS, ...copies.flatMap((copy) => [...Object.keys(copy.keys ?? {}).map(keyField), ...Object.keys(copy.changed ?? {})])])];
+/**
+ * Each field any of these copies holds. A song put back as written has no key, only the version of that change. Versions
+ * come from other phones, so a name there that is no shared field, such as who leads, moves nothing.
+ */
+const fieldsOf = (...copies: Fields[]) => [
+  ...new Set([...FIELDS, ...copies.flatMap((copy) => [...Object.keys(copy.keys ?? {}).map(keyField), ...Object.keys(copy.changed ?? {}).filter((name) => name.startsWith(KEY))])]),
+];
 /** The fields a move changes, and an undo puts back. */
 const shownIn = (...copies: Fields[]) => fieldsOf(...copies).filter((field) => SHOWN.some((shown) => shown === field) || field.startsWith(KEY));
 const read = (from: Fields, field: string): unknown => (field.startsWith(KEY) ? from.keys?.[field.slice(KEY.length)] : from[field as keyof GigState]);
@@ -506,6 +511,9 @@ function merge(state: GigState, other: GigState, unmarked: string[]): GigState {
   }
   // A field kept from before versions gets one here, so a phone can tell it from the new leader's own.
   for (const field of unmarked) merged = carry(merged, other, field, other.changed?.[field] ?? { at: other.changedAt, epoch: other.epoch, by: other.leader });
+  // A backup who leads is off that copy with no change of the field, so a copy that still names one at that version is right.
+  const named = merged.changed?.backup && [state, other].find((copy) => copy.backup && sameVersion(copy.changed?.backup, merged.changed?.backup));
+  if (named && merged.backup === null && named.backup !== merged.leader) merged = { ...merged, backup: named.backup };
   const last = merged.last && undoable(merged.last, merged.changed?.last, copies);
   if (merged === state && last === state.last) return state;
 

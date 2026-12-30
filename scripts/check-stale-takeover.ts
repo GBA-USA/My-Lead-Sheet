@@ -615,6 +615,20 @@ check("claim ties: the admin and the backup take over apart, and in either order
   }
 });
 
+check("backup: a backup who led and lost the lead again is still the backup, on whichever copy the take-over came from", () => {
+  const g = stage();
+  g.tap("lee", { kind: "setBackup", userId: "mo" });
+  g.all();
+  // Ana takes over from Mo's own copy, where a leading Mo is no backup, and Lee's phone and the room never saw Mo lead.
+  g.cut("mo");
+  g.tap("mo", TAKE);
+  g.direct("mo", "ana");
+  assert.equal(g.state("ana").backup, null);
+  g.tap("ana", TAKE);
+  agree(g, "ana");
+  assert.deepEqual(everywhere(g).map((state) => state.backup), Array(5).fill("mo"));
+});
+
 check("a copy that adds nothing changes nothing: a current taker's take-over is stored as sent, and repeats and old copies are dropped", () => {
   const g = scrolling();
   g.tap("lee", STOP);
@@ -646,6 +660,35 @@ check("guard: a state with broken versions is refused, one with none or sound on
   const size = js({ kind: "gig-op", op: { kind: "takeOver", opId: "x", epoch: 0 }, state: big, at: 1 }).length;
   assert.ok(size < F.GIG_SEND_MAX_CHARS * 0.75, `${size} characters`);
   return `${size} of ${F.GIG_SEND_MAX_CHARS} characters`;
+});
+
+check("guard: a version named after who leads, or any name that is no shared field, carries nothing across copies", () => {
+  const g = scrolling();
+  g.tap("lee", STOP);
+  g.all();
+  const held = g.room();
+  const sent = clone(g.tap("ana", TAKE));
+  const late = { at: 9e12, epoch: 9, by: "sam" };
+  const names = ["leader", "epoch", "admin", "claim", "gigId", "rev", "extra"];
+  const forged = { ...clone(held), leader: "sam", admin: "sam", extra: 1, changed: { ...held.changed, ...Object.fromEntries(names.map((name) => [name, late])) } } as GigState;
+  assert.ok(F.asGigState(clone(forged)), "a name this version does not know is no reason to refuse the copy");
+  const { state } = G.receive(forged, sent);
+  for (const name of names.filter((name) => name !== "rev")) assert.equal(js(state[name as "leader"]), js(sent[name as "leader"]), name);
+});
+
+check("guard: versions nested as deep as one send can hold are read without running out of stack", () => {
+  const g = scrolling();
+  const deep = (open: string, close: string) => {
+    const depth = Math.floor((F.GIG_SEND_MAX_CHARS - js(g.room()).length) / (open.length + close.length));
+    return JSON.parse(`${open.repeat(depth)}null${close.repeat(depth)}`) as unknown;
+  };
+  const from = deep('{"at":1,"epoch":0,"by":"l","from":', "}");
+  const sent = g.tap("ana", TAKE);
+  const nested = { ...clone(sent), changed: { ...sent.changed, scroll: from } } as GigState;
+  assert.ok(js(nested).length > F.GIG_SEND_MAX_CHARS * 0.9);
+  assert.ok(F.asGigState(nested));
+  assert.equal(G.receive(g.room(), nested).state.leader, "ana");
+  assert.equal(G.receive(nested, clone(nested)).result, "duplicate");
 });
 
 // ---------------------------------------------------------------- walks

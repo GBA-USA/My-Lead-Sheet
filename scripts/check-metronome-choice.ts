@@ -25,7 +25,7 @@ const entry = `
   export { metronomeId } from "./src/setlist-band-songs.ts";
   export { useBandFollow } from "./src/gig-live.tsx";
   export { reduce, startGig } from "./src/gig-state.ts";
-  export { SIGNED_IN_KEY } from "./src/storage.ts";
+  export { SIGNED_IN_KEY, forgetAccountHere } from "./src/storage.ts";
   export { createElement } from "react";
   export { createRoot } from "react-dom/client";
 `;
@@ -153,6 +153,7 @@ type Ui = {
   reduce: typeof import("../src/gig-state.ts").reduce;
   startGig: typeof import("../src/gig-state.ts").startGig;
   SIGNED_IN_KEY: string;
+  forgetAccountHere: typeof import("../src/storage.ts").forgetAccountHere;
   createElement: (type: unknown, props?: object | null, ...children: unknown[]) => unknown;
   createRoot: (container: unknown) => { render: (element: unknown) => void; unmount: () => void };
 };
@@ -336,6 +337,20 @@ await check("B6 a band song change keeps an off choice off, through a song with 
   await go(STAGE);
   await leeMovesTo("a");
   await isOff("on the song after the return");
+});
+
+await check("B7 a change in Settings keeps the off, and deleting the account takes it off the phone", async () => {
+  await onStageWithClick("mo");
+  await tapIcon();
+  await go("#/songs");
+  metronome.setPrefs({ syncOffsetMs: 40 });
+  await go(STAGE);
+  await isOff("after a change in Settings");
+  await go("#/songs");
+  assert.ok(ui.forgetAccountHere("mo"), "the phone forgets the account");
+  assert.ok(![...store.values()].some((value) => value.includes('"mo"')), "nothing stored names the account");
+  await go(STAGE);
+  await isOn(120, "with nothing chosen any more");
 });
 
 // ---- solo practice -------------------------------------------------------------------------------------------------

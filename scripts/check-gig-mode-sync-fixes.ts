@@ -6,7 +6,7 @@
  * - S  a member with no direct path to the leader leaves Syncing in under 3 s, on a clock of 8 pings as before,
  *      and 8 pings taken while a page stood still are not yet a clock.
  * - D  the beat dot follows the shared click on both phones: on from Count in, off on Stop and on a song change, and
- *      never drawn while the Beat dot setting is off.
+ *      never drawn while the Beat dot setting is off. D5: the click and the scroll run on through a hand-off and back.
  * - R  a reload while the band is on song 3, and a phone that opens the gig fresh, never draw song 1.
  * - G  the gig page says what is true while the gig is planned and once it is live.
  * - B  the leader's news clears "isn't answering" and "dropped", though their phone still answers no ping.
@@ -86,7 +86,9 @@ const ok = (reply: Reply, what: string) => {
 // ---- the Worker and its players -------------------------------------------------------------------------------
 
 let apiBase = "";
-const sites: Site[] = [await openSite(root, "check-gig-sync-leader", () => apiBase), await openSite(root, "check-gig-sync-member", () => apiBase)];
+/** The audio clock runs with no tap, so each phone's own click can be read. */
+const SOUND = ["--autoplay-policy=no-user-gesture-required"];
+const sites: Site[] = [await openSite(root, "check-gig-sync-leader", () => apiBase, SOUND), await openSite(root, "check-gig-sync-member", () => apiBase, SOUND)];
 // Both phones open the first site's address, so the Worker has the one origin a real one has.
 const origin = sites[0].origin.replace("127.0.0.1", "localhost");
 const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
@@ -129,7 +131,8 @@ const PAGE = `#/gig/${bandId}/${gigId}`;
  * Runs before the app on every load. `noDirect` keeps the leader's and the member's introductions from leaving, so no
  * direct link can open, as between two phones on networks with no path; `noPongs` loses the leader's answers to this
  * phone's pings while the Room's own messages still arrive. A path in `__hold` has its replies wait until it is taken out,
- * and `__calls` lists the paths asked. Every song drawn, strip shown and dot flash is written down.
+ * and `__calls` lists the paths asked. Every song drawn, strip shown and dot flash is written down, and so is every change
+ * sent (`__ops`) and every click given to the audio clock, with the time it was silenced (`__clicks`).
  */
 const HOOKS = `(() => {
   const flag = (name) => { try { return sessionStorage.getItem(name) === "1"; } catch { return false; } };
@@ -144,6 +147,31 @@ const HOOKS = `(() => {
       if (type !== "message") return super.addEventListener(type, listener, options);
       return super.addEventListener(type, (event) => { if (!(window.__noPongs && String(event.data).includes('"k":"pong"'))) { note(" < ", event.data); listener.call(this, event); } }, options);
     }
+  };
+  window.__ops = [];
+  for (const line of [Real, RTCDataChannel]) {
+    const send = line.prototype.send;
+    line.prototype.send = function (data) {
+      const op = typeof data === "string" && data.match(/"op":\\{"kind":"(\\w+)"/);
+      if (op) window.__ops.push(op[1]);
+      return send.call(this, data);
+    };
+  }
+  window.__clicks = [];
+  const gains = new Map();
+  const { connect, disconnect } = AudioNode.prototype;
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (this instanceof OscillatorNode) gains.set(this, to);
+    return connect.call(this, to, ...rest);
+  };
+  AudioNode.prototype.disconnect = function (...rest) {
+    for (const click of window.__clicks) if (click.gain === this) click.cutAt ??= this.context.currentTime;
+    return disconnect.apply(this, rest);
+  };
+  const start = OscillatorNode.prototype.start;
+  OscillatorNode.prototype.start = function (time) {
+    window.__clicks.push({ time, cutAt: null, gain: gains.get(this) });
+    return start.call(this, time);
   };
   const realFetch = window.fetch;
   window.__hold = new Set();
@@ -506,6 +534,80 @@ await check("D4 no dot on a phone whose Beat dot is off, while the click runs", 
   assert.deepEqual([await lead.dots(), await member.dots()], [1, 0], "the leader's dot goes on and the member's stays off");
   await stopClick();
   await dotsOff("no dot after Stop");
+});
+
+/** Hands the lead from one phone to the other: ••• in the drawer, Hand off, a half-second hold on the name, and Take it. */
+async function handLead(from: Phone, to: Phone, who: Player) {
+  const more = `document.querySelector('[data-stage="more"]')`;
+  if (!(await from.evaluate<boolean>(`!!${more}`))) await from.tap(`document.querySelector("[data-stage-handle]")`, "the drawer's handle");
+  await from.tap(more, "•••");
+  await from.tap(`document.querySelector('[data-stage="hand-off"]')`, "Hand off");
+  const name = `document.querySelector('[data-stage-to="${who.userId}"]')`;
+  await from.until(name, `${who.name} in the hand-off list`);
+  for (const type of ["pointerdown", "pointerup"]) {
+    await from.evaluate(`${name}?.dispatchEvent(new PointerEvent(${js(type)}, { bubbles: true, pointerId: 1, button: 0, isPrimary: true }))`);
+    await pause(700);
+  }
+  await to.tap(to.button("Take it"), "Take it on the strip");
+  await waitFor(`${who.name}'s phone to lead`, 10_000, async () => (await to.strip()) === "leading");
+  await waitFor("the other phone to follow", 10_000, async () => (await from.strip()) !== "leading");
+}
+
+await check("D5 a hand-off and a hand back while the click and the scroll run stop neither, send no stop, and double no click", async () => {
+  const both = [[lead, "Lee"], [member, "Mo"]] as const;
+  const heard = (phone: Phone) => phone.evaluate<number[]>(`window.__clicks.filter((c) => c.cutAt === null || c.cutAt > c.time).map((c) => c.time).sort((a, b) => a - b)`);
+  const top = (phone: Phone) => phone.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
+  const runsOn = async (when: string) => {
+    for (const [phone, who] of both) assert.deepEqual((await phone.evaluate<string[]>("window.__ops")).filter((kind) => kind === "stop"), [], `${when}: ${who}'s phone sent no stop`);
+    // The phone that gave the lead has no clock against the new leader until its pings agree, and comes back in on a bar line with no tap.
+    for (const [phone, who] of both) await waitFor(`${when}: ${who}'s phone to click`, 10_000, () => phone.evaluate<boolean>(`((n) => new Promise((done) => setTimeout(() => done(window.__clicks.length >= n + 2), 1500)))(window.__clicks.length)`));
+    const before = await Promise.all(both.map(async ([phone]) => ({ top: await top(phone), clicks: (await heard(phone)).length, dots: await phone.evaluate<number>("window.__flashes.length") })));
+    await pause(3_000);
+    for (const [i, [phone, who]] of both.entries()) {
+      const after = { top: await top(phone), clicks: (await heard(phone)).length, dots: await phone.evaluate<number>("window.__flashes.length") };
+      assert.ok(after.clicks >= before[i].clicks + 3 && after.dots >= before[i].dots + 3, `${when}: ${who}'s phone clicks and flashes on (${js(before[i])} then ${js(after)})`);
+      assert.ok(after.top > before[i].top + 5, `${when}: ${who}'s sheet scrolls on (${js(before[i])} then ${js(after)})`);
+    }
+  };
+  const pill = `document.querySelector(".live-nav .scroll-pill")`;
+  await countIn();
+  try {
+    for (const [phone, who] of both) {
+      const mode = `document.querySelector(".beat-pill")?.getAttribute("aria-label")`;
+      // A phone whose click is off has no pill, and its metronome icon turns the click back on.
+      if (await phone.evaluate<boolean>(`document.querySelector(".metronome-pill")?.dataset.state === "off"`)) await phone.tap(`document.querySelector(".metronome-pill")`, "the metronome icon");
+      await phone.until(mode, `${who}'s beat pill`);
+      for (let i = 0; i < 3 && (await phone.evaluate<string>(mode)) !== "Metronome: sound and beat dot"; i += 1) {
+        await phone.evaluate(`document.querySelector(".beat-pill").click()`);
+        await pause(200);
+      }
+      assert.equal(await phone.evaluate<string>(mode), "Metronome: sound and beat dot", `${who}'s phone sounds and shows the click`);
+    }
+    await lead.tap(pill, "the Scroll pill");
+    for (const [phone, who] of both) await waitFor(`${who}'s sheet to scroll`, 5_000, async () => (await top(phone)) > 2);
+    for (const [phone] of both) await phone.evaluate("void (window.__ops = [], window.__clicks = [])");
+    await runsOn("before the hand-off");
+    await handLead(lead, member, mo);
+    await runsOn("after Lee hands Mo the lead");
+    await handLead(member, lead, lee);
+    await runsOn("after Mo hands it back");
+    const beat = 60 / SONGS[0].bpm;
+    const notes: string[] = [];
+    for (const [phone, who] of both) {
+      const times = await heard(phone);
+      const gaps = times.slice(1).map((time, i) => time - times[i]);
+      const close = gaps.filter((gap) => gap < beat / 2);
+      assert.deepEqual(close, [], `${who}'s phone gave one click to each beat`);
+      notes.push(`${who}: ${times.length} clicks, ${Math.round(Math.min(...gaps) * 1000)} to ${Math.round(Math.max(...gaps) * 1000)} ms apart`);
+    }
+    return notes.join(", ");
+  } finally {
+    // The cases after this one need Lee leading a band that stands still, whether or not this one passed.
+    if ((await member.strip()) === "leading") await handLead(member, lead, lee);
+    if (await lead.evaluate<boolean>(`${pill}?.getAttribute("aria-pressed") === "true"`)) await lead.tap(pill, "the Scroll pill");
+    if ((await lead.dots()) > 0) await stopClick();
+    await dotsOff("no dot after Stop");
+  }
 });
 
 // ---- coming back during song 3 --------------------------------------------------------------------------------

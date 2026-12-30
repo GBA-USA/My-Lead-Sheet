@@ -228,15 +228,31 @@ for (const route of ROUTE_NAMES) {
     clock = T.addPing(clock, ping(800 + s * 1000, 4, s % 2 ? 6 : -6), null);
     states.push(T.confidence(clock, local(800 + s * 1000 + 10)));
   }
-  check(states.slice(0, 11).every((s) => s === "synced"), `a spread over 8 ms for under 10 s keeps it Synced (${states.slice(0, 11).join(",")})`);
-  check(states.slice(11).every((s) => s === "out-of-sync"), `a spread over 8 ms from 2.8 s to 12.8 s says Out of sync (${states.slice(11).join(",")})`);
-  let slow = T.newClock();
+  check(states.every((s) => s === "synced"), `pings 6 ms either side keep it Synced for 14 s (${states.join(",")})`);
+  let far = T.newClock();
+  for (let i = 0; i < 8; i += 1) far = T.addPing(far, ping(i * 100, 10, 0), null);
   const seen: string[] = [];
-  for (let i = 0; i < 11; i += 1) {
-    slow = T.addPing(slow, ping(i * 5000, 4, i % 2 ? 6 : -6), null);
-    seen.push(T.confidence(slow, local(i * 5000 + 10)));
+  for (let i = 1; i <= 30; i += 1) {
+    far = T.addPing(far, ping(800 + i * 100, 4, i % 2 ? 45 : -45), null);
+    seen.push(T.confidence(far, local(800 + i * 100 + 10)));
   }
-  check(seen.slice(7, 9).join(",") === "synced,synced" && seen[9] === "out-of-sync", `the 10 s count starts at the first full window of 8, not the first ping (${seen.slice(7).join(",")})`);
+  check(seen.slice(0, 20).every((s) => s === "synced"), `pings 45 ms either side for under 2 s keep it Synced (${seen.slice(0, 20).join(",")})`);
+  check(seen.slice(20).every((s) => s === "out-of-sync"), `and from 2 s on they say Out of sync (${seen.slice(20).join(",")})`);
+  const settling = (rttOf: (i: number) => number, errOf: (i: number) => number) => {
+    let fresh = T.newClock();
+    return Array.from({ length: 30 }, (_, i) => {
+      fresh = T.addPing(fresh, ping(i * 100, rttOf(i), errOf(i)), null);
+      return T.confidence(fresh, local(i * 100 + rttOf(i)));
+    });
+  };
+  const from = (states: string[]) => (states.every((s, i) => s === (i < states.indexOf("synced") ? "syncing" : "synced")) ? states.indexOf("synced") + 1 : 0);
+  const swinging = from(settling(() => 4, (i) => (i % 2 ? 6 : -6)));
+  check(swinging === 25, `when every other ping is 12 ms off, a new clock says Syncing past ping 24 (Synced from ping ${swinging})`);
+  const slow = from(settling((i) => (i ? 60 : 10), () => 0));
+  check(slow === 24, `one fast ping and then only slow ones say Syncing until ping 24 (Synced from ping ${slow})`);
+  let unsure = T.newClock();
+  for (let i = 0; i < 8; i += 1) unsure = T.addPing(unsure, ping(i * 100, i ? 60 : 10, 0), null);
+  check(!T.settled(unsure) && Number.isFinite(unsure.spread), `8 pings give a spread to rate a route by, Synced or not (${unsure.spread} ms)`);
 }
 
 {

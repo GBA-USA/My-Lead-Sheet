@@ -100,6 +100,7 @@
                     "check:import-setlist":  "tsc -p worker && node --experimental-strip-types scripts/check-import-setlist.ts",
                     "check:import-safety":  "node --experimental-strip-types scripts/check-import-safety.ts",
                     "check:import-torture":  "node --experimental-strip-types scripts/check-import-torture.ts",
+                    "check:interval-clock":  "node --experimental-strip-types scripts/check-interval-clock.ts",
                     "check:join-links":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-join-links.ts",
                     "check:leader-drawer":  "node --experimental-strip-types scripts/check-leader-drawer.ts",
                     "check:learn":  "node --experimental-strip-types scripts/check-learn.ts",

@@ -10,6 +10,8 @@ export type Claim = "admin" | "backup" | "other";
 export interface Step<T> {
   at: BandMs;
   value: T;
+  /** On the click only, with no grid: it ran into a song with no known tempo, so the song's first tempo starts it again at this many beats a bar. */
+  waits?: number;
 }
 
 /** Sorted by `at`. A new change replaces only the steps at or after its own `at`, so what phones show before it never moves. */
@@ -68,7 +70,8 @@ export interface GigState extends Shown {
 }
 
 type Move =
-  | { kind: "goTo"; key: SongKey }
+  /** With the song's `tempo` a running click carries on into it. An op from an older build has none, and stops the click. */
+  | { kind: "goTo"; key: SongKey; tempo?: { bpm: number | null; beatsPerBar: number } }
   | { kind: "section"; index: number }
   | { kind: "countIn"; bpm: number; beatsPerBar: number; bars: number; version: string | null; rate: number }
   | { kind: "tempo"; bpm: number }
@@ -119,6 +122,8 @@ function valueAt<T>(steps: Timeline<T>, t: BandMs): T {
 }
 /** A timeline's last step: the value a change already on its way will land on. */
 export const latest = <T>(steps: Timeline<T>): T => steps[steps.length - 1].value;
+/** The beats a bar of a click that waits for its song's tempo, or null while it runs or is stopped. */
+export const clickWaits = ({ click }: Pick<GigState, "click">): number | null => click[click.length - 1].waits ?? null;
 const still = <T>(value: T, at: BandMs): Timeline<T> => [{ at, value }];
 
 const SHOWN = ["order", "current", "section", "click", "scroll"] as const;
@@ -204,10 +209,17 @@ function stamp(state: GigState, next: GigState, now: BandMs, carriesOn: (field: 
 }
 
 /** Keeps the step shown at `now` and everything after it; older steps are history. */
-function put<T>(steps: Timeline<T>, value: T, at: BandMs, now: BandMs): Timeline<T> {
+function put<T>(steps: Timeline<T>, value: T, at: BandMs, now: BandMs, waits?: number): Timeline<T> {
   const kept = steps.filter((step) => step.at < at);
   const shownNow = kept.reduce((found, step, i) => (step.at <= now ? i : found), 0);
-  return [...kept.slice(shownNow), { at, value }];
+  return [...kept.slice(shownNow), { at, value, ...(waits === undefined ? {} : { waits }) }];
+}
+
+/** The click from a song change on: a click that runs, or waits for a tempo, takes the new song's, and a stopped one stays stopped. */
+function clickInto(state: GigState, tempo: (Move & { kind: "goTo" })["tempo"], at: BandMs, now: BandMs): Timeline<Grid | null> {
+  if (!tempo || (!latest(state.click) && clickWaits(state) === null)) return put(state.click, null, at, now);
+  const { bpm, beatsPerBar } = tempo;
+  return bpm === null ? put(state.click, null, at, now, beatsPerBar) : put(state.click, { bpm, beatsPerBar, startAt: at, firstBar: 0 }, at, now);
 }
 
 const CLAIM_ORDER: Record<Claim, number> = { admin: 0, backup: 1, other: 2 };
@@ -292,7 +304,7 @@ function move(state: GigState, op: Move, now: BandMs, lead: number): Change {
         fields: {
           current: put(state.current, op.key, t, now),
           section: put(state.section, null, t, now),
-          click: put(state.click, null, t, now),
+          click: clickInto(state, op.tempo, t, now),
           scroll: put(state.scroll, null, t, now),
         },
       };
@@ -319,6 +331,11 @@ function move(state: GigState, op: Move, now: BandMs, lead: number): Change {
     }
     case "tempo": {
       const grid = latest(state.click);
+      const waits = clickWaits(state);
+      if (waits !== null) {
+        const t = Math.max(earliest, state.click[state.click.length - 1].at) as BandMs;
+        return { at: t, fields: { click: put(state.click, { bpm: op.bpm, beatsPerBar: waits, startAt: t, firstBar: 0 }, t, now) } };
+      }
       if (!grid) return "not-running";
       if (grid.bpm === op.bpm) return "same-target";
       const t = at("tempo");
@@ -330,7 +347,7 @@ function move(state: GigState, op: Move, now: BandMs, lead: number): Change {
       return { at: t, fields };
     }
     case "stop": {
-      if (!valueAt(state.click, earliest) && !waitingAfter(state.click, earliest) && !runningScroll(state, earliest)) return "not-running";
+      if (!valueAt(state.click, earliest) && !waitingAfter(state.click, earliest) && clickWaits(state) === null && !runningScroll(state, earliest)) return "not-running";
       const t = at("stop");
       return { at: t, fields: { click: put(state.click, null, t, now), scroll: put(state.scroll, null, t, now) } };
     }

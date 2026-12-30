@@ -10,6 +10,7 @@ import { OverflowMenu, SongControls, TextSizeButtons } from "./controls";
 import { LearnedCues } from "./cues";
 import { APP_NAME } from "./data-kinds";
 import { LiveGigStrip, useBandFollow, useGigStage } from "./gig-live";
+import { LiveChordModeSwitch } from "./live-chord-mode-switch";
 import { GigSongMissing, GigViewScreen } from "./gig-view";
 import { GuestHome } from "./guest-home"; import { GuestPassSheet } from "./guest-pass"; import { useGuestPhone } from "./guest-phone";
 import { LiveButton, liveOffers } from "./live-return"; import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
@@ -273,6 +274,7 @@ export function App() {
           {activeSong && !onStage ? <SongLine key={activeSong.ref} state={songVersion} menu={menu} onToggleMenu={toggleMenu} onCloseMenu={closeMenu} /> : null}
         </header>
         {gigTitle?.keyLine}
+        {following && activeSong && draft ? <LiveChordModeSwitch value={draft.notation} onChange={(notation) => songVersion.set({ notation })} /> : null}
 
         {activeSong && shownSong && draft && !onStage ? (
           <Controls

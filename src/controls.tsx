@@ -124,7 +124,7 @@ export function SegmentedPill<T extends string>({
   );
 }
 
-function NotationSwitch({ value, onChange }: { value: Notation; onChange: (next: Notation) => void }) {
+export function NotationSwitch({ value, onChange }: { value: Notation; onChange: (next: Notation) => void }) {
   return <SegmentedPill className="notes-switch" label="Chord view" options={NOTATION_LABELS} value={value} onChange={onChange} />;
 }
 

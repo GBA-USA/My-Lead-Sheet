@@ -259,8 +259,7 @@ try {
   const setlist = async (name: string, songIds: string[], keys: Record<string, number>) =>
     (await ada.post("/api/bands/library/share-setlist", { bandId, name, songIds, tags: [], keys, choice: "public", localId: null })).setlistId as string;
   const friday = await setlist("Friday at the Elks", [porch, harbor], { [porch]: 2 });
-  const empty = await setlist("Nothing Left", [gone], {});
-  await ada.post("/api/bands/library/unshare-song", { bandId, songId: gone });
+  const oneSong = await setlist("Nothing Left", [gone], {});
   const REF = `${bandId}/${porch}`;
   const SONG = `#/band/${bandId}/song/${porch}`;
   const DRAFT = `leadSheetsSongDraft.${REF}`;
@@ -464,7 +463,11 @@ try {
     await gus.pick("Nashville");
     await gus.shows("Nashville", "before the reload");
     await gus.reload();
-    await gus.shows("Nashville", "after the reload", LIVE, 15_000);
+    await gus.until(`document.querySelector("#chord-section :is(.chords, .bars)")`, "the chart after the reload", 15_000);
+    assert.equal((await gus.seen()).chords, DUE.Nashville.chords, "the chart is in numbers before Gus is back in the session");
+    // A guest's way back into a session after a reload is a tap on Live.
+    await gus.into(gig);
+    await gus.shows("Nashville", "after the reload");
     await gus.leave("on the way out of Live");
   });
 
@@ -490,7 +493,7 @@ try {
     assert.equal(await moPhone.evaluate(`localStorage.getItem(${js(DRAFT)})`), null, "nothing is kept for a signed-out player");
   });
 
-  await check("absent: a set with no song, a session that ended and another gig's sheet have no switch, and the app works", async () => {
+  await check("absent: a session whose song was taken away, one that ended and another gig's sheet have no switch, and the app works", async () => {
     const none = async (what: string) => {
       await pause(700);
       assert.ok(!(await moPhone.has(LIVE)), `no switch on ${what}`);
@@ -498,9 +501,9 @@ try {
     };
     const gig = await live();
     await moPhone.until(`${SHOWN}(${LIVE})`, "the switch in a session with a song", 5_000);
-    const other = await goLive(empty);
+    const other = await goLive(oneSong);
     await moPhone.go(`#/gig/${bandId}/${other.gigId}/0`);
-    await none("the sheet of a set with no song");
+    await none("the sheet of a gig Mo is not in");
     await moPhone.go(`#/gig/${bandId}/${gig.gigId}/0`);
     await moPhone.until(`${SHOWN}(${LIVE})`, "the switch back in the session");
     await lee.post("/api/bands/gig/end", gig);
@@ -508,6 +511,16 @@ try {
     await moPhone.reload("#/songs");
     await moPhone.go(`#/gig/${bandId}/${gig.gigId}/0`);
     await none("the sheet of a session that ended");
+    // The other set's one song is taken out of the band while it is live, and Mo is in that session.
+    await ada.post("/api/bands/library/unshare-song", { bandId, songId: gone });
+    await moPhone.reload("#/songs");
+    await moPhone.go(`#/gig/${bandId}/${other.gigId}/0`);
+    await waitFor("Mo in the session with no song", 25_000, async () => {
+      await moPhone.evaluate(`(${ANSWER} ?? ${STRIP_JOIN})?.click()`);
+      return IN.includes(await moPhone.strip());
+    });
+    assert.ok(!(await moPhone.has(`document.querySelector("#chord-section")`)), "there is no chart");
+    await none("a session with no song");
   });
 
   await check("screens: at five widths, by day and on stage, the three views are whole, 44 px and clear of everything in the top bar", async () => {

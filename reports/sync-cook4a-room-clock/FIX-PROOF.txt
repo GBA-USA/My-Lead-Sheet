@@ -1,0 +1,3 @@
+CHECK=check:sync-cook4a-room-clock
+CLASS=bugfix
+DRAFT

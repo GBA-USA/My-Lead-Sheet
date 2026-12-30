@@ -1,0 +1,15 @@
+CHECK=check:starter-songs
+CLASS=other
+WHY=New data and a new check. The check exits 1 at commit 1, where data/starter-songs.json and docs/STARTER-SONGS.md do not exist, and exits 0 once both files are in.
+
+Base (commit 1, check only), exit 1:
+FAIL data/starter-songs.json exists
+FAIL docs/STARTER-SONGS.md exists
+
+Head, exit 0:
+ok   three complete charts, every chord over a syllable, every source named
+ok   data/starter-songs.json is 12746 bytes, at most 30720
+
+Bite: the first "G" in verse 1 of Amazing Grace changed to "Zq" in the real file, exit 1, then put back:
+FAIL three complete charts, every chord over a syllable, every source named
+       amazing-grace VERSE 1: "Zq" is not a chord

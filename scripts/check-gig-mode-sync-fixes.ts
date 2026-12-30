@@ -141,6 +141,7 @@ const HOOKS = `(() => {
   window.WebSocket = class extends Real {
     send(data) {
       if (flag("noDirect") && String(data).includes('"kind":"intro"')) return;
+      if (window.__noBeats && data === "beat") return;
       note(" > ", data);
       return super.send(data);
     }
@@ -828,6 +829,46 @@ await check("B1 fresh song changes from the leader clear the not-answering and d
   await member.evaluate("void (window.__noPongs = false)");
   await waitFor("the phone synced once pings are answered", 10_000, async () => (await member.strip()) === "synced");
   return `cleared ${cleared.join(" and ")} ms after the tap`;
+});
+
+await check("B1r a leader the Room no longer hears, and who answers no ping, reads quiet then dropped, and fresh song changes clear both at once", async () => {
+  await lead.evaluate("void (window.__noBeats = true)");
+  await member.evaluate("void (window.__noPongs = true)");
+  try {
+    await waitFor("the strip to say the leader isn't answering", 20_000, async () => (await member.strip()) === "quiet");
+    await waitFor("the strip to say the leader dropped", 40_000, async () => (await member.strip()) === "dropped");
+    const cleared: number[] = [];
+    for (const [button, n] of [["Previous", 1], ["Next", 2]] as const) {
+      await step(button);
+      const from = Date.now();
+      await isSong(member, n);
+      await waitFor(`the banner to clear on song ${n}`, 1_500, async () => !LOST.includes(await member.strip()));
+      cleared.push(Date.now() - from);
+    }
+    await waitFor("the banner back after 10 s with nothing heard", 20_000, async () => LOST.includes(await member.strip()));
+    return `cleared ${cleared.join(" and ")} ms after the tap`;
+  } finally {
+    await lead.evaluate("void (window.__noBeats = false)");
+    await member.evaluate("void (window.__noPongs = false)");
+    await waitFor("the phone synced once the leader is heard", 20_000, async () => (await member.strip()) === "synced");
+  }
+});
+
+await check("S2r with a direct path open, an auto gig stays on the Room, and the phone never goes back to Syncing", async () => {
+  await member.evaluate(`sessionStorage.removeItem("noDirect")`);
+  try {
+    await member.reload();
+    await waitFor("the phone synced after the reload", 15_000, async () => (await member.strip()) === "synced");
+    await pause(6_000);
+    const strips = (await member.seen()).map((s) => s.strip);
+    assert.ok(strips.slice(strips.indexOf("synced")).every((strip) => strip === "synced"), `the strip after the first Synced: ${js(strips)}`);
+    assert.match(await member.evaluate<string>(`document.querySelector(".gig-strip-words")?.textContent ?? ""`), /Through the server/);
+  } finally {
+    await member.evaluate(`sessionStorage.setItem("noDirect", "1")`);
+    await member.reload();
+    await waitFor("the phone synced again", 15_000, async () => (await member.strip()) === "synced");
+    await isSong(member, 2);
+  }
 });
 
 // ---- the late member ------------------------------------------------------------------------------------------

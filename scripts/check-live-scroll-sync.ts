@@ -971,6 +971,60 @@ if (LIVE.some(wanted)) {
       assert.deepEqual(wrong, []);
     });
 
+    await check("take-it: offered the lead, Mo can see and tap Take it at five widths in day and stage, with the scroll on and off, and one tap takes it", async () => {
+      await live([moPhone]);
+      const TAKE = moPhone.button("Take it", `document.querySelector(".gig-strip")`);
+      const offer = async (from: Phone, to: Player) => {
+        await from.menu();
+        await from.tap(control("hand-off"), "Hand off");
+        await from.hold(`document.querySelector('[data-stage-to=${js(to.userId)}]')`, to.name);
+      };
+      /** Each corner of the button and its middle, as a finger would find them. */
+      const covered = () => moPhone.evaluate<string>(`(() => {
+        const el = ${TAKE};
+        if (!el) return "no Take it";
+        const box = el.getBoundingClientRect();
+        if (box.height < 44 || box.width < 44) return "it is " + box.width + " by " + box.height + " px";
+        if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) return "it is off the screen";
+        const spots = [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]];
+        const over = spots.map(([x, y]) => document.elementFromPoint(box.left + box.width * x, box.top + box.height * y)).find((hit) => !el.contains(hit));
+        return over ? "it is under " + (over.className || over.tagName) : "";
+      })()`);
+      const wrong: string[] = [];
+      for (const on of [true, false]) {
+        if ((await leePhone.has(PILL_ON)) !== on) await scroll();
+        await moPhone.until(on ? PILL_ON : `!(${PILL_ON})`, `the scroll ${on ? "on" : "off"}`, 5_000);
+        if (on) await moving([moPhone], "Mo's sheet moves", 5_000);
+        for (const theme of THEMES) {
+          await moPhone.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+          await offer(leePhone, mo);
+          await moPhone.until(TAKE, "Take it on Mo's strip", 5_000);
+          for (const px of [360, 390, 768, 1024, 1280]) {
+            await moPhone.size(px);
+            await pause(350);
+            const bad = await covered();
+            if (bad) wrong.push(`${px} px ${theme}, scroll ${on ? "on" : "off"}: ${bad}`);
+            if (SHOTS) {
+              const { data } = await moPhone.site.send("Page.captureScreenshot", { format: "png" });
+              writeFileSync(join(SHOTS, `take-it-${px}-${theme}-scroll-${on ? "on" : "off"}.png`), Buffer.from(data, "base64"));
+            }
+          }
+          await moPhone.size(390);
+        }
+      }
+      assert.deepEqual(wrong, []);
+      for (const on of [false, true]) {
+        const [from, to, who] = on ? [moPhone, leePhone, lee] : [leePhone, moPhone, mo];
+        if (on) {
+          await moPhone.tap(PILL, "Mo's Scroll pill");
+          await moving([leePhone], "Lee's sheet moves", 5_000);
+        }
+        await offer(from, who);
+        await to.tap(to.button("Take it", `document.querySelector(".gig-strip")`), "Take it");
+        await waitFor(`${who.name} to lead`, 5_000, async () => (await to.strip()) === "leading");
+      }
+    });
+
     await check("start-all: no page errors", async () => {
       for (const phone of phones) assert.deepEqual(await phone.evaluate<string[]>("window.__errors"), [], `${phone.name}'s phone`);
     });

@@ -399,6 +399,32 @@ const rules: [string, () => [boolean, string]][] = [
     },
   ],
   [
+    "next song with the click running and its tempo known clicks on from the bar line at that tempo, and a stopped click stays stopped",
+    () => {
+      const next = { kind: "goTo", key: "b", tempo: { bpm: 60, beatsPerBar: 3 } } as const;
+      const s = ok(act(ok(act(gig(), "terry", 0, countIn)), "terry", 3000, next));
+      const p = at(s, 4150);
+      const stopped = ok(act(ok(act(ok(act(gig(), "terry", 0, countIn)), "terry", 3000, { kind: "stop" })), "terry", 6000, next));
+      const pass = at(s, 4149).song.key === "a" && p.song.key === "b" && JSON.stringify([p.beat, at(s, 7150).beat]) === '[{"bar":0,"beat":0},{"bar":1,"beat":0}]' && p.scroll === null && at(stopped, 9000).beat === null;
+      return [pass, `at 4150 ${JSON.stringify(p.beat)}, at 7150 ${JSON.stringify(at(s, 7150).beat)}, stopped ${JSON.stringify(at(stopped, 9000).beat)}`];
+    },
+  ],
+  [
+    "a song with no tempo silences a running click until a tempo comes, through more such songs, but not after a Stop",
+    () => {
+      const none = (key: string) => ({ kind: "goTo", key, tempo: { bpm: null, beatsPerBar: 3 } }) as const;
+      const known = { kind: "tempo", bpm: 60 } as const;
+      const silent = ok(act(ok(act(ok(act(gig(), "terry", 0, countIn)), "terry", 3000, none("b"))), "terry", 6000, none("c")));
+      const back = ok(act(silent, "terry", 9000, known));
+      const pending = ok(act(ok(act(ok(act(gig(), "terry", 0, countIn)), "terry", 3000, none("b"))), "terry", 3010, known));
+      const carried = ok(act(silent, "terry", 9000, { kind: "goTo", key: "d", tempo: { bpm: 60, beatsPerBar: 4 } }));
+      const stopped = ok(act(silent, "terry", 9000, { kind: "stop" }));
+      const pass = at(silent, 8000).beat === null && JSON.stringify([at(back, 9150).beat, at(back, 12150).beat]) === '[{"bar":0,"beat":0},{"bar":1,"beat":0}]' &&
+        at(pending, 4149).beat !== null && at(pending, 4150).beat?.beat === 0 && at(carried, 9150).beat?.beat === 0 && refused(act(stopped, "terry", 12_000, known)) === "not-running";
+      return [pass, `back ${JSON.stringify(at(back, 9150).beat)}, after a Stop ${refused(act(stopped, "terry", 12_000, known))}`];
+    },
+  ],
+  [
     "click and scroll run only while the leader's song runs, from the count-in",
     () => {
       const s = ok(act(gig(), "terry", 0, countIn));

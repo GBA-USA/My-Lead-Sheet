@@ -7,6 +7,7 @@
  *      and 8 pings taken while a page stood still are not yet a clock.
  * - D  the beat dot follows the shared click on both phones: on from Count in, off on Stop and on a song change, and
  *      never drawn while the Beat dot setting is off. D5: the click and the scroll run on through a hand-off and back.
+ *      D6: a song with no tempo is silent until it gets one. D7: a phone's click stays off through song and lead changes.
  * - R  a reload while the band is on song 3, and a phone that opens the gig fresh, never draw song 1.
  * - G  the gig page says what is true while the gig is planned and once it is live.
  * - B  the leader's news clears "isn't answering" and "dropped", though their phone still answers no ping.
@@ -39,14 +40,15 @@ const ONLY = (process.env.GIG_SYNC_CASES ?? "").split(",").filter(Boolean);
 const SYNC_MS = 3_000;
 const PRE_LIVE = "starts when the gig goes live";
 const ASK = "Ask to join tonight's lineup";
-const SONGS = [
+const SONGS: { title: string; key: string; bpm: number | null }[] = [
   { title: "Porch Light Waltz", key: "G", bpm: 92 },
   { title: "Cold Brew Shuffle", key: "F#m", bpm: 128 },
   { title: "Harbor Bell", key: "Bb", bpm: 104 },
+  { title: "Quiet Road", key: "D", bpm: null },
 ];
 const words = ["amber", "bicycle", "canvas", "dandelion", "ember", "fiddle", "granite", "harbor"];
 const chordpro = (song: (typeof SONGS)[number]) =>
-  [`{title: ${song.title}}`, "{artist: The Late Shift}", `{key: ${song.key}}`, `{tempo: ${song.bpm}}`, "{time: 4/4}", '{start_of_verse: label="VERSE"}', ...Array.from({ length: 40 }, (_, n) => `[G]${words[n % 8]} [D]${words[(n * 3 + 1) % 8]} ${n + 1}`), "{end_of_verse}"].join("\n");
+  [`{title: ${song.title}}`, "{artist: The Late Shift}", `{key: ${song.key}}`, ...(song.bpm ? [`{tempo: ${song.bpm}}`] : []), "{time: 4/4}", '{start_of_verse: label="VERSE"}', ...Array.from({ length: 40 }, (_, n) => `[G]${words[n % 8]} [D]${words[(n * 3 + 1) % 8]} ${n + 1}`), "{end_of_verse}"].join("\n");
 
 let failed = 0;
 let ran = 0;
@@ -487,7 +489,7 @@ await check("D1 Count in puts the dot on both phones, pulsed on one timeline", a
   for (const phone of [lead, member]) await phone.evaluate("void (window.__flashes = [])");
   await pause(5_000);
   const [a, b] = [await lead.evaluate<number[]>("window.__flashes"), await member.evaluate<number[]>("window.__flashes")];
-  const beat = 60_000 / SONGS[0].bpm;
+  const beat = 60_000 / SONGS[0].bpm!;
   assert.ok(a.length >= 5 && b.length >= 5, `both dots pulse (${a.length} and ${b.length} flashes in 5 s)`);
   const gaps = b.map((t) => { const off = mod(t - a[0] + beat / 2, beat) - beat / 2; return Math.abs(off); }).sort((x, y) => x - y);
   const middle = gaps[Math.floor(gaps.length / 2)];
@@ -508,17 +510,46 @@ await check("D2 Stop clears the dot on both phones", async () => {
   await dotsOff("no dot after Stop");
 });
 
-await check("D3 a song change clears the dot on both phones", async () => {
+/** The changes this phone sent that stop the band. */
+const stopsSent = async (phone: Phone) => (await phone.evaluate<string[]>("window.__ops")).filter((kind) => kind === "stop");
+/** How long each beat lasts on this phone now, in ms, read off its dot. */
+async function dotBeat(phone: Phone) {
+  await phone.evaluate("void (window.__flashes = [])");
+  await pause(3_000);
+  const at = await phone.evaluate<number[]>("window.__flashes");
+  const gaps = at.slice(1).map((t, i) => t - at[i]).sort((x, y) => x - y);
+  return gaps[Math.floor(gaps.length / 2)] ?? Infinity;
+}
+/** Stops the band's click if it runs, so the next case starts from silence on song 1. */
+async function restAtSongOne() {
+  for (let i = 0; i < SONGS.length && (await lead.song()) !== SONGS[0].title; i += 1) {
+    const from = await lead.song();
+    await step("Previous");
+    await waitFor("the song before", 8_000, async () => (await lead.song()) !== from);
+  }
+  await isSong(member, 1);
+  if ((await lead.dots()) + (await member.dots()) > 0) await stopClick();
+  await dotsOff("no dot after Stop");
+}
+
+await check("D3 a song change keeps the click on both phones, at the new song's tempo, and sends no stop", async () => {
   await countIn();
   await dotsOn("the dot while the click runs");
   await pause(3_500);
+  for (const phone of [lead, member]) await phone.evaluate("void (window.__ops = [])");
   await step("Next");
   await isSong(member, 2);
-  await dotsOff("no dot on the next song");
+  await dotsOn("the dot on the next song");
   await pause(1_000);
-  assert.deepEqual([await lead.dots(), await member.dots()], [0, 0], "and it stays off");
+  assert.deepEqual([await lead.dots(), await member.dots()], [1, 1], "and it stays on");
+  const beat = 60_000 / SONGS[1].bpm!;
+  const beats = await Promise.all([dotBeat(lead), dotBeat(member)]);
+  for (const each of beats) assert.ok(Math.abs(each - beat) < 40, `the dot beats at the next song's tempo (${each.toFixed(0)} ms, not ${beat.toFixed(0)})`);
+  assert.deepEqual([await stopsSent(lead), await stopsSent(member)], [[], []], "no phone sent a stop");
   await step("Previous");
   await isSong(member, 1);
+  await stopClick();
+  await dotsOff("the leader's Stop still stops everyone");
 });
 
 await check("D4 no dot on a phone whose Beat dot is off, while the click runs", async () => {
@@ -559,8 +590,6 @@ await check("D5 a hand-off and a hand back while the click and the scroll run st
   const top = (phone: Phone) => phone.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
   const runsOn = async (when: string) => {
     for (const [phone, who] of both) assert.deepEqual((await phone.evaluate<string[]>("window.__ops")).filter((kind) => kind === "stop"), [], `${when}: ${who}'s phone sent no stop`);
-    // The phone that gave the lead has no clock against the new leader until its pings agree, and comes back in on a bar line with no tap.
-    for (const [phone, who] of both) await waitFor(`${when}: ${who}'s phone to click`, 10_000, () => phone.evaluate<boolean>(`((n) => new Promise((done) => setTimeout(() => done(window.__clicks.length >= n + 2), 1500)))(window.__clicks.length)`));
     const before = await Promise.all(both.map(async ([phone]) => ({ top: await top(phone), clicks: (await heard(phone)).length, dots: await phone.evaluate<number>("window.__flashes.length") })));
     await pause(3_000);
     for (const [i, [phone, who]] of both.entries()) {
@@ -586,27 +615,121 @@ await check("D5 a hand-off and a hand back while the click and the scroll run st
     await lead.tap(pill, "the Scroll pill");
     for (const [phone, who] of both) await waitFor(`${who}'s sheet to scroll`, 5_000, async () => (await top(phone)) > 2);
     for (const [phone] of both) await phone.evaluate("void (window.__ops = [], window.__clicks = [])");
+    for (const [phone] of both)
+      await phone.evaluate(`void (() => {
+        const still = (window.__still = { longest: 0 });
+        let top = NaN;
+        let since = performance.now();
+        const look = () => {
+          const now = performance.now();
+          const next = document.getElementById("sheet-scroll")?.scrollTop;
+          if (next !== top) since = now;
+          top = next;
+          still.longest = Math.max(still.longest, now - since);
+          if (window.__still === still) requestAnimationFrame(look);
+        };
+        look();
+      })()`);
     await runsOn("before the hand-off");
     await handLead(lead, member, mo);
     await runsOn("after Lee hands Mo the lead");
     await handLead(member, lead, lee);
     await runsOn("after Mo hands it back");
-    const beat = 60 / SONGS[0].bpm;
+    const beat = 60 / SONGS[0].bpm!;
     const notes: string[] = [];
+    const late: string[] = [];
     for (const [phone, who] of both) {
       const times = await heard(phone);
       const gaps = times.slice(1).map((time, i) => time - times[i]);
       const close = gaps.filter((gap) => gap < beat / 2);
       assert.deepEqual(close, [], `${who}'s phone gave one click to each beat`);
-      notes.push(`${who}: ${times.length} clicks, ${Math.round(Math.min(...gaps) * 1000)} to ${Math.round(Math.max(...gaps) * 1000)} ms apart`);
+      const still = await phone.evaluate<number>("window.__still.longest");
+      notes.push(`${who}: ${times.length} clicks, ${Math.round(Math.min(...gaps) * 1000)} to ${Math.round(Math.max(...gaps) * 1000)} ms apart, sheet still for ${Math.round(still)} ms at most`);
+      if (Math.max(...gaps) > 1.5 * beat) late.push(`${who}'s click`);
+      if (still > 1500 * beat) late.push(`${who}'s sheet`);
     }
+    assert.deepEqual(late, [], `nothing stops for more than 1.5 beats, ${Math.round(1500 * beat)} ms (${notes.join(", ")})`);
     return notes.join(", ");
   } finally {
+    for (const [phone] of both) await phone.evaluate("void (window.__still = null)");
     // The cases after this one need Lee leading a band that stands still, whether or not this one passed.
     if ((await member.strip()) === "leading") await handLead(member, lead, lee);
     if (await lead.evaluate<boolean>(`${pill}?.getAttribute("aria-pressed") === "true"`)) await lead.tap(pill, "the Scroll pill");
     if ((await lead.dots()) > 0) await stopClick();
     await dotsOff("no dot after Stop");
+  }
+});
+
+await check("D6 a song with no tempo is silent with no stop sent, and beats in on every phone once the leader gives it one", async () => {
+  await countIn();
+  try {
+    await dotsOn("the dot while the click runs");
+    for (const phone of [lead, member]) await phone.evaluate("void (window.__ops = [])");
+    for (const n of [2, 3, 4]) {
+      await step("Next");
+      await isSong(member, n);
+    }
+    await dotsOff("no dot on a song with no tempo");
+    await pause(1_000);
+    assert.deepEqual([await lead.dots(), await member.dots()], [0, 0], "and it stays silent");
+    const field = `document.querySelector(".metronome-controls input")`;
+    await lead.tap(`document.querySelector(".metronome-pill")`, "the metronome icon");
+    await lead.until(field, "the tempo field");
+    await lead.evaluate(`(() => {
+      const field = ${field};
+      field.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "110");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.blur();
+    })()`);
+    await dotsOn("the dot once the song has a tempo");
+    for (const phone of [lead, member]) await phone.evaluate("void (window.__flashes = [])");
+    await pause(5_000);
+    const [a, b] = [await lead.evaluate<number[]>("window.__flashes"), await member.evaluate<number[]>("window.__flashes")];
+    const beat = 60_000 / 110;
+    assert.ok(a.length >= 7 && b.length >= 7, `both dots pulse (${a.length} and ${b.length} flashes in 5 s)`);
+    const gaps = b.map((t) => Math.abs(mod(t - a[0] + beat / 2, beat) - beat / 2)).sort((x, y) => x - y);
+    const middle = gaps[Math.floor(gaps.length / 2)];
+    assert.ok(middle <= 50, `the two dots flash together (median ${middle.toFixed(1)} ms apart)`);
+    assert.deepEqual([await stopsSent(lead), await stopsSent(member)], [[], []], "no phone sent a stop");
+    return `${a.length} and ${b.length} flashes, median ${middle.toFixed(1)} ms apart`;
+  } finally {
+    await lead.evaluate(`void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+    await restAtSongOne();
+  }
+});
+
+await check("D7 a phone that turned its click off stays off through a song change and lead changes, and the others click on", async () => {
+  const icon = `document.querySelector(".metronome-pill")`;
+  const off = () => member.evaluate<boolean>(`${icon}?.dataset.state === "off" && !document.querySelector(".beat-pill")`);
+  const quiet = async (when: string) => {
+    const clicks = `window.__clicks.filter((c) => c.cutAt === null || c.cutAt > c.time).length`;
+    const before = [await lead.evaluate<number>(clicks), await member.evaluate<number>(clicks)];
+    await pause(2_000);
+    const after = [await lead.evaluate<number>(clicks), await member.evaluate<number>(clicks)];
+    assert.ok(after[0] >= before[0] + 2, `${when}: Lee's phone clicks on (${before[0]} then ${after[0]})`);
+    assert.equal(after[1], before[1], `${when}: Mo's phone gives no click`);
+  };
+  await countIn();
+  try {
+    await dotsOn("the dot while the click runs");
+    await member.tap(icon, "Mo's metronome icon");
+    await waitFor("Mo's click off", 3_000, off);
+    await pause(300);
+    await quiet("once Mo turns it off");
+    await step("Next");
+    await isSong(member, 2);
+    assert.ok(await off(), "Mo's click is off on the next song");
+    await quiet("on the next song");
+    await handLead(lead, member, mo);
+    await quiet("with Mo leading");
+    await handLead(member, lead, lee);
+    assert.ok(await off(), "Mo's click is off after giving the lead back");
+    await quiet("with Lee leading again");
+  } finally {
+    if ((await member.strip()) === "leading") await handLead(member, lead, lee);
+    if (await off()) await member.tap(icon, "Mo's metronome icon");
+    await restAtSongOne();
   }
 });
 

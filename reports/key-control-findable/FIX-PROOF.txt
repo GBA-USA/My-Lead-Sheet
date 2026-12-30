@@ -48,3 +48,18 @@ runs-on after the key changed, on the fix: 41 to 50 at CI's text width, 46 to 62
 Log: tool-logs/20261230-135318-1357-probe-fixed.log
 Mutants on 07bdbd8a, 10 of 10 caught. New: undo-in-the-bar and no-room-kept, both by steady.
 Log: 20261230-141207-1290-mutants.log
+
+TEST RACE FIX, Dec 30 2026 (test files only, so src is the same before and after)
+CHECKS: check:lyric-edit, check:a11y-bundle
+CI: Deep verify 52821902336 on 7817695b, shard 7.
+Fault: /api/auth/config answers 700 ms late. Old checks are 7817695b's. Tool: reports/key-control-testfix/prove.mjs
+Old lyric-edit: FAIL L22 "timed out waiting for sheet chart at ...?n=2#/song/901". CI said the same at ?n=8.
+Old a11y-bundle: FAIL focus trap "360 px light Account sheet: Shift+Tab wrapped from first (0) to last (5)", then FAIL counter "timed out waiting for 360 px light: New setlist closed". CI had both.
+New checks, same fault: exit 0.
+New checks, real faults, all still fail:
+  page never replaced: "timed out waiting for the new page ?n=3#/song/901"
+  controls that never settle: "Account sheet to be ready for keys"
+  Tab leaves the dialog: "Tab #8 left the dialog"
+  Escape ignored: "New setlist closed"
+Logs: tool-logs/20261230-162456-1498-prove.log (dialogs), tool-logs/20261230-163025-1821-prove-lyric2.log (lyrics)
+The first log also has two early lyric rows. One is an old-code row that failed with other messages, so its fault was replaced.

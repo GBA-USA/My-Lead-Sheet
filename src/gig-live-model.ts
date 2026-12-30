@@ -178,7 +178,7 @@ export function gridAt(click: Timeline<Grid | null>, t: number): Grid | null {
   return grid;
 }
 
-function keyOf({ me, phase, view }: StripInput): StripKey {
+function keyOf({ me, phase, view, bandNow }: StripInput): StripKey {
   const state = view?.state ?? null;
   if (phase === "invited") return "join";
   if (phase === "getting") return "getting";
@@ -186,10 +186,10 @@ function keyOf({ me, phase, view }: StripInput): StripKey {
   if (phase === "ended" || state?.status === "ended") return "ended";
   if (phase === "off-lineup" || view?.offLineup) return "off-lineup";
   if (!view) return "syncing";
-  if (state?.leader === me) return "leading";
+  // Until this phone has the gig and band time, a leader's tap moves no one, so the strip does not say Leading yet.
+  if (state ? state.leader === me : view.leading) return state && bandNow !== null ? "leading" : "syncing";
   if (state?.handoff?.to === me) return "offered";
-  // The leader is told so only once the gig runs: before that a tap on the bar moves this phone alone.
-  if (!state) return view.confidence === "synced" && !view.leading ? "waiting" : "syncing";
+  if (!state) return view.confidence === "synced" ? "waiting" : "syncing";
   if (!view.signal) return "no-signal";
   if (view.heard !== "answering") return view.heard;
   if (view.steppedDown) return "stepped-down";

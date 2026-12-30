@@ -522,6 +522,24 @@ await check("start: the leader's strip says Leading only once the gig runs, so t
   must(early.length === 0, early.join(", "));
 });
 
+await check("reload: a leader back in a running gig reads Leading only once in time, so the first tap after it moves the band", async () => {
+  const early: string[] = [];
+  let worst = 0;
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const { world, lee, mo } = await band(seed);
+    lee.live.close();
+    lee.line.close();
+    const again = world.phone("lee", PEOPLE[0][1]);
+    again.join();
+    worst = Math.max(worst, await until(world, "Lee's strip to say Leading", 2000, () => again.strip().key === "leading"));
+    const tapped = again.tap({ kind: "scrollStart", version: null, rate: 1, fromSec: 0 });
+    if (!tapped.ok) early.push(`seed ${seed} the first tap was refused: ${tapped.refused}`);
+    else await until(world, "the band's scroll on Mo's phone", 2000, () => mo.live.view().state?.scroll.some((step: { value: unknown }) => step.value !== null));
+  }
+  must(early.length === 0, early.join(", "));
+  return `Leading after at most ${worst} ms`;
+});
+
 await check("hand-offs: 6 in a row move no phone's band time by more than 1 ms, mute no click and leave the click as it was", async () => {
   const { world, phones, lee, mo } = await band(5);
   await world.run(20_000);

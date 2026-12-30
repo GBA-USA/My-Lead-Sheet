@@ -17,6 +17,7 @@ Players see no change. Only two test files and the reports changed. The report o
 The CI failures have one likely cause, a late reply from `/api/auth/config`. Delaying that reply by 700 ms on this laptop makes the old checks fail with CI's messages. I infer that CI's replies were late. Its logs do not record it.
 
 - **Lyric editing, L22 and L4.** On a phone with no account, the app shows first and the sign-in wall replaces it. The wall offers its ways to sign in once `/api/auth/config` answers. The check waited a fixed 300 ms, saw no wall yet, skipped the sign-in and waited for a chart that could not come. That is why CI stopped at `?n=8`, one page before the sign-in finishes at `?n=9`. L4 was not reproduced by itself. It opens its songs through the same function.
+- **Signing in on the second phone, L13.** The first throttled run here failed with "timed out waiting for the gear". `signInPassword` took the app that shows before the wall as the end of the launch. It is the same mistake in a second place, so both now share one wait, `LAUNCHED`, and the 20 runs started again.
 - **Account focus trap.** The Account sheet adds an Add button when the same reply arrives. The check counted the controls before that.
 - **New setlist would not close.** This followed from the focus trap failure, which left the Account sheet open. The next Escape closed the Account sheet, and New setlist stayed open.
 
@@ -25,7 +26,7 @@ I found no product bug.
 ## What changed
 
 - `openHash` returns only when the page with the new `?n=` has loaded. A page that never changes fails with its own message.
-- `seedAndOpen` waits for the app or the sign-in wall, whichever this phone ends on. The fixed 300 ms wait is gone.
+- `seedAndOpen` and `signInPassword` wait for the app or the sign-in wall, whichever this phone ends on. The fixed 300 ms wait is gone.
 - The password sign-in waits for its button before it taps.
 - Keys go to the Account sheet and New setlist only when the dialog is on top, holds focus, has no request out and has kept the same controls for 300 ms.
 - New setlist gets one Escape, then the check waits for it to be gone.

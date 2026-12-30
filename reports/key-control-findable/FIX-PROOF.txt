@@ -62,4 +62,8 @@ New checks, real faults, all still fail:
   Tab leaves the dialog: "Tab #8 left the dialog"
   Escape ignored: "New setlist closed"
 Logs: tool-logs/20261230-162456-1498-prove.log (dialogs), tool-logs/20261230-163025-1821-prove-lyric2.log (lyrics)
+Found by the first throttled proof run, on d1d65534: FAIL L13 "timed out waiting for the gear at ...?n=154#/songs"
+Log: tool-logs/run20-a/lyric-edit-throttled-1.log
+Fault: the second phone's /api/me 900 ms late and the test process stalled 1.5 s. Old: FAIL L13 with the same message. New: exit 0.
+Log: tool-logs/20261230-164034-2106-prove-l13b.log
 The first log also has two early lyric rows. One is an old-code row that failed with other messages, so its fault was replaced.

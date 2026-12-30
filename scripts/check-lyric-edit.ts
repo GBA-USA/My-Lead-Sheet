@@ -330,6 +330,11 @@ async function openHash(site: Site, hash: string) {
 
 /** The sign-in screen with no ✕ and nothing of the app behind it: a phone with no account where one is required. */
 const WALL = `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-sheet[data-step] .account-close") && !document.querySelector(".shell-header")`;
+/**
+ * The screen this phone's launch ends on. The Worker requires an account, so a phone that holds none ends on the wall, but the
+ * app can show first, then a wall still loading its ways to sign in. The app alone does not mean the launch is over.
+ */
+const LAUNCHED = `(localStorage.getItem("leadSheetsSignedIn") === null ? (${WALL}) : !!document.querySelector(".shell-header [aria-label=Settings]"))`;
 /** Re-pin (signin-wall-on): a new account for each fresh phone to sign in to from the wall, so no case sees another case's backup. */
 let wallPlayer: () => Promise<string> = async () => {
   throw new Error("no Worker yet");
@@ -380,10 +385,9 @@ async function seedAndOpen(site: Site, page: Awaited<ReturnType<typeof appPage>>
   })()`);
   await openHash(site, hash);
   await page.until(`!!document.querySelector(".shell-header") || (${WALL})`, "app mount");
-  // The launch's GET /api/me decides between the app and the wall. This Worker requires an account, so a phone that holds no
-  // account ends on the wall. The app shows first, then a wall still loading its ways to sign in. Wait for the one this phone ends on.
+  // The launch's GET /api/me decides between the app and the wall: wait for its answer, then for the screen it leads to.
   await page.until(`performance.getEntriesByType("resource").some((e) => new URL(e.name).pathname === "/api/me")`, "the launch's session check", 15000);
-  await page.until(`localStorage.getItem("leadSheetsSignedIn") === null ? (${WALL}) : !!document.querySelector(".shell-header")`, "the app or the sign-in wall after the session check", 15000);
+  await page.until(LAUNCHED, "the app or the sign-in wall after the session check", 15000);
   if (await site.evaluate<boolean>(WALL)) {
     if (signIn === null) return;
     await passwordOnSheet(page, await wallPlayer(), "violet tram 42 lantern", false);
@@ -609,7 +613,7 @@ async function visibleLowerLyricPoint(site: Site): Promise<{ x: number; y: numbe
 
 async function signInPassword(site: Site, page: Awaited<ReturnType<typeof appPage>>, handle: string, password = "violet tram 42 lantern", movePhoneSongs = false) {
   // Re-pin (signin-wall-on): a phone with no account is on the sign-in wall, whose start screen is already open.
-  await page.until(`!!document.querySelector(".shell-header [aria-label=Settings]") || (${WALL})`, "the app or the sign-in wall", 15000);
+  await page.until(LAUNCHED, "the app or the sign-in wall", 15000);
   if (!(await site.evaluate<boolean>(WALL))) {
     await page.openMenu();
     await page.pick("Sign in");

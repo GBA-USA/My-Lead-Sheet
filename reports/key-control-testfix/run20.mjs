@@ -14,7 +14,7 @@ mkdirSync(logs, { recursive: true });
 const results = [];
 for (let run = 1; run <= 5; run += 1)
   for (const mode of ["throttled", "normal"])
-    for (const check of ["check:a11y-bundle", "check:lyric-edit"]) {
+    for (const check of ["check:lyric-edit", "check:a11y-bundle"]) {
       const log = openSync(`${logs}/${check.slice(6)}-${mode}-${run}.log`, "w");
       const env = { ...process.env, CHECK_CPU_THROTTLE: mode === "throttled" ? "4" : "" };
       delete env.CASE;

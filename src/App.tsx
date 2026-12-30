@@ -154,7 +154,7 @@ export function App() {
 
   const back = backHref(route);
   const play = useBandPlay(route, owner, { mine: library.setlists, signal, ended, onEnded: endSession }), source = liveSource(library, useHeldBandSongs(owner ?? null), route, play);
-  const { live, pack, position, following, sink, unread } = useGigStage({ me: onStage ? gigMe : (me ?? (guest.passes.length > 0 ? guest.me : null)), route: gigRoute, personal, setPersonal }), offers = liveOffers(live.sessions, route);
+  const { live, pack, position, following, gigSheet, sink, unread } = useGigStage({ me: onStage ? gigMe : (me ?? (guest.passes.length > 0 ? guest.me : null)), route: gigRoute, personal, setPersonal }), offers = liveOffers(live.sessions, route);
   const stage = onStage || liveRoute ? stageSetOf(route, source.library, play, pack, position, source.held) : null;
   const stageCanMove = !gigRoute || position.canMove;
   const { song: activeSong, originals } = useMemberSong(route.name === "song" ? songByRef(library.songs, localRef(route.id)) : route.name === "band-song" ? play.song : stage?.song, owner, onStage, library.songs, songData);
@@ -171,7 +171,7 @@ export function App() {
     setEditing,
     storedSongs: notOwn ? originals : stored.songs,
   };
-  const { songVersion, draft, shownSong, shownLibrary, followed, setFollowed, teach, finishTake, discardTake, stopTake, retempo, setSongBpm, saveData } = useSongPage(activeSong ?? null, owner, personal, liveRoute, under, onStage, library, later);
+  const { songVersion, draft, shownSong, shownLibrary, followed, setFollowed, teach, finishTake, discardTake, stopTake, retempo, setSongBpm, saveData } = useSongPage(activeSong ?? null, owner, personal, liveRoute, under, gigSheet, library, later);
   const Controls = songVersion.sharedKey ? SharedKeyControls : SongControls;
   const metronome = useMetronome(activeSong ? metronomeId(activeSong, onStage) : null, activeSong ? activeSong.tempo : null, {
     bpm: followed ?? draft?.bpm ?? null,

@@ -12,7 +12,10 @@ const MUTANTS = {
   "asks-after-a-look": [V, "draft && !(saved && !differs(draft, saved)) ?", "draft ?", "no-prompt"],
   "unsaved-change-lost": [V, "draft && !(saved && !differs(draft, saved)) ?", "draft && false ?", "unsaved"],
   "saved-view-ignored": [V, "tempo, learned, notation }) => ({ name, bpm, marks, tempo, learned, notation })", "tempo, learned }) => ({ name, bpm, marks, tempo, learned })", "saved"],
-  "not-in-live-from-outside": [V, "(gig || (keeps && !visit.draft)) ?", "(keeps && !visit.draft) ?", "outside-in"],
+  "not-in-live-from-outside": [V, "(gig === \"live\" || (keeps && !visit.draft)) ?", "(keeps && !visit.draft) ?", "outside-in"],
+  "planned-sheet-in-own-view": ["src/gig-live.tsx", "(following || kept >= 0 ? \"live\" : \"planned\")", "\"live\"", "planned"],
+  "flash-on-reload": ["src/gig-live.tsx", "(following || kept >= 0 ? \"live\"", "(following ? \"live\"", "planned"],
+  "session-as-planned": [V, "gig === \"planned\" ? defaults?.notation", "gig ? defaults?.notation", "planned"],
   "short-buttons": ["src/live-chord-mode-switch.css", "  height: 44px;", "  height: 40px;", "screens"],
   "over-the-metronome": ["src/live-chord-mode-switch.css", "    padding-left: 12px;", "    padding-left: 12px;\n    margin-right: -40px;", "screens"],
 };

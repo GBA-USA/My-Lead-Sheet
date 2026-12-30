@@ -527,10 +527,8 @@ try {
     await moPhone.reload();
     await asPlanned("before the session, after a reload");
 
-    await lee.post("/api/bands/gig/go-live", { ...gig, setlistId: friday, date: TODAY, lineup: players.map((who) => who.userId) });
-    running.push(gig);
-    await Promise.all([leePhone.into(gig), moPhone.into(gig)]);
-    await moPhone.shows("Nashville", "once the session runs", LIVE, 10_000);
+    const session = await live();
+    await moPhone.shows("Nashville", "in a running session", LIVE, 10_000);
     // Every chart the reload paints, so a flash of the planned one is seen.
     const { identifier } = (await moPhone.site.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `window.__charts = []; (function look() {
@@ -545,10 +543,14 @@ try {
     assert.deepEqual(await moPhone.evaluate("window.__charts"), [DUE.Nashville.chords], "the charts painted on the way back into the session");
     await moPhone.site.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
 
-    await lee.post("/api/bands/gig/end", gig);
+    await moPhone.go(sheet(gig));
+    await asPlanned("while another session runs");
+    await moPhone.go(sheet(session));
+    await moPhone.shows("Nashville", "back in the session", LIVE, 10_000);
+    await lee.post("/api/bands/gig/end", session);
     await moPhone.until(`${STRIP}?.dataset.strip === "ended"`, "the end of the session");
     await moPhone.go("#/songs");
-    await moPhone.go(sheet(gig));
+    await moPhone.go(sheet(session));
     await asPlanned("after the session");
     await moPhone.page(SONG);
     assert.equal(await moPhone.evaluate(picked(PAGE)), "Nashville", "the player's own view on the song's own page");

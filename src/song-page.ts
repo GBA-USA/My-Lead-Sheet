@@ -5,7 +5,7 @@ import { initialMetronomeBpm } from "./metronome";
 import type { PersonalDefaults } from "./personal-settings-model";
 import { evenPlan, startTake, type Take } from "./scroll-timing";
 import { saveSongData, songByRef } from "./storage";
-import { useSongVersion, withDraft } from "./song-version";
+import { useSongVersion, withDraft, type GigSheet } from "./song-version";
 import { taughtPlan } from "./teach";
 import type { Library, Song, SongData, SongRef } from "./types";
 
@@ -28,7 +28,7 @@ export function useSongPage(
   personal: PersonalDefaults,
   liveRoute: boolean,
   under: string,
-  gig: boolean,
+  gig: GigSheet | null,
   library: Library,
   later: SongPageLater,
 ) {

@@ -301,6 +301,9 @@ export function findVersion(versions: readonly StoredVersion[], wanted: StoredVe
 
 const NONE: ScrollVersions = { versions: [], selected: null };
 
+/** A gig's sheet: `live` in its running session, and `planned` outside one, where the chord view is as the band planned it. */
+export type GigSheet = "planned" | "live";
+
 /**
  * A song's versions as a gig plays them: the timing each phone scrolls by, as taught or learned here, the player's own
  * chord view, and no other setting. Kept in a gig, a leader's own tempo would be the band's count-in.
@@ -366,12 +369,12 @@ function renamed(visit: Visit, keeper: Owner): Visit {
  * question, or a move off the page it was asked over, keeps the change for later; an account change closes it. A song that
  * keeps nothing (`songRights`, and any song of a `gig`, see `forGig`) holds the draft, and any version
  * picked, only until the player leaves it, and never asks. Every change the controls make goes through `set`.
- * The chord view is the player's own in a gig too: it is held where the song's page holds it (`holdView`).
+ * The chord view is the player's own in a running session too: it is held where the song's page holds it (`holdView`).
  * A shared key (src/shared-key.ts) is laid over the draft as shown. The player's own key stays under it as it was.
  * The page is the screen's address, so a song that loads after the page shows keeps the question; it defaults to the song.
  * The question is tied to the screen alone: a page that rewrites only its query, as a band page adds ?s=members, keeps it.
  */
-export function useSongVersion(song: Song | null, owner: Owner, personal: PersonalDefaults, live = false, page: string | null = song?.ref ?? null, gig = false) {
+export function useSongVersion(song: Song | null, owner: Owner, personal: PersonalDefaults, live = false, page: string | null = song?.ref ?? null, gig: GigSheet | null = null) {
   const screen = page?.split("?")[0].replace(/\/$/, "") ?? null;
   const ref = song?.ref ?? null;
   const keeps = song == null || (!gig && songRights(song, owner).keepsSettings);
@@ -405,9 +408,9 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const defaults = song ? songDefaults(song, personal) : null;
   const base = defaults ? baseline(version, defaults) : null;
   const changed = keeps && visit.draft != null && base != null && differs(visit.draft, base);
-  const view = ref != null && (gig || (keeps && !visit.draft)) ? held(owner, ref)?.notation : undefined;
-  // In a gig a view kept for the song itself comes before the version's.
-  const notation = view ?? (gig && ref != null && base ? loadNotation(ref, base.notation) : undefined);
+  const view = ref != null && (gig === "live" || (keeps && !visit.draft)) ? held(owner, ref)?.notation : undefined;
+  // In a session a view kept for the song itself comes before the version's. A planned sheet takes neither.
+  const notation = gig === "planned" ? defaults?.notation : (view ?? (gig && ref != null && base ? loadNotation(ref, base.notation) : undefined));
   const sheet = visit.draft ?? base;
   const draft = sheet && notation ? { ...sheet, notation } : sheet;
   const latest = useRef(draft);

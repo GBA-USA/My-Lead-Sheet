@@ -12,6 +12,29 @@ musician's own chart. Nothing is sent to the band, and everyone stays in the lea
   poteto-mode, its feature playbook, unslop, and the principles laziness-protocol, prove-it-works and
   test-behavior-not-implementation. No Agent tool was offered, so nothing was delegated.
 
+## Fix round 1, PR #371
+
+The goal: a gig's sheet outside a running Band Live session shows the song as the band planned it, as it did before this branch.
+
+**A planned gig's sheet no longer shows a player's own Nashville or Chords only view.** Deep verify 52815696395 shard 4 was right.
+check:band-song-open `gig-as-planned` failed the same way here at `7e38cf19`, with `["6m","1","6m","1","6m","5"]`.
+
+- Cause: `useSongVersion` knew only that a sheet belonged to a gig, not whether its session was running. So the kept view was laid
+  over every gig sheet.
+- Fix: `useGigStage` now says whether a gig's sheet is `live` or `planned`. It is `live` while this phone follows the session, and
+  while a reload puts it back on the song it was playing. A `planned` sheet takes the song's default view, as on base.
+- A planned sheet, a session that ended and a live gig this phone is not in all show the band's view. The switch is absent there too.
+- New case `planned` in check:live-chord-mode-switch. It was red at `7e38cf19`, committed first in `c15f2e1d`. It also records every
+  chart painted during a reload in a session, so a flash of chords before the player's own view turns it red.
+- Files outside the original brief's owned list: `src/gig-live.tsx` (two lines and a type import) and `src/song-page.ts` (one type).
+  In `src/App.tsx` two existing lines pass the value on. No file on the ruled-out list changed.
+- No existing check was edited, skipped or re-pinned. There is no new stored setting. REPIN-NEEDED does not apply.
+- pstack skills loaded: poteto-mode, its Claude Code adapter and bug-fix playbook, tdd, unslop, and the principles fix-root-causes,
+  laziness-protocol, prove-it-works and test-behavior-not-implementation. No Agent tool was offered, so nothing was delegated.
+  Fix-root-causes put the fix where the session is known, not in the check of the drawn chart. Laziness-protocol kept it to one value.
+
+FIX1-PROOF
+
 ## What a musician sees
 
 - The switch is the one on the song's own page, with the same three words. It shows only in a running session with a song up.
@@ -48,7 +71,7 @@ No existing check was edited or re-pinned.
 - The choice is per song, as it is on the song's own page. It is not one setting for every song.
 - After a reload a guest's chart is already in their view, but the switch comes back only when they tap Live again.
 - On the song's own page, Don't save or picking a version also clears a view picked in Live.
-- The sheet of a gig that has not started opens in the kept view too, with no switch.
+- The sheet of a gig that has not started, or that this phone is not in, shows the band's planned view, with no switch.
 
 ## Questions
 
@@ -59,13 +82,14 @@ No existing check was edited or re-pinned.
    the old one in Live until they tap the switch. Base shows the old one in Live too, and check:live-key-lock pins it. Should the saved
    version win in Live as well? That needs a re-pin.
 
-The edge-case row is EC-296, in `reports/live-chord-mode-switch/EDGE-CASES-row.md`. It still has to be pasted into
+The edge-case rows are EC-296 and EC-299, in `reports/live-chord-mode-switch/EDGE-CASES-row.md`. They still have to be pasted into
 `EDGE-CASES.md`.
 
 ## HANDOFF
 
 Logs are in `C:/Users/order/cooks/runs/my-lead-sheet_live-chord-mode-switch_20261230-114754/tool-logs/`. Browser checks ran one
-at a time in headless Edge on Windows. Every PASS below is from `bdfeabc4`.
+at a time in headless Edge on Windows. Every PASS below is from `bdfeabc4`,
+before fix round 1. The fix round's own results are in its section above.
 
 | Objective | Proof | Result (PASS/FAIL/UNPROVEN) | Log path |
 |---|---|---|---|

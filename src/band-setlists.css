@@ -352,6 +352,12 @@
   outline-offset: -2px;
 }
 
+/* The sheet is a column with a height limit: without this a long list squashes the field. */
+.band-song-picker-search {
+  flex: none;
+  min-height: 44px;
+}
+
 .band-song-picker-lists {
   display: grid;
   gap: 12px;

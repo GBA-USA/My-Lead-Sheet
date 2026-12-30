@@ -1,0 +1,11 @@
+CHECK=check:metronome-choice
+CLASS=fix
+WHY=The band's off choice was component state that the hook cleared when the player left the gig stage, and a song change always set the solo metronome to off. The off choice is now stored per account on the phone, and a solo on choice starts the next song that has a tempo.
+  logs = C:/Users/order/cooks/runs/my-lead-sheet_metronome-choice-persist_20261230-020959/tool-logs
+  BEFORE (base 177c5be0): exit=1, red B1 B4 B6 B7 S1 S3 (logs/20261230-023936-931-choice-base-final.log). B2 and S4 were already green there.
+  AFTER (937ad453 source): exit=0, 12 ok (logs/20261230-023935-897-choice-final2.log).
+  MUTATION: 6 of 6 red, unchanged copy green (logs/20261230-023937-930-mutation-final.log).
+    a song change turns the solo choice off: S1 S3 red
+    leaving the stage clears the band's off: B1 B4 B6 B7 red
+  REPIN-NEEDED: check:metronome-icon, cases M5, M21, M26 and "icon on gives last mode". They pin the old rule. Not edited, not an owned file.
+  PAPERWORK: EC-290 in reports/metronome-choice-persist/EDGE-CASES-row.md.

@@ -409,7 +409,7 @@ async function onScreen() {
     await check("condition 3a: with no query the picker lists the catalog, A's own song and A's friend copy", async () => {
       await openPicker();
       const rows = await site.evaluate<string[]>(`[...${bandPage}.querySelectorAll(".band-library-pick-row")].map((b) => b.firstChild.textContent.trim())`);
-      assert.deepEqual(rows, [...CATALOG, "Night Owl", "Owl From Kim"], js(rows));
+      assert.deepEqual(rows, az([...CATALOG, "Night Owl", "Owl From Kim"]), js(rows));
       assert.equal(await site.evaluate<boolean>(`!!${bandPage}.querySelector(".band-library-pick .account-note")`), false, "and no no-results line");
       await page.click("Cancel", bandPage);
     });

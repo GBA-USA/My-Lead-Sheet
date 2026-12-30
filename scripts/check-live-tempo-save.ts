@@ -608,7 +608,7 @@ try {
             looked = Date.now();
             await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
           }
-          await evaluate(`(${buttonNamed("Click out loud")} ?? ${buttonNamed("Join gig")})?.click()`);
+          await evaluate(`(${buttonNamed("Click out loud")} ?? ${([...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Live" && !b.disabled))})?.click()`);
           return (await evaluate<string>(`document.querySelector(".gig-strip")?.dataset.strip ?? ""`)) === words;
         });
       },

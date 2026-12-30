@@ -816,7 +816,7 @@ const TONE_STYLE: Record<Strip["tone"], CSSProperties> = {
   amber: { background: "#c77700", color: "#13120d" },
   grey: { background: "#3a3a36", color: "#f2efe6" },
 };
-const STRIP_STYLE: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 10px", padding: "8px 12px", fontWeight: 600 };
+const STRIP_STYLE: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2px 10px", padding: "8px 12px", fontWeight: 600 };
 const FLASH_STYLE: CSSProperties = { filter: "brightness(1.6)" };
 const BUTTON_STYLE: CSSProperties = { minHeight: 44, padding: "0 14px", borderRadius: 8, border: "2px solid currentColor", background: "transparent", color: "inherit", font: "inherit" };
 

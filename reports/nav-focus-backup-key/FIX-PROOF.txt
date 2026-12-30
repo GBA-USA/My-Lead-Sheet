@@ -1,0 +1,9 @@
+CHECK=check:nav-hamburger
+CLASS=other
+WHY=N13 holds the /api/bands reply until Tab 2 has put focus on Bands, then lets it land. The old src/nav-bands.tsx swaps the button for a new one, so focus falls to BODY and the check exits 1. With the fix the button stays and the check exits 0.
+
+Before the fix, commit 4d013f5b (test only), exit 1:
+FAIL N13 an /api/bands reply that lands after Tab 2 keeps focus on Bands, and the next Tab goes on from there: focus still on Bands after the reply, not on My SongsSetlistsBandsGroovist – My Songs <BODY>
+check:nav-hamburger: 1 failed
+
+The P5 change is test-only. With /api/chat sent just after the test's sign-out, P5 at db3c1be9 fails 3 of 3 rounds with "new stored keys: leadSheetsBackupV2", and passes 3 of 3 with the new rule (reports/nav-focus-backup-key/proof/make-p5-probe.mjs).

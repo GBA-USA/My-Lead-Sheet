@@ -523,7 +523,10 @@ try {
 
   // ---- the real stage, on three phones ---------------------------------------------------------------------------
 
-  /** Writes down when each click will sound, in wall time, the changes the page sends to the gig, and the band's click after each. */
+  /**
+   * Writes down when each click will sound, in wall time, the changes the page sends to the gig, the band's click after
+   * each, and when each stage note came and went: a note is up for 2.5 s, which a look from outside can miss on a busy computer.
+   */
   const LISTENER = `(() => {
     window.__clicks = [];
     const start = OscillatorNode.prototype.start;
@@ -531,6 +534,16 @@ try {
     window.__edits = [];
     const ask = window.fetch;
     window.fetch = (path, init) => (path === ${js(EDIT)} && window.__edits.push(JSON.parse(init.body).songId), ask(path, init));
+    window.__notes = [];
+    new MutationObserver(() => {
+      const words = document.querySelector("[data-stage-note]")?.textContent ?? null;
+      const last = window.__notes.at(-1);
+      if (last && last.until === null && last.words !== words) last.until = performance.now();
+      if (words === null || (last && last.until === null)) return;
+      window.__notes.push({ words, from: performance.now(), until: null });
+      // The stage takes a note down from its frame loop, so with no more frames this one stays up to be measured.
+      if (words === window.__keep) window.requestAnimationFrame = () => 0;
+    }).observe(document, { childList: true, subtree: true, characterData: true });
     window.__sent = [];
     for (const line of [WebSocket, RTCDataChannel]) {
       const send = line.prototype.send;
@@ -680,20 +693,20 @@ try {
       await pause(4_000);
       await leePhone.tap(NEXT, "Next");
       await leePhone.title("Blue Lantern");
-      await leePhone.until(`${NOTE}?.textContent === "Tempo 78 saved to this song"`, "the note");
-      const from = Date.now();
-      await leePhone.until(`!${NOTE}`, "the note gone", 5_000);
-      const shownMs = Date.now() - from;
+      await waitFor("the save", 10_000, async () => (await leePhone.edits(first)) > 0);
+      const shown = `window.__notes.find((note) => note.words === "Tempo 78 saved to this song")`;
+      await leePhone.until(shown, "the note");
+      await leePhone.until(`${shown}.until !== null`, "the note gone", 5_000);
+      const shownMs = Math.round(await leePhone.evaluate<number>(`${shown}.until - ${shown}.from`));
       assert.ok(shownMs > 1_800 && shownMs < 3_200, `the note is up for about 2.5 s (${shownMs} ms)`);
       assert.equal((await rowOf(first)).tempo, 78, "the band's row");
       assert.equal(await leePhone.edits(first), 1, "edit-song requests for Quiet Street");
 
       await setSpeed("90");
       await pause(4_000);
+      await leePhone.evaluate(`(window.__keep = "Tempo 90 saved to this song", true)`);
       await leePhone.tap(NEXT, "Next");
       await leePhone.until(`${NOTE}?.textContent === "Tempo 90 saved to this song"`, "the second note");
-      // The stage takes a note down from its frame loop, so with no more frames this one stays up to be measured.
-      await leePhone.evaluate("(window.requestAnimationFrame = () => 0, true)");
       await pause(100);
       for (const theme of ["stage", "day"]) {
         await leePhone.evaluate(`(document.documentElement.dataset.theme = ${js(theme)}, true)`);

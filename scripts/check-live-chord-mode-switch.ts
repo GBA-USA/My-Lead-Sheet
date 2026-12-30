@@ -493,6 +493,67 @@ try {
     assert.equal(await moPhone.evaluate(`localStorage.getItem(${js(DRAFT)})`), null, "nothing is kept for a signed-out player");
   });
 
+  await check("planned: outside a running session a gig's sheet is as the band planned it, and the player's own view is back in the session and on the song's own page", async () => {
+    const sheet = (gig: Session) => `#/gig/${gig.bandId}/${gig.gigId}/0`;
+    /** Letters over the words, now and still so after the phone has asked which gigs are live. */
+    const asPlanned = async (what: string) => {
+      const planned = async () => {
+        const { chords, lyrics } = await moPhone.seen();
+        return { ok: lyrics && /^[A-G]\S* [A-G]\S* [A-G]\S*$/.test(chords ?? ""), chords, lyrics };
+      };
+      await moPhone.until(`${LIVE} === null && document.querySelector(".gig-stage #chord-section :is(.chords, .bars)")`, `the sheet ${what}`, 15_000);
+      await pause(1_500);
+      const seen = await planned();
+      assert.ok(seen.ok, `the band's chords over the words ${what} (${js(seen)})`);
+      assert.ok(!(await moPhone.has(LIVE)), `no switch ${what}`);
+    };
+    const { gigId } = (await ada.post("/api/bands/gig/plan", { bandId, setlistId: friday, name: "Friday", date: TODAY })).gig as { gigId: string };
+    const gig = { bandId, gigId };
+    await moPhone.go(`#/band/${bandId}?s=gigs`);
+    await moPhone.until(`document.querySelector('.band-page [data-gig="${gigId}"]')?.textContent.includes("Downloaded ✓")`, "the gig on Mo's phone", 15_000);
+    for (const view of ["Chords only", "Nashville"] as View[]) {
+      await moPhone.page(SONG);
+      await moPhone.pick(view, PAGE);
+      await moPhone.until(`${picked(PAGE)} === ${js(view)}`, `${view} on the song's page`);
+      // Chords only is left unsaved, Nashville is saved as a version, as the two ways a player keeps a view.
+      if (view === "Nashville") {
+        await moPhone.go("#/songs");
+        await moPhone.tap(`[...document.querySelectorAll(".version-exit button")].find((b) => b.textContent.trim() === "Save")`, "Save");
+        await moPhone.until(`!${PROMPT}`, "the view saved");
+      }
+      await moPhone.go(sheet(gig));
+      await asPlanned(`before the session, with ${view} the player's own`);
+    }
+    await moPhone.reload();
+    await asPlanned("before the session, after a reload");
+
+    await lee.post("/api/bands/gig/go-live", { ...gig, setlistId: friday, date: TODAY, lineup: players.map((who) => who.userId) });
+    running.push(gig);
+    await Promise.all([leePhone.into(gig), moPhone.into(gig)]);
+    await moPhone.shows("Nashville", "once the session runs", LIVE, 10_000);
+    // Every chart the reload paints, so a flash of the planned one is seen.
+    const { identifier } = (await moPhone.site.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `window.__charts = []; (function look() {
+        const chart = document.querySelector("#chord-section :is(.chords, .bars)")?.textContent.trim().split(/\\s+/).slice(0, 3).join(" ");
+        if (chart && window.__charts.at(-1) !== chart) window.__charts.push(chart);
+        requestAnimationFrame(look);
+      })();`,
+    })) as { identifier: string };
+    await moPhone.reload();
+    await moPhone.shows("Nashville", "in the session after a reload", LIVE, 15_000);
+    await pause(700);
+    assert.deepEqual(await moPhone.evaluate("window.__charts"), [DUE.Nashville.chords], "the charts painted on the way back into the session");
+    await moPhone.site.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+
+    await lee.post("/api/bands/gig/end", gig);
+    await moPhone.until(`${STRIP}?.dataset.strip === "ended"`, "the end of the session");
+    await moPhone.go("#/songs");
+    await moPhone.go(sheet(gig));
+    await asPlanned("after the session");
+    await moPhone.page(SONG);
+    assert.equal(await moPhone.evaluate(picked(PAGE)), "Nashville", "the player's own view on the song's own page");
+  });
+
   await check("absent: a session whose song was taken away, one that ended and another gig's sheet have no switch, and the app works", async () => {
     const none = async (what: string) => {
       await pause(700);

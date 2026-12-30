@@ -1,0 +1,68 @@
+FIX-PROOF: starter-songs-swap (C8)
+
+1. Mutation: the migration is taken out
+Where: scratch worktree %TEMP%/sls-repin (src and worker the same as this branch), restored afterwards. This worktree was not mutated.
+Command: STARTER_LIBRARY_PART=phones node --experimental-strip-types scripts/check-starter-library.ts
+Mutant:
++++ b/src/storage.ts
+@@ -841 +841 @@ export function takeSongIds(ids: number[]) {
+-  settleShipped(library, raw, ids);
++  // MUTANT: the takeover is gone
+
+With the mutant: exit 1 (tool-logs/20261230-132958-325878-mutation.log)
+ok   plain swap, no migration: the build before, with its song file swapped, opens an existing phone and keeps 0 of its 15 songs and 0 of its 2 setlists
+ok   new phone, signed out: exactly the three starter songs, no setlist, each can be edited and deleted, and a deleted one stays deleted after a reload
+ok   new account on a clean phone: exactly the three starter songs, and the first backup holds them
+ok   new account, second phone, reload, sign out and in: still exactly 3; a deleted starter stays deleted on both phones
+ok   a starter deleted before the account was made is not given again
+ok   a second new account on the same phone gets its own three starters, and the first account's edited one is still its own
+FAIL a new account made on a phone where an existing account took the 15 as its own starts with the three, and the existing one still has its 15: the new account has the three
+FAIL a signed-out phone with untouched starters signs in to an existing account: its songs only, no ask, and no starter is backed up: the phone shows the account's library and nothing else
+FAIL a signed-out phone whose player edited one starter and put another in a setlist signs in to an existing account: Move them brings both and the setlist, whole: the edited song, the setlist and its other song wait
+ok   a signed-out phone with starters signs in to an account that has them: still 3, no copies
+ok   existing phone, signed out: the stored library is not rewritten, and the 15 songs, 2 setlists, own songs and song settings read as before
+ok   existing phone, signed out: an old song and an old setlist can be edited and deleted, and stay so after a reload
+FAIL existing account: same songs, ids, setlists and song settings, no starters; the next backup carries the 15 songs and 2 setlists, and a new phone gets the same library once: the backup holds the 15, both old setlists and the player's own
+FAIL existing account, cut off before the 15 are backed up: offline, a reload, a sign-out or a lost reply loses none, and the next sync backs each up once: offline, then a reload: the backup holds each once
+FAIL existing signed-out phone makes an account: it keeps the 15 and gets no starters: Expected values to be strictly equal:
+ok   an edited old song and a renamed old setlist keep the edit on both phones, once
+ok   two phones on one account, one still on the build before: after both sync nothing is lost or doubled, then the old one updates
+FAIL an old song and an old setlist deleted on one phone stay deleted on the account's other existing phone and after a sign-out: Expected values to be strictly deep-equal:
+FAIL two existing accounts on one phone: each keeps the 15 as its own, and neither sees the other's edit or delete: in its own backup
+FAIL a new account signs in on an existing signed-out phone: still 3, and the phone's 15 songs wait for Move them: Expected values to be strictly deep-equal:
+FAIL a missing, empty or unreadable library: the app opens, the account's backup keeps every song and brings them back, and the unreadable text is kept: null: the account's songs come back
+11 of 21 cases ok, 10 FAIL
+
+Without the mutant: exit 0, the whole check in this worktree (tool-logs/20261230-133456-326413-starter-songs-swap.log)
+ok   plain swap, no migration: the build before, with its song file swapped, opens an existing phone and keeps 0 of its 15 songs and 0 of its 2 setlists
+ok   new phone, signed out: exactly the three starter songs, no setlist, each can be edited and deleted, and a deleted one stays deleted after a reload
+ok   new account on a clean phone: exactly the three starter songs, and the first backup holds them
+ok   new account, second phone, reload, sign out and in: still exactly 3; a deleted starter stays deleted on both phones
+ok   a starter deleted before the account was made is not given again
+ok   a second new account on the same phone gets its own three starters, and the first account's edited one is still its own
+ok   a new account made on a phone where an existing account took the 15 as its own starts with the three, and the existing one still has its 15
+ok   a signed-out phone with untouched starters signs in to an existing account: its songs only, no ask, and no starter is backed up
+ok   a signed-out phone whose player edited one starter and put another in a setlist signs in to an existing account: Move them brings both and the setlist, whole
+ok   a signed-out phone with starters signs in to an account that has them: still 3, no copies
+ok   existing phone, signed out: the stored library is not rewritten, and the 15 songs, 2 setlists, own songs and song settings read as before
+ok   existing phone, signed out: an old song and an old setlist can be edited and deleted, and stay so after a reload
+ok   existing account: same songs, ids, setlists and song settings, no starters; the next backup carries the 15 songs and 2 setlists, and a new phone gets the same library once
+ok   existing account, cut off before the 15 are backed up: offline, a reload, a sign-out or a lost reply loses none, and the next sync backs each up once
+ok   existing signed-out phone makes an account: it keeps the 15 and gets no starters
+ok   an edited old song and a renamed old setlist keep the edit on both phones, once
+ok   two phones on one account, one still on the build before: after both sync nothing is lost or doubled, then the old one updates
+ok   an old song and an old setlist deleted on one phone stay deleted on the account's other existing phone and after a sign-out
+ok   two existing accounts on one phone: each keeps the 15 as its own, and neither sees the other's edit or delete
+ok   a new account signs in on an existing signed-out phone: still 3, and the phone's 15 songs wait for Move them
+ok   a missing, empty or unreadable library: the app opens, the account's backup keeps every song and brings them back, and the unreadable text is kept
+ok   seeded loop: 500 existing phones move over once: a second and third open and sync change nothing, no song, setlist or setting is lost, and none is doubled
+ok   the Worker: two existing players may each share the same old chart, and two new players the same starter chart, even holding a Private copy from the other
+ok   the Worker's fixed prints are the prints of the 15 old charts
+ok   no built file holds any of the 15 old titles, and there is no data/library.json among them
+ok   no file in src/ or worker/ names data/library.json, and the file is gone
+ok   the main script is no bigger than before (869135 bytes)
+ok   on screen: a new player who makes an account sees the three starter songs, and each opens with Edit and Delete
+ok   on screen: an existing player sees the 15 songs and both setlists, and a setlist naming a missing song says so
+ok   on screen: My Songs and Setlists fit at 360, 390, 768, 1024 and 1280 px, light and dark, for a new and an existing player
+ok   on screen: no page raised an error
+31 of 31 cases ok

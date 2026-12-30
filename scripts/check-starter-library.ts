@@ -56,6 +56,7 @@ const NAMES = {
   stored: "existing phone, signed out: the stored library is not rewritten, and the 15 songs, 2 setlists, own songs and song settings read as before",
   oldDeletes: "existing phone, signed out: an old song and an old setlist can be edited and deleted, and stay so after a reload",
   backedUp: "existing account: same songs, ids, setlists and song settings, no starters; the next backup carries the 15 songs and 2 setlists, and a new phone gets the same library once",
+  cutOff: "existing account, cut off before the 15 are backed up: offline, a reload, a sign-out or a lost reply loses none, and the next sync backs each up once",
   oldPhoneNewAccount: "existing signed-out phone makes an account: it keeps the 15 and gets no starters",
   edited: "an edited old song and a renamed old setlist keep the edit on both phones, once",
   twoBuilds: "two phones on one account, one still on the build before: after both sync nothing is lost or doubled, then the old one updates",
@@ -454,6 +455,73 @@ async function phoneCases() {
     assert.deepEqual(fresh.library(), was, "a new phone gets the same library");
     assert.deepEqual(fresh.settings(), settings);
     assert.equal(live(await backupRows(who), SONG_ROW).length, 16, "and adds nothing to the backup");
+  });
+
+  await check(NAMES.cutOff, async () => {
+    const offline = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    const reload = async (device: Device) => {
+      device.app = await loadApp(root);
+      device.library();
+    };
+    const failsToSync = async (device: Device) => assert.equal((await device.use().syncBackup()).ok, false, "a sync with no answer says so");
+
+    for (const how of ["offline, then a reload", "a sign-out"]) {
+      const who = await player();
+      const device = await existingAccount(who);
+      const [was, settings] = [device.library(), device.settings()];
+      device.update();
+      await device.sync();
+      assert.equal(live(await backupRows(who), SONG_ROW).length, 1, "the 15 are the account's here and not on the server yet");
+      if (how === "a sign-out") {
+        device.signOut();
+        await reload(device);
+        await device.signIn(who);
+      } else {
+        device.net = offline;
+        await failsToSync(device);
+        await reload(device);
+        assert.deepEqual(device.library(), was, `${how}: every song and setlist still shows`);
+        await failsToSync(device);
+        device.net = null;
+      }
+      await device.sync();
+      await device.sync();
+      assert.deepEqual([device.library(), device.settings()], [was, settings], `${how}: the same library after the next syncs`);
+      const rows = await backupRows(who);
+      assert.deepEqual([live(rows, SONG_ROW).length, live(rows, /^leadSheetsSetlist\./).length], [16, 3], `${how}: the backup holds each once`);
+    }
+
+    for (const lost of [1, 2]) {
+      const room = standInRoom();
+      const device = new Device(before);
+      device.net = room;
+      device.library();
+      device.use().backupOn("01CUTOFF");
+      await device.sync();
+      addOwn(device);
+      await device.sync();
+      const [was, settings] = [device.library(), device.settings()];
+      device.update();
+      for (let at = 1; at < lost; at += 1) await device.sync();
+      device.net = (init) => {
+        room(init);
+        return offline();
+      };
+      await failsToSync(device);
+      await reload(device);
+      device.net = room;
+      await device.sync();
+      await device.sync();
+      assert.deepEqual([device.library(), device.settings()], [was, settings], `reply ${lost} lost: the same library`);
+      const fresh = new Device();
+      fresh.net = room;
+      fresh.library();
+      fresh.use().backupOn("01CUTOFF");
+      await fresh.sync();
+      assert.deepEqual([fresh.library(), fresh.settings()], [was, settings], `reply ${lost} lost: a new phone gets each song and setlist once`);
+    }
   });
 
   await check(NAMES.oldPhoneNewAccount, async () => {

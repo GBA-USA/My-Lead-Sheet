@@ -67,7 +67,7 @@ function endSong(from: Watch, movedOn: boolean) {
   if (had.has(ref) || readRaw(SIGNED_IN_KEY) !== me) return;
   setWaiting(me, { ...waitingFor(me), [ref]: bpm });
   // With the sign-in ended it waits for the next one.
-  if (maySend(me)) void send(me, ref, bpm).then((outcome) => outcome === "saved" && movedOn && from.say?.(`Tempo ${bpm} saved to this song`));
+  if (maySend(me)) void send(me, ref, bpm).then((outcome) => outcome === "saved" && movedOn && from.say?.(`Tempo ${bpm} saved to previous song`));
 }
 
 function stopWatching() {

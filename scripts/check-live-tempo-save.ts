@@ -283,7 +283,7 @@ try {
       const after = await rowOf(bell);
       assert.equal(after.tempo, 78, "the band's row");
       assert.equal(after.chordpro.replace("{tempo: 78}\n", ""), before.chordpro, "nothing else in the chart changed");
-      assert.deepEqual(gig.said, ["Tempo 78 saved to this song"], "one note on Lee's stage");
+      assert.deepEqual(gig.said, ["Tempo 78 saved to previous song"], "one note on Lee's stage");
       assert.ok(![...on.storage].some(([key, value]) => value.includes(bell) || key.startsWith("leadSheetsLibrary")), `Lee's phone keeps nothing of it, and nothing went to My Songs (${js([...on.storage.keys()])})`);
       // Back to it later in the gig at another speed: it has a tempo now.
       await gig.does(gig.next(bell));
@@ -694,7 +694,7 @@ try {
       await leePhone.tap(NEXT, "Next");
       await leePhone.title("Blue Lantern");
       await waitFor("the save", 10_000, async () => (await leePhone.edits(first)) > 0);
-      const shown = `window.__notes.find((note) => note.words === "Tempo 78 saved to this song")`;
+      const shown = `window.__notes.find((note) => note.words === "Tempo 78 saved to previous song")`;
       await leePhone.until(shown, "the note");
       await leePhone.until(`${shown}.until !== null`, "the note gone", 5_000);
       const shownMs = Math.round(await leePhone.evaluate<number>(`${shown}.until - ${shown}.from`));
@@ -704,9 +704,9 @@ try {
 
       await setSpeed("90");
       await pause(4_000);
-      await leePhone.evaluate(`(window.__keep = "Tempo 90 saved to this song", true)`);
+      await leePhone.evaluate(`(window.__keep = "Tempo 90 saved to previous song", true)`);
       await leePhone.tap(NEXT, "Next");
-      await leePhone.until(`${NOTE}?.textContent === "Tempo 90 saved to this song"`, "the second note");
+      await leePhone.until(`${NOTE}?.textContent === "Tempo 90 saved to previous song"`, "the second note");
       await pause(100);
       for (const theme of ["stage", "day"]) {
         await leePhone.evaluate(`(document.documentElement.dataset.theme = ${js(theme)}, true)`);

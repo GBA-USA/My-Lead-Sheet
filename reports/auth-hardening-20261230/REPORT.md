@@ -59,7 +59,7 @@ Loaded and read: poteto-mode, its Claude Code adapter, the Feature playbook, pri
 
 ## HANDOFF
 
-Logs are in `C:/Users/order/cooks/runs/my-lead-sheet_auth-hardening-20261230_20261230-130554/tool-logs/`. Source under test is commit 9ad2b674. Base is 7bd935c6 with the new check copied in. Each check ran once by itself on the laptop, and no rerun was needed.
+Logs are in `C:/Users/order/cooks/runs/my-lead-sheet_auth-hardening-20261230_20261230-130554/tool-logs/`. Source under test is commit 9ad2b674. Base is 7bd935c6 with the new check copied in. Checks that need a server or browser ran one at a time on the laptop, and each passed on its first run of that commit. Before it, `check:one-copy` failed because worker/directory-account.ts had 641 lines. Moving three helpers fixed that. The check was not changed.
 
 | Objective | Proof | Result (PASS/FAIL/UNPROVEN) | Log path |
 |---|---|---|---|
@@ -70,7 +70,7 @@ Logs are in `C:/Users/order/cooks/runs/my-lead-sheet_auth-hardening-20261230_202
 | U3 workers_dev off in both envs | 1 case red on base, green after | PASS | auth-hardening-red.log, auth-hardening-green.log |
 | Normal sign-in unchanged | `F1 normal sign-in` green on base and after. check:auth, check:account, check:google, check:password exit 0 | PASS | auth-hardening-red.log, auth-hardening-green.log, auth-existing.log |
 | Confirm step on all screens | Fit, 44 px and reduced-motion checks at five widths in both themes. Four of the ten shots were also looked at (360 day, 390 stage, 768 day, 1280 stage) | PASS | auth-hardening-green.log, `screens/` |
-| Other checks this change can reach | check:email-auth, check:account-delete, check:privacy, check:song-import, check:portable, check:one-copy, check:library-consistency exit 0 | PASS | `*-final-<name>.log`, `*-portable.log`, `*-one-copy.log`, `*-library-consistency.log` |
+| Other checks this change can reach | check:email-auth, check:account-delete, check:privacy, check:song-import, check:portable, check:one-copy, check:library-consistency exit 0 | PASS | `*-final-<name>.log` |
 | Passkey prompt after the password step on a real iPhone | Not run | UNPROVEN | none |
 | `CF-Connecting-IP` through the service binding on Cloudflare | Not run, nothing deployed | UNPROVEN | none |
 

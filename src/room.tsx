@@ -4,7 +4,7 @@ import { MAX_MESSAGE_CHARS, MUTE_LABELS, bandSongLine, isMuted, linkify, mutedUn
 import { useRoomSocket, type ChangeEntry } from "./chat";
 import { DotsIcon, Menu } from "./controls";
 import { useEscape, useKeyboardInset } from "./hooks";
-import { bandHref, bandSongHref } from "./route";
+import { bandHref, bandSongHref, parseHash } from "./route";
 import { fold } from "./search";
 import { SongCard } from "./send-song";
 import { SetlistCard } from "./setlist-code";
@@ -18,7 +18,7 @@ type Line = { key: string; day: string | null; newLine: boolean; name: string | 
 
 export const dayOf = (at: number) => new Date(at).toDateString();
 
-function dayLabel(at: number, now: number): string {
+export function dayLabel(at: number, now: number): string {
   if (dayOf(at) === dayOf(now)) return "Today";
   if (dayOf(at) === dayOf(now - DAY_MS)) return "Yesterday";
   const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
@@ -228,6 +228,10 @@ export function Room({
   const [menu, setMenu] = useState(false);
   const [fetchedTitle, setFetchedTitle] = useState("");
   const listRef = useRef<HTMLOListElement>(null);
+  /** The message the address names, as a row of New messages does, and the one this thread has already gone to. */
+  const route = parseHash(window.location.hash);
+  const target = route.name === "room" ? route.seq : undefined;
+  const wentTo = useRef<number>(undefined);
   const keyboard = useKeyboardInset();
   const now = Date.now();
   const muted = entry ? isMuted(entry, now) : false;
@@ -268,8 +272,16 @@ export function Room({
 
   useEffect(() => {
     const list = listRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [messages?.length, waiting.length, keyboard]);
+    if (!list) return;
+    const line = target === undefined || wentTo.current === target ? null : list.querySelector<HTMLElement>(`[data-seq="${target}"]`);
+    if (!line) {
+      list.scrollTop = list.scrollHeight;
+      return;
+    }
+    wentTo.current = target;
+    const [box, at] = [list.getBoundingClientRect(), line.getBoundingClientRect()];
+    list.scrollTop += at.top - box.top - Math.max(0, (box.height - at.height) / 2);
+  }, [messages?.length, waiting.length, keyboard, target]);
 
   const mute = (choice: MuteChoice) => {
     const mutedUntil = mutedUntilFor(choice, Date.now());
@@ -311,7 +323,7 @@ export function Room({
         {messages === null && !error ? <li className="account-note">Loading…</li> : null}
         {messages?.length === 0 && waiting.length === 0 ? <li className="account-note">No messages yet. Say hello.</li> : null}
         {threadLines(messages ?? [], waiting, me, newLineAt, now).map((line) => (
-          <li key={line.key} className={`chat-line chat-line-${line.mine ? "mine" : "theirs"}${"message" in line && !line.mine && line.message.mentions.includes(me) ? " chat-line-mention" : ""}`}>
+          <li key={line.key} data-seq={"message" in line ? line.message.seq : undefined} className={`chat-line${"message" in line && line.message.seq === target ? " chat-line-asked" : ""} chat-line-${line.mine ? "mine" : "theirs"}${"message" in line && !line.mine && line.message.mentions.includes(me) ? " chat-line-mention" : ""}`}>
             {line.day ? <div className="chat-day">{line.day}</div> : null}
             {line.newLine ? <div className="chat-new-line">New messages</div> : null}
             {line.name ? <span className="chat-name">{line.name}</span> : null}

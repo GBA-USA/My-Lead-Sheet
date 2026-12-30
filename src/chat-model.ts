@@ -120,6 +120,37 @@ export const unread = (c: ChatEntry) => Math.max(0, c.lastSeq - c.lastReadSeq);
 
 export const sortChats = (list: ChatEntry[]) => [...list].sort((a, b) => b.lastAt - a.lastAt);
 
+/** The threads the badge on the player's initial counts, which are the ones Settings lists. */
+export const newThreads = (chats: readonly ChatEntry[], now: number, gigLive = false) => chats.filter((c) => !isMuted(c, now, gigLive) && unread(c) > 0);
+
+const ROWS_PER_THREAD = 5;
+export const NEW_MESSAGE_ROWS = 10;
+
+/** How many message rows these threads fill once their messages are here. */
+export const messageRowsDue = (threads: readonly ChatEntry[]) => Math.min(NEW_MESSAGE_ROWS, threads.reduce((total, c) => total + Math.min(ROWS_PER_THREAD, unread(c)), 0));
+
+/** A line of New messages in Settings: one message, or how many more its thread has. Either opens the thread at `seq`. */
+export type NewMessageRow = { roomId: string; seq: number; thread: string } & ({ from: string; words: string; at: number } | { more: number });
+
+/**
+ * The newest unread messages, at most 5 a thread and 10 in all, newest first, then one row for each thread with more.
+ * A thread whose newest message is not in `fetched`, as with no signal, has its row from the inbox's own preview.
+ */
+export function newMessageRows(threads: readonly ChatEntry[], fetched: ReadonlyMap<string, readonly ChatMessage[]>): NewMessageRow[] {
+  const newest = threads.flatMap((c) => {
+    const known = (fetched.get(c.roomId) ?? []).filter((m) => m.seq > c.lastReadSeq).map((m) => ({ roomId: c.roomId, seq: m.seq, thread: c.title, from: m.fromName, words: previewText(m), at: m.at }));
+    if (!known.some((row) => row.seq >= c.lastSeq)) {
+      const own = `${c.title}: `;
+      const words = c.kind === "dm" && c.preview.startsWith(own) ? c.preview.slice(own.length) : c.preview;
+      known.push({ roomId: c.roomId, seq: c.lastSeq, thread: c.title, from: c.title, words, at: c.lastAt });
+    }
+    return known.sort((a, b) => b.seq - a.seq).slice(0, ROWS_PER_THREAD);
+  });
+  const shown = newest.sort((a, b) => b.at - a.at || b.seq - a.seq).slice(0, NEW_MESSAGE_ROWS);
+  const left = threads.map((c) => ({ roomId: c.roomId, seq: c.lastReadSeq + 1, thread: c.title, more: unread(c) - shown.filter((row) => row.roomId === c.roomId).length }));
+  return [...shown, ...left.filter((row) => row.more > 0)];
+}
+
 /** The seq the "New messages" line goes above, or null when nothing is unread. */
 export const firstUnreadSeq = (c: ChatEntry) => (unread(c) > 0 ? c.lastReadSeq + 1 : null);
 

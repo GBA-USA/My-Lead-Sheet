@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { backupLine, type Owner } from "./account";
 import type { BackupResult } from "./backup";
+import type { ChatEntry } from "./chat-model";
 import { ConnectionEntry } from "./connection-setting";
 import { PRIVACY_HREF } from "./data-kinds";
 import { focusable, trapTab } from "./hooks";
+import { NewMessages } from "./new-messages";
 import { parseMetronomePrefs, type MetronomePrefs } from "./metronome";
 import type { PersonalDefaults } from "./personal-settings-model";
 import { YourSettings } from "./personal-settings";
@@ -73,11 +75,13 @@ function PersonIcon() {
 export function SettingsDoor({ account, owner, unread }: { account: Account | null; owner: Owner; unread: number }) {
   const initial = account ? (Array.from(account.displayName.trim())[0] ?? Array.from(account.handle)[0] ?? "").toUpperCase() : "";
   const member = owner !== null;
+  const countId = useId();
   return (
     <button
       type="button"
       className={member ? "icon-btn gear-btn settings-door is-signed-in" : "icon-btn gear-btn settings-door"}
       aria-label="Settings"
+      aria-describedby={unread > 0 ? countId : undefined}
       onClick={() => openSettings()}
     >
       {member ? (
@@ -85,7 +89,9 @@ export function SettingsDoor({ account, owner, unread }: { account: Account | nu
       ) : (
         <span className="settings-door-word">Guest</span>
       )}
-      {unread > 0 ? <span className="chat-badge" data-count={unread} /> : null}
+      {unread > 0 ? (
+        <span id={countId} className="chat-badge" role="img" aria-label={`${unread} new ${unread === 1 ? "message" : "messages"}`} data-count={unread} data-shown={unread > 9 ? "9+" : unread} />
+      ) : null}
     </button>
   );
 }
@@ -93,6 +99,8 @@ export function SettingsDoor({ account, owner, unread }: { account: Account | nu
 /** Settings, slid in from the right over the screen in use, which stays as it was under the dimmed part. */
 export function SettingsPanel({
   account,
+  chats,
+  quietBands,
   backup,
   text,
   personal,
@@ -103,6 +111,9 @@ export function SettingsPanel({
   onMessages,
 }: {
   account: Account | null;
+  chats: ChatEntry[] | null;
+  /** On the stage of a session this phone is in, where band threads are quiet. */
+  quietBands: boolean;
   backup: BackupResult | null;
   text: { base: number; setBase: (index: number) => boolean; sized: number; clear: () => boolean };
   personal: PersonalDefaults;
@@ -183,6 +194,7 @@ export function SettingsPanel({
               {error}
             </p>
           ) : null}
+          <NewMessages chats={chats ?? []} quietBands={quietBands} />
           <section className="settings-group" aria-labelledby={lookId}>
             <h2 id={lookId}>Look</h2>
             <div className="settings-chips" role="group" aria-label="Theme">

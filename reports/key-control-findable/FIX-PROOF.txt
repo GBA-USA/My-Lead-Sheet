@@ -42,4 +42,9 @@ At the same frame the sheet's height goes 571 to 507 (Undo row) and the details 
 Logs: tool-logs/20261230-134734-1378-probe-ci.log, 20261230-134556-1194-probe-wrap.log
 Test commit 0f23971f, src unchanged: FAIL steady "at rest the chart stays where it was (343.546875 to 321.921875)"
 Log: tool-logs/20261230-134911-979-steady-before.log
-RESULTS-PROOF
+Fix commit 07bdbd8a: check:key-control-findable exit 0, 23 of 23 ok
+Log: tool-logs/20261230-135201-1326-key-control-findable.log
+runs-on after the key changed, on the fix: 41 to 50 at CI's text width, 46 to 62 Arial, 45 to 61 Verdana, 45 to 62 Arial with 0.8px spacing
+Log: tool-logs/20261230-135318-1357-probe-fixed.log
+Mutants on 07bdbd8a, 10 of 10 caught. New: undo-in-the-bar and no-room-kept, both by steady.
+Log: 20261230-141207-1290-mutants.log

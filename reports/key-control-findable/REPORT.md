@@ -6,7 +6,7 @@ GOAL: The band leader can easily find and change the key during Live.
 
 The leader now has a key button at the top of Live, with the bottom drawer closed. One tap opens Down and Up. One more tap moves the key a semitone on every phone in the gig. Members and guests see the key as plain words and cannot change it.
 
-RESULTS-HEAD
+The fix round's checks ran on `07bdbd8a`. The commit after it adds results and new pictures. Nothing was pushed, merged or deployed.
 
 ### Fix round, Dec 30 2026 (Deep verify 52809004498)
 
@@ -25,7 +25,16 @@ Not covered: a details line that needs three lines, or one that wraps from 600 p
 
 #### The other CI failures
 
-RESULTS-OTHER
+I found no sign that this change caused them. No test or code was changed for them.
+
+| Failure | What I found | Rerun here |
+|---|---|---|
+| chordpro-phone P18 | Known flake. The same case failed on cook/seed-fixture (run 52733370341) and cook/live-tempo-save (run 52753089168). | Not rerun |
+| lyric-edit L4 | Timed out opening a song from My Songs, with no live gig on screen. Cause not found. | Whole check, exit 0 |
+| message-alerts c | It read "1 more in Ada Lowe", the row Settings shows while messages are still loading. The case does not wait for them. | Case c, exit 0 |
+| band-members-menu refused-kind | It opened the member menu before the list had been read again, by the look of the case. It never opens a gig. | Whole check, exit 0 |
+
+The last three did not turn up in any other failed run among the latest 60 Deep verify runs. One pass here does not prove they are flakes. The next Deep verify is the test. This change touches only `src/stage-bar.tsx` and `src/live-key-control.*`, which draw nothing outside a gig.
 
 ### One thing to decide
 
@@ -65,7 +74,26 @@ Undo for a key change floats above Prev and Next, with the drawer open or closed
 - pstack skills loaded: poteto-mode in every session. The first session also read the feature playbook, unslop, technical-writing, laziness-protocol, boundary-discipline, test-behavior-not-implementation, prove-it-works and experience-first.
 - `EDGE-CASES-row.md` claims EC-295. EC-294 was the highest id I found in use.
 
-### Evidence
+### Evidence, fix round
+
+Logs are in `cooks/runs/my-lead-sheet_key-control-findable_20261230-133915/tool-logs/`.
+
+| Objective | Proof | Result (PASS/FAIL/UNPROVEN) | Log path |
+|---|---|---|---|
+| CI failure reproduced on 8748eb2f | 41, 23, 40 px in the per-frame trace | PASS | 20261230-134734-1378-probe-ci.log |
+| New case fails before the fix | `steady` FAIL on 0f23971f | PASS | 20261230-134911-979-steady-before.log |
+| Scroll and click keep going | check:key-control-findable, exit 0, 23 of 23 ok | PASS | 20261230-135201-1326-key-control-findable.log |
+| `runs-on` at four text widths, CI's too | 4 of 4 ok | PASS | 20261230-135318-1357-probe-fixed.log |
+| Each rule is tested | 10 of 10 mutants caught | PASS | 20261230-141207-1290-mutants.log |
+| Live bar and drawer still work | stage, live-key-lock, leader-drawer, live-tempo-save, gig-corners, live-bar-slim, gig-mode-sync-fixes, live-stage-controls, exit 0 each | PASS | 20261230-*-lane-*.log |
+| Build, portable, one-copy | exit 0 each | PASS | 20261230-135138-*-gate-*.log |
+| Deep verify on Linux | Not run yet. It needs a push. | UNPROVEN | none |
+
+eslint shows 24 errors in the three changed code files, one fewer than before. The full `npm run verify` did not run.
+
+pstack skills loaded in the fix round: poteto-mode, the bug-fix playbook, unslop, and the principles laziness-protocol, fix-root-causes, test-behavior-not-implementation and prove-it-works. The session had no Agent tool, so nothing was delegated.
+
+### Evidence, first round
 
 Logs are in `cooks/runs/my-lead-sheet_key-control-findable_20261230-114852/tool-logs/`.
 

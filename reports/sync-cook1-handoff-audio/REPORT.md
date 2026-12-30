@@ -1,97 +1,117 @@
-# sync-cook1-handoff-audio
+# sync-cook1-handoff-audio, fix round 1
 
-Goal: lead changes and tempo, speaker delay or song updates in Band Live never stop the metronome or scroll, and never
-double a click.
+Goal: the metronome and the scroll never break through a lead change, and each musician's metronome on/off choice lasts
+through song changes and lead changes (Terry t2812u).
 
-Handing over the lead no longer stops the band. The phone that takes the lead sends no stop, and no beat clicks twice.
-**One gap remains: the phone that gives the lead away goes quiet for a few seconds.** See item 2.
+**Both now hold.** In the two-phone case D5, the phone that gives the lead away used to go quiet for 1.3 to 3.9 s. It now
+clicks every beat, and its sheet keeps scrolling. A song change keeps the band's click, at the new song's tempo.
 
-Branch `cook/sync-cook1-handoff-audio`, from 1ce91328. Nothing was pushed, merged or deployed. No screen changed.
+Branch `cook/sync-cook1-handoff-audio`. Nothing was pushed, merged or deployed. No layout, wording or style changed, so
+there are no width or theme shots.
 
 ## Before the merge
 
-1. **`check:mirror` is red and needs a re-pin by its owner.** Three "App:" cases fail. Two of them start and stop the band
-   by calling App's solo `metronome.toggle()`, which worked only through the effect this brief deletes. The third fails
-   because no count-in ran. In the app, the live icon (`src/live-session-menu.tsx:217`) and the leader's drawer send those
-   changes themselves. The file is not one this cook owns, so it is unchanged. With the two lines below, `check:mirror`
-   passes in a scratch copy (`*-mirror-repinned.log`):
-
-   ```diff
-   -      app.metronome.toggle();   // "Start counts the band in"
-   +      app.live.tap({ kind: "countIn", bpm: 120, beatsPerBar: 4, bars: 1, version: null, rate: 1 });
-   -      app.metronome.toggle();   // "Stop stops the band"
-   +      app.live.tap({ kind: "stop" });
-   ```
-
-2. **The phone that gives the lead away goes quiet, then comes back by itself.** In the three D5 runs, the longest gap
-   between two clicks on a phone was 1.3 to 3.9 s, at 92 bpm. Each phone gives the lead away once in D5. From reading
-   the code, `click()` in `src/gig-live-model.ts` is null until 8 pings to the new leader agree, and the phone then comes
-   in on a bar line. Its band clock has no reading in that time, so its sheet waits too. That file is not in Cook 1's or
-   Cook 2's owned files. The approved finish line of 0 s muted needs someone to own it.
-3. **CI Deep verify on Linux has not run**, because this cook may not push.
+1. **CI Deep verify on Linux has not run**, because this cook may not push.
+2. **No real phone, Bluetooth speaker or long gig was tried.** D5 to D7 use two headless browsers on one laptop. A third
+   phone that only follows is covered by a fake-clock drill in `check:mirror`, not by a browser.
+3. **The edge-case row is now EC-288.** Round 0 used EC-287, which `sync-cook2-interval-clock` also claims. Check the number
+   again before pasting.
 
 ## What changed
 
-- **`src/gig-live.tsx`.** The solo-to-band effect is gone. `followBand` now runs on each update with no cleanup. A second
-  effect stops the click only when the phone leaves the click or the gig.
-- **`src/metronome-audio.ts`.** `stopMetronome` disconnects each click still to sound. `anchor` takes the median of the
-  last 8 output stamps, ignores a stamp of 0, and starts over on a jump of more than 30 ms. A stop clears the stamps. The
-  AudioContext asks for `latencyHint: "interactive"`. The band's lookahead is 0.15 s, and solo stays at 0.12 s.
+**The hold, in `src/gig-live-model.ts`.** A phone that gives the lead away keeps clicking and scrolling on its own band line.
+Once the new leader's clock is measured, it eases onto that at 1 ms a second. A gap over 50 ms steps at once, as
+`src/band-time.ts` does. A phone that only follows also keeps its click while it measures the new leader.
 
-Three choices the brief left open:
+The brief asked for this in `src/gig-live.tsx` if possible. It is not possible there, for two reasons:
 
-- The median leaves out `performance.timeOrigin`. It is a constant for the page, so it cancels out.
-- A click already queued when the speaker delay changes keeps its time. That one beat may be off by the change.
-- A stamp of 0 queues nothing on that 25 ms tick, as before.
+- The phone that led has no measured line for the new leader, so its band time froze at the last value. The scroll and the song
+  position read that time from the model.
+- If that phone took the lead back in the gap, `tap()` made the frozen time the whole band's time.
+
+Round 0's report said `bandNow()` was null in the gap. It was frozen, not null.
+
+**The song change, in `src/gig-state.ts` and `src/gig-live.tsx`.** Each song change now carries the new song's tempo. A running
+click goes on into the new song at that tempo. If the song has none, the click is silent and waits. When the leader's phone
+has a tempo for that song, it sends it, and every phone beats in together. The leader's Stop ends a waiting click too.
+
+**The gig stage, in `src/metronome-view.tsx`.** The solo metronome no longer cuts the audio on the gig stage when its own clock
+is off.
+
+## What stays as it was
+
+- A phone whose clock is "Out of sync" goes quiet.
+- A phone back from a lock measures the clock before it clicks.
+- The band's scroll stops on a song change, so the next chart opens at its top. Terry's rule names the metronome only, and
+  `check:live-scroll-sync` "next-song" holds this.
+- A song change sent by an older build carries no tempo, so it still stops the click.
+- Outside a gig, the next song still opens with the metronome off. The brief asks only for the band's click.
+
+## Rule flips
+
+| Check | Old assert | New assert | Why |
+|---|---|---|---|
+| `check:gig-mode-sync-fixes` D3 | a song change clears the dot on both phones, and it stays off | the dot stays on, beats at the next song's tempo, and no phone sends a stop. The leader's Stop then clears both dots | Terry t2812u |
+| `check:mirror` "App:" cases, start | `app.metronome.toggle()` counts the band in | `app.live.tap({ kind: "countIn", bpm: 120, beatsPerBar: 4, bars: 1, version: null, rate: 1 })` | The live icon sends this op (`src/live-session-menu.tsx:217`). The effect behind the old line is gone |
+| `check:mirror` "App:" cases, stop | `app.metronome.toggle()` stops the band | `app.live.tap({ kind: "stop" })` | As above |
+
+Every other assertion in the "App:" cases is unchanged. One fixture changed: song 3, "Harbor Bell", has no tempo now instead of
+104, so D6 has a song to go silent on.
 
 ## Tests
 
-Commit 1 (6da9125f, on top of the draft in 20121497) holds tests only. With the two source files as at 1ce91328, each new
-case is red:
-
-| Case | Red on base because |
+| Case | Red on d3abc486's source because |
 |---|---|
-| `lead hand-off` | the phone sent 1 stop when Lee handed Mo the lead |
-| `tempo and speaker delay` | the update stopped the click, so the last beat heard was forgotten |
-| `stop and restart` | 23 queued clicks outlived a stop |
-| `audio route` | clicks were 19.99 ms off, because one late stamp moved the beat |
-| `lookahead` | 6 of 67 beats missed when the page stood still for 120 ms |
-| `500 seeded gigs` | worst beat 23.97 ms off, 380 clicks left behind |
-| `D5` (two real browsers) | Mo's phone sent `stop` on taking the lead |
+| D3 | no dot on the next song within 6 s |
+| D5, tightened to 1.5 beats (978 ms) with the 10 s wait removed | after the hand-off Lee's phone went from 6 to 7 clicks in 3 s |
+| D6, new: silent with no tempo, then beats in | no dot within 6 s of the song getting a tempo |
+| D7, new: a phone that turned its click off stays off, and the others click on | on the next song Lee's phone, which was on, stayed at 7 clicks |
+| `check:mirror`, new: the phone that gives the lead away, and takes it back | the click stopped |
+| `check:mirror`, new: a phone that only follows | the click stopped |
+| `check:gig`, two new reducer cases | a song change dropped the click |
 
-After the fix the seeded case's worst beat is 2.00 ms off, with 0 doubled and 0 left behind, over 1,203 clicks.
+Mutants:
 
-Ten mutants each take one part out, and all ten turn `check:metronome` red. Two of them, "a stamp of 0 is used" and "stop
-keeps old stamps", are caught by assertions that were already in the check, which exits before the new cases run.
+- With the hold removed, D5 and the "gives the lead away" drill go red.
+- With the gig-stage guard removed from `src/metronome-view.tsx`, D6 goes red.
 
-- D5 waits up to 10 s for the phone that gave the lead away to click again, because of item 2. It would not fail on that
-  gap.
-- The hand-off case in `check:metronome` uses a fake session with one clock, so it cannot see that gap either.
-- No phone, Bluetooth speaker or 30 minute gig was tried. The 2, 5 and 10 ms targets between devices were not measured.
+## Hand-off message
+
+Read off two phones while Lee handed the lead to Mo (`*-probe-words.log`, from a scratch copy of D5):
+
+| When | Lee, who gives it | Mo, who takes it |
+|---|---|---|
+| Offer open | Strip: "You're leading". Note on the stage: "Asked Mo to lead" | Strip: "Lee wants you to lead the gig", with the button "Take it" |
+| After Mo taps "Take it" | Strip: "Mo is leading", with the button "Ask to lead". The note goes a moment later | Strip: "You're leading" |
+
+- No phone shows "Handing the lead to <name>?". The nearest words are Lee's "Asked Mo to lead".
+- Neither phone showed an internal label or "Syncing".
+- From the code, not seen: a third phone shows nothing about the offer. It goes on reading "● Lee is leading", then shows
+  "Syncing" until Mo's clock is measured, then "● Mo is leading". "Syncing" there is the closest thing to an internal label.
+
+No UI was added this round.
 
 ## Also run
 
-- `check:metronome-icon` passes, once. It covers the icon in the song bar (`*-extra-metronome-icon.log`).
-- `check:song-import` passes, once. It holds the main script size cap (`*-extra-song-import.log`).
-- ESLint on the four touched files exits 1, as it does on 1ce91328. The branch adds no problem and removes one warning, 24 to
-  23.
+These are outside the brief's list, because the reducer change reaches them. `check:gig`, `check:stale-takeover`, `check:fanout`
+and `check:stage` pass, once each.
 
-`context/INDEX.md` does not exist in this worktree, so it was not read.
+**Four of these checks failed at least once before they passed.** The failing cases differed from run to run, except `take-over`.
 
-pstack: poteto-mode loaded. Session 0 also read the bug-fix playbook, tdd, unslop, technical-writing, no-comments, and
-the principles fix-root-causes, test-behavior-not-implementation, prove-it-works and laziness-protocol. There was no
-Agent tool, so no subagent reviewed this.
+| Check | Failed | Passed |
+|---|---|---|
+| `check:live-scroll-sync` | `stop-all`, `speed-all`, with 3 or 4 other checks running | the next run, alone |
+| `check:live-key-lock` | `take-over` and `old-state`, then `take-over` and `reload` | a full run beside a full base run, which also passed. `take-over` alone passed 3 of 3 on both |
+| `check:metronome-icon` | M15, M17 and M21, then M7 | the third run, alone |
+| `check:song-import` | `perf 2`, 5105 ms against 5 s, with other checks running | the next run, alone |
 
-## HANDOFF
+`take-over` failed twice on this branch and never on the base, which had fewer runs. Load is the likely cause, not a proven one.
 
-Logs are in `C:/Users/order/cooks/runs/my-lead-sheet_sync-cook1-handoff-audio_20261229-234504/tool-logs/`.
+pstack skills loaded: poteto-mode, its Claude Code adapter and bug-fix playbook, unslop, principle-fix-root-causes and
+principle-prove-it-works. There was no Agent tool, so no subagent reviewed this.
 
-| Objective | Proof | Result (PASS/FAIL/UNPROVEN) | Log path |
-|---|---|---|---|
-| Lead hand-off sends 0 stop ops, and the band's scroll and metronome keep running | check:gig-mode-sync-fixes, 27 cases, 3 runs | PASS, with the gap in item 2 | `*-round{1,2,3}-gig-sync.log` |
-| stopMetronome disconnects future GainNodes, and the Median-8 anchor holds | check:metronome, 3 runs, and 10 mutants | PASS | `*-final{1,2,3}-metronome.log`, `*-bites-unit.log` |
-| In-place followBand update, and a clean metronome start | check:metronome "tempo and speaker delay"; check:metronome-start, 3 runs | PASS | `*-round{1,2,3}-metronome-start.log` |
-| Build, portable and one-copy green 3 times | build, check:portable, check:one-copy | PASS | `*-final{1,2,3}-build.log`, `-portable.log`, `-one-copy.log` |
-| New tests red on base | the final tests on 1ce91328's source | PASS | `*-bites-unit.log`, `*-red-base-gig-sync.log` |
-| The giving phone never goes quiet | none | FAIL, outside the owned files | `*-round{1,2,3}-gig-sync.log`, D5 line |
-| check:mirror | 3 "App:" cases | FAIL until its owner re-pins it | `*-mirror-deleted.log` |
+## EVIDENCE
+
+Logs are in `C:/Users/order/cooks/runs/my-lead-sheet_sync-cook1-handoff-audio_20261230-002737/tool-logs/`.
+
+The final runs on the committed code come next. Until then every row is UNPROVEN.

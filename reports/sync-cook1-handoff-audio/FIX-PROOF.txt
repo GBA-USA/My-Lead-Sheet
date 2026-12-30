@@ -1,9 +1,10 @@
-CHECK=check:metronome
+CHECK=check:gig-mode-sync-fixes
 CLASS=state-machine
-WHY=An effect in useBandFollow (src/gig-live.tsx) read the new leader's idle solo metronome as Stop and sent the band a stop on every lead change. The followBand effect's cleanup called stopMetronome on every tempo, speaker delay or song update, and stopMetronome forgot its queued clicks without silencing them. The effect is gone, updates change the click in place, and stopMetronome silences what is queued. The band's beats follow the median of 8 output stamps and are queued 0.15 s ahead.
-  logs = C:/Users/order/cooks/runs/my-lead-sheet_sync-cook1-handoff-audio_20261229-234504/tool-logs
-  BEFORE (final tests, src/gig-live.tsx and src/metronome-audio.ts as at 1ce91328): check:metronome exit=1, all 6 new cases red (logs/*-bites-unit.log). check:gig-mode-sync-fixes D5 exit=1, Mo's phone sent a stop (logs/20261230-001400-2757-red-base-gig-sync.log).
-  AFTER: check:metronome exit=0 and check:gig-mode-sync-fixes exit=0 with 27 cases, 3 runs each (logs/*-round1-*, *-round2-*, *-round3-*, *-final*).
-  MUTATION: 10 of 10 mutants red (logs/*-bites-unit.log). Script: bites.mjs in the run folder.
-  RE-PINNED: none. check:mirror needs a re-pin by its owner. See REPORT.md.
-  PAPERWORK: EC-287 in EDGE-CASES-row.md, not pasted into cooks/EDGE-CASES.md.
+WHY=A phone that gave the lead away had no measured line for the new leader, so its band time froze, and refresh() in src/gig-live-model.ts dropped its click whenever its clock was not "synced". goTo in src/gig-state.ts put null in the click on every song change. The phone now carries its own band line on until the new leader's clock is measured and eases onto it, and a song change takes the running click into the new song at that song's tempo.
+  logs = C:/Users/order/cooks/runs/my-lead-sheet_sync-cook1-handoff-audio_20261230-002737/tool-logs
+  BEFORE (final tests on d3abc486's src, each case alone): D3, D5, D6 and D7 exit=1 (logs/20261230-004608-2485-red2-D3.log, 20261230-004513-1942-red2-D5.log, 20261230-004513-1945-red2-D6.log, 20261230-004513-1947-red2-D7.log). check:mirror exit=1, only its 2 new drills red (logs/20261230-010921-2652-follower-drill-red.log). check:gig exit=1, only its 2 new cases red (logs/20261230-003213-7413-red-gig.log).
+  AFTER: final runs pending
+  MUTATION: hold removed, D5 red (logs/20261230-004608-2487-mut-hold-D5.log) and the "gives the lead away" drill red (logs/20261230-004735-2751-mut-hold-mirror.log). Gig-stage guard removed from src/metronome-view.tsx, D6 red (logs/20261230-004609-2489-mut-guard-D6.log).
+  RE-PINNED: D3's song-change assertion and two lines of check:mirror's "App:" cases. See "Rule flips" in REPORT.md.
+  ROUND 0: check:metronome, 6 cases red on 1ce91328 and green since, 10 of 10 mutants red (C:/Users/order/cooks/runs/my-lead-sheet_sync-cook1-handoff-audio_20261229-234504/tool-logs/*-bites-unit.log).
+  PAPERWORK: EC-288 in EDGE-CASES-row.md, not pasted into cooks/EDGE-CASES.md. It was EC-287 in round 0, which sync-cook2-interval-clock also claims.

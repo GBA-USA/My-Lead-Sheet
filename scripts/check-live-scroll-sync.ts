@@ -979,16 +979,29 @@ if (LIVE.some(wanted)) {
         await from.tap(control("hand-off"), "Hand off");
         await from.hold(`document.querySelector('[data-stage-to=${js(to.userId)}]')`, to.name);
       };
-      /** Each corner of the button and its middle, as a finger would find them. */
-      const covered = () => moPhone.evaluate<string>(`(() => {
+      /**
+       * Each corner of the button and its middle, as a finger would find them, with the top bar as it is and with one
+       * more row in it than today's. The bar folds as the sheet scrolls and reaches furthest down open, so a look at a
+       * folded bar says so and does not count.
+       */
+      const covered = () => moPhone.evaluate<string[] | null>(`(() => {
+        const bar = document.querySelector(".song-chrome-bar");
+        if (bar.dataset.folded) return null;
         const el = ${TAKE};
-        if (!el) return "no Take it";
-        const box = el.getBoundingClientRect();
-        if (box.height < 44 || box.width < 44) return "it is " + box.width + " by " + box.height + " px";
-        if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) return "it is off the screen";
-        const spots = [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]];
-        const over = spots.map(([x, y]) => document.elementFromPoint(box.left + box.width * x, box.top + box.height * y)).find((hit) => !el.contains(hit));
-        return over ? "it is under " + (over.className || over.tagName) : "";
+        const look = () => {
+          if (!el) return "no Take it";
+          const box = el.getBoundingClientRect();
+          if (box.height < 44 || box.width < 44) return "it is " + box.width + " by " + box.height + " px";
+          if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) return "it is off the screen";
+          const spots = [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]];
+          const over = spots.map(([x, y]) => document.elementFromPoint(box.left + box.width * x, box.top + box.height * y)).find((hit) => !el.contains(hit));
+          return over ? "it is under " + (over.id || over.className || over.tagName) : "";
+        };
+        const now = look();
+        bar.insertAdjacentHTML("beforeend", '<div id="one-more-row" style="height:52px;grid-row:2;grid-column:1/-1"></div>');
+        const lower = look();
+        document.getElementById("one-more-row").remove();
+        return [now, lower && lower !== now ? "with one more row " + lower : ""].filter(Boolean);
       })()`);
       const wrong: string[] = [];
       for (const on of [true, false]) {
@@ -1002,8 +1015,12 @@ if (LIVE.some(wanted)) {
           for (const px of [360, 390, 768, 1024, 1280]) {
             await moPhone.size(px);
             await pause(350);
-            const bad = await covered();
-            if (bad) wrong.push(`${px} px ${theme}, scroll ${on ? "on" : "off"}: ${bad}`);
+            const bad = await waitFor(`the open bar at ${px} px`, 5_000, async () => {
+              const seen = await covered();
+              if (!seen) await moPhone.tap(`document.querySelector(".shell-title")`, "the folded bar");
+              return seen;
+            });
+            for (const words of bad) wrong.push(`${px} px ${theme}, scroll ${on ? "on" : "off"}: ${words}`);
             if (SHOTS) {
               const { data } = await moPhone.site.send("Page.captureScreenshot", { format: "png" });
               writeFileSync(join(SHOTS, `take-it-${px}-${theme}-scroll-${on ? "on" : "off"}.png`), Buffer.from(data, "base64"));

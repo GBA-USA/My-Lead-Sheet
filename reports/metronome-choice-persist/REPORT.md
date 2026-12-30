@@ -120,3 +120,7 @@ scripts are in `proof/` beside that folder.
 | check:metronome-icon | exit 1, four cases, REPIN-NEEDED | FAIL | `20261230-022044-807-metronome-icon-head.log` |
 | The same four cases on the base | exit 0 each | PASS | `20261230-022651-558` to `-560` and `20261230-022702-660`, `icon-base-*.log` |
 | Full `npm run verify` and CI on Linux | not run, the brief rules out the full run and the branch is not pushed | UNPROVEN | none |
+
+## Review re-pin, Dec 30, 2026
+
+Chief of Staff re-pinned the four `check:metronome-icon` cases above to Terry's Dec 30 rule. Evidence: `/workspace/mls-cooks/sync-build-20261229/metro-icon.log`, M26: "the song opened again is at off". M5 and M26 now expect the same song to reopen at beat dot only; M26 also checks that the dot flashes silently. M21 turns the carried-on metronome off before walking every state, and still checks every width. The "icon on gives last mode" case expects the next song to stay on in the last mode. The privacy description in `src/data-kinds.ts` now mentions the per-account band click choice kept on this phone. The REPIN-NEEDED item above is resolved by this change.

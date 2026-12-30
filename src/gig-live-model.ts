@@ -186,9 +186,10 @@ function keyOf({ me, phase, view }: StripInput): StripKey {
   if (phase === "ended" || state?.status === "ended") return "ended";
   if (phase === "off-lineup" || view?.offLineup) return "off-lineup";
   if (!view) return "syncing";
-  if (state?.leader === me || (!state && view.leading)) return "leading";
+  if (state?.leader === me) return "leading";
   if (state?.handoff?.to === me) return "offered";
-  if (!state) return view.confidence === "synced" ? "waiting" : "syncing";
+  // The leader is told so only once the gig runs: before that a tap on the bar moves this phone alone.
+  if (!state) return view.confidence === "synced" && !view.leading ? "waiting" : "syncing";
   if (!view.signal) return "no-signal";
   if (view.heard !== "answering") return view.heard;
   if (view.steppedDown) return "stepped-down";

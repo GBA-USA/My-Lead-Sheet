@@ -504,6 +504,24 @@ await check("settle: every phone, the leader too, is in time under 1 s after it 
   return `the slowest took ${worst} ms`;
 });
 
+await check("start: the leader's strip says Leading only once the gig runs, so the first tap after it moves the band", async () => {
+  const early: string[] = [];
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const world = new World(seed);
+    const phones = PEOPLE.map(([id, setup]) => world.phone(id, setup));
+    const [lee, mo] = phones;
+    for (const phone of phones) phone.join();
+    await until(world, "Lee's phone to lead", 3000, () => lee.live.view().leading);
+    if (lee.strip().key === "leading") early.push(`seed ${seed} before the start`);
+    lee.start();
+    await until(world, "Lee's strip to say Leading", 3000, () => lee.strip().key === "leading");
+    const tapped = lee.tap({ kind: "scrollStart", version: null, rate: 1, fromSec: 0 });
+    if (!tapped.ok) early.push(`seed ${seed} the first tap was refused: ${tapped.refused}`);
+    else await until(world, "the band's scroll on Mo's phone", 2000, () => mo.live.view().state?.scroll.some((step: { value: unknown }) => step.value !== null));
+  }
+  must(early.length === 0, early.join(", "));
+});
+
 await check("hand-offs: 6 in a row move no phone's band time by more than 1 ms, mute no click and leave the click as it was", async () => {
   const { world, phones, lee, mo } = await band(5);
   await world.run(20_000);

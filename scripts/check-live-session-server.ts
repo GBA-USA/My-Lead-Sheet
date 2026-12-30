@@ -229,6 +229,7 @@ class FakeRoom {
       if (this.alarmAt !== null && this.alarmAt <= this.now) {
         this.alarmAt = null;
         await this.room.alarm();
+        assert.ok(this.alarmAt === null || this.alarmAt > this.now, "the Room looks again later, never at once");
       }
       if (this.now >= end && (this.alarmAt === null || this.alarmAt > end)) return;
     }

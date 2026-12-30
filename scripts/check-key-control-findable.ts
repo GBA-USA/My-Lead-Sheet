@@ -467,6 +467,55 @@ try {
     await pause(PERSON_MS);
     await allShow(0);
   };
+  await check("steady: a key change never makes the chart jump, at rest or as it scrolls, while Undo is up and as it goes", async () => {
+    const line = '.sheet > .meta';
+    const chartTop = () => leePhone.evaluate<number>(`document.getElementById("chord-section").getBoundingClientRect().top`);
+    const wordsWide = () => leePhone.evaluate<number>(`(() => { const words = document.createRange(); words.selectNodeContents(document.querySelector(${js(line)})); const p = document.querySelector(${js(line)}); const was = p.style.cssText; p.style.whiteSpace = "nowrap"; const { width } = words.getBoundingClientRect(); p.style.cssText = was; return width; })()`);
+    // The line that names the key gets a width that holds "A major" and not "Ab major", as a phone's own font may make it.
+    const flat = await wordsWide();
+    await lead({ kind: "key", song: porch, semitones: 1 });
+    await allShow(1);
+    const natural = await wordsWide();
+    await lead({ kind: "key", song: porch, semitones: 0 });
+    await allShow(0);
+    assert.ok(flat > natural + 1, `Ab major is the wider name (${flat} and ${natural})`);
+    await leePhone.evaluate(`void (document.querySelector(${js(line)}).style.maxWidth = ${js(`${(flat + natural) / 2}px`)})`);
+    try {
+      const before = await chartTop();
+      await leePhone.openKey();
+      await leePhone.tap(UP, "Up");
+      await allShow(1);
+      await leePhone.until(UNDO, "Undo", 1_000);
+      assert.ok(Math.abs((await chartTop()) - before) < 1, `at rest the chart stays where it was (${before} to ${await chartTop()})`);
+      await leePhone.press("Escape");
+      await lead({ kind: "key", song: porch, semitones: 0 });
+      await allShow(0);
+      await leePhone.evaluate(`void (document.getElementById("sheet-scroll").scrollTop = 150)`);
+      await leePhone.tap(SCROLL, "Scroll");
+      await leePhone.until(`document.getElementById("sheet-scroll").scrollTop > 155`, "the sheet moving", 20_000);
+      if (!(await leePhone.has(`${SHOWN}(${KEY})`))) await leePhone.tap(`document.querySelector(".shell-title")`, "the folded bar");
+      await leePhone.openKey();
+      await leePhone.evaluate(`(() => {
+        const el = document.getElementById("sheet-scroll");
+        window.__tops = [];
+        const frame = () => { window.__tops?.push(el.scrollTop); if (window.__tops) requestAnimationFrame(frame); };
+        frame();
+      })()`);
+      await leePhone.tap(UP, "Up");
+      await allShow(1);
+      await leePhone.until(UNDO, "Undo as the sheet moves", 1_000);
+      await leePhone.until(`!${UNDO}`, "Undo gone by itself", 7_000);
+      await pause(300);
+      const tops = await leePhone.evaluate<number[]>("(() => { const tops = window.__tops; window.__tops = null; return tops; })()");
+      const steps = tops.slice(1).map((top, i) => top - tops[i]);
+      // The sheet moves about 13 px a second, so a step this long is a jump and not a late frame.
+      assert.ok(Math.max(...steps) < 8 && Math.min(...steps) > -2, `no frame jumps (${Math.min(...steps)} to ${Math.max(...steps)} px)`);
+      assert.ok(tops.at(-1)! > tops[0] + 20, `the sheet moved on (${tops[0]} to ${tops.at(-1)})`);
+    } finally {
+      await leePhone.evaluate(`void (document.querySelector(${js(line)}).style.maxWidth = "")`);
+    }
+  });
+
   await check("member: a member sees the key with no control, and cannot change it", () => cannot(moPhone));
 
   await check("guest: a guest sees the key with no control, and cannot change it", async () => {

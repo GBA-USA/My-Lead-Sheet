@@ -51,7 +51,7 @@ const dayFromNow = (days: number) => {
   return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
 };
 
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[]; setlists: { id: number; songIds: number[] }[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: (SongContent & { id: number })[]; setlists: { id: number; songIds: number[] }[] };
 const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
 const SET_SONGS = seed.songs.slice(0, 3);
 const TITLES = SET_SONGS.map((song) => song.title);

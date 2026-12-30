@@ -17,7 +17,7 @@ import type { LibraryFile } from "../src/types.ts";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as LibraryFile;
 const CATALOG = seed.songs.map((song) => song.title);
 /** My Songs draws titles A to Z; stored library order stays `CATALOG`. */
 const az = (titles: string[]) => [...titles].sort((a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "accent" }));
@@ -409,7 +409,7 @@ async function onScreen() {
     await check("condition 3a: with no query the picker lists the catalog, A's own song and A's friend copy", async () => {
       await openPicker();
       const rows = await site.evaluate<string[]>(`[...${bandPage}.querySelectorAll(".band-library-pick-row")].map((b) => b.firstChild.textContent.trim())`);
-      assert.deepEqual(rows, [...CATALOG, "Night Owl", "Owl From Kim"], js(rows));
+      assert.deepEqual(rows, az([...CATALOG, "Night Owl", "Owl From Kim"]), js(rows));
       assert.equal(await site.evaluate<boolean>(`!!${bandPage}.querySelector(".band-library-pick .account-note")`), false, "and no no-results line");
       await page.click("Cancel", bandPage);
     });

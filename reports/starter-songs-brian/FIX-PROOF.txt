@@ -1,0 +1,19 @@
+CHECK=check:starter-songs
+CLASS=other
+WHY=Brian picked different starter songs. The check exits 1 at 04405c3b, where the data still holds the old songs, and exits 0 at a61dbbbd.
+
+Commit 1 (check only, old data), exit 1:
+FAIL three complete charts, every chord over a syllable, every source named
+FAIL amazing-grace is the major-key song: G major, 3/4, 60 to 100 bpm, exactly G, C, D
+FAIL house-of-the-rising-sun is the minor-key arpeggio song: A minor, 3/4 or 6/8, 60 to 90 bpm, exactly Am, Dm, Em
+FAIL oh-susanna is the fast song: D major, 2/4 or 4/4, 120 to 200 bpm, exactly D, G, A
+FAIL goes red on a fourth chord in Amazing Grace (noticed nothing)
+FAIL goes red on an arpeggio song in 4/4 (noticed nothing)
+FAIL goes red on a fast song under 120 bpm (when-the-saints its note does not say "Tempo: 119 bpm in 4/4")
+
+Head, exit 0: 24 lines of output, no FAIL.
+
+Bite: the first G over a verse of Amazing Grace changed to Em in the real file, exit 1, then put back:
+FAIL three complete charts, every chord over a syllable, every source named
+FAIL amazing-grace is the major-key song: G major, 3/4, 60 to 100 bpm, exactly G, C, D
+FAIL goes red on a fourth chord in Amazing Grace (noticed nothing)

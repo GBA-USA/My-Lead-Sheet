@@ -60,7 +60,7 @@ async function check(name: string, run: () => Promise<void> | void) {
   }
 }
 
-const SEED = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const SEED = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
 /** Fire Away, Neon Moon and Say It Ain't So make the setlist; The Middle and Take Me Out are band songs outside it. */
 const SONGS = SEED.songs.slice(0, 5).map(content);

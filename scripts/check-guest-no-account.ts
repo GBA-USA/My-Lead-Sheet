@@ -26,7 +26,7 @@ const SIGN_IN = ".account-sheet[data-step]";
 const OLD_SIGN_IN_LINE = "Sign in or create an account to join the gig as a guest.";
 
 type Seed = { songs: (SongContent & { id: number; title: string })[] };
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as Seed;
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as Seed;
 const builtIn = seed.songs.slice(0, 6).map((song) => song.title);
 const chart = (index: number, title: string): SongContent => {
   const { id: _id, ...song } = seed.songs[index];

@@ -19,7 +19,8 @@ export type Route =
   | { name: "live"; setlistId: number; index: number }
   | { name: "settings"; from: TabName }
   | { name: "messages" }
-  | { name: "room"; roomId: string }
+  /** `seq` is the message the thread opens at, or none for the newest. */
+  | { name: "room"; roomId: string; seq?: number }
   /** `setlistId` is the setlist open in the band's Setlists, as the address names it, so one no band has reads as gone. */
   | { name: "band"; bandId: string; section: BandSection; setlistId?: string; invite?: true; settings?: true }
   | { name: "band-song"; bandId: string; songId: string }
@@ -80,7 +81,7 @@ export function parseHash(hash: string): Route {
     return { name: "band", bandId: band[1], section, ...(setlistId ? { setlistId } : {}), ...invite };
   }
   const room = path.match(new RegExp(`^/messages/${ID}$`));
-  if (room) return { name: "room", roomId: room[1] };
+  if (room) return { name: "room", roomId: room[1], ...(/^\d{1,15}$/.test(query.get("m") ?? "") ? { seq: Number(query.get("m")) } : {}) };
   if (path === "/messages") return { name: "messages" };
   if (path === "/settings") return { name: "settings", from: TABS.find((tab) => tab === query.get("from")) ?? "songs" };
   if (path === "/setlists") {
@@ -110,7 +111,8 @@ export const bandHref = (bandId: string, section?: BandSection, setlistId?: stri
 export const bandSongHref = (bandId: string, songId: string) => `#/band/${bandId}/song/${songId}`;
 export const bandPlanHref = (bandId: string, gigId: string, setlistId: string | null) => `#/band/${bandId}/plan/${gigId}${setlistId ? `?setlist=${setlistId}` : ""}`;
 export const messagesHref = "#/messages";
-export const roomHref = (roomId: string) => `#/messages/${roomId}`;
+/** A chat, or with `seq` that chat at one message. */
+export const roomHref = (roomId: string, seq?: number) => `#/messages/${roomId}${seq === undefined ? "" : `?m=${seq}`}`;
 export const bandLiveHref = (bandId: string, setlistId: string, index: number) => `#/live/band/${bandId}/${setlistId}/${index}`;
 /** The gig view, or with `index` the gig-mode sheet at that song. */
 export const gigHref = (bandId: string, gigId: string, index?: number) => `#/gig/${bandId}/${gigId}${index === undefined ? "" : `/${index}`}`;

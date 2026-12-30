@@ -30,7 +30,7 @@ import { openMetronomeSheet } from "./metronome-page.ts";
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as LibraryFile;
 const js = (value: unknown) => JSON.stringify(value);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 

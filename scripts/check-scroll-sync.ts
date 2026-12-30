@@ -278,7 +278,7 @@ type App = typeof import("../src/scroll-timing.ts") &
   typeof import("../src/storage.ts") &
   typeof import("../src/song-data-editor.tsx") & { scrollPixelsPerSecond: typeof import("../src/music.ts").scrollPixelsPerSecond };
 
-const seed = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(new URL("../scripts/fixtures/seed-15.json", import.meta.url), "utf8")) as LibraryFile;
 
 let failures = 0;
 function check(ok: boolean, message: string) {
@@ -861,7 +861,7 @@ return failures;
 async function scrollSyncModel(): Promise<number> {
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const seed = JSON.parse(readFileSync(join(ROOT, "data", "library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(ROOT, "scripts", "fixtures", "seed-15.json"), "utf8")) as LibraryFile;
 const css = stylesText();
 
 type Timing = typeof import("../src/scroll-timing.ts");

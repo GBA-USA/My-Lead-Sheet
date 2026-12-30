@@ -188,7 +188,7 @@ async function holdProof() {
   }
 }
 
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
 const chart = (title: string, artist: string, lyric: string): SongContent => {
   const { id: _id, ...song } = seed.songs[0];
   return { ...song, title, artist, body: [{ heading: "Verse 1", lines: [{ chords: "G       C", lyrics: lyric }] }] };

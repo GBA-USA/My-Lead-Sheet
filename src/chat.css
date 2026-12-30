@@ -330,10 +330,26 @@ a.chat-bubble.chat-band-song {
 
 .gear-btn .chat-badge {
   position: absolute;
-  top: -4px;
-  right: -6px;
-  min-width: 18px;
-  padding: 1px 5px;
-  font-size: 11px;
-  line-height: 16px;
+  top: -5px;
+  right: -5px;
+  box-sizing: border-box;
+  min-width: 22px;
+  padding: 0 5px;
+  box-shadow: 0 0 0 2px var(--bg);
+  font-size: 13px;
+  line-height: 22px;
+}
+
+/* The message a row of New messages opened. */
+.chat-line-asked {
+  border-radius: 14px;
+  animation: chat-line-asked 2.4s ease-out;
+}
+
+@keyframes chat-line-asked {
+  from,
+  40% {
+    background: var(--accent-wash);
+    box-shadow: 0 0 0 4px var(--accent-wash);
+  }
 }

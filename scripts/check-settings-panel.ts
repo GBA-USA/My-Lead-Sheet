@@ -544,7 +544,7 @@ try {
     const personal = await stored<Record<string, { transpose?: number; chordStyle?: string }>>("leadSheetsPersonal");
     // Re-pin (signin-flip-account): the fresh phone is signed in, so its defaults sit under its account, not "" (signed out).
     assert.equal(personal?.[freshAccount!.userId]?.transpose, -1, `Transpose stored ${js(personal)}`);
-    const keys = await evaluate<string[]>(`Object.keys(localStorage).sort()`);
+    const kept = await evaluate<Record<string, string>>(`({ ...localStorage })`);
     await load("#/settings");
     await until(`__p5.settled()`, "the panel after a reload");
     assert.deepEqual(await stored("leadSheetsMetronome"), { indicator: false, sound: false, syncMode: "auto", syncOffsetMs: 30, speakerDelayMs: 45, startWithSong: false }, "after a reload");
@@ -552,7 +552,25 @@ try {
     assert.equal(await switchState("Beat dot"), "false", "Beat dot after a reload");
     // signin-wall: the phone keeps the server's accounts answer in leadSheetsAccountRequired.
     const known = ["leadSheetsAccountRequired", "leadSheetsLibraryV2", "leadSheetsMetronome", "leadSheetsPersonal", "leadSheetsTextScale", "leadSheetsTheme"];
-    const strange = keys.filter((name) => !known.includes(name) && !/^leadSheets(Notation|ScrollVersions|SongData|Connection|BackupKeys|SignedIn|Seen|Inbox)/.test(name));
+    // The account's backup state is there when the sign-in sheet's opening /api/me answered on this phone (src/App.tsx
+    // onAccount). It is known by its exact name, and only while it names the account signed in here.
+    const isBackupOf = (value: string, account: string) => {
+      try {
+        return JSON.parse(value)?.account === account;
+      } catch {
+        return false;
+      }
+    };
+    const strangeIn = (store: Record<string, string>) =>
+      Object.keys(store)
+        .sort()
+        .filter((name) => !known.includes(name) && !/^leadSheets(Notation|ScrollVersions|SongData|Connection|BackupKeys|SignedIn|Seen|Inbox)/.test(name))
+        .filter((name) => !(name === "leadSheetsBackupV2" && isBackupOf(store[name], freshAccount!.userId)));
+    const backupOf = (account: string) => JSON.stringify({ account, pulled: 0, synced: {}, at: null });
+    assert.deepEqual(strangeIn({ leadSheetsBackupV2: backupOf(freshAccount!.userId) }), [], "the signed-in account's own backup state is known");
+    for (const value of [backupOf("someone-else"), "null", "not json"]) assert.deepEqual(strangeIn({ leadSheetsBackupV2: value }), ["leadSheetsBackupV2"], `a backup state of ${value} is not known`);
+    for (const name of ["leadSheetsBackup", "leadSheetsBackupV3", "leadSheetsBackupV2.x", "leadSheetsOther"]) assert.deepEqual(strangeIn({ [name]: backupOf(freshAccount!.userId) }), [name], `${name} is not known`);
+    const strange = strangeIn(kept);
     assert.deepEqual(strange, [], `new stored keys: ${strange.join(", ")}`);
     await evaluate(`localStorage.setItem("leadSheetsTheme", "stage"); document.documentElement.dataset.theme = "stage"`);
   });
@@ -1239,11 +1257,11 @@ try {
       await until(`!!${gigView}?.querySelector(".gig-count")`, "tonight's set on Sam's phone", 15000);
     }
     await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-    await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`, "Join gig on Sam's strip", 15000);
-    await evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Join gig").click()`);
+    await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Live")`, "Join gig on Sam's strip", 15000);
+    await evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Live").click()`);
     for (const end = Date.now() + 15000; Date.now() < end; await sleep(150)) {
       if (await evaluate<boolean>(`!!document.querySelector(".gig-question")`)) await evaluate(`document.querySelectorAll(".gig-question button")[1].click()`);
-      if (await evaluate<boolean>(`!!document.querySelector(".gig-strip") && ![...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig") && !document.querySelector(".gig-question")`)) break;
+      if (await evaluate<boolean>(`!!document.querySelector(".gig-strip") && ![...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Live") && !document.querySelector(".gig-question")`)) break;
     }
     await go(`#/gig/${bandId}/${gigId}/0`, onSong(TITLES[0]), "the gig sheet at the first song");
     for (const end = Date.now() + 40000; /Syncing|answering/.test(await stripWords()) && Date.now() < end; ) await sleep(250);

@@ -431,7 +431,57 @@ label.settings-line-row {
 }
 
 .settings-door .chat-badge::after {
-  content: attr(data-count);
+  content: attr(data-shown);
+}
+
+/* 64 px a message row and 8 px between rows. */
+.new-messages {
+  align-content: start;
+  min-height: calc(var(--rows, 0) * 72px - 8px);
+}
+
+.new-message {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 2px 12px;
+  height: 64px;
+}
+
+/* A long name leaves the band's name its share of the line. */
+.new-message-from {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.new-message-from > :first-child:not(:last-child) {
+  flex: none;
+  max-width: 55%;
+}
+
+.new-message > *,
+.new-message-from > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-message-thread,
+.new-message time {
+  color: var(--text-dim);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.new-message time {
+  align-self: center;
+}
+
+.new-message-words {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  font-weight: 400;
 }
 
 .shell-header.song-header {

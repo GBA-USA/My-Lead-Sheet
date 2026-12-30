@@ -21,7 +21,7 @@ const THEME_KEY = "leadSheetsTheme";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.SHOTS;
 const js = (value: unknown) => JSON.stringify(value);
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as {
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as {
   songs: (SongContent & { id: number })[];
   setlists: { id: number; name: string; songIds: number[] }[];
 };

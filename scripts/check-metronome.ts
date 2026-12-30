@@ -319,7 +319,7 @@ resumeRejects = false;
 FakeAudioContext.last.outputLatency = 0.01;
 FakeAudioContext.last.baseLatency = 0.005;
 
-const library = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as { songs: Song[] };
+const library = JSON.parse(readFileSync(new URL("../scripts/fixtures/seed-15.json", import.meta.url), "utf8")) as { songs: Song[] };
 const song = library.songs.find((each) => each.tempo === 90) ?? fail("no 90 bpm seed song");
 const beat = model.metronomeBeatSeconds(90);
 function Sheet() {

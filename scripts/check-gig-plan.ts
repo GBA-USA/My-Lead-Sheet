@@ -53,7 +53,7 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const js = (value: unknown) => JSON.stringify(value);
 const refusal = (reply: Reply) => [reply.status, reply.body.error];
 
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
 const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
 const SET_SONGS = seed.songs.slice(0, 3).map(content);
 

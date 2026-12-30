@@ -16,7 +16,7 @@ import { HOLD_MS, holdIcon, iconState, METRONOME_ICON, METRONOME_PILL, METRONOME
  * starts at the last mode, Settings' stored Metronome sound and Beat dot pair (beat dot only when both are off), from any
  * running state it goes to off. The beat pill on the card, shown while it runs, steps sound only, sound and beat dot,
  * beat dot only, round again, never off, and saves each step as that pair (metronome-toggle, Brian via Carl, Dec 10).
- * On or off is this sheet's only: it is never stored, and the next song opens at off. A 600 ms hold, or the menu key's
+ * On or off carries to the next song with a tempo until a reload (Dec 30): the solo choice is never stored. A 600 ms hold, or the menu key's
  * `contextmenu`, opens Settings at its Metronome group. Metronome sound, Beat dot and Dot sync live only in the Settings
  * panel (UI rule 2), where a change is the default and moves a running sheet at once. On the gig stage the pill keeps
  * stepping the four, off included, saving each tap and never starts or stops the band's click. Cases M1 to M26, the
@@ -505,7 +505,7 @@ try {
     await phone.toSong(NO_TEMPO_SONG);
     assert.equal(await iconState(site), "off", "another song opens at off");
     await phone.toSong(TEMPO_SONG);
-    assert.equal(await iconState(site), "off", "this song, opened again, is at off");
+    assert.equal(await iconState(site), "dot", "this song, opened again, stays on at the last mode");
     await phone.toSettings();
     assert.equal(await phone.switchOn("Metronome sound"), "false", "Settings shows Metronome sound off, the pill's last mode");
     assert.equal(await phone.switchOn("Beat dot"), "true", "Settings shows Beat dot on, the pill's last mode");
@@ -912,6 +912,11 @@ try {
         for (const [id, speed] of [[TEMPO_SONG, TEMPO], [FAST_SONG, FAST_TEMPO]] as const) {
           await other.toSong(id);
           await other.until(`!!document.querySelector(".controls .send-btn")`, `Send on song ${id}`);
+          if (pixels !== WIDTHS[0] || id !== TEMPO_SONG) {
+            await other.until(`!!document.querySelector(${js(`${METRONOME_ICON}:not([data-state="off"])`)})`, `song ${id} kept the metronome on`);
+            await tapIcon(signed);
+          }
+          assert.equal(await iconState(signed), "off", "the walk starts at off");
           for (const [index, state] of (["off", "sound", "dot", "both"] as State[]).entries()) {
             if (index > 0) assert.equal(await stepMetronome(signed), state, `${pixels} px song ${id} tap ${index}`);
             const fit = await other.evaluate<{ text: string; button: number[]; label: number[]; send: number[] | null }>(`(() => {
@@ -1089,10 +1094,9 @@ try {
     await phone.toSong(NO_TEMPO_SONG);
     assert.equal(await iconState(site), "off", "another song opens at off");
     await phone.toSong(TEMPO_SONG);
-    assert.equal(await iconState(site), "off", "the song opened again is at off");
-    const quiet = await phone.watch(1000);
-    assert.ok(quiet.clicks === 0 && quiet.present === 0, `nothing runs after the song change (${js(quiet)})`);
-    await phone.iconTo("dot", "the first icon tap on the new visit: the last mode");
+    assert.equal(await iconState(site), "dot", "the song opened again stays on at the last mode");
+    const heard = await phone.watch(1000);
+    assert.ok(heard.flashes >= 1 && heard.present > 0 && heard.clicks === 0, `the beat dot runs on, silent, after the song change (${js(heard)})`);
   });
 
   // ------------------------------------------------------------------------- metronome-toggle (Brian via Carl, Dec 10)
@@ -1169,11 +1173,10 @@ try {
     assert.equal(await iconState(site), "off", "after a reload the song opens at off");
     await phone.iconTo("dot", "after a reload the icon on gives the last mode, beat dot only");
     await phone.toSong(FAST_SONG);
-    assert.equal(await iconState(site), "off", "the next song opens at off");
-    await phone.iconTo("dot", "on the next song the icon on gives the last mode, beat dot only");
+    assert.equal(await iconState(site), "dot", "the next song stays on at the last mode, beat dot only");
     await pillTo("sound", "a pill tap on the next song");
     await phone.toSong(TEMPO_SONG);
-    await phone.iconTo("sound", "back on the first song the icon on gives sound only, the last pill tap's mode");
+    assert.equal(await iconState(site), "sound", "back on the first song it stays on at sound only, the last pill tap's mode");
     // A song with no tempo: the icon opens the Tempo sheet, stays off and keeps the saved pair.
     const before = await storedPair();
     await phone.toSong(NO_TEMPO_SONG);
@@ -1308,7 +1311,7 @@ const wrapLive: Plugin = {
   },
 };
 
-const seedSongs = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: Record<string, unknown>[] };
+const seedSongs = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: Record<string, unknown>[] };
 const stageSong = (songId: string, title: string) => {
   const { ref: _ref, id: _id, copy: _copy, ...song } = seedSongs.songs[0] as Record<string, unknown>;
   return { songId, song: { ...song, title, artist: "The Tin Lanterns", tempo: 60, timeSignature: "4/4" }, bandTiming: null };
@@ -1352,8 +1355,8 @@ async function stagePhone(name: string, me: string) {
   const p = phoneOn(stage);
   const PILL = "#stage-pill .beat-pill";
   await stage.evaluate(`window.__boot(${js({ me, songs: STAGE_SONGS })})`);
-  await p.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`, "Join gig on the strip", 15000);
-  await stage.evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
+  await p.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Live")`, "Join gig on the strip", 15000);
+  await stage.evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Live").click()`);
   await p.until(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Click out loud")`, "the click question");
   await stage.evaluate(`[...document.querySelectorAll(".gig-question button")].find((b) => b.textContent === "Click out loud").click()`);
   await p.until(`location.hash.startsWith("#/gig/band_stage/gig_stage")`, "the gig stage", 10000);

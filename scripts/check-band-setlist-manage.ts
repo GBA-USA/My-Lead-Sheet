@@ -307,7 +307,7 @@ if (process.env.PART === "unit") process.exit(failed > 0 ? 1 : 0);
 
 // ---------------------------------------------------------------- Part 2: a band of three on one Worker
 
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: ({ id: number; title: string; keyLabel: string } & Record<string, unknown>)[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: ({ id: number; title: string; keyLabel: string } & Record<string, unknown>)[] };
 const songOf = (id: number) => seed.songs.find((item) => item.id === id)!;
 const content = (id: number, title?: string) => {
   const song = { ...songOf(id), id: undefined };
@@ -1043,7 +1043,8 @@ try {
               const paint = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
               const out = [];
               const scroller = document.getElementById("sheet-scroll");
-              // Wait for layout that has stopped changing, whatever that layout is. The assertions below stay the same.
+              // Let the new width, theme and fonts lay out before the first scroll, then wait for layout that has stopped changing.
+              await document.fonts.ready;
               const stable = async () => {
                 const deadline = performance.now() + 5000;
                 let previous = "";
@@ -1062,11 +1063,18 @@ try {
                   if (same < 3 && performance.now() > deadline) throw new Error("setlist layout did not settle: " + now);
                 }
               };
+              await paint();
               await stable();
               for (const top of [0, 1e6]) {
                 scroller.scrollTop = top;
                 await paint();
+                // The first resize can leave the page short of the end. Scroll to the end again, then check the layout.
+                for (let tries = 0; top && tries < 3 && scroller.scrollTop < scroller.scrollHeight - scroller.clientHeight - 1; tries++) {
+                  scroller.scrollTop = top;
+                  await paint();
+                }
                 await stable();
+                if (top && scroller.scrollTop < scroller.scrollHeight - scroller.clientHeight - 1) out.push("the setlist did not scroll to its end");
                 const live = ${four.button("Live")};
                 const box = live.getBoundingClientRect();
                 const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);

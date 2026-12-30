@@ -32,7 +32,7 @@ const newId = () => crypto.randomUUID().replace(/-/g, "");
 const DAY_BACK_KEY = "checkDayBack";
 const KEYBOARD = 300;
 
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: { id: number; title: string }[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: { id: number; title: string }[] };
 
 let failed = 0;
 async function check(name: string, run: () => Promise<void>) {

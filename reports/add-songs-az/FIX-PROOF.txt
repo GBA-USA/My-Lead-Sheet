@@ -1,0 +1,3 @@
+CHECK=check:add-songs-az
+CLASS=list-order
+WHY=The three Add songs lists only filtered the stored songs, so nothing put them in My Songs order, and the band sheet's search field had no flex: none in a column with a height limit. The check from 2830b25a over base app code exits 1 with 48 cases FAIL by name (field 20 px tall at all ten size and theme pairs); at 0ddc035b it exits 0 with every case ok.

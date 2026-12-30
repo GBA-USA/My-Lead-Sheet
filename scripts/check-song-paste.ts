@@ -801,7 +801,7 @@ await check("13. readPaste is stable: its own output reads back as the same char
   }
   const typed = ["[Intro]", "| A | E |", "", "[A]Honey, load up your ques[Am7]ti[E]ons", "", "CHORUS", "D        A", "Fire away, fire away"].join("\n");
   assert.equal(paste().readPaste(typed).chart, typed, "a chart with nothing to clean is kept as pasted");
-  const library = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: { title: string; body: Section[] }[] };
+  const library = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: { title: string; body: Section[] }[] };
   // A chart as the app writes it reads back the same. The one change allowed is the plan's own: Esus is stored as Esus4.
   const sus4 = (token: string) => token.replace(/^([A-G][#b]?)sus$/, "$1sus4");
   const meaning = (chart: string) => ({

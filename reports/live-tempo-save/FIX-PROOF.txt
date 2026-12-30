@@ -1,0 +1,26 @@
+CHECK=check:live-tempo-save
+CLASS=feature
+WHY=New behavior and a new check. On base nothing saves a tempo set during a live gig, so every case that expects a save counts 0 requests.
+
+Base (85ba8715, check and its package.json line only), Node cases, exit 1:
+FAIL (a) (a2) (d) (d2) (e) (f) (f2) (g), each "0 edit-song requests, expected 1"
+Log: tool-logs/20261230-040144-311628-base-node.log
+(b) (b2) (c) expect no save, so they pass on base. The mutants below turn each of them red.
+
+Case (d3) was added later. Red before its fix, green after:
+tool-logs/20261230-042142-312482-d3-red.log, tool-logs/20261230-042333-312511-d3-green.log
+
+Head (48b60825), whole check, three rounds in a row, exit 0 each, 15 cases a round:
+tool-logs/live-tempo-save.log
+
+Mutants on 48b60825, 7 of 7 red as expected: tool-logs/*-mutants-final.log
+save removed: (a) (a2) (d) (d2) (d3) (e) (f) (f2) (g)
+canEdit test removed: (c)
+"row has a tempo" test removed: (e) (d2)
+both tempo tests removed: (b)
+a click from another song counted: (b2)
+no pending record: (d) (d3)
+leader not asked: (f)
+
+The stage note removed from the app: "stage (save)" fails with "the note: not within 10 s".
+tool-logs/20261230-053912-316022-note-removed.log

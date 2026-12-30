@@ -1,0 +1,382 @@
+{
+  "songs": [
+    {
+      "starterKey": "amazing-grace",
+      "title": "Amazing Grace",
+      "artist": "John Newton",
+      "keyLabel": "G major",
+      "keyRoot": "G",
+      "keyMode": "major",
+      "keyNote": "",
+      "tempo": 80,
+      "tempoNote": "",
+      "timeSignature": "3/4",
+      "officialRuntimeSec": 162,
+      "feel": "Slow, warm waltz. Let every chord ring for the whole bar.",
+      "sourceNote": "Words by John Newton, 1779 (Olney Hymns). Tune: New Britain, writer unknown, in print with these words by 1835 (The Southern Harmony). Public domain. Chart by Groovist.",
+      "atAGlance": "Intro (G C D D) → Verses 1 to 4, all on the same chords (G C G, G D, G C G, G D G) → Ending (G C G G).",
+      "howToPlay": "Count 1-2-3 and start singing on beat 3, so the first chord lands on the second syllable. On guitar, pick the bass note on 1 and brush the strings on 2 and 3. On piano, play the root in the left hand on 1 and the chord in the right hand on 2 and 3. Every chord lasts one or two bars. The last line of each verse moves fastest: one bar of G, one bar of D, then home to G.",
+      "practiceTip": "Loop the last line of verse 1 until G to D to G feels smooth. Then sing one verse with a single strum on beat 1 of each bar.",
+      "body": [
+        {
+          "heading": "INTRO",
+          "lines": [
+            {
+              "bars": "| G | C | D | D |"
+            }
+          ]
+        },
+        {
+          "heading": "VERSE 1",
+          "lines": [
+            {
+              "chords": " G                 C         G",
+              "lyrics": "Amazing grace! How sweet the sound"
+            },
+            {
+              "chords": "     G                   D",
+              "lyrics": "That saved a wretch like me!"
+            },
+            {
+              "chords": "  G                  C      G",
+              "lyrics": "I once was lost, but now am found,"
+            },
+            {
+              "chords": "    G          D     G",
+              "lyrics": "Was blind, but now I see."
+            }
+          ]
+        },
+        {
+          "heading": "VERSE 2",
+          "lines": [
+            {
+              "chords": "      G                    C        G",
+              "lyrics": "'Twas grace that taught my heart to fear,"
+            },
+            {
+              "chords": "    G                D",
+              "lyrics": "And grace my fears relieved;"
+            },
+            {
+              "chords": "    G                 C       G",
+              "lyrics": "How precious did that grace appear,"
+            },
+            {
+              "chords": "    G      D       G",
+              "lyrics": "The hour I first believed!"
+            }
+          ]
+        },
+        {
+          "heading": "VERSE 3",
+          "lines": [
+            {
+              "chords": "        G             C          G",
+              "lyrics": "Through many dangers, toils, and snares,"
+            },
+            {
+              "chords": "  G            D",
+              "lyrics": "I have already come;"
+            },
+            {
+              "chords": "     G                    C         G",
+              "lyrics": "'Tis grace has brought me safe thus far,"
+            },
+            {
+              "chords": "    G          D       G",
+              "lyrics": "And grace will lead me home."
+            }
+          ]
+        },
+        {
+          "heading": "VERSE 4",
+          "lines": [
+            {
+              "chords": "    G                 C       G",
+              "lyrics": "The Lord has promised good to me,"
+            },
+            {
+              "chords": "    G              D",
+              "lyrics": "His word my hope secures;"
+            },
+            {
+              "chords": "   G                  C       G",
+              "lyrics": "He will my shield and portion be,"
+            },
+            {
+              "chords": "   G       D      G",
+              "lyrics": "As long as life endures."
+            }
+          ]
+        },
+        {
+          "heading": "ENDING",
+          "lines": [
+            {
+              "bars": "| G | C | G | G |"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "starterKey": "house-of-the-rising-sun",
+      "title": "House of the Rising Sun",
+      "artist": "Traditional",
+      "keyLabel": "A minor",
+      "keyRoot": "A",
+      "keyMode": "minor",
+      "keyNote": "",
+      "tempo": 72,
+      "tempoNote": "",
+      "timeSignature": "3/4",
+      "officialRuntimeSec": 140,
+      "feel": "Slow and dark. Pick one note at a time and let each one ring into the next.",
+      "sourceNote": "Words and tune traditional, writers unknown. Words as printed in 1925 by Robert Winslow Gordon (Old Songs That Men Have Sung, Adventure magazine). Public domain. Chart by Groovist.",
+      "atAGlance": "Intro (Am Dm Em Am) → Verse (Am Dm Am, Am Em, Am Dm Am, Am Em Am) → Instrumental on the verse chords → Verse again, same words → Ending (Am Dm Em Am).",
+      "howToPlay": "Count 1-2-3 and start singing on beat 3, so the first chord lands on the second word. Play six even notes in every bar: 1-and-2-and-3-and. On guitar, play the bass note with your thumb on 1, then pick strings 3, 2, 1, 2 and 3 one at a time. On piano, play the root in the left hand on 1 and walk up and back down the chord in the right hand. Each line lasts four bars. Hold the first Am of a line for two bars, except in the last line. There, Am gets one bar, Em gets one bar, and the last Am gets two.",
+      "practiceTip": "Pick six notes on Am, over and over, until they all sound the same length. Then loop the last line of the verse and keep the notes even while you change to Em and back.",
+      "body": [
+        {
+          "heading": "INTRO",
+          "lines": [
+            {
+              "bars": "| Am | Dm | Em | Am |"
+            }
+          ]
+        },
+        {
+          "heading": "VERSE",
+          "lines": [
+            {
+              "chords": "      Am            Dm    Am",
+              "lyrics": "There is a house in New Orleans,"
+            },
+            {
+              "chords": "     Am                Em",
+              "lyrics": "it's called the Rising Sun"
+            },
+            {
+              "chords": "     Am               Dm        Am",
+              "lyrics": "It's been the ruin of many poor girl"
+            },
+            {
+              "chords": "      Am       Em    Am",
+              "lyrics": "Great God, and I for one."
+            }
+          ]
+        },
+        {
+          "heading": "INSTRUMENTAL (verse chords)",
+          "lines": [
+            {
+              "bars": "| Am | Am | Dm | Am |"
+            },
+            {
+              "bars": "| Am | Am | Em | Em |"
+            },
+            {
+              "bars": "| Am | Am | Dm | Am |"
+            },
+            {
+              "bars": "| Am | Em | Am | Am |"
+            }
+          ]
+        },
+        {
+          "heading": "VERSE (same words again)",
+          "lines": [
+            {
+              "chords": "      Am            Dm    Am",
+              "lyrics": "There is a house in New Orleans,"
+            },
+            {
+              "chords": "     Am                Em",
+              "lyrics": "it's called the Rising Sun"
+            },
+            {
+              "chords": "     Am               Dm        Am",
+              "lyrics": "It's been the ruin of many poor girl"
+            },
+            {
+              "chords": "      Am       Em    Am",
+              "lyrics": "Great God, and I for one."
+            }
+          ]
+        },
+        {
+          "heading": "ENDING",
+          "lines": [
+            {
+              "bars": "| Am | Dm | Em | Am |"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "starterKey": "oh-susanna",
+      "title": "Oh! Susanna",
+      "artist": "Stephen Foster",
+      "keyLabel": "D major",
+      "keyRoot": "D",
+      "keyMode": "major",
+      "keyNote": "",
+      "tempo": 160,
+      "tempoNote": "",
+      "timeSignature": "4/4",
+      "officialRuntimeSec": 96,
+      "feel": "Fast and bouncy. Keep the beat steady and the strums short.",
+      "sourceNote": "Words and music by Stephen Foster, 1848. First verse and chorus. Public domain. Chart by Groovist.",
+      "atAGlance": "Intro (D G A D) → Verse (D, D A, D, D A D, twice) → Chorus (G, D A, D, D A D) → Instrumental on the chorus chords → Verse and chorus again, same words → Ending (D A D D).",
+      "howToPlay": "Each line lasts two bars. When words come before the first chord of a line, sing them at the end of the bar before, then land on the chord with the next syllable. The chorus is different: the first \"Oh!\" lands on beat 1 with the G chord. When a line shows one chord, hold it for both bars. When it shows two, give each one bar. When it shows three, D and A get two beats each, then D gets the last bar. On guitar, play the bass note on 1 and 3 and strum on 2 and 4. On piano, do the same with the left hand on 1 and 3 and the right hand on 2 and 4.",
+      "practiceTip": "Set the metronome to 100 and loop \"my true love for to see\" until the quick A lands on time. Then go up 10 at a time until you reach 160.",
+      "body": [
+        {
+          "heading": "INTRO",
+          "lines": [
+            {
+              "bars": "| D | G | A | D |"
+            }
+          ]
+        },
+        {
+          "heading": "VERSE",
+          "lines": [
+            {
+              "chords": "  D",
+              "lyrics": "I came from Alabama"
+            },
+            {
+              "chords": "        D           A",
+              "lyrics": "with my banjo on my knee,"
+            },
+            {
+              "chords": "    D",
+              "lyrics": "I'm going to Louisiana"
+            },
+            {
+              "chords": "   D         A      D",
+              "lyrics": "my true love for to see,"
+            },
+            {
+              "chords": "   D",
+              "lyrics": "It rained all night the day I left,"
+            },
+            {
+              "chords": "    D              A",
+              "lyrics": "the weather it was dry,"
+            },
+            {
+              "chords": "    D",
+              "lyrics": "The sun so hot I froze to death;"
+            },
+            {
+              "chords": "  D      A         D",
+              "lyrics": "Susanna, don't you cry."
+            }
+          ]
+        },
+        {
+          "heading": "CHORUS",
+          "lines": [
+            {
+              "chords": "G",
+              "lyrics": "Oh! Susanna,"
+            },
+            {
+              "chords": "    D                 A",
+              "lyrics": "Oh! don't you cry for me,"
+            },
+            {
+              "chords": "     D",
+              "lyrics": "I've come from Alabama,"
+            },
+            {
+              "chords": "        D     A     D",
+              "lyrics": "with my banjo on my knee."
+            }
+          ]
+        },
+        {
+          "heading": "INSTRUMENTAL (chorus chords)",
+          "lines": [
+            {
+              "bars": "| G | G | D | A |"
+            },
+            {
+              "bars": "| D | D | D  A | D |"
+            }
+          ]
+        },
+        {
+          "heading": "VERSE (same words again)",
+          "lines": [
+            {
+              "chords": "  D",
+              "lyrics": "I came from Alabama"
+            },
+            {
+              "chords": "        D           A",
+              "lyrics": "with my banjo on my knee,"
+            },
+            {
+              "chords": "    D",
+              "lyrics": "I'm going to Louisiana"
+            },
+            {
+              "chords": "   D         A      D",
+              "lyrics": "my true love for to see,"
+            },
+            {
+              "chords": "   D",
+              "lyrics": "It rained all night the day I left,"
+            },
+            {
+              "chords": "    D              A",
+              "lyrics": "the weather it was dry,"
+            },
+            {
+              "chords": "    D",
+              "lyrics": "The sun so hot I froze to death;"
+            },
+            {
+              "chords": "  D      A         D",
+              "lyrics": "Susanna, don't you cry."
+            }
+          ]
+        },
+        {
+          "heading": "CHORUS (same words again)",
+          "lines": [
+            {
+              "chords": "G",
+              "lyrics": "Oh! Susanna,"
+            },
+            {
+              "chords": "    D                 A",
+              "lyrics": "Oh! don't you cry for me,"
+            },
+            {
+              "chords": "     D",
+              "lyrics": "I've come from Alabama,"
+            },
+            {
+              "chords": "        D     A     D",
+              "lyrics": "with my banjo on my knee."
+            }
+          ]
+        },
+        {
+          "heading": "ENDING",
+          "lines": [
+            {
+              "bars": "| D | A | D | D |"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

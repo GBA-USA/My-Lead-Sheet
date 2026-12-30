@@ -33,7 +33,7 @@ async function check(name: string, run: () => void | Promise<void>) {
   }
 }
 
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const { id: seedId, ...base } = seed.songs[0];
 void seedId; // the band gives each share its own id
 const chart = (title: string, artist: string, lyric: string): SongContent => ({

@@ -26,7 +26,7 @@ const NOT_ON_LINEUP_CLOSE = 4404;
 const ENDED_BY_BAND = "This pass was ended by the band";
 const PASS_ENDED = "This pass has ended";
 
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const chart = (index: number, title: string): SongContent => {
   const { id: _id, ...song } = seed.songs[index];
   return { ...song, title, body: [{ heading: "Tag", lines: [{ chords: "G", lyrics: `${title} tag line` }] }, ...song.body] };
@@ -870,8 +870,8 @@ try {
       const ivy = await passwordPlayer(base, origin, "Ivy Bell", "ivybell");
       const ivyEnds = ok(await ivy.call("/api/guest/claim", { code: ok(await makePass(terry, { name: "Ivy" }), "a short pass for Ivy").code }), "Ivy joins as a guest").expiresAt as number;
       await readyAs(ivy, "i");
-      await waitFor(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`, "Join gig on the live strip");
-      await tap("Join gig", `document.querySelector(".gig-strip")`);
+      await waitFor(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Live")`, "Join gig on the live strip");
+      await tap("Live", `document.querySelector(".gig-strip")`);
       await waitFor(`!!document.querySelector(".gig-question") || location.hash.endsWith("/0")`, "the click question or the sheet");
       if (await site.evaluate<boolean>(`!!document.querySelector(".gig-question")`)) await tap("Dot only", `document.querySelector(".gig-question")`);
       await waitFor(`document.querySelector(".gig-strip")?.dataset.strip !== undefined && /Elks (Opener|Closer)/.test(document.body.textContent) && location.hash.endsWith("/0")`, "tonight's chart on the sheet while following");

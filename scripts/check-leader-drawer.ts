@@ -333,8 +333,8 @@ async function run(site: Site, app: { script: string; css: string }) {
 
   async function lead(theme?: string, songs: typeof SONGS = SONGS, admin = "ann") {
     await page(`window.__boot(${js({ me: "terry", songs, theme, admin })})`);
-    await until("Join gig on the strip", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`), Boolean);
-    await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
+    await until("Join gig on the strip", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Live")`), Boolean);
+    await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Live").click()`);
     await until("the click question", () => page<boolean>(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Dot only")`), Boolean);
     await page(`[...document.querySelectorAll(".gig-question button")].find((b) => b.textContent === "Dot only").click()`);
     await until("the gig sheet", () => page<string>("location.hash"), (hash) => hash.startsWith("#/gig/band_room/gig_room/") && !hash.endsWith("/"));
@@ -615,8 +615,8 @@ async function run(site: Site, app: { script: string; css: string }) {
 
   // takeOver comes from the admin's ••• on a phone that isn't leading; the leader's drawer must not take that away.
   await page(`window.__boot(${js({ me: "ann", songs: SONGS })})`);
-  await until("Join gig on the strip", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`), Boolean);
-  await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
+  await until("Join gig on the strip", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Live")`), Boolean);
+  await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Live").click()`);
   await until("the click question", () => page<boolean>(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Dot only")`), Boolean);
   await page(`[...document.querySelectorAll(".gig-question button")].find((b) => b.textContent === "Dot only").click()`);
   await until("Ann's session", () => page<unknown>("window.__leaderState()"), (state) => state !== null);

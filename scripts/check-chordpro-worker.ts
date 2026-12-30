@@ -49,7 +49,7 @@ const { songToChordPro } = (await import(
 const oldTree = mkdtempSync(join(tmpdir(), "check-chordpro-worker-old-"));
 const state = mkdtempSync(join(tmpdir(), "check-chordpro-worker-state-"));
 
-const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts/fixtures/seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const seedContent = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
 
 const blank: SongContent = {

@@ -608,7 +608,7 @@ try {
             looked = Date.now();
             await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
           }
-          await evaluate(`(${buttonNamed("Click out loud")} ?? ${([...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Live" && !b.disabled))})?.click()`);
+          await evaluate(`(${buttonNamed("Click out loud")} ?? ([...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Live" && !b.disabled)))?.click()`);
           return (await evaluate<string>(`document.querySelector(".gig-strip")?.dataset.strip ?? ""`)) === words;
         });
       },
@@ -664,6 +664,8 @@ try {
       await leePhone.tap(ICON, "the metronome again");
       const sent = await waitFor("the count-in", 5_000, async () => (await leePhone.sent()).find((op) => op.kind === "countIn"));
       assert.equal(sent.bpm, 77, "the count-in's speed");
+      // The count-in's chip raises the handle and moves it back down when the count-in lands.
+      await leePhone.until('!document.querySelector("[data-stage-chip]")', "the count-in to land");
       await leePhone.tap(`document.querySelector("[data-stage-handle]")`, "the drawer's handle");
       await leePhone.hold("faster");
       await leePhone.until(`document.querySelector("[data-stage-bpm]")?.textContent === "78"`, "78 in the drawer");
@@ -685,6 +687,8 @@ try {
       };
       await setSpeed("77");
       await leePhone.tap(ICON, "the metronome again");
+      // The count-in's chip raises the handle and moves it back down when the count-in lands.
+      await leePhone.until('!document.querySelector("[data-stage-chip]")', "the count-in to land");
       await leePhone.tap(`document.querySelector("[data-stage-handle]")`, "the drawer's handle");
       await leePhone.hold("faster");
       await leePhone.until(`document.querySelector("[data-stage-bpm]")?.textContent === "78"`, "78 in the drawer");

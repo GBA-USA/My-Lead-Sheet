@@ -97,7 +97,7 @@ rmSync(unitDir, { recursive: true, force: true, maxRetries: 5 });
 
 // ---------------------------------------------------------------- Part 2: a band of three on one Worker
 
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: ({ id: number; title: string; keyLabel: string; tempo: number | null } & Record<string, unknown>)[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: ({ id: number; title: string; keyLabel: string; tempo: number | null } & Record<string, unknown>)[] };
 const songOf = (id: number) => seed.songs.find((item) => item.id === id)!;
 const content = (id: number, title?: string) => {
   const { id: _id, ...song } = songOf(id);

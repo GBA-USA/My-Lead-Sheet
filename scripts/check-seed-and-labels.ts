@@ -18,7 +18,7 @@ import { openSite, type Site } from "./chrome.ts";
 type StorageModule = typeof import("../src/storage.ts");
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const seedPath = join(root, "data", "library.json");
+const seedPath = join(root, "scripts", "fixtures", "seed-15.json");
 const seedRaw = readFileSync(seedPath, "utf8");
 const seed = JSON.parse(seedRaw) as LibraryFile;
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));

@@ -19,7 +19,7 @@ const FPS = 60;
 const SWITCH = `document.querySelector("[role=radiogroup][aria-label='Chord view']")`;
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(root, "scripts/fixtures/seed-15.json"), "utf8")) as LibraryFile;
 const fireAway = seed.songs.find((song) => song.id === FIRE_AWAY)!;
 const js = (value: unknown) => JSON.stringify(value);
 

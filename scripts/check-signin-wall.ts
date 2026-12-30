@@ -90,7 +90,7 @@ const ok = (reply: Reply, what: string) => {
   return reply.body;
 };
 type Seed = { songs: (SongContent & { id: number; title: string })[] };
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as Seed;
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as Seed;
 const chart = (index: number, title: string): SongContent => {
   const { id: _id, ...song } = seed.songs[index];
   return { ...song, title, body: [{ heading: "Tag", lines: [{ chords: "G", lyrics: `${title} tag line` }] }, ...song.body] };

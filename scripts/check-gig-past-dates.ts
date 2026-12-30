@@ -369,7 +369,7 @@ await check('"form" (pure): past day disables Send to band and shows new note; t
 // ---- browser & Worker part ------------------------------------------------------------------------------------------
 
 type Reply = { status: number; body: Record<string, any> };
-const seedData = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
+const seedData = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
 const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
 const WIDTHS = [360, 390, 768, 1024, 1280];
 const THEMES = ["day", "stage"];

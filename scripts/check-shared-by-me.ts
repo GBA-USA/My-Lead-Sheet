@@ -24,7 +24,7 @@ const js = (value: unknown) => JSON.stringify(value);
 const newId = () => crypto.randomUUID().replace(/-/g, "");
 const PASSWORD = "violet tram 42 lantern";
 
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const { id: seedId, ...baseSong } = seed.songs[0];
 void seedId;
 const chart = (title: string, lyric: string): SongContent => ({

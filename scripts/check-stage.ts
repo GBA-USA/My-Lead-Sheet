@@ -57,7 +57,7 @@ const SOLO_NAV = {
   count: { fontSize: "11px", lineHeight: "12px" },
 };
 
-const library = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: Record<string, unknown>[] };
+const library = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: Record<string, unknown>[] };
 const content = (title: string) => {
   const { ref: _ref, id: _id, copy: _copy, ...song } = library.songs.find((each) => each.title === title)! as Record<string, unknown> & { body: unknown[] };
   return { ...song, tempo: BPM, timeSignature: "4/4", body: [...song.body, ...song.body] };

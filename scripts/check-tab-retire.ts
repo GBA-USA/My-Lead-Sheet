@@ -56,7 +56,7 @@ async function check(name: (typeof CASES)[number], run: () => Promise<void>) {
   }
 }
 
-const seed = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(new URL("../scripts/fixtures/seed-15.json", import.meta.url), "utf8")) as LibraryFile;
 const chart = (index: number, title: string) => {
   const { id: _id, copy: _copy, ...song } = seed.songs[index] as Omit<Song, "ref">;
   return { ...song, title };

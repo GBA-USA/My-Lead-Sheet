@@ -81,7 +81,7 @@ const bandAdd = () =>
   })());
 
 const link = (state: Link["state"], more: Partial<Link> = {}): Link => ({ bandId: "band_a", setlistId: "setlist_op", state, ...more });
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: ({ id: number } & Record<string, unknown>)[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: ({ id: number } & Record<string, unknown>)[] };
 const content = (id: number) => {
   const { id: _id, ...song } = seed.songs.find((item) => item.id === id)!;
   return song;

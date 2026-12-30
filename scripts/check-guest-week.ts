@@ -206,7 +206,7 @@ try {
   const bandId = ok(await post(terry, "/api/bands/create", { name: "The Blue Notes" }), "Terry makes The Blue Notes").bandId as string;
   const invite = ok(await post(terry, "/api/codes", { kind: "band", bandId }), "a band invite").code as string;
   ok(await post(mike, "/api/bands/join", { code: invite }), "Mike joins");
-  const song = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")).songs[0];
+  const song = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")).songs[0];
   delete song.id;
   const songId = ok(await post(terry, "/api/bands/library/share-song", { bandId, song: { ...song, title: "Week Opener" }, choice: "public", localId: null }), "a chart").songId;
   const setlistId = ok(await post(terry, "/api/bands/library/share-setlist", { bandId, name: "Week set", songIds: [songId], tags: [], choice: "public", localId: null }), "a setlist").setlistId;

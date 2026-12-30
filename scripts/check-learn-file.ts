@@ -13,7 +13,7 @@ import { openSite } from "./chrome.ts";
 import { returningPhone } from "./app-page.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as LibraryFile;
 const SONG = 13;
 const WAV_RATE = 44_100;
 const WAV_SECONDS = 47.5;

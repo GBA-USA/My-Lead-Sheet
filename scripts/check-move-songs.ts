@@ -26,7 +26,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
 const SHOTS = process.env.SHOTS ?? "";
 const PHONES = Number(process.env.MOVE_SONGS_PHONES ?? 500);
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as LibraryFile;
 const SAMPLES = seed.songs.map((song) => song.title);
 /** My Songs draws titles A to Z; stored library order stays `SAMPLES`. */
 const az = (titles: string[]) => [...titles].sort((a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "accent" }));

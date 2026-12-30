@@ -291,7 +291,7 @@ function mixed(links = 3) {
 
 await check("old saved shapes load and are never removed", async () => {
   const u = need();
-  const legacy = (JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: Record<string, unknown>[] }).songs[0];
+  const legacy = (JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: Record<string, unknown>[] }).songs[0];
   assert.ok(!("chordpro" in legacy), "the fixture is a legacy JSON song");
   const raw = phone((stored) => {
     stored.songs.push({ ...legacy, id: 950, copy: { id: "legacyCopy", canSendOn: true, from: { name: "Dana" } } });

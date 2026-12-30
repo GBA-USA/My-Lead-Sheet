@@ -243,7 +243,7 @@ const socket = async (cookie: string, room: string) => {
 const cookieOf = (phone: Phone, name: string) => (phone.cookie.startsWith(`${name}=`) ? phone.cookie.slice(name.length + 1) : "");
 
 try {
-  const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+  const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
   const chart = (index: number, title: string): SongContent => {
     const song: SongContent & { id?: number } = { ...seed.songs[index] };
     delete song.id;

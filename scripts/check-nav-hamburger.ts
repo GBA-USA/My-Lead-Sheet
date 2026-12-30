@@ -28,7 +28,7 @@ import { openSite } from "./chrome.ts";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
 type SeedSong = { id: number; title: string; body: unknown[] } & Record<string, unknown>;
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: SeedSong[]; setlists: { id: number }[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: SeedSong[]; setlists: { id: number }[] };
 const SONG = seed.songs[1];
 const SETLIST = seed.setlists[0];
 const DASH = " – ";

@@ -47,7 +47,7 @@ async function check(name: string, run: () => Promise<void>) {
   }
 }
 
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const content = (song: SongContent & { id: number }): SongContent => {
   const copy: Partial<typeof song> = { ...song };
   delete copy.id; // the band gives each share its own id

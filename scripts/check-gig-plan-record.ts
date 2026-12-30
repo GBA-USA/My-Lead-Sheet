@@ -132,7 +132,7 @@ async function newBand(admin: Player, name: string, members: Player[]) {
   return { bandId, code };
 }
 
-const SEED = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const SEED = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
 const SONGS = SEED.songs.slice(0, 3).map(content);
 

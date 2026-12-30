@@ -301,7 +301,7 @@ async function until(what: string, site: Site, ok: (v: View) => boolean, timeout
   }
 }
 
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const song = (({ id: _id, ...content }) => content)(seed.songs[0]);
 
 await pureChecks();

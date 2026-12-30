@@ -609,7 +609,8 @@ try {
       const gigId = newId("gig");
       const { setlistId } = await post(lee, "/api/bands/library/share-setlist", { bandId, name, songIds, tags: [], choice: "public", localId: null });
       await post(lee, "/api/bands/gig/go-live", { bandId, gigId, setlistId, date: TODAY, lineup: [lee, mo, ada].map((who) => who.userId) });
-      await Promise.all([leePhone.into(gigId, "leading"), ...followers.map((phone) => phone.into(gigId, "synced"))]);
+      // A follower opens the app now: one left open since an earlier case may still offer to join that case's gig.
+      await Promise.all([leePhone.into(gigId, "leading"), ...followers.map((phone) => phone.home().then(() => phone.into(gigId, "synced")))]);
       return () => post(lee, "/api/bands/gig/end", { bandId, gigId });
     };
     /** The first click a phone sounds against the band's first bar line at the new tempo. */

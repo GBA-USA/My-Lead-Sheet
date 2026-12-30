@@ -53,41 +53,63 @@ const merged = (held: ChatEntry[] | null, got: ChatEntry[]) =>
     return { ...c, ...newer, lastReadSeq: Math.max(c.lastReadSeq, mine.lastReadSeq) };
   });
 
-/** Screens that show the list or a badge from it. A song or the stage makes no call. */
+/** Screens that ask for the list as they open. The others wait for the refresh. */
 const INBOX_SCREENS: ReadonlySet<Route["name"]> = new Set(["songs", "setlists", "bands", "settings", "messages", "room", "band"]);
+
+/** How often a phone in the player's hand asks for new messages, on every screen but the stage. */
+const INBOX_EVERY_MS = 60_000;
 
 export type Inbox = { chats: ChatEntry[] | null; failed: boolean; unread: number; change: ChangeEntry };
 
 export function useInbox(me: string | null, screen: Route["name"], onSignedOut: () => void): Inbox {
   const [held, setHeld] = useState<{ me: string | null; chats: ChatEntry[] | null; failed: boolean }>({ me, chats: null, failed: false });
-  const [round, setRound] = useState(0);
+  /** Which request is the newest. Only its answer is used. */
+  const turn = useRef(0);
   const listed = INBOX_SCREENS.has(screen);
+  const offStage = screen !== "gig";
   const { chats, failed } = held.me === me ? held : { chats: null, failed: false };
 
-  useEffect(() => {
-    if (!me || !listed) return;
-    let stopped = false;
+  const refresh = () => {
+    if (!me) return;
+    const mine = (turn.current += 1);
     api<{ chats: ChatEntry[] }>("/api/chat").then(
       (reply) => {
-        if (stopped) return;
+        if (turn.current !== mine) return;
         setHeld((current) => ({ me, chats: merged(current.me === me ? current.chats : null, reply.chats), failed: false }));
       },
       (caught) => {
-        if (stopped) return;
+        if (turn.current !== mine) return;
         if (caught instanceof ApiError && caught.status === 401) return onSignedOut();
         setHeld((current) => (current.me === me ? { ...current, failed: true } : { me, chats: null, failed: true }));
       },
     );
-    return () => {
-      stopped = true;
-    };
-  }, [me, screen, listed, round]);
+  };
+
+  // An answer for the account that was here before is nobody's, and its 401 must not sign this one out.
+  useEffect(() => () => void (turn.current += 1), [me]);
 
   useEffect(() => {
-    const onShow = () => document.visibilityState === "visible" && setRound((n) => n + 1);
-    document.addEventListener("visibilitychange", onShow);
-    return () => document.removeEventListener("visibilitychange", onShow);
-  }, []);
+    if (listed) refresh();
+  }, [me, screen, listed]);
+
+  useEffect(() => {
+    if (!me || !offStage) return;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const watch = () => {
+      clearInterval(timer);
+      if (document.visibilityState === "visible") timer = setInterval(refresh, INBOX_EVERY_MS);
+    };
+    const onTurn = () => {
+      if (document.visibilityState === "visible") refresh();
+      watch();
+    };
+    watch();
+    document.addEventListener("visibilitychange", onTurn);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onTurn);
+    };
+  }, [me, offStage]);
 
   const change = useCallback<ChangeEntry>((roomId, update) => setHeld((current) => ({ ...current, chats: current.chats?.map((c) => (c.roomId === roomId ? update(c) : c)) ?? null })), []);
 

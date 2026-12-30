@@ -269,7 +269,7 @@ export function App() {
               {notOwn ? null : sendSong.item(activeSong, closeMenu)}
             </OverflowMenu>
           ) : null}
-          <LiveButton offers={offers} /><SettingsDoor account={account} owner={owner} unread={unread(inbox.chats, inbox.unread)} />
+          <LiveButton offers={offers} /><SettingsDoor account={account} owner={owner} unread={onStage ? unread(inbox.chats, inbox.unread) : inbox.unread} />
           {activeSong && !onStage ? <SongLine key={activeSong.ref} state={songVersion} menu={menu} onToggleMenu={toggleMenu} onCloseMenu={closeMenu} /> : null}
         </header>
         {gigTitle?.keyLine}
@@ -415,7 +415,7 @@ export function App() {
         <GigStageBar gig={following && owner ? { session: following.session, me: owner, names: live.names } : null} set={stage} canMove={stageCanMove} bpm={metronome.bpm} song={activeSong ?? null} text={text.steps}
           scroll={activeSong ? { on: performance.scrolling, toggle: () => (take ? stopTake(take) : performance.setScrolling((on) => !on)) } : undefined} />
       ) : null}
-      {under !== hash ? <SettingsPanel account={account} backup={backup} text={text} personal={personal} onPersonal={changePersonal} metronome={metronome}
+      {under !== hash ? <SettingsPanel account={account} chats={inbox.chats} quietBands={onStage && live.joined !== null} backup={backup} text={text} personal={personal} onPersonal={changePersonal} metronome={metronome}
         onAccount={() => setAccountOpen(true)} onFriends={() => setFriends({})} onMessages={() => (window.location.hash = messagesHref)} /> : null}
     </div>
   );

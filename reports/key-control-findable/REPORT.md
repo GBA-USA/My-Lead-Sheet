@@ -50,6 +50,7 @@ Logs are in `cooks/runs/my-lead-sheet_key-control-findable-testfix_20261230-1619
 
 | Objective | Proof | Result | Log path |
 |---|---|---|---|
-| Lyric navigation | `reports/key-control-testfix/results.json`, 10 check:lyric-edit exit codes | UNPROVEN, runs follow this commit | |
-| Dialog stability | `reports/key-control-testfix/results.json`, 10 check:a11y-bundle exit codes | UNPROVEN, runs follow this commit | |
-| Test-only diff | `git diff --stat 7817695b..HEAD` | UNPROVEN until the last commit | |
+| Lyric navigation | `reports/key-control-testfix/results.json`: 10 check:lyric-edit runs on `ee2708ad`, 5 normal and 5 at 4x, all exit 0 | PASS | 20261230-164120-2150-run20.log, run20-b/lyric-edit-*.log |
+| Dialog stability | `reports/key-control-testfix/results.json`: 10 check:a11y-bundle runs on `ee2708ad`, 5 normal and 5 at 4x, all exit 0 | PASS | 20261230-164120-2150-run20.log, run20-b/a11y-bundle-*.log |
+| Old checks fail as CI did, new ones pass, real faults still fail | `prove.mjs`, exit codes and messages in FIX-PROOF.txt | PASS | 20261230-162456-1498-prove.log, 20261230-163025-1821-prove-lyric2.log, 20261230-164034-2106-prove-l13b.log, 20261230-174737-2719-prove-final.log |
+| Test-only diff | `git diff --stat 7817695b..HEAD`: the two test files, `reports/key-control-testfix/` and `reports/key-control-findable/` | PASS | none, run the command |

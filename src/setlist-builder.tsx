@@ -37,6 +37,7 @@ import { CHOICES } from "./band-library";
 import { ADD_WORDS, addToBand, BLOCKED_WORDS, shareBlock, useMyBands } from "./band-add";
 import type { BandSummary } from "./bands-model";
 import type { ShareChoice } from "./share-rule";
+import { songsInOrder } from "./song-order";
 import { SongRowText } from "./song-row";
 import { addOwnSetlist, backupAccount, isBuiltInSetlist, isSavedLink, removeOwnSetlist, saveOwnSetlist } from "./storage";
 import type { Setlist, Song, SongRef } from "./types";
@@ -617,7 +618,7 @@ export function SetlistBuilder({
     return next;
   })();
 
-  const filteredSongs = view === "picker" ? matchingSongs(songs, pickerQuery) : [];
+  const filteredSongs = view === "picker" ? matchingSongs(songsInOrder(songs), pickerQuery) : [];
   const builtIn = setlist ? isBuiltInSetlist(setlist.id) : false;
 
   const sheet = (

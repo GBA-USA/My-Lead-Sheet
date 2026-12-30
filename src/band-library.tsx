@@ -22,6 +22,7 @@ import { matchingSongs } from "./search";
 import { SetlistPicker } from "./setlist-picker";
 import type { ShareChoice } from "./share-rule";
 import { ApiError, api } from "./sign-in-methods";
+import { songsInOrder } from "./song-order";
 import { SongRowText } from "./song-row";
 import { loadLibrary } from "./storage";
 import type { Song } from "./types";
@@ -297,7 +298,7 @@ export function BandLibraryTab({ band, me, library, reload, busy, run, notify, o
   if (mode.name === "pick") {
     const unsendable = (song: Song | undefined) => song?.copy?.canSendOn === false;
     const sharedByMe = library.songs.filter((item) => item.sharedBy === me).map((item) => ({ sharedBy: item.sharedBy, song: songFromSent(item.song) }));
-    const found = matchingSongs(myLibrary.songs, query);
+    const found = matchingSongs(songsInOrder(myLibrary.songs), query);
     return (
       <div className="account-form band-library-pick">
         <LabeledInput label="Find a song" value={query} onChange={setQuery} />

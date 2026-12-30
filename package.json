@@ -10,6 +10,7 @@
                     "check:account-delete":  "tsc -p worker && node --experimental-strip-types scripts/check-account-delete.ts",
                     "check:account-library":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-account-library.ts",
                     "check:account-signout-handles":  "tsc -p worker && node --experimental-strip-types scripts/check-account-signout-handles.ts",
+                    "check:add-songs-az":  "node --experimental-strip-types scripts/check-add-songs-az.ts",
                     "check:api":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-api.ts",
                     "check:auth":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-auth.ts",
                     "check:backup":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-backup.ts",

@@ -562,9 +562,10 @@ try {
       ["messages", moPhone, "#/messages"],
       ["guest", gusPhone, "#/songs"],
       ["guest-gig", gusPhone, `#/gig/${gig.bandId}/${gig.gigId}`],
-      // Last for Mo: a player who answered the click question is taken into the session by these two screens.
-      ["band", moPhone, `#/band/${bandId}`],
+      // Last for Mo: a player who answered the click question is taken into a session by these two screens. The gig first,
+      // because the band page takes whichever live gig the server lists first, and the ids that order them are random.
       ["gig", moPhone, `#/gig/${gig.bandId}/${gig.gigId}`],
+      ["band", moPhone, `#/band/${bandId}`],
       // In the first session, on the sheet of another that is live.
       ["other-gig", moPhone, `#/gig/${other.bandId}/${other.gigId}/0`],
     ];
@@ -588,6 +589,7 @@ try {
       for (const [name, phone, hash] of SCREENS) {
         await phone.go(hash);
         await phone.until(`location.hash === ${js(hash)} && ${SHOWN}(${BUTTON})`, `the Live button on ${name}`, 15_000);
+        if (name === "gig") await phone.until(`${js(IN)}.includes(${STRIP}?.dataset.strip)`, "taken into the session on screen", 15_000);
         if (name === "band") await phone.until(bandPageReady(bandId), "the band page", 15_000);
         for (const theme of ["day", "stage"]) {
           await phone.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);

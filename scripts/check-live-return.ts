@@ -453,24 +453,33 @@ try {
     return `${times.length} clicks, widest gap ${widest} ms, chart ${Math.round(tops[0])} to ${Math.round(tops.at(-1)!)} px`;
   });
 
-  await check("follower-click: Mo's metronome was on, Mo goes away and back, and the click is back with no tap; turned off, it stays off", async () => {
+  /** The band's click runs and Mo follows it. */
+  const clicking = async () => {
     const gig = await live();
     await moPhone.synced();
     await leePhone.tap(METRONOME, "the metronome");
     await moPhone.clicks("the click");
-    const thereAndBack = async () => {
-      await moPhone.away();
-      await moPhone.offers("for a follower");
-      await moPhone.quiet("silence off the stage");
-      await moPhone.tap(BUTTON, "the Live button");
-      await moPhone.onStage(gig);
-    };
-    await thereAndBack();
+    return gig;
+  };
+  const thereAndBack = async (gig: Session) => {
+    await moPhone.away();
+    await moPhone.offers("for a follower");
+    await moPhone.quiet("silence off the stage");
+    await moPhone.tap(BUTTON, "the Live button");
+    await moPhone.onStage(gig);
+  };
+
+  await check("follower-on: Mo's metronome was on, Mo goes away and back, and the click is back with no tap", async () => {
+    await thereAndBack(await clicking());
     await moPhone.clicks("the click back");
     assert.equal(await moPhone.evaluate(`${METRONOME}.getAttribute("aria-pressed")`), "true", "and it reads on");
+  });
+
+  await check("follower-off: Mo's metronome was off, Mo goes away and back, and it stays off while the band's runs on", async () => {
+    const gig = await clicking();
     await moPhone.tap(METRONOME, "the metronome, off");
     await moPhone.quiet("silence");
-    await thereAndBack();
+    await thereAndBack(gig);
     await moPhone.synced();
     assert.equal(await moPhone.heard(3_000), 0, "Mo's phone stays silent");
     assert.equal(await moPhone.evaluate(`${METRONOME}.getAttribute("aria-pressed")`), "false", "and it reads off");
@@ -541,18 +550,23 @@ try {
     await moPhone.offers("before the screens");
     const gusPhone = await gusIn(gig);
     await gusPhone.go("#/songs");
+    const other = await goLive(ada, "Sunday Porch");
     // A song of Mo's own, the first of the built-in ones.
     const song = await moPhone.evaluate<string>(`document.querySelector('#sheet-scroll a[href^="#/song/"]')?.getAttribute("href") ?? ""`);
     assert.ok(song, "a song on My Songs");
     const SCREENS: [string, Phone, string][] = [
       ["songs", moPhone, "#/songs"],
       ["song", moPhone, song],
+      // The same song scrolled, with its bar folded to one row.
+      ["song-folded", moPhone, song],
       ["messages", moPhone, "#/messages"],
       ["guest", gusPhone, "#/songs"],
       ["guest-gig", gusPhone, `#/gig/${gig.bandId}/${gig.gigId}`],
       // Last for Mo: a player who answered the click question is taken into the session by these two screens.
       ["band", moPhone, `#/band/${bandId}`],
       ["gig", moPhone, `#/gig/${gig.bandId}/${gig.gigId}`],
+      // In the first session, on the sheet of another that is live.
+      ["other-gig", moPhone, `#/gig/${other.bandId}/${other.gigId}/0`],
     ];
     const measure = `(() => {
       const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
@@ -579,16 +593,22 @@ try {
           await phone.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
           for (const width of WIDTHS) {
             await phone.size(width);
+            if (name === "song-folded") {
+              await phone.evaluate(`document.querySelector("#sheet-scroll").scrollTo(0, 0)`);
+              await pause(100);
+              await phone.evaluate(`document.querySelector("#sheet-scroll").scrollTo(0, 600)`);
+              await phone.until(`document.querySelector('.song-chrome-bar[data-folded="song"]')`, `the bar folded at ${width}`);
+            }
             await pause(250);
-            const at = `${name} ${width} ${theme}`;
+            const at = `${name} ${width} ${theme}`, onSong = name === "song" || name === "song-folded";
             const m = await phone.evaluate<Measured>(measure);
             if (m.pill.width < 43.9 || m.pill.height < 43.9) wrong.push(`${at}: the button is ${m.pill.width} by ${m.pill.height}`);
             if (!m.reached || m.pill.left < 0 || m.pill.right > m.wide) wrong.push(`${at}: a tap does not reach the button`);
             if (m.sideways > 0) wrong.push(`${at}: the page scrolls ${m.sideways} px sideways`);
             if (m.over.length) wrong.push(`${at}: the button is over ${m.over.join(", ")}`);
-            if (name === "song" && m.title < 80) wrong.push(`${at}: the title has ${m.title} px`);
+            if (onSong && m.title < 80) wrong.push(`${at}: the title has ${m.title} px`);
             if (!m.name.startsWith("Live")) wrong.push(`${at}: the button is called ${m.name}`);
-            if (m.word !== "Live" && !(name === "song" && width < 390 && m.word === "")) wrong.push(`${at}: the button reads "${m.word}"`);
+            if (m.word !== "Live" && !(onSong && width < 390 && m.word === "")) wrong.push(`${at}: the button reads "${m.word}"`);
             if (SHOTS) await phone.shot(`${name}-${width}-${theme}.png`);
           }
         }

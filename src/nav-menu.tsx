@@ -2,6 +2,8 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Inbox } from "./chat";
 import { APP_NAME } from "./data-kinds";
 import { focusable, trapTab, useEscape } from "./hooks";
+import { requestLive } from "./gig-live";
+import type { GigPlan } from "./gig-plan-model";
 import { BandHeaderMenu } from "./band-header-menu";
 import { NavBandsRow } from "./nav-bands";
 import { publishBandName, useBandName } from "./nav-title";
@@ -25,6 +27,10 @@ type Row = { nav: TabName | "context" | "guest"; label: string; to: string; curr
 
 /** The menu's own history entry: none while shut, pushed while open, leaving from the close that called Back until its popstate. */
 type Entry = "none" | "pushed" | "leaving";
+
+let openFrom: (() => void) | null = null;
+/** Opens the ☰ menu from another control in the header. */
+export const openNavMenu = () => openFrom?.();
 
 export function MenuIcon() {
   return (
@@ -69,11 +75,13 @@ function rowsOf(route: Route, guest: boolean, band: string): Row[] {
  * with the screen's own section marked, and first the place the screen was opened from when that is not a section. A guest-pass
  * phone has its Guest pass, and Tonight's gig on a gig sheet. Opening adds one history entry at the same address, so the phone's
  * Back shuts the menu and stays; a pick replaces that entry, so Back after it returns to the screen the menu was opened on.
- * `me` and `kept` are the Bands rows' account, for the band list under Bands.
+ * `live` is the live sessions to offer, each a row above the rest. `me` and `kept` are the Bands rows' account, for the band list under Bands.
  */
-export function NavMenu({ route, me, kept, inbox, guest, song }: { route: Route; me: string | null; kept: boolean; inbox: Inbox; guest: boolean; song: string | null }) {
+export function NavMenu({ route, me, kept, inbox, guest, song, live }: { route: Route; me: string | null; kept: boolean; inbox: Inbox; guest: boolean; song: string | null; live: GigPlan[] }) {
   const [open, setOpen] = useState(false);
   const entry = useRef<Entry>("none"), wasOpen = useRef(false);
+  /** The session a Live row was tapped for. It is entered once the menu's own history entry is gone, so Back from the stage returns to this screen. */
+  const entering = useRef<GigPlan | null>(null);
   const button = useRef<HTMLButtonElement>(null), panel = useRef<HTMLElement>(null);
   const id = useId();
   const bandId = bandOf(route);
@@ -95,6 +103,9 @@ export function NavMenu({ route, me, kept, inbox, guest, song }: { route: Route;
     const onPop = () => {
       entry.current = "none";
       setOpen(false);
+      const gig = entering.current;
+      entering.current = null;
+      if (gig) requestLive(gig);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -114,11 +125,23 @@ export function NavMenu({ route, me, kept, inbox, guest, song }: { route: Route;
     wasOpen.current = open;
   }, [open]);
 
-  const toggle = () => {
-    if (entry.current !== "none") return shut();
+  const show = () => {
+    if (entry.current !== "none") return;
     history.pushState(history.state, "", window.location.href);
     entry.current = "pushed";
     setOpen(true);
+  };
+  const toggle = () => (entry.current === "none" ? show() : shut());
+  useEffect(() => {
+    openFrom = show;
+    return () => {
+      openFrom = null;
+    };
+  });
+  const enter = (gig: GigPlan) => {
+    if (entry.current !== "pushed") return;
+    entering.current = gig;
+    shut();
   };
   const pick = (to: string) => {
     if (entry.current === "leaving" || to === window.location.hash) return shut();
@@ -139,6 +162,11 @@ export function NavMenu({ route, me, kept, inbox, guest, song }: { route: Route;
         </button>
         {open ? <div className="nav-menu-dim" aria-hidden="true" onClick={(event) => { event.stopPropagation(); shut(); }} /> : null}
         <nav ref={panel} id={id} className="nav-menu-panel menu menu-start" aria-label="Menu" hidden={!open}>
+          {live.map((gig) => (
+            <button key={gig.gigId} type="button" data-nav="live" onClick={() => enter(gig)}>
+              <strong>Live</strong> {gig.name}
+            </button>
+          ))}
           {rows.map((row) =>
             row.nav === "bands" ? (
               <NavBandsRow

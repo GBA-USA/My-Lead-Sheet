@@ -4,7 +4,7 @@
 # Usage: bash reports/live-return/split.sh <label>
 label=${1:-live-return}
 npx tsc -p worker || exit 1
-groups=("joined:,one-live,strip-closed" "two-live,stage,ended,words" "guest,follower-click" "joined-one,leader-away,no-live" "cost,screens")
+groups=("joined:,one-live,strip-closed" "two-live,stage,ended,words" "guest,follower-on,follower-off" "joined-one,leader-away,no-live" "cost,screens")
 pids=()
 for i in "${!groups[@]}"; do
   ONLY="${groups[$i]},no page" q -l "$label-$i" -- node --experimental-strip-types scripts/check-live-return.ts > "/tmp/live-return-$label-$i.txt" 2>&1 &

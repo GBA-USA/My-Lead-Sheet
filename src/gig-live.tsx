@@ -30,6 +30,7 @@ import {
   type StripPhase,
 } from "./gig-live-model";
 import { bandSongRef } from "./band-library-model";
+import { isGuestId } from "./guest-phone";
 import { roomLine, type RoomLine } from "./links/server-link";
 import { initialMetronomeBpm, type MetronomePrefs } from "./metronome";
 import { followBand, stopMetronome } from "./metronome-audio";
@@ -103,6 +104,8 @@ function watchedGig(list: GigList, me: string, gigId: string | null): GigPlan | 
 type Joining = { gig: GigPlan; step: "getting" | "asking" | "failed"; pack: GigPack | null; starting: boolean };
 /** `began` is true on the phone that starts the gig, which has no leader's song to wait for. */
 type Joined = { gig: GigPlan; pack: GigPack; room: RoomLine; session: LiveGig; starting: boolean; began: boolean };
+/** A live session this account may enter. `joined` is true for the one this phone is in. */
+export type OpenSession = { gig: GigPlan; joined: boolean };
 
 export type Live = {
   /** The account this phone's gig belongs to. */
@@ -113,6 +116,8 @@ export type Live = {
   sleepy: boolean;
   error: string | null;
   asking: boolean;
+  /** The live sessions this account may enter, the one this phone is in first. Closing the strip leaves them here. */
+  sessions: OpenSession[];
   /** The gig this phone follows or leads, with its pack and its live session. */
   joined: { gig: GigPlan; pack: GigPack; session: LiveGig } | null;
   names: Record<string, string>;
@@ -146,6 +151,8 @@ type Waiting = "answer" | "song";
 
 type Args = {
   me: string | null;
+  /** False on a screen that must not ask which gigs are live. Only the session this phone is in is known there. */
+  poll?: boolean;
   /** The planned gig on screen with this phone's pack, so its leader can start it. */
   stage?: { gig: GigPlan; pack: GigPack } | null;
   metronome: { setPrefs(patch: Partial<MetronomePrefs>): void };
@@ -175,7 +182,7 @@ const NO_ASKS: LineupAsk[] = [];
  * and the session that follows the leader. Screen on is held while joined. App reads the session for the sheet, the
  * click and the scroll; the strip reads it every frame for its words and its hand-off flash.
  */
-export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, onOpen, deps }: Args): Live {
+export function useLiveGig({ me, poll = true, stage = null, metronome, personal, onPersonal, onOpen, deps }: Args): Live {
   const use = useMemo(() => ({ ...APP_DEPS, ...deps }), [deps]);
   const [gigs, setGigs] = useState<GigPlan[] | null>(null);
   const [joining, setJoining] = useState<Joining | null>(null);
@@ -186,6 +193,8 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
   const [dismissed, setDismissed] = useState<string[]>([]);
   /** The gigs this player left while they went on: still offered, never joined without a tap. */
   const [left, setLeft] = useState<string[]>([]);
+  /** The gigs this phone saw end. An answer asked for before that may still list one as live. */
+  const [overs, setOvers] = useState<string[]>([]);
   // The gigs one account was offered, closed or saw end are its own: the next account on a shared phone starts with none.
   const [owner, setOwner] = useState(me);
   if (owner !== me) {
@@ -193,6 +202,7 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
     setGigs(null);
     setDismissed([]);
     setLeft([]);
+    setOvers([]);
     setEnded(null);
   }
   const [version, changed] = useReducer((n: number) => n + 1, 0);
@@ -206,7 +216,7 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
 
   useEffect(() => {
     setPending(true);
-    if (!me) return;
+    if (!me || !poll) return;
     let live = true;
     const answered = (list: GigPlan[] | null) => {
       if (!live) return;
@@ -227,9 +237,9 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
       document.removeEventListener("visibilitychange", onShow);
       window.removeEventListener("hashchange", onMove);
     };
-  }, [me, use, admitted]);
+  }, [me, poll, use, admitted]);
 
-  /** Counts the ways into a session asked for, so one still ending the last session is dropped by a newer one or by another account. */
+  /** Counts the ways into a session asked for, so one still ending the last session or getting its setlist is dropped by a newer one or by another account. */
   const taking = useRef(0);
 
   // A session belongs to the account that joined it: signing out or switching accounts leaves the gig.
@@ -271,6 +281,7 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
   useEffect(() => {
     if (!over || !joined) return;
     setEnded(joined.gig);
+    setOvers((ids) => [...ids, joined.gig.gigId]);
     leave();
   }, [over]);
 
@@ -321,17 +332,19 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
 
   async function begin(gig: GigPlan, held: GigPack | null, starting: boolean, watched: RoomLine | null = null) {
     if (!me) return watched?.close();
+    const turn = ++taking.current;
     setLeft((ids) => ids.filter((id) => id !== gig.gigId));
     setJoining({ gig, step: "getting", pack: null, starting });
     try {
       const pack = held ?? (await use.pack(me, gig));
+      if (taking.current !== turn) return watched?.close();
       if (asksClick(personal)) {
         watched?.close();
         setJoining({ gig, step: "asking", pack, starting });
       } else follow(gig, pack, starting, watched);
     } catch {
       watched?.close();
-      setJoining({ gig, step: "failed", pack: null, starting });
+      if (taking.current === turn) setJoining({ gig, step: "failed", pack: null, starting });
     }
   }
 
@@ -475,6 +488,10 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
   }, [ledBy]);
   const lineupAsks = asked.led && ledBy !== me ? NO_ASKS : asked.list;
 
+  const inIt = joined && !over && !session?.view().offLineup ? [{ gig: joined.gig, joined: true }] : [];
+  const others = (poll ? (gigs ?? []) : []).filter((gig) => gig.status === "live" && gig.gigId !== joined?.gig.gigId && !overs.includes(gig.gigId));
+  const sessions: OpenSession[] = [...inIt, ...others.map((gig) => ({ gig, joined: false }))];
+
   const liveGigNow = gigs?.find((gig) => gig.status === "live" && !dismissed.includes(gig.gigId));
   // The held pack says planned until it is fetched again, so wait for `gigs` to answer and let a live or ended listing win over it.
   const startable = stage && stage.gig.status === "planned" && stage.gig.leader === me && gigs !== null && !gigs.some((gig) => gig.gigId === stage.gig.gigId && gig.status !== "planned") ? stage : null;
@@ -525,6 +542,7 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
     sleepy: !!joined && sleepy,
     error: joining?.step === "failed" ? PACK_FAILED : null,
     asking: joining?.step === "asking",
+    sessions,
     joined: joined && { gig: joined.gig, pack: joined.pack, session: joined.session },
     names,
     join: () => gig && begin(gig, null, false),
@@ -538,7 +556,11 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
     },
     dismiss() {
       if (gig) setDismissed((list) => [...list, gig.gigId]);
-      if (joined) leave();
+      if (joined) {
+        // Closed while in it, so this phone is off the lineup. The server lists the gig again if the player is let back in.
+        setGigs((list) => list?.filter((each) => each.gigId !== joined.gig.gigId) ?? null);
+        leave();
+      }
       setEnded(null);
     },
     leave() {
@@ -647,6 +669,8 @@ export function useGigStage({ me, route, personal, setPersonal, deps }: { me: st
   const sink = useRef<PrefsSink["current"]>(() => {});
   const live = useLiveGig({
     me,
+    // A guest stays in the session on every screen, but only the gig's own ask the server.
+    poll: route !== null || !isGuestId(me),
     deps,
     stage: route && heldPack ? { gig: heldPack.gig, pack: heldPack } : null,
     metronome: { setPrefs: (patch) => sink.current(patch) },

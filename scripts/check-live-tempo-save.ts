@@ -36,6 +36,8 @@ const TODAY = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0"
 const EDIT = "/api/bands/library/edit-song";
 /** Longer than the hook takes to look at the band again, so a second save would show. */
 const LOOKED_MS = 1_200;
+/** The phone's own limit for a request (`READ_TIMEOUT_MS` in src/within.ts). */
+const ANSWER_MS = 15_000;
 
 const only = process.env.ONLY?.split(",");
 let failed = 0;
@@ -118,6 +120,8 @@ try {
     online: true,
     edits: [] as Json[],
     reads: 0,
+    /** Requests out with no answer yet. */
+    waiting: 0,
     /** Runs as an `edit-song` is about to go out. */
     beforeEdit: null as null | (() => Promise<void>),
     /** The next save reaches the server, and its answer never comes back. */
@@ -157,16 +161,21 @@ try {
       async fetch(path: string, init: RequestInit) {
         if (!alive || !on.online) throw new TypeError("Failed to fetch");
         const body = JSON.parse(String(init.body ?? "{}")) as Json;
-        if (path === EDIT) {
-          on.edits.push(body);
-          await on.beforeEdit?.();
-        } else if (path === "/api/bands/library") on.reads += 1;
-        const reply = await on.who.call(path, body, { "X-Song-Shape": "chordpro" });
-        if (path === EDIT && on.loseReply) {
-          on.loseReply = false;
-          throw new TypeError("Failed to fetch");
+        on.waiting += 1;
+        try {
+          if (path === EDIT) {
+            on.edits.push(body);
+            await on.beforeEdit?.();
+          } else if (path === "/api/bands/library") on.reads += 1;
+          const reply = await on.who.call(path, body, { "X-Song-Shape": "chordpro" });
+          if (path === EDIT && on.loseReply) {
+            on.loseReply = false;
+            throw new TypeError("Failed to fetch");
+          }
+          return new Response(js(reply.body), { status: reply.status });
+        } finally {
+          on.waiting -= 1;
         }
-        return new Response(js(reply.body), { status: reply.status });
       },
     };
     phone.window = phone;
@@ -237,14 +246,23 @@ try {
     };
   }
   const countIn = (bpm: number) => ({ kind: "countIn", bpm, beatsPerBar: 4, bars: 1, version: null, rate: 1 }) as OpBody;
+  /**
+   * Long enough for the hook to look again, and then for the server to answer what the phone asked. A save goes out only
+   * after the read before it is answered, so a count taken sooner says nothing. Idle for ten looks in a row is done.
+   */
+  const settled = async (on: Device) => {
+    await pause(LOOKED_MS);
+    let idle = 0;
+    await waitFor("the phone's requests answered", ANSWER_MS, () => (idle = on.waiting ? 0 : idle + 1) >= 10);
+  };
   /** Waits for the one save, then long enough for a second to show. */
   const oneSave = async (on: Device, what: string) => {
     await waitFor("a save", 3_000, () => on.edits.length > 0).catch(() => {});
-    await pause(LOOKED_MS);
+    await settled(on);
     assert.equal(on.edits.length, 1, `${what}: ${on.edits.length} edit-song requests, expected 1`);
   };
   const noSave = async (on: Device, what: string) => {
-    await pause(LOOKED_MS);
+    await settled(on);
     assert.equal(on.edits.length, 0, `${what}: ${on.edits.length} edit-song requests, expected 0`);
   };
 
@@ -376,7 +394,7 @@ try {
       assert.equal((await rowOf(bell)).tempo, 78, "the band's row");
       again.kill();
       const third = open(on);
-      await pause(LOOKED_MS);
+      await settled(on);
       assert.equal(on.edits.length, 1, "and one more reload sends nothing");
       third.kill();
     }),

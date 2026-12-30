@@ -735,7 +735,7 @@ async function fileCases() {
         .map((file) => join(folder, file))
         .filter((file) => !/[\\/](\.wrangler|node_modules)[\\/]/.test(file) && statSync(join(root, file)).isFile() && read(file).includes("library.json")),
     );
-    assert.deepEqual([naming, existsSync(join(root, "data", "library.json"))], [[], false]);
+    assert.deepEqual([naming, readdirSync(join(root, "data")).includes("library.json")], [[], false]);
   });
   await check(NAMES.size, async () => {
     const bytes = (await (await realFetch(`${site.origin}/${main}`)).arrayBuffer()).byteLength;

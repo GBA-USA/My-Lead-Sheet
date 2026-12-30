@@ -513,7 +513,7 @@ if (LIVE.some(wanted)) {
             looked = Date.now();
             await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
           }
-          await evaluate(`(${button("Click out loud")} ?? ${button("Join gig", `document.querySelector(".gig-strip")`)})?.click()`);
+          await evaluate(`(${button("Click out loud")} ?? ${button("Live", `document.querySelector(".gig-strip")`)})?.click()`);
           return IN.includes(await strip());
         });
         await until(`location.hash.startsWith(${js(`#/gig/${gig.bandId}/${gig.gigId}/`)}) && document.querySelector(".live-nav") && document.querySelector("#chord-section")`, "the gig's sheet");

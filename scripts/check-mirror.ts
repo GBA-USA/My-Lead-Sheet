@@ -999,7 +999,7 @@ async function fakeClock() {
   await check("9. the strip words table: who leads, the route word, the bars, every state, and no 'follower'", () => {
     const facts = { gig: "Friday at the Elks", leader: "Terry", route: "Wi-Fi link", backup: "Mike", songNumber: 7 };
     const words = Object.fromEntries(Object.entries(L.STRIP_WORDS).map(([key, say]: [string, any]) => [key, say(facts)]));
-    assert.equal(words.join, "Friday at the Elks is live · Join gig");
+    assert.equal(words.join, "Friday at the Elks is live");
     assert.equal(words.getting, "Getting the setlist…");
     assert.equal(words.syncing, "Syncing");
     assert.equal(words.synced, "● Terry is leading · Wi-Fi link");
@@ -1157,6 +1157,19 @@ async function fakeScreens() {
     const live = ui.useLiveGig({ me, route: { name: "songs" }, metronome, personal, onPersonal: (next: object) => (setPersonal(next), ui.storage.savePersonal(me, next)), deps });
     return ui.createElement(ui.LiveGigStrip, { live });
   }
+  const stripLive = () => elements().find((el: FakeElement) => {
+    if (el.nodeName !== "BUTTON" || el.textContent !== "Live") return false;
+    for (let at: FakeElement | null = el.parentNode; at; at = at.parentNode)
+      if ((at.getAttribute("class") ?? "").split(" ").includes("gig-strip")) return true;
+    return false;
+  });
+  const tapStripLive = async () => {
+    const el = stripLive();
+    if (!el) throw new Error("no Live button on the strip in: " + text());
+    dom.click(el);
+    await settle();
+  };
+
   const open = async (me: string) => {
     root.unmount();
     root = ui.createRoot(dom.container);
@@ -1167,15 +1180,15 @@ async function fakeScreens() {
   await check("flow: a lineup member on any screen sees 'Friday at the Elks is live · Join gig'", async () => {
     gigs = [liveRow()];
     await open("sam");
-    assert.ok(text().includes("Friday at the Elks is live · Join gig"), text());
-    assert.ok(button("Join gig"), "a Join gig button");
+    assert.ok(text().includes("Friday at the Elks is live"), text());
+    assert.ok(stripLive(), "a Join gig button");
     assert.ok(/is-gold/.test(js(elements().map((el: FakeElement) => el.getAttribute("class")))), "the strip is gold");
   });
 
   await check("flow: no pack yet means Join gig downloads first with 'Getting the setlist…'", async () => {
     let done = () => {};
     packWait = new Promise((resolve) => (done = resolve));
-    await tap("Join gig");
+    await tapStripLive();
     assert.ok(text().includes("Getting the setlist…"), text());
     done();
     packWait = Promise.resolve();
@@ -1191,14 +1204,14 @@ async function fakeScreens() {
     assert.ok(text().includes("Syncing"), `then Syncing (${text()})`);
     assert.ok(!text().includes("Click out loud"), "the question is gone");
     await open("sam");
-    await tap("Join gig");
+    await tapStripLive();
     await settle(30);
     assert.ok(!text().includes("Click out loud on this phone"), `the same account is not asked again (${text()})`);
   });
 
   await check("shared phone: a second account on the same phone is asked for itself", async () => {
     await open("mike");
-    await tap("Join gig");
+    await tapStripLive();
     await settle(30);
     assert.ok(text().includes("Click out loud on this phone, or dot only?"), text());
     await tap("Click out loud");
@@ -1209,7 +1222,7 @@ async function fakeScreens() {
     store.set(ui.storage.METRONOME_PREFS_KEY, js({ indicator: false, sound: true, syncMode: "auto", syncOffsetMs: 20, speakerDelayMs: 35 }));
     const before = [store.get(ui.storage.TEXT_SCALE_KEY), store.get(ui.storage.METRONOME_PREFS_KEY)];
     await open("sam");
-    await tap("Join gig");
+    await tapStripLive();
     await settle(30);
     assert.deepEqual([store.get(ui.storage.TEXT_SCALE_KEY), store.get(ui.storage.METRONOME_PREFS_KEY)], before);
   });
@@ -1218,7 +1231,7 @@ async function fakeScreens() {
     assert.ok(!text().includes("Your screen may sleep"), "a granted lock says nothing");
     lock = "refused";
     await open("sam");
-    await tap("Join gig");
+    await tapStripLive();
     await settle(30);
     assert.ok(text().includes("Your screen may sleep"), text());
     lock = "ok";
@@ -1226,7 +1239,7 @@ async function fakeScreens() {
 
   await check("flow: a gig that ended shows 'That's the gig. Nice playing.' and Screen on goes back to the player's own choice", async () => {
     await open("sam");
-    await tap("Join gig");
+    await tapStripLive();
     await settle(30);
     const held = released;
     gigs = [liveRow("ended")];
@@ -1244,7 +1257,7 @@ async function fakeScreens() {
       gigs = [liveRow()];
       win.location.hash = "#/gig/band_1/gig_1";
       await open("sam");
-      await tap("Join gig");
+      await tapStripLive();
       await settle(30);
       assert.ok(!text().includes("That's the gig"), `joined and still live (${text()})`);
       gigs = [liveRow("ended")];
@@ -1344,8 +1357,8 @@ async function fakeScreens() {
     store.set(ui.storage.METRONOME_PREFS_KEY, js({ indicator: true, sound: true, syncMode: "auto", syncOffsetMs: 0, speakerDelayMs: DELAY }));
     root = ui.createRoot(dom.container);
     root.render(ui.createElement(Stage));
-    await until("Join gig", async () => text(), (t) => t.includes("Join gig"));
-    await tap("Join gig");
+    await until("Live", async () => text(), (t) => !!stripLive());
+    await tapStripLive();
     await until("App follows the gig as its leader", async () => app, (a) => !!a.following && a.live.joined.session.view().leading && a.live.joined.session.view().state !== null);
 
     await check("App: on the gig sheet Next goes through the live session, and the song shown comes from band time", async () => {

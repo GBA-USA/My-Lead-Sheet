@@ -502,7 +502,7 @@ try {
   const onGigScreen = (page: Page) => page.go(gigScreen, `!!${gigView} && !${gigView}.textContent.includes("Loading")`, `${page.name}'s gig screen`);
   const NOT_FOLLOWING = ["", "join", "getting", "start", "ended", "off-lineup"];
   const following = (page: Page) =>
-    page.evaluate<boolean>(`(() => { const s = document.querySelector(".gig-strip"); return !!s && !${js(NOT_FOLLOWING)}.includes(s.dataset.strip ?? "") && ![...s.querySelectorAll("button")].some((b) => b.textContent.trim() === "Join gig"); })()`);
+    page.evaluate<boolean>(`(() => { const s = document.querySelector(".gig-strip"); return !!s && !${js(NOT_FOLLOWING)}.includes(s.dataset.strip ?? "") && ![...s.querySelectorAll("button")].some((b) => b.textContent.trim() === "Live"); })()`);
 
   // Bo's phone holds a second account's data: Ada used it first.
   await bo.signIn(ada);
@@ -528,8 +528,8 @@ try {
   // Bo joins from the gig's screen and answers the click question, so his phone needs no tap to come back to a gig.
   await onGigScreen(bo);
   await bo.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-  await bo.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`, "Join gig on Bo's strip", 40000);
-  await bo.tap("Join gig", ".gig-strip");
+  await bo.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Live")`, "Join gig on Bo's strip", 40000);
+  await bo.tap("Live", ".gig-strip");
   await waitFor("Bo's phone to join, answering the click question", 15000, async () => {
     if (await bo.has(".gig-question")) await bo.evaluate(`document.querySelectorAll(".gig-question button")[1].click()`);
     return following(bo);

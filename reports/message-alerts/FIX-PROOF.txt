@@ -1,0 +1,9 @@
+CHECK=check:message-alerts
+CLASS=feature
+WHY=The inbox was fetched only on a screen change, so a message that arrived while the player stayed put showed nowhere. The app now asks once a minute, and Settings lists the new messages as links.
+  logs = C:/Users/order/cooks/runs/my-lead-sheet_message-alerts_20261230-054636/tool-logs
+  BEFORE (d7244551, src/ as at 9c4c278e): exit=1, 13 of 14 cases red for the missing behavior, j green (logs/20261230-060932-1893-base-message-alerts.log).
+  AFTER (dc6d200f): exit=0, 14 of 14 cases green (logs/message-alerts.log).
+  MUTATION: no timer turns a red. Reading one thread clears the others turns d and e red (logs/*-mut-timer.log, logs/*-mut-clear.log).
+  GATES: build, portable, one-copy, chat, settings-panel, a11y-basics, live-return, ux-theme-sweep, nav-bands-tree, ux-chat-rooms, edit-cleanup, song-import exit=0 (logs/gates.log).
+  PAPERWORK: EC-293 in reports/message-alerts/EDGE-CASES-row.md, not pasted into cooks/EDGE-CASES.md.

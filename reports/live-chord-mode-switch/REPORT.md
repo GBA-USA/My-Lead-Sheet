@@ -1,0 +1,96 @@
+# Chord view switch on the Live screen
+
+The goal: every musician in Live can switch the chart between Chords, Nashville and Chords only without leaving Live.
+
+**The leader, members and guests now have the switch in Band Live, directly under the key and BPM.** One tap redraws that
+musician's own chart. Nothing is sent to the band, and everyone stays in the leader's key.
+
+- Branch `cook/live-chord-mode-switch`, base `86dc49e6`. The code is final at `bdfeabc4`. The last commit is paperwork only.
+- Nothing was pushed, merged or deployed. CI Deep verify on Linux has not run on this branch.
+- `origin/mls-int-20261113` has since moved to `7bd935c6`. That merge touches four files in `scripts/`, none of them changed here.
+- pstack: this cook ran `/pstack:poteto-mode` from pstack 0.15.46 on `claude-opus-5-6`, in three sessions. Skills read:
+  poteto-mode, its feature playbook, unslop, and the principles laziness-protocol, prove-it-works and
+  test-behavior-not-implementation. No Agent tool was offered, so nothing was delegated.
+
+## What a musician sees
+
+- The switch is the one on the song's own page, with the same three words. It shows only in a running session with a song up.
+- The choice holds through a reload, and it is the same on the song's own page and in Live, whichever was used last.
+- Leaving Live after only switching view asks nothing. A key changed earlier on the song's own page and not saved is still
+  there after a switch in Live, and still asks to be saved.
+- On a phone the top bar is 116 px tall while it is open, the most check:live-stage-controls allows. The chart has 71.6% of a
+  360 x 740 screen with Scroll off. It had 73.8% on base.
+
+## What changed
+
+- `src/live-chord-mode-switch.tsx` and `.css` (new): the existing `NotationSwitch` in the Live top bar.
+- `src/controls.tsx`: `NotationSwitch` is exported. Its look and behavior are unchanged.
+- `src/App.tsx`: the switch, mounted directly below `{gigTitle?.keyLine}`. The file still has 422 lines.
+- `src/song-version.ts`: before, any setting changed in a gig was dropped when the player left the song. A view picked in Live
+  now goes in the place the song's unsaved changes already have, per account. If that place holds a real unsaved change, only
+  its view changes. If not, it holds the view alone, which never counts as a change to save.
+- `scripts/check-live-chord-mode-switch.ts` (new, 13 cases) and its line in `package.json`.
+
+## Found and fixed in the self-check
+
+- check:gig-corners H4 was red at `398e7066`. The phone layout had cut 3 px from the header, 53 px against 56 px on every other
+  page. The header is back to 56 px, and the key line under it is 13 px type, down from 15 px. The full check is green at
+  `bdfeabc4`.
+- check:one-copy was red at `591ce4a8`. It reads only the first import on a line, and the new one was third. It is now first.
+- One mutant survived the first mutation run. It showed that three lines in `src/song-version.ts` changed nothing a player or a
+  check could see. Those lines and the mutant are gone. The other nine mutants are red.
+
+No existing check was edited or re-pinned.
+
+## Good to know
+
+- While the chart scrolls, the top bar folds to one row and the switch folds with it. Then it takes two taps: open the bar, pick.
+- The choice is per song, as it is on the song's own page. It is not one setting for every song.
+- After a reload a guest's chart is already in their view, but the switch comes back only when they tap Live again.
+- On the song's own page, Don't save or picking a version also clears a view picked in Live.
+- The sheet of a gig that has not started opens in the kept view too, with no switch.
+
+## Questions
+
+1. The parallel cook key-control-findable makes the key a 44 px button in this same bar. With both rows in, a phone's bar would
+   likely pass 116 px and the chart would fall under 70%, so check:live-stage-controls, check:band-chart-room and
+   check:leader-drawer may go red after the merge. This was not tested. Whoever merges second needs to fit the two together.
+2. A player who has both a saved version of a song and an old chord view stored by an earlier build (`leadSheetsNotation`) sees
+   the old one in Live until they tap the switch. Base shows the old one in Live too, and check:live-key-lock pins it. Should the saved
+   version win in Live as well? That needs a re-pin.
+
+The edge-case row is EC-296, in `reports/live-chord-mode-switch/EDGE-CASES-row.md`. It still has to be pasted into
+`EDGE-CASES.md`.
+
+## HANDOFF
+
+Logs are in `C:/Users/order/cooks/runs/my-lead-sheet_live-chord-mode-switch_20261230-114754/tool-logs/`. Browser checks ran one
+at a time in headless Edge on Windows. Every PASS below is from `bdfeabc4`.
+
+| Objective | Proof | Result (PASS/FAIL/UNPROVEN) | Log path |
+|---|---|---|---|
+| New check fails on base | check:live-chord-mode-switch on `86dc49e6`, exit 1, all 12 feature cases red by name | PASS | `20261230-124643-7265-base-final-check.log` |
+| All three views in Live for leader, member and guest; one stored choice | check:live-chord-mode-switch, exit 0, 13 ok | PASS | `live-chord-mode-switch.log` |
+| The check catches a broken switch | `mutate.mjs`, exit 0, 9 of 9 red | PASS | `20261230-131429-2708-mutants2.log` |
+| Existing chord views still work | check:view-pill, check:ux-chords-only, check:live-key-lock, exit 0 each | PASS | `existing.log` |
+| Layout at five widths, both themes | 30 screenshots (leader, member, guest), and the "screens" case | PASS | `reports/live-chord-mode-switch/*.png` |
+| Build, portable, one-copy green | exit 0 each | PASS | `gates.log` |
+| No regression: check:gig-corners | exit 0 | PASS | `20261230-130134-1350-fin2-gig-corners.log` |
+| No regression: check:live-stage-controls | exit 0 | PASS | `20261230-130857-2041-fin2-live-stage-controls.log` |
+| No regression: check:band-chart-room | exit 0 | PASS | `20261230-131020-2229-fin2-band-chart-room.log` |
+| No regression: check:leader-drawer | exit 0 | PASS | `20261230-131033-2288-fin2-leader-drawer.log` |
+| No regression: check:gig-mode-sync-fixes | exit 0 | PASS | `20261230-131139-2373-fin2-gig-mode-sync-fixes.log` |
+| No regression: check:edit-cleanup | exit 0 | PASS | `20261230-131812-2976-fin2-edit-cleanup.log` |
+| No regression: check:song-import | exit 0 | PASS | `20261230-131823-3052-fin2-song-import.log` |
+| No regression: check:band-song-edit | exit 0 | PASS | `20261230-131909-3136-fin2-band-song-edit.log` |
+| No regression: check:chords | exit 0 | PASS | `20261230-132006-3223-fin2-chords.log` |
+| No regression: check:live-bar-slim | exit 0 | PASS | `20261230-132022-3270-fin2-live-bar-slim.log` |
+| No regression: check:metronome-start | exit 0 | PASS | `20261230-132044-3365-fin2-metronome-start.log` |
+| No regression: check:live-return | exit 0 | PASS | `20261230-132331-3783-fin2-live-return.log` |
+| No regression: check:ux-gig-view | exit 0 | PASS | `20261230-132544-4118-fin2-ux-gig-view.log` |
+| No regression: check:stage | exit 0 | PASS | `20261230-132724-4381-fin2-stage.log` |
+| No regression: check:p4-pins | exit 0 | PASS | `20261230-132924-4659-fin2-p4-pins.log` |
+| No regression: check:metronome-icon | exit 0 | PASS | `20261230-133206-5026-fin2-metronome-icon.log` |
+| No regression: check:save-on-exit | exit 0 | PASS | `20261230-133520-5213-fin2-save-on-exit.log` |
+| No regression: check:save-model | exit 0 | PASS | `20261230-125827-755-save-model2.log` |
+| CI Deep verify on Linux | not run, the branch is not pushed | UNPROVEN | none |

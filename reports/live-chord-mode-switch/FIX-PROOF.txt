@@ -1,0 +1,18 @@
+CHECK=check:live-chord-mode-switch
+CLASS=feature
+WHY=The Live screen had no Chord view switch, and a view set in a gig was kept only until the player left the song. src/App.tsx now mounts the existing switch under the key row of a running session, and src/song-version.ts keeps the view where the song's own page keeps it.
+  logs = C:/Users/order/cooks/runs/my-lead-sheet_live-chord-mode-switch_20261230-114754/tool-logs
+  BEFORE (base 86dc49e6, the final check script): exit=1. All 12 feature cases fail by name, "no page errors" is ok (20261230-124643-7265-base-final-check.log).
+  BEFORE (base 86dc49e6, the script as first committed in 6fab4545): exit=1, the same 12 (20261230-115957-1091-base-live-chord-mode-switch.log).
+  AFTER (bdfeabc4): exit=0, 13 ok (live-chord-mode-switch.log).
+  MUTATION (reports/live-chord-mode-switch/mutate.mjs on a scratch copy of bdfeabc4): exit=0, 9 of 9 red (*-mutants2.log).
+    not-mounted: leader, member, guest, screens red
+    not-kept: leader, inside-out red
+    one-choice-for-every-account: accounts red
+    asks-after-a-look: no-prompt red
+    unsaved-change-lost: unsaved red
+    saved-view-ignored: saved red
+    not-in-live-from-outside: outside-in red
+    short-buttons, over-the-metronome: screens red
+  RE-PINNED: none.
+  PAPERWORK: EC-296 in reports/live-chord-mode-switch/EDGE-CASES-row.md.

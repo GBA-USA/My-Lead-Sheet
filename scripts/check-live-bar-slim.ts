@@ -454,8 +454,8 @@ async function runCheck(site: Site, script: string, css: string) {
 
   async function joinAs(me: "terry" | "sam", theme: Theme = "stage") {
     await page(`window.__boot(${js({ me, hash: "#/bands", songs: SONGS, theme })})`);
-    await until("Join gig", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`), Boolean);
-    await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
+    await until("Live", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Live")`), Boolean);
+    await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Live").click()`);
     await until("click question", () => page<boolean>(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Dot only")`), Boolean);
     await page(`[...document.querySelectorAll(".gig-question button")].find((b) => b.textContent === "Dot only").click()`);
     await until("gig sheet", () => page<boolean>(`location.hash.startsWith("#/gig/band_slim/gig_slim/") && !!document.querySelector(".live-nav") && !!document.querySelector(".sheet .sheet-name")`), Boolean, 15_000);

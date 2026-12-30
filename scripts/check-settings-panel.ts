@@ -1239,11 +1239,11 @@ try {
       await until(`!!${gigView}?.querySelector(".gig-count")`, "tonight's set on Sam's phone", 15000);
     }
     await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-    await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`, "Join gig on Sam's strip", 15000);
-    await evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Join gig").click()`);
+    await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Live")`, "Join gig on Sam's strip", 15000);
+    await evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Live").click()`);
     for (const end = Date.now() + 15000; Date.now() < end; await sleep(150)) {
       if (await evaluate<boolean>(`!!document.querySelector(".gig-question")`)) await evaluate(`document.querySelectorAll(".gig-question button")[1].click()`);
-      if (await evaluate<boolean>(`!!document.querySelector(".gig-strip") && ![...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig") && !document.querySelector(".gig-question")`)) break;
+      if (await evaluate<boolean>(`!!document.querySelector(".gig-strip") && ![...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Live") && !document.querySelector(".gig-question")`)) break;
     }
     await go(`#/gig/${bandId}/${gigId}/0`, onSong(TITLES[0]), "the gig sheet at the first song");
     for (const end = Date.now() + 40000; /Syncing|answering/.test(await stripWords()) && Date.now() < end; ) await sleep(250);

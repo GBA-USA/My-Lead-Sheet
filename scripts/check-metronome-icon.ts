@@ -1355,8 +1355,8 @@ async function stagePhone(name: string, me: string) {
   const p = phoneOn(stage);
   const PILL = "#stage-pill .beat-pill";
   await stage.evaluate(`window.__boot(${js({ me, songs: STAGE_SONGS })})`);
-  await p.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`, "Join gig on the strip", 15000);
-  await stage.evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
+  await p.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Live")`, "Join gig on the strip", 15000);
+  await stage.evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Live").click()`);
   await p.until(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Click out loud")`, "the click question");
   await stage.evaluate(`[...document.querySelectorAll(".gig-question button")].find((b) => b.textContent === "Click out loud").click()`);
   await p.until(`location.hash.startsWith("#/gig/band_stage/gig_stage")`, "the gig stage", 10000);

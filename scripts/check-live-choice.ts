@@ -283,7 +283,7 @@ try {
     await step("running");
     const all = await sessionsOn("Changed");
     assert.deepEqual(all.map((gig) => [gig.status, gig.lineup]), [["live", [samId]]], "one session, with the first lineup");
-    await tap("Join Live");
+    await tap("Live");
     await inSession(all[0].gigId, ["leading"], "Sam leads it");
     await end(all[0].gigId);
   });
@@ -294,7 +294,7 @@ try {
     await tap("Go Live with Band");
     await step("running");
     assert.match(await site.evaluate<string>(`${SHEET}.textContent`), /Started by Mike Keys\./, "who started it");
-    await tap("Join Live");
+    await tap("Live");
     await inSession(gigId, ["syncing", "synced", "waiting", "quiet", "dropped"], "Sam follows Mike");
     assert.equal((await sessionsOn("Joined")).length, 1, "no second session");
     await end(gigId);
@@ -305,7 +305,7 @@ try {
     await openLive("Asked");
     await tap("Go Live with Band");
     await step("running");
-    assert.equal(await site.evaluate<boolean>(`[...${SHEET}.querySelectorAll("button")].some((b) => b.textContent === "Join Live")`), false, "no Join Live");
+    assert.equal(await site.evaluate<boolean>(`[...${SHEET}.querySelectorAll("button")].some((b) => b.textContent === "Live")`), false, "no Join Live");
     await tap("Ask to join");
     await app.until(`${SHEET}.textContent.includes("Asked.")`, "the ask sent");
     const asks = async () => ((await did<{ asks?: { userId: string }[] }>(mike, "/api/bands/gig/open", { bandId, gigId }, "Mike's gig")).asks ?? []).map((item) => item.userId);
@@ -360,7 +360,7 @@ try {
     await openLive(name);
     await tap("Go Live with Band");
     await step("running");
-    await tap("Join Live");
+    await tap("Live");
   };
   const statusOf = async (name: string) => (await sessionsOn(name)).map((gig) => gig.status);
   const endCalls = async () => (await calls("/api/bands/gig/end")).map((call) => call.body!.gigId!);
@@ -390,8 +390,8 @@ try {
     await inSession(friday, ["leading"], "Sam leads Friday");
     await phone.evaluate(`location.hash = ${js(`#/gig/${bandId}/${friday}/0`)}`);
     await phone.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-    await his.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`, "Join gig on Mike's phone", 15_000);
-    await his.click("Join gig", strip);
+    await his.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Live")`, "Join gig on Mike's phone", 15_000);
+    await his.click("Live", strip);
     await his.until(`!!document.querySelector(".gig-question")`, "the click question on Mike's phone", 15_000);
     await his.click("Dot only", `document.querySelector(".gig-question")`);
     await his.until(`["synced", "syncing"].includes(${strip}?.dataset.strip)`, "Mike in Friday", 15_000);
@@ -471,7 +471,7 @@ try {
     await trap("slow", "/api/bands/gig/end");
     const from = Date.now();
     const second = await samGoesLive("Tapped");
-    const join = `[...document.querySelectorAll('.live-banner [data-live-gig="${second}"] button')].find((b) => b.textContent.trim() === "Join Live" && !b.disabled)`;
+    const join = `[...document.querySelectorAll('.live-banner [data-live-gig="${second}"] button')].find((b) => b.textContent.trim() === "Live" && !b.disabled)`;
     await until(async () => {
       await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
       return site.evaluate<boolean>(`!!${join}`);

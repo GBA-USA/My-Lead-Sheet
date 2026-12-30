@@ -565,7 +565,7 @@ await check("corner-pair-same", async () => {
     await ev(`location.hash = ${js(`#/gig/${bandId}/${gigId}/0`)}`);
     for (const end = Date.now() + 25000; Date.now() < end; await pause(200)) {
       await ev(`document.dispatchEvent(new Event("visibilitychange"))`);
-      await ev(`([...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Click out loud" || b.textContent.trim() === "Join gig" || b.textContent.trim() === "Dot only"))?.click()`);
+      await ev(`([...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Click out loud" || (b.closest(".gig-strip") && b.textContent.trim() === "Live") || b.textContent.trim() === "Dot only"))?.click()`);
       if (await ev<boolean>(`!!document.querySelector(".live-nav, [data-stage-bar]")`)) break;
     }
     await page.until(`!!document.querySelector("[data-stage-bar], .live-nav")`, "the stage bar", 20000);

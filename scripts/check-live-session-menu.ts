@@ -152,7 +152,7 @@ async function phoneOn(site: Site, name: string) {
           looked = Date.now();
           await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
         }
-        await evaluate(`(${button("Dot only")} ?? ${button("Join gig", `document.querySelector(".gig-strip")`)})?.click()`);
+        await evaluate(`(${button("Dot only")} ?? ${button("Live", `document.querySelector(".gig-strip")`)})?.click()`);
         return strips.includes(await strip());
       });
     },
@@ -212,7 +212,7 @@ try {
     await Promise.all(phones.map(async (phone) => {
       await phone.go("#/songs");
       await phone.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-      await phone.until(`!${phone.button("Join gig")}`, "the old offer to go").catch(() => {});
+      await phone.until(`!${phone.button("Live", `document.querySelector(".gig-strip")`)}`, "the old offer to go").catch(() => {});
     }));
   };
   /** Lee goes live with `lineup`, and the named phones join: `leePhone` always, as its leader. */
@@ -263,7 +263,7 @@ try {
     assert.equal(await gusPhone.exit(), "Leave", "a guest has Leave on the top bar");
     assert.ok(!(await gusPhone.has(control("more"))), "and no •••, which would show no roster, no names and no asks");
     await gusPhone.out("Leave");
-    await gusPhone.until(gusPhone.button("Join gig"), "the gig offered to Gus again");
+    await gusPhone.until(gusPhone.button("Live", `document.querySelector(".gig-strip")`), "the gig offered to Gus again");
     assert.equal((await status(gig)).status, "live", "the gig goes on without Gus");
   });
 
@@ -313,7 +313,7 @@ try {
     await waitFor("Mo Connected on Lee's phone", 8_000, async () => (await leePhone.roster()).Mo === "Connected");
     const leave = async () => {
       await moPhone.out("Leave");
-      await moPhone.until(`location.hash === ${js(`#/band/${bandId}`)} && ${moPhone.button("Join gig")}`, "the band page, with Join gig");
+      await moPhone.until(`location.hash === ${js(`#/band/${bandId}`)} && ${moPhone.button("Live", `document.querySelector(".gig-strip")`)}`, "the band page, with Join gig");
     };
     await leave();
     await waitFor("Mo Not connected on Lee's phone", 8_000, async () => (await leePhone.roster()).Mo === "Not connected");
@@ -324,7 +324,7 @@ try {
       await moPhone.go(hash);
       for (const end = Date.now() + 2_000; Date.now() < end; await pause(100)) assert.equal(await moPhone.strip(), "join", `Mo stays out on ${hash.split("/")[1]}`);
     }
-    await moPhone.tap(moPhone.button("Join gig"), "Join gig");
+    await moPhone.tap(moPhone.button("Live", `document.querySelector(".gig-strip")`), "Live");
     await waitFor("Mo back in the session", 15_000, async () => IN.includes(await moPhone.strip()));
     await leave();
     // The band setlist's own Live offers Join Live.
@@ -333,7 +333,7 @@ try {
     await moPhone.tap(`document.querySelector('.band-page .band-setlist-row[data-name="Tonight"]')`, "the setlist's row", 15_000);
     await moPhone.tap(moPhone.button("Live", `document.querySelector(".shared-setlist-open")`), "Live");
     await moPhone.tap(moPhone.button("Go Live with Band"), "Go Live with Band");
-    await moPhone.tap(moPhone.button("Join Live"), "Join Live");
+    await moPhone.tap(moPhone.button("Live", `document.querySelector(".live-banner")`), "Live");
     await waitFor("Mo in the session by Join Live", 15_000, async () => IN.includes(await moPhone.strip()));
   });
 

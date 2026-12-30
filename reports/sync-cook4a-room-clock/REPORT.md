@@ -1,6 +1,79 @@
-# sync-cook4a-room-clock
+# Band Live: the Room's clock, song following and Take it
 
-DRAFT, written while the last checks run. The results table is filled in at the end.
+The goal was to put every phone of a Band Live gig on one clock, keep members on the leader's song, and make **Take it** tappable while the sheet scrolls.
+All three work in the checks. Two older cases are red on purpose and need new pins. The 30-minute run with a real band is not done.
 
-REPIN-NEEDED check:gig-mode-sync-fixes:394 S2 waits for the word "Wi-Fi" on an auto gig. An auto gig no longer opens a direct link. S2r covers the new behavior.
+The branch is `cook/sync-cook4a-room-clock`. Nothing is pushed, merged or deployed.
+Log names below are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock_20261230-130112/tool-logs`. Names that start with `PREV-` were copied from run 115424.
+
+REPIN-NEEDED check:gig-mode-sync-fixes:393 S2 waits for the word "Wi-Fi" on an auto gig. An auto gig no longer opens a direct link. S2r covers the new behavior.
 REPIN-NEEDED check:gig-mode-sync-fixes:813 B1 drops only the leader's ping answers. The Room now says that the leader is still there, so the strip stays right. B1r drops the leader's heartbeats too.
+
+## What changed for players
+
+- All phones in a gig, the leader's too, take the time from the Room. A hand-off no longer changes the clock.
+- An auto gig stays on the Room and opens no direct link. A Wi-Fi gig still opens one, and it carries the gig if the Room is out of reach.
+- A phone on a build that can't read the Room's clock gets the existing update prompt, once, when it joins or when the gig starts.
+- The live strip stands above the title bar, so nothing covers **Take it** while the sheet scrolls.
+- The strip says "You're leading" only once the leader's taps can move the band. Before that it says "Syncing".
+
+## The lost Scroll tap
+
+A leader's first tap on Scroll sometimes reached no other phone. It looked like a rare failure on a loaded laptop. The gap behind it was there on every join I looked at.
+
+The strip said "You're leading" before the leader's phone was ready. There were two gaps.
+
+1. **No band time yet.** This is the cause of the lost tap, and this branch brought it in. The gig's state can reach the leader's phone before that phone's Room clock settles. Every tap was then refused, with the note "You're not leading now". In one traced join the gap was 868 ms. Before this branch the leader ran on its own clock, so it always had band time (from reading the code).
+2. **No gig yet.** The screen still shows the phone's own bar, whose Scroll pill moves that phone alone. On 10 joins of the old build this gap was 48 to 141 ms. It is partly older than this branch.
+
+The strip now says "Syncing" until the phone has both. The fix is in `keyOf` in `src/gig-live-model.ts`.
+In the browser, a tap on the first frame that says "You're leading" sent nothing before the fix. After it the tap sends the start, and all three sheets move.
+In the simulation the strip says Leading at most 420 ms after a reload, over 400 seeds.
+
+One part remains, and it is in `src/stage-bar.tsx`, which this cook may not touch. The leader's controls can be tapped while the strip says "Syncing". Such a tap does nothing for the band, and the note still says "You're not leading now". Better words, or controls that wait, belong there.
+
+## Decisions
+
+- **Pings go every 40 ms until the clock settles.** The click is muted until then. The slowest simulated phone settled in 700 ms, against a limit of 1 s.
+- **P8's setup waits until Sam's phone has joined.** The old wait could end with the click question still up, so the phone had never joined. Slowed 6 times, the old wait is red and the new one passes.
+- **The update prompt depends on what a build reports.** A join says whether its build reads the Room's clock. A build that no phone in the gig reports as reading it gets the prompt.
+- **The strip moved above the title bar.** The open bar hangs over what follows it while the sheet scrolls, and it covered **Take it**.
+- **The strip's row gap is 2 px, down from 6.** At 360 px wide a two-row strip had pushed the account door to 73 px, past the 72 px limit in `check:settings-panel`. The limit is unchanged. The Take it screenshots were taken again.
+- **P8c waits for a settled screen** in place of a fixed sleep. P8's own older `sleep(800)` predates this branch and stays.
+- **B1r now steps to song 2 itself**, because B1 stops early and leaves the band on song 3.
+- The warn and mute limits, the metronome choice, the live tempo save and the leader-only key changes are as they were.
+
+## Limits of the proof
+
+- The clock numbers come from simulated phones with fixed seeds. Three runs in a row show that the check is stable. They are not three different samples.
+- The `softResync` line in `src/links/room-clock.ts`, which runs when a phone reconnects, has no case that needs it. Every case passes without it.
+- `check:interval-clock`, `check:time` and `check:sync-rating` last ran at b1164c77. The one source change after that is the strip's rule in `keyOf`, which none of them reads.
+- `check:sync-rating` ran beside another browser check for a few minutes, against the brief's rule of one browser at a time. It passed.
+- One of the three-in-a-row runs at be81a562 was red, in the new reload case. The simulation used the real `Date.now()`, so two pages could make the same op id. Each simulated phone now has its own `Date`, and the three runs were taken again from the start.
+- The full `npm run verify` was not run. CLAUDE.md leaves that to CI on Linux.
+
+## Edge cases
+
+EC-295, EC-296 and EC-297 are in `EDGE-CASES-row.md`. Another cook may have taken the same numbers.
+
+## HANDOFF
+
+pstack skills loaded: poteto-mode with its bug-fix playbook, principle-fix-root-causes, principle-prove-it-works, unslop and technical-writing. The session before also read session-pickup and principle-test-behavior-not-implementation.
+
+Clock error is median / P95 / max in ms.
+
+| Objective | Proof | Result | Log |
+|---|---|---|---|
+| Room clock, 3 green runs in a row | `check:sync-cook4a-room-clock`, exit 0 three times, 21 cases each, 0 Out of sync, 0 s muted. lee 0.18/0.75/1.25, mo 0.20/0.81/2.62, sam 0.83/2.11/3.13, ana 0.26/0.67/1.69 | PASS | `sync-cook4a.log` |
+@SETTINGS@
+| Take it tappable while scrolling, five widths | `check:live-scroll-sync` take-it, and 20 screenshots in this folder | PASS | `*-end-live-b.log` |
+| Leader's first Scroll tap reaches the band | new start and reload cases, red before and green after, and a tap in the browser on the first Leading frame | PASS | `*-strip-case-red.log`, `*-reload-case-red.log`, `*-start-reload-400.log`, `*-trace-new2.log`, `*-gap-final.log` |
+| Live scroll, whole check in three parts | `check:live-scroll-sync`, exit 0 for each part | PASS | `*-end-live-a.log`, `*-end-live-b.log`, `*-end-live-walks.log` |
+| Gig mode sync fixes | `check:gig-mode-sync-fixes`, exit 1, 29 of 31 pass. Only S2 and B1 are red, see REPIN-NEEDED | FAIL, re-pin needed | `*-end-gig-mode.log` |
+@LANE2@
+| Build and the other named checks | see the list in `gates.log` | PASS | `gates.log` |
+| Red proofs | see `FIX-PROOF.txt` | PASS, except `softResync` | `mutants-*.log` |
+| 30-minute run with a real bot band | not run here. The Chief of Staff runs it later | UNPROVEN | none |
+| CI Deep verify on Linux | not run, the branch is not pushed | UNPROVEN | none |
+
+Merge order stays with the Chief of Staff: key-control-findable and live-chord-mode-switch first, then this branch. starter-songs-swap merges alone and last.

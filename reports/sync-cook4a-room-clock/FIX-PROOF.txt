@@ -1,3 +1,24 @@
 CHECK=check:sync-cook4a-room-clock
 CLASS=bugfix
-DRAFT
+WHY=Every phone followed the leader's own clock, so a hand-off, a sleep or a lost signal could mute the click or show Out of sync. All phones now take the time from the Room. Three more faults are fixed: P8's setup went on before Sam's phone had joined, the open title bar covered Take it, and the strip said "You're leading" before the leader's phone had the gig and band time, so its first tap on Scroll was refused.
+  logs = C:/Users/guard/cooks/runs/my-lead-sheet_sync-cook4a-room-clock_20261230-130112/tool-logs (PREV-* were copied from run 115424)
+  BEFORE:
+    Room clock: PREV-*-room-clock-red.log, the finish line, settle, hand-off, wake and other cases red.
+    Older clocks: PREV-*-stale-red.log, red.
+    Take it: PREV-*-take-it-red.log, red.
+    P8: 20261230-133446-326395-p8-old-wait-cpu6.log, at a 6 times CPU slowdown: P8 red, "sockets sent join-gig=0", the click question still up.
+    Strip: 20261230-134601-327291-strip-case-red.log, the new start case red. 20261230-142715-329231-reload-case-red.log, the new reload case red. 20261230-142540-329202-trace-new2.log, browser: a tap on the first Leading frame is refused, not-allowed, with band time null.
+  AFTER:
+    Room clock and strip: sync-cook4a.log, exit 0 three times in a row at 915d60e5, 21 cases each.
+    Older clocks: 20261230-142915-329432-end-stale-takeover.log, exit 0.
+    Take it: *-end-live-b.log, exit 0.
+    P8: settings-panel.log, exit 0, 31 ok. At the 6 times slowdown P8 is ok too, 20261230-133652-326502-p8-new-wait-cpu6.log.
+    Strip: 20261230-142754-329344-gap-final.log, browser: the same tap sends scrollStart and all three sheets move. The FAIL in that log is the probe's own, since its tap had already started the scroll that the case after it expects to be still. 20261230-143404-329651-start-reload-400.log, 400 seeds.
+  MUTATION (scratch tree, one change at a time, each put back):
+    Clock, 20261230-130404-323606-mutants-clock.log, red: clock-off (13 cases), settle-pace, ask-again, lost-ping-slot, late-quiet, no-screen-reset, auto-dials, start-no-clock, bad-clock-passes, join-no-clock.
+    Wake and reconnect, red: wake-no-rebase and reconnect-no-ping (mutants-clock log), wake-not-asked and reconnect-stops-asking (20261230-130840-324192-mutants-wake-reconnect.log), reconnect-out-kept (20261230-131046-324388-mutants-reconnect.log).
+    wake-not-asked and reconnect-out-kept were green at first. Two new cases turn them red.
+@MUT@
+    NOT RED: reconnect-no-resync, the softResync line on reconnect. No case shows that this line matters.
+  STILL RED ON PURPOSE: check:gig-mode-sync-fixes S2 and B1. See REPIN-NEEDED in REPORT.md. Neither case was changed.
+  PAPERWORK: EC-295, EC-296 and EC-297 in EDGE-CASES-row.md.

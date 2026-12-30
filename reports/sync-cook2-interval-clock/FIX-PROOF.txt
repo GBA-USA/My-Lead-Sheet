@@ -12,3 +12,4 @@ WHY=src/band-time.ts took band time from the 8 fastest pings and called a spread
   RE-PINNED (the 35 ms decision forces these): check:time 6 ms cases, check:band-status 6, 7.5, 9 and 11 ms cases, check:sync-rating 9 ms cases. Listed in REPORT.md.
   REPIN-NEEDED, not owned: scripts/check-mirror.ts:758, 9 to 45. Red here (logs/20261230-005914-1716-n3-mirror.log), latest scratch log with 9 changed to 45 exited 1 because the real tabs timed out under load; the repinned drill line itself is ok there (logs/20261230-005914-1720-mirror-repin3.log).
   PAPERWORK: EC-287 in reports/sync-cook2-interval-clock/EDGE-CASES-row.md, not pasted into cooks/EDGE-CASES.md.
+  RESOLVED after review (2026-12-30): scripts/check-mirror.ts and docs/gig-drills.md drill 13 now use the approved 35 ms limit. No warning at the old 9 ms input or at 9 ms and 30 ms spread; warning and mute at 45 ms. Fake-clock part of check:mirror passed.

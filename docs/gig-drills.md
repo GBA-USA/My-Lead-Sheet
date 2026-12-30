@@ -24,7 +24,7 @@ Nov 20).
 - Drill 10 of 24: Two people take the lead offline at once
 - Drill 11 of 24: The old leader comes back after a take-over
 - Drill 12 of 24: A phone locks for 20 s mid-song
-- Drill 13 of 24: Spread above 8 ms for 10 s (simulated)
+- Drill 13 of 24: Spread above 35 ms for 10 s (simulated)
 - Drill 14 of 24: No internet, links made at soundcheck
 - Drill 15 of 24: Someone not on the lineup tries to link or open the socket
 - Drill 16 of 24: The leader stops the song
@@ -237,13 +237,13 @@ set up or used.
 
 ---
 
-## Drill 13 of 24 · Spread above 8 ms for 10 s (simulated)
+## Drill 13 of 24 · Spread above 35 ms for 10 s (simulated)
 
-- **Setup:** One follower whose clock spread can be pushed above 8 ms for 10 s (a network delay tool with heavy jitter
-  on the router, or a weak cell spot).
+- **Setup:** One follower whose clock spread can be changed with a network delay tool or heavy jitter on the router.
 - **Steps:**
-  1. Hold the spread above 8 ms for 10 s mid-song.
-  2. Remove the jitter.
+  1. Mid-song, hold the spread at 9 ms, then at 30 ms, for 10 s each. No warning should appear and the click should keep running.
+  2. Hold the spread at 45 ms (above 35 ms) for 10 s.
+  3. Remove the jitter.
 - **What every phone should show:** That phone reads "Out of sync · fixing" (amber), and its click and dot go quiet
   rather than be wrong. Band status shows that player amber, "Out of sync". When the spread comes back the strip
   returns to "● <leader> is leading" with its bars, and the click comes back.
@@ -416,7 +416,7 @@ Filled in at the rehearsal, not before.
 | 10. Two people take the lead offline at once | | |
 | 11. The old leader comes back after a take-over | | |
 | 12. A phone locks for 20 s mid-song | | |
-| 13. Spread above 8 ms for 10 s (simulated) | | |
+| 13. Spread above 35 ms for 10 s (simulated) | | |
 | 14. No internet, links made at soundcheck | | |
 | 15. Someone not on the lineup tries to link or open the socket | | |
 | 16. The leader stops the song | | |

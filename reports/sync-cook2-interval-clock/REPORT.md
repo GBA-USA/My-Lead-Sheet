@@ -11,10 +11,11 @@ Branch `cook/sync-cook2-interval-clock`, from 1ce91328. Nothing was pushed, merg
 
 ## Before the merge
 
-1. **REPIN-NEEDED: `check:mirror` is red on one case.** "drill: spread above 8 ms for 10 s says 'Out of sync · fixing'"
-   feeds pings 9 ms either side and expects a warning (`scripts/check-mirror.ts:758`). That is the rule this brief
-   replaces, and this cook does not own the file. Changing the `9` in that case to `45` makes the whole check pass in a
-   scratch copy of the final code. Drill 13 in `docs/gig-drills.md` needs the same change.
+1. **Resolved: `check:mirror` now pins the approved 35 ms limit.** The old drill treated pings 9 ms either side as
+   "Out of sync". Terry approved warning and muting only past about 35 ms. The drill now asserts no warning and a running
+   click for the old 9 ms input and for spreads of 9 ms and 30 ms, and a warning with quiet click and dot at 45 ms.
+   Drill 13 in `docs/gig-drills.md` says the same. With the limit temporarily set to 8 ms, the 9 ms and 30 ms spread cases
+   fail; with it set to 100 ms, the 45 ms case fails.
 2. **The app gets only part of this until the next cook.** `src/links/attempt.ts:171` still calls `rebase` when the link
    changes, so a phone can still say Syncing at a leader change. It also still pings every 2, 3 or 5 s. `newAnchor`,
    `softResync` and `nextPingMs` are tested and have no caller in the app.
@@ -101,6 +102,7 @@ These cases pinned the old 8 ms rule. Each now pins the 35 ms one.
 | check:band-status | the out-of-sync player is at 11 ms, a Good one at 6 ms | 40 ms, 12 ms |
 | check:sync-rating | 9 ms is Not steady | 36 ms is Not steady |
 | check:sync-rating | bad days at 9 ms, limits 3.5 and 7 | bad days at 40 ms, limits 11.5 and 30 |
+| check:mirror | pings 9 ms either side say Out of sync | old 9 ms input, and spreads of 9 ms and 30 ms, stay synced with the click; 45 ms says Out of sync and mutes |
 
 New cases: `check:interval-clock`, two settling cases and a spread case in `check:time`, normal jitter in both status
 checks, and a one-bar row at 360, 390, 768, 1024 and 1280 px in light and dark.
@@ -153,6 +155,6 @@ at 31a7d4bf. Checks this cook does not own ran on the same `src/`.
 | ux-band-status, song-import (script size limit) | exit 0 each | PASS | `20261230-010326-2018-n5-uxstatus.log`, `20261230-005914-1729-n2-songimport.log` |
 | check-names, ci-shard, file-urls | exit 0 each | PASS | `20261230-010326-2022-n0-names.log`, `20261230-010758-2444-n0-shard.log`, `20261230-010326-2027-n0-urls.log` |
 | mirror | exit 1, the one 8 ms drill | FAIL, REPIN-NEEDED | `20261230-005914-1716-n3-mirror.log` |
-| mirror with that `9` changed to `45` | latest scratch log exit 1 because the real tabs timed out under load; the repinned drill line itself is ok in that log. Earlier scratch mirror-repin2 passed before the rate-fit fix | UNPROVEN until the repin is on this branch and check:mirror is rerun | `20261230-005914-1720-mirror-repin3.log` |
+| mirror drill updated to 35 ms | fake-clock part of check:mirror on Linux | PASS | ship-cook2/mirror-fake.log on the box; full CI Deep verify follows |
 | 0 warnings and 0 s muted on real phones over 30 minutes | not run, no phones here | UNPROVEN | none |
 | CI Deep verify on Linux | not run, no push allowed | UNPROVEN | none |

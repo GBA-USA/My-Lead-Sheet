@@ -15,7 +15,7 @@ const WORDS = {
   region: "Live now",
   live: (name: string) => `${name} is live`,
   playing: "You're on tonight's lineup.",
-  join: "Join Live",
+  join: "Live",
   noSignal: "No signal. Joining needs a connection.",
   tryAgain: "Try again",
 };
@@ -57,7 +57,7 @@ type Held = { gigs: GigView[] | null; reload: () => Promise<void> };
 /** On the band page, the page's own list. On a band setlist, the setlist to show the sessions of. */
 export type LiveBannerProps = Who & (Held | { setlistId: string });
 
-/** Join Live for a player on a live session's lineup, and the ask for a member who isn't. Nothing once this phone is in a session. */
+/** Live, the way in for a player on a live session's lineup, and the ask for a member who isn't. Nothing once this phone is in a session. */
 export default function LiveBanner(props: LiveBannerProps) {
   if ("setlistId" in props) return <SetlistBanner key={`${props.me}/${props.bandId}/${props.setlistId}`} {...props} />;
   const sessions = liveSessions(props.gigs, props.me);

@@ -329,7 +329,7 @@ const firstSynced = (since = 0) => waitFor("Synced in the page's record", 5_000,
 /** Taps Join gig and times the phone from the tap to its first Synced, answering the click question on the way. */
 async function joinGig(phone: Phone) {
   await phone.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-  const button = phone.button("Join gig");
+  const button = `[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Live" && !b.disabled)`;
   await phone.until(button, "Join gig on the strip", 40_000);
   await phone.evaluate(`(() => { window.__tapped = performance.timeOrigin + performance.now(); ${button}.click(); })()`);
   await waitFor("the phone to be synced", 30_000, async () => {
@@ -905,20 +905,20 @@ await check("J1 Join gig, once offered to a player just let in, stays while the 
   await hold(PACK);
   ok(await ada.call("/api/bands/gig/admit", { ...gig, userId: joy.userId }), "Ada lets Joy in");
   await member.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-  await member.until(member.button("Join gig"), "Join gig on Joy's strip");
+  await member.until(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Live" && !b.disabled)`, "Join gig on Joy's strip");
   await waitFor("Joy's phone to ask for the set", 10_000, async () => (await asked(PACK)) > 0);
   await hold(LIVE);
   const before = await asked(LIVE);
   await letGo(PACK);
   await waitFor("Joy's phone to ask again which gigs are live", 10_000, async () => (await asked(LIVE)) > before);
   await pause(500);
-  const offered = await member.evaluate<boolean>(`!!${member.button("Join gig")}`);
+  const offered = await member.evaluate<boolean>(`!!${`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Live" && !b.disabled)`}`);
   await letGo(LIVE);
   await pause(500);
   const strips = (await member.seen()).map((s) => s.strip);
   const since = strips.slice(strips.indexOf("join"));
   assert.ok(offered && since.every((strip) => strip === "join"), `the strip from the first offer on: ${js(since)}`);
-  assert.ok(await member.evaluate<boolean>(`!!${member.button("Join gig")}`), "Join gig is still there to tap");
+  assert.ok(await member.evaluate<boolean>(`!!${`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Live" && !b.disabled)`}`), "Join gig is still there to tap");
 });
 
 await check("L5 an ask on an ended gig is refused kindly", async () => {
@@ -929,9 +929,9 @@ await check("L5 an ask on an ended gig is refused kindly", async () => {
 });
 
 await check("J2 Join gig, never tapped, goes once the gig has ended", async () => {
-  assert.ok(await member.evaluate<boolean>(`!!${member.button("Join gig")}`), "Joy's phone still offers it");
+  assert.ok(await member.evaluate<boolean>(`!!${`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Live" && !b.disabled)`}`), "Joy's phone still offers it");
   await member.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-  await member.until(`!${member.button("Join gig")}`, "the offer gone from Joy's strip");
+  await member.until(`!${`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Live" && !b.disabled)`}`, "the offer gone from Joy's strip");
 });
 
 await Promise.all(sites.map((site) => site.close()));

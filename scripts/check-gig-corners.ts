@@ -383,8 +383,8 @@ async function run(site: Site, script: string, css: string) {
   /** Boots the App as `me`, joins the live gig through the strip, answers the click question, and waits for the gig sheet. */
   async function joinAs(me: string, options: { scrollAlong?: boolean; at?: number; follower?: boolean; keepGig?: boolean; keepStorage?: boolean } = {}) {
     await page(`window.__boot(${js({ me, hash: "#/bands", songs: SONGS, scrollAlong: options.scrollAlong, at: options.at, keepGig: options.keepGig, keepStorage: options.keepStorage })})`);
-    await until("Join gig on the strip", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`), Boolean);
-    await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
+    await until("Join gig on the strip", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Live")`), Boolean);
+    await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Live").click()`);
     // A phone that answered the click question before, and kept its storage, is not asked again.
     if (!options.keepStorage) {
       await until("the click question", () => page<boolean>(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Dot only")`), Boolean);

@@ -48,7 +48,7 @@ These points are UNVERIFIED:
 ## Oh! Susanna (`oh-susanna`)
 
 - Words: Stephen Foster, 1848. The chart uses the first verse and the chorus of an 1848 printing, as transcribed at https://american-bard.com/oh-susanna. See also https://en.wikisource.org/wiki/Oh!_Susanna_(1848). The verse and the chorus are each sung twice with the same words.
-- Spelling: four words changed. "Lousiana" is now "Louisiana", "rain'd" is "rained", "frose" is "froze", and "dont" is "don't". Every other word is as transcribed, which includes "wid" and "g'wan".
+- Spelling: six words changed to make the chart easy for new players to read. "Lousiana" is now "Louisiana", "rain'd" is "rained", "frose" is "froze", "dont" is "don't", "wid" is "with", and "g'wan" is "going". The meaning of the words is unchanged.
 - Left out: the later original verses, because they contain racist language.
 - Tune: Stephen Foster, 1848.
 - Chart: written for Groovist.

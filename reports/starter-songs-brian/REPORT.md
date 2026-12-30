@@ -82,3 +82,7 @@ Log paths are under `cooks/runs/my-lead-sheet_starter-songs-brian_20261230-07454
 | Words match the original printings | nobody has opened a scan | UNPROVEN | none |
 | Brian approves how the charts play | play-through comes later | UNPROVEN | none |
 | Build, portable and one-copy green | build, check:portable and check:one-copy, all exit 0 | PASS | tool-logs/gates.log |
+
+## Review decision
+
+Chief of Staff changed the two remaining dialect spellings in Oh! Susanna to standard spelling (wid to with, g'wan to going) for readability, keeping every chord over the same syllable. Amazing Grace already uses modern spelling.

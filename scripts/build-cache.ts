@@ -24,7 +24,7 @@ const KEY_FILES = [
   "scripts/build-privacy.ts",
   ...[".env", ".env.local", ".env.production", ".env.production.local"],
 ];
-/** vite.config.ts reads data/library.json from the working folder, so when that is not the root its data/ is keyed too. */
+/** A build started outside the root is keyed by the working folder's data/ too, since a config may read from there. */
 const CWD_TREES = ["data"];
 const UNUSED_MS = 2 * 24 * 3600_000;
 const ABANDONED_MS = 3600_000;

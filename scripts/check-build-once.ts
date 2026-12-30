@@ -426,7 +426,7 @@ await run("9 seeded key fuzz", async () => {
   check(c.keyOf({ root: "/a", cwd: "/a", env: {}, files: [] }) === c.keyOf({ root: "/a", cwd: "/a", env: {}, files: [] }) && /^[0-9a-f]{64}$/.test(c.keyOf({ root: "/a", cwd: "/a", env: {}, files: [] })), "9c the key is a stable SHA-256 hex digest");
   const inputs = c.keyInputs(root);
   const names = new Set(inputs.files.map((f) => f.path));
-  const wanted = ["index.html", "vite.config.ts", "package-lock.json", "scripts/build-privacy.ts", "src/main.tsx", "data/library.json"];
+  const wanted = ["index.html", "vite.config.ts", "package-lock.json", "scripts/build-privacy.ts", "src/main.tsx", "data/starter-songs.json"];
   check(resolve(inputs.root) === resolve(root) && wanted.every((name) => names.has(name)) && [...names].some((name) => name.startsWith("public/")), `9d the app's key covers ${wanted.join(", ")} and public/`);
 });
 

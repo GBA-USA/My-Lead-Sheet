@@ -69,7 +69,7 @@ class FakeStorage {
 
 const useStore = (store: FakeStorage) => Object.defineProperty(globalThis, "localStorage", { value: store, configurable: true });
 
-/** A song as `data/library.json` holds it, under a new id and title: one that passes every check a stored song gets. */
+/** A song as `scripts/fixtures/seed-15.json` holds it, under a new id and title: one that passes every check a stored song gets. */
 const ownSong = (id: number, title: string, extra: object = {}) => ({ ...JSON.parse(JSON.stringify(seed.songs[1])), id, title, ...extra });
 
 /** Puts songs into the stored library the way the app keeps it, then loads it, as the app does on start. */

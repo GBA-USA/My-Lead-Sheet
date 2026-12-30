@@ -9,8 +9,8 @@ import { builtSite } from "./build-cache.ts";
 import { openSite, type Site } from "./chrome.ts";
 
 /**
- * Shipped sample data (data/library.json) no longer names Brian Prewitt or "Brian's name", in the seed file,
- * in the built bundle, and on screen across 360/390/768/1024/1280 px in light (day) and dark (stage) themes.
+ * The 15 songs the app shipped until Dec 2026 (scripts/fixtures/seed-15.json) do not name Brian Prewitt or "Brian's name",
+ * nor does the built bundle, which no longer holds those songs, and on screen across 360/390/768/1024/1280 px in light (day) and dark (stage) themes.
  * Existing phones holding the old seed keep any edited sample song when the new seed loads, while unedited
  * copies receive the updated seed text.
  */
@@ -113,19 +113,17 @@ const built = await builtSite(root, "check-seed-and-labels");
 try {
   // ------------------------------------------------------------------------- Case 1: seed names (file + built bundle)
   await check("seed names", () => {
-    assertCleanSeedText(seedRaw, "data/library.json");
+    assertCleanSeedText(seedRaw, "scripts/fixtures/seed-15.json");
     assert.equal(typeof seed.exportedFor, "string", "exportedFor stays a string");
     assert.ok(seed.exportedFor.trim().length > 0, "exportedFor is non-empty");
 
     const song9 = seed.songs.find((song) => song.id === SONG_ID);
-    assert.ok(song9, `song ${SONG_ID} exists in data/library.json`);
+    assert.ok(song9, `song ${SONG_ID} exists in scripts/fixtures/seed-15.json`);
     assert.ok(song9.sourceNote.includes("To The Table"), `song ${SONG_ID} sourceNote still names the published title`);
     assertCleanSeedText(song9.sourceNote, `song ${SONG_ID} sourceNote`);
 
     const files = listFiles(built.dir);
-    const bundledLibraryPath = join(built.dir, "data", "library.json");
-    const bundledLibrary = readFileSync(bundledLibraryPath, "utf8");
-    assertCleanSeedText(bundledLibrary, "built data/library.json");
+    assert.ok(!files.some((file) => file.endsWith("library.json")), "the build publishes no data/library.json");
 
     const jsBundles = files.filter((file) => file.endsWith(".js"));
     assert.ok(jsBundles.length > 0, "built bundle contains JS assets");
@@ -135,7 +133,7 @@ try {
       if (text.includes("To The Table")) sawSongInJs = true;
       assertCleanSeedText(text, `built ${rel}`);
     }
-    assert.ok(sawSongInJs, "built JS bundle embeds the seed library");
+    assert.ok(!sawSongInJs, "no built JS file holds the 15 old songs");
 
     // Check every text asset in the built bundle for Prewitt and "Brian's name".
     for (const rel of files.filter((file) => /\.(?:js|json|html|css|webmanifest)$/i.test(file))) {

@@ -1403,7 +1403,7 @@ if (site) {
       await inPage(`__read.storage.addOwnSetlist({ name: "Friday Set", songIds: [${lanterns.id}] })`);
       await s.send("Page.reload");
       await app.library();
-      const builtIn = await s.evaluate<{ title: string; artist: string }>(`fetch("/data/library.json").then((r) => r.json()).then((l) => ({ title: l.songs[0].title, artist: l.songs[0].artist }))`);
+      const builtIn = (JSON.parse(readFileSync(new URL("./fixtures/seed-15.json", import.meta.url), "utf8")) as { songs: { title: string; artist: string }[] }).songs[0];
       const newer = LANTERNS.replace("[Em]Hold the [C]string", "[Am]Hold the [D]string tight");
       await openImport();
       await pick([write("lanterns-new.cho", newer), write("built-in.txt", `{title: ${builtIn.title}}\n{artist: ${builtIn.artist}}\n\n[Verse 1]\n[G]Zorble words [C]here\n`)]);

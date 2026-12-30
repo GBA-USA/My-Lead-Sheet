@@ -95,7 +95,7 @@ class FakeStorage {
   }
 }
 
-/** A made-up song in the shape data/library.json keeps, under a new id and title. */
+/** A made-up song in the shape scripts/fixtures/seed-15.json keeps, under a new id and title. */
 const ownSong = (id: number, title: string) => ({ ...JSON.parse(js(seed.songs[1])), id, title });
 const titleOf = (item: { title?: string; chordpro?: string }) => item.title ?? /^\{title: (.*)\}$/m.exec(item.chordpro ?? "")?.[1] ?? "";
 

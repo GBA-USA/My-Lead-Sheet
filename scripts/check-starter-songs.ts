@@ -15,7 +15,7 @@ const STARTERS = [
   { key: "house-of-the-rising-sun", role: "the minor-key arpeggio song", keyLabel: "A minor", chords: ["Am", "Dm", "Em"], meters: ["3/4", "6/8"], slowest: 60, fastest: 90 },
   { key: "oh-susanna", role: "the fast song", keyLabel: "D major", chords: ["D", "G", "A"], meters: ["2/4", "4/4"], slowest: 120, fastest: 200 },
 ];
-/** The fields of a data/library.json song (scripts/check-library.mjs), with starterKey in place of id. */
+/** The fields of a scripts/fixtures/seed-15.json song (scripts/check-library.mjs), with starterKey in place of id. */
 const FIELDS = [
   "starterKey",
   "title",

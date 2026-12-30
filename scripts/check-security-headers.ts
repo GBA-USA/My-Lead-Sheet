@@ -148,7 +148,7 @@ await check("built headers: the built site's _headers gives every page nosniff, 
     "/build.json",
     "/manifest.webmanifest",
     "/404.html",
-    "/data/library.json",
+    "/privacy.html",
     "/no/such/page",
     ...assets.map((name) => `/assets/${name}`),
   ];

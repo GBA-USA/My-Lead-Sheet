@@ -115,7 +115,7 @@ try {
   await width(390);
 
   await check("the song is written in C major and the default −2 opens it in Bb major", async () => {
-    expect(songKey === WRITTEN, `data/library.json says song ${SONG} is in ${js(songKey)}`);
+    expect(songKey === WRITTEN, `scripts/fixtures/seed-15.json says song ${SONG} is in ${js(songKey)}`);
     await fresh();
     expect((await keyName()) === DEFAULT_KEY, `it opened in ${await keyName()}`);
   });

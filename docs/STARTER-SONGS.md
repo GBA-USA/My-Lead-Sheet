@@ -1,6 +1,6 @@
 # Where the starter songs come from
 
-`data/starter-songs.json` holds three songs for new players. Brian picked them on Dec 30, 2026. The app does not read the file yet.
+`data/starter-songs.json` holds three songs for new players. Brian picked them on Dec 30, 2026. A new player's My Songs starts with them, as songs of their own to change or delete (`src/storage.ts`). A player who had the app before keeps the songs they had and is given none of these.
 
 | Song | What it is for |
 |---|---|

@@ -467,7 +467,7 @@ try {
   }
 
   // ---------------------------------------------------------------- The lists on their own: no songs at all, and band songs with equal names
-  // The app always holds the built-in songs, so a phone with none is drawn from the same components over an empty data/library.json.
+  // A new phone starts with songs, so a phone with none is drawn from the same components with an account that has none.
 
   const bundle = await build({
     stdin: {
@@ -496,11 +496,10 @@ try {
     logLevel: "silent",
     loader: { ".css": "empty" },
     define: { "process.env.NODE_ENV": '"production"' },
-    plugins: [{ name: "no-built-in-songs", setup: (on) => on.onLoad({ filter: /[\\/]data[\\/]library\.json$/ }, () => ({ contents: '{"songs":[],"setlists":[]}', loader: "json" })) }],
   });
   // Any page of this address will do: it shares the phone's storage and runs none of the app.
-  await site.send("Page.navigate", { url: `${origin}/data/library.json` });
-  await app.until(`location.pathname === "/data/library.json" && document.readyState === "complete"`, "a page without the app");
+  await site.send("Page.navigate", { url: `${origin}/privacy.html` });
+  await app.until(`location.pathname === "/privacy.html" && document.readyState === "complete"`, "a page without the app");
   await page(`localStorage.clear(); localStorage.setItem("leadSheetsBackupV2", ${js(js({ account: ME.userId }))}); true`);
   await page(`${bundle.outputFiles[0].text}; true`);
   const draw = (name: string, props: string) => page(`void window.__draw(${js(name)}, ${props})`);

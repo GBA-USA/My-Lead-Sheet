@@ -49,6 +49,7 @@ const NAMES = {
   secondPhone: "new account, second phone, reload, sign out and in: still exactly 3; a deleted starter stays deleted on both phones",
   deletedFirst: "a starter deleted before the account was made is not given again",
   secondNew: "a second new account on the same phone gets its own three starters, and the first account's edited one is still its own",
+  newAfterOld: "a new account made on a phone where an existing account took the 15 as its own starts with the three, and the existing one still has its 15",
   newToOld: "a signed-out phone with untouched starters signs in to an existing account: its songs only, no ask, and no starter is backed up",
   keptWork: "a signed-out phone whose player edited one starter and put another in a setlist signs in to an existing account: Move them brings both and the setlist, whole",
   newToNew: "a signed-out phone with starters signs in to an account that has them: still 3, no copies",
@@ -342,6 +343,24 @@ async function phoneCases() {
     device.signOut();
     await device.signIn(ann);
     assert.deepEqual(device.titles().sort(), ["Ann's Grace", "House of the Rising Sun", "Oh! Susanna"], "the first account's are as it left them");
+  });
+
+  await check(NAMES.newAfterOld, async () => {
+    const [ann, bea] = [await player(), await player()];
+    const device = await existingAccount(ann);
+    device.update();
+    await device.sync();
+    await device.sync();
+    const was = device.library();
+    device.signOut();
+    await device.create(bea);
+    await device.sync();
+    assert.deepEqual([device.titles(), names(device.library())], [NEW_TITLES, []], "the new account has the three");
+    assert.equal(live(await backupRows(bea), SONG_ROW).length, 3, "and backs up only those");
+    device.signOut();
+    await device.signIn(ann);
+    await device.sync();
+    assert.deepEqual(device.library(), was, "the existing account's library is as it left it");
   });
 
   await check(NAMES.newToOld, async () => {
@@ -765,7 +784,7 @@ async function screenCases() {
   };
   const problems: string[] = [];
   const look = async (who: string) => {
-    for (const [what, hash, ready] of [["songs", "#/songs", `document.querySelector(".song-list .song-title")`], ["setlists", "#/setlists", `document.querySelector(".setlist-row, .setlist-list, main")`]] as const) {
+    for (const [what, hash, ready] of [["songs", "#/songs", `document.querySelector(".song-list .song-title")`], ["setlists", "#/setlists", `document.querySelector(".setlists-actions")`]] as const) {
       await go(hash, `!!(${ready})`);
       for (const width of [360, 390, 768, 1024, 1280]) {
         await size(width);
@@ -791,7 +810,7 @@ async function screenCases() {
     assert.deepEqual(await listed(), NEW_TITLES, "and after a reload");
     const ids = await site.evaluate<number[]>(`JSON.parse(localStorage.getItem(${js(LIBRARY)})).songs.map((song) => song.id)`);
     for (const id of ids) {
-      await go(`#/song/${id}`, `document.body.innerText.includes("Verse")`);
+      await go(`#/song/${id}`, `[...document.querySelectorAll(".chart-heading")].some((el) => el.textContent.startsWith("VERSE"))`);
       await go("#/songs", `!!document.querySelector('.song-row[href$="/${id}"]')`);
       await site.evaluate(`document.querySelector('.song-row[href$="/${id}"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
       await page.until(`document.querySelectorAll(".hold-menu-item").length > 0`, `song ${id}'s menu`);

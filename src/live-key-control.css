@@ -45,10 +45,11 @@
   outline-offset: 2px;
 }
 
-.live-key .gig-key-line {
+/* A key with a long caveat takes a second line, so the BPM after it stays whole. */
+.song-chrome-bar:not([data-folded]) .live-key .gig-key-line {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .live-key-mark {

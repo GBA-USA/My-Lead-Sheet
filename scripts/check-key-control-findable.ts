@@ -240,6 +240,7 @@ const AT: Record<number, string> = { [-1]: "G", 0: "Ab", 1: "A", 2: "Bb" };
 const PORCH = "Porch Light Waltz";
 const PLAIN = "Old Mill Reel";
 const NO_KEY = "Gravel Road Hum";
+const CAPO = "Lantern on the Levee";
 
 try {
   const [ana, lee, mo] = await Promise.all([["Ana Lowe", "analowe"], ["Lee Orr", "leeorr"], ["Mo Diaz", "modiaz"]].map(([name, handle]) => player(name, handle)));
@@ -248,7 +249,7 @@ try {
   for (const who of [lee, mo]) await who.post("/api/bands/join", { code });
   const songIds: string[] = [];
   // The second song names no key at all, and the third says in so many words that it has none.
-  for (const [title, key, chords] of [[PORCH, ["{key: Ab}"], "Ab Db Eb"], [PLAIN, [], "C F G"], [NO_KEY, ["{x_key_label: }"], "C F G"]] as const) {
+  for (const [title, key, chords] of [[PORCH, ["{key: Ab}"], "Ab Db Eb"], [PLAIN, [], "C F G"], [NO_KEY, ["{x_key_label: }"], "C F G"], [CAPO, ["{key: F#m}", "{x_key_label: F# minor (capo 2, played as Em)}"], "F#m Bm C#"]] as const) {
     const [one, four, five] = chords.split(" ");
     const line = `[${one}]amber [${four}]bicycle [${five}]canvas`;
     const chordpro = [`{title: ${title}}`, "{artist: The Late Shift}", ...key, "{tempo: 120}", "{time: 4/4}", "{start_of_verse: Verse}", ...Array.from({ length: 60 }, () => line), "{end_of_verse}"].join("\n");
@@ -515,6 +516,35 @@ try {
     assert.ok(!(await leePhone.has(`${KEY} || ${PANEL}`)), "no key button with no key to name");
     assert.ok(await leePhone.has(`${SHOWN}(${METRONOME})`), "the rest of the row is there");
     assert.equal(await leePhone.evaluate(`${SESSION}.view().state.keys?.[${js(songIds[2])}] ?? 0`), 0);
+  });
+
+  await check("room: at the widths in between, and with a long key on a phone, the key, the BPM and the button are whole", async () => {
+    /** The words in the title from 600 px, or in the key row under it, all inside their box and on the screen. */
+    const cut = () => leePhone.evaluate<string[]>(`[innerWidth < 600 ? ".gig-key-line" : ".shell-title"].flatMap((name) => {
+      const el = document.querySelector(name);
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const words = range.getBoundingClientRect(), box = el.getBoundingClientRect(), around = (el.closest(".live-key") ?? el).getBoundingClientRect();
+      const out = words.left < box.left - 0.5 || words.right > box.right + 0.5 || words.top < around.top - 0.5 || words.bottom > around.bottom + 0.5 || words.left < 0 || words.right > innerWidth;
+      return out ? [el.textContent + " is cut at " + innerWidth + " px"] : [];
+    })`);
+    const wrong: string[] = [];
+    const look = async (widths: number[]) => {
+      for (const px of widths) {
+        await leePhone.size(px);
+        await leePhone.top();
+        await pause(250);
+        wrong.push(...(await cut()), ...(await leePhone.evaluate<string[]>(wrongWith(`[...${BAR}.querySelectorAll("button")]`))).map((bad) => `${bad} at ${px} px`));
+      }
+    };
+    await leePhone.keyButton();
+    await look([599, 600, 640, 699, 700, 884]);
+    await toSong(3, CAPO);
+    await look([360, 390, 599]);
+    await leePhone.size(360);
+    await pause(250);
+    await leePhone.shot("long-key-360.png");
+    assert.deepEqual(wrong, []);
   });
 
   await check("no-song: the gig's own page has no song up and no key button, and the button is back with the song", async () => {

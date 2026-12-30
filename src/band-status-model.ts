@@ -1,6 +1,7 @@
 import type { BandView } from "./bands-model";
 import type { CheckIn } from "./gig-check-in-model";
 import { downloaded, type GigStatus, type GigView } from "./gig-plan-model";
+import { MUTE_MS } from "./band-time";
 import { LOST_AFTER_MS } from "./links/attempt";
 import { CHOICE_WORDS, ROUTE_WORDS, type LinkRoute, type RouteChoice } from "./routes";
 import { rateRoute, type Rating } from "./sync-rating";
@@ -81,10 +82,12 @@ export function liveRating(live: Heard): Rating {
   return rateRoute({ spreadMs: live.spreadMs, p99Ms: live.p99Ms, lateRate: live.lateRate, ageDays: 0, tries: [true] });
 }
 
-export function syncBars(spreadMs: number): 4 | 3 | 2 | 0 {
-  if (spreadMs <= 2) return 4;
-  if (spreadMs <= 5) return 3;
-  if (spreadMs <= 8) return 2;
+/** `errorBoundMs` is how far off the player's band time may be. None only past the bound where the click goes quiet. */
+export function syncBars(errorBoundMs: number): 4 | 3 | 2 | 1 | 0 {
+  if (errorBoundMs <= 3) return 4;
+  if (errorBoundMs <= 8) return 3;
+  if (errorBoundMs <= 15) return 2;
+  if (errorBoundMs <= MUTE_MS) return 1;
   return 0;
 }
 

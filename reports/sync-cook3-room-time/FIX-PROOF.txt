@@ -1,0 +1,36 @@
+CHECK=check:live-session-server
+CLASS=feature
+WHY=The Room did not answer a clock ping and never said where the leader stands. At the tests-only commit 6acb76fd the check exits 1 with 8 failed, all eight of them the new cases. At 268b5a99 it exits 0, 3 runs in a row.
+
+RED AT 6acb76fd (20261230-000946-301893-red-at-tests-commit-final.log, exit=1, 13 old cases ok, 8 failed)
+time-touches-nothing, presence-edges, presence-sockets, seeded-loop, time-ping, time-malformed, leader-presence, presence-to-guest
+
+GREEN AT 268b5a99 (live-server-final1, live-server-final2, live-server-final3)
+
+268b5a99 adds one assertion to the fake clock: the Room's alarm must ask for a later moment. Without it, the mutant "quiet one ms late" looped forever instead of failing.
+
+MUTANTS OF worker/room.ts AT 268b5a99 (one edit each, node <run folder>/mutants.mjs, log label mutants-final)
+"full" runs the whole check on the real Worker. "node" runs the four cases that use the Room class in Node.
+control | node | exit=0
+sent to every socket | node | exit=1 | time-touches-nothing seeded-loop
+clock ping counted as usage | node | exit=1 | time-touches-nothing seeded-loop
+no half ms | node | exit=1 | time-touches-nothing seeded-loop
+t0 not checked | node | exit=1 | seeded-loop
+clock ping reads storage | node | exit=1 | time-touches-nothing seeded-loop
+n not checked | node | exit=1 | seeded-loop
+cut-off JSON not on the free path | node | exit=1 | seeded-loop
+no size cap | node | exit=1 | seeded-loop
+quiet one ms late | node | exit=1 | presence-edges presence-sockets seeded-loop
+longest-silent phone wins | node | exit=1 | presence-sockets seeded-loop
+no look at 10 s and 30 s | node | exit=1 | presence-edges presence-sockets
+dropped one ms late | node | exit=1 | presence-edges presence-sockets
+sent on every look | node | exit=1 | presence-edges presence-sockets seeded-loop
+clock answer removed | full | exit=1 | time-touches-nothing seeded-loop time-ping time-malformed
+a join tells only new sockets | node | exit=1 | presence-edges
+planned leader, not the one leading now | node | exit=1 | presence-sockets
+a phone that never beats is never heard | node | exit=1 | presence-sockets
+presence removed | full | exit=1 | presence-edges presence-sockets seeded-loop leader-presence presence-to-guest
+guests left out of presence | full | exit=1 | presence-to-guest
+all 19 caught
+
+Logs: C:\Users\guard\cooks\runs\my-lead-sheet_sync-cook3-room-time_20261229-234523\tool-logs\

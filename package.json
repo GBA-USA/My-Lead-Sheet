@@ -126,6 +126,7 @@
                     "check:stale-takeover":  "tsc -p worker && node --experimental-strip-types scripts/check-stale-takeover.ts",
                     "check:live-speed-pill":  "tsc -p worker && node --experimental-strip-types scripts/check-live-speed-pill.ts",
                     "check:live-stage-controls":  "tsc -p worker && node --experimental-strip-types scripts/check-live-stage-controls.ts",
+                    "check:live-tempo-save":  "tsc -p worker && node --experimental-strip-types scripts/check-live-tempo-save.ts",
                     "check:look-ahead":  "node --experimental-strip-types scripts/check-look-ahead.ts",
                     "check:lyric-edit":  "tsc -p worker && node --experimental-strip-types scripts/check-lyric-edit.ts",
                     "check:member-confirms":  "tsc -p worker && node --experimental-strip-types scripts/check-member-confirms.ts",

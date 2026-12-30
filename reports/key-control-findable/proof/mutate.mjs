@@ -13,6 +13,8 @@ const MUTANTS = [
   ["unknown-key", BAR, "label={song.keyLabel && displayKeyLabel(song, semitones)}", 'label={displayKeyLabel(song, semitones) || "?"}', "no-key"],
   ["undo-till-landing", BAR, "(pending || !!moved.current.back)", "pending", "undo:"],
   ["outside-stays", KEY, "if (!pill.current?.contains(event.target as Node)) close();", "", "outside"],
+  ["undo-in-the-bar", BAR, `const floats = open || !!state.last?.key.startsWith('{"kind":"key"');`, "const floats = open;", "steady"],
+  ["no-room-kept", "src/live-key-control.css", "min-height: 2.8em;", "min-height: 0;", "steady"],
   ["one-line", "src/live-key-control.css", "text-wrap: balance;", "text-wrap: nowrap;", "room"],
 ];
 let survived = 0;

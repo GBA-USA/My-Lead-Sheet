@@ -437,9 +437,12 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
     </p>
   );
 
+  // A key change leaves the scroll running, and a line more on the bar would shorten the sheet and make it jump, so its chip and Undo float.
+  const floats = open || !!state.last?.key.startsWith('{"kind":"key"');
+  const noteAlone = (floats && !open) || (!pending && !undoable);
   const noteLine = words ? (
     // The slow-screen words are longer than a narrow phone is wide, so they take a second line there, unless the chip and Undo share the row.
-    <p className="stage-note" role="status" data-stage-note="" style={words === SLOW_SCREEN && !pending && !undoable ? { whiteSpace: "normal", textWrap: "balance" } : undefined}>
+    <p className="stage-note" role="status" data-stage-note="" style={words === SLOW_SCREEN && noteAlone ? { whiteSpace: "normal", textWrap: "balance" } : undefined}>
       {words}
     </p>
   ) : null;
@@ -481,9 +484,9 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
   // The chip, Undo and a note share one line on top of the bar, only while one of them shows.
   // The pill itself shows the scroll's changes, so they add no line, which would move the speed steps under the finger.
   const showsLanding = pending && !state.last!.key.startsWith('{"kind":"scroll');
-  const status =
-    showsLanding || undoable || words ? (
-      <div className="stage-now" data-stage-now="">
+  const change =
+    showsLanding || undoable ? (
+      <>
         {showsLanding ? (
           <span key={state.last!.opId} className="stage-chip" data-stage-chip="" style={{ "--stage-land": `${landing.current!.ms}ms` } as CSSProperties}>
             {landingWords(state)}
@@ -494,9 +497,10 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
             Undo
           </button>
         ) : null}
-        {noteLine}
-      </div>
+      </>
     ) : null;
+  const line = (what: ReactNode, note: ReactNode) => (what || note ? <div className="stage-now" data-stage-now="">{what}{note}</div> : null);
+  const floating = floats ? line(change, open ? noteLine : null) : null;
   const corners = text && song ? text : null;
 
   // The drawer's controls, each one op through `send`, as C22 had them on the stage.
@@ -594,8 +598,8 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
     <div className="stage-drawer" data-open={open ? "" : undefined} style={ringTime}>
       <div className="stage-drawer-sheet" data-stage-drawer="">
         {/* Open, the chip, Undo and a note float just above the drawer instead of growing the bar under it, so nothing a
-            held finger is on moves when they come and go. */}
-        {open && status ? <div className="stage-drawer-status">{status}</div> : null}
+            held finger is on moves when they come and go. Closed, a key change's chip and Undo float there too. */}
+        {floating ? <div className="stage-drawer-status">{floating}</div> : null}
         <div className="stage-drawer-head">
           <span className="drawer-tools">
             {tools ? (
@@ -645,7 +649,7 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
         {corners ? <GigCorners text={corners} scrolling={!!scroll?.on} /> : null}
       </div>
       {drawer}
-      <StageBar set={steps} canMove={canMove} scroll={bandPill} note={open ? null : status} marks={{ "data-stage-bar": "", "data-stage-corners": corners ? "" : undefined }} />
+      <StageBar set={steps} canMove={canMove} scroll={bandPill} note={open ? null : line(floats ? null : change, noteLine)} marks={{ "data-stage-bar": "", "data-stage-corners": corners ? "" : undefined }} />
     </>
   );
 }

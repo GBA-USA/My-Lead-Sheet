@@ -34,3 +34,12 @@ outside-stays: outside
 one-line: room
 Logs: tool-logs/20261230-122932-5885-mutants.log, tool-logs/20261230-123341-6520-mutant-one-line.log
 The first log shows one-line as survived. That mutant broke nothing, so it was corrected and run again.
+
+FIX ROUND, Dec 30 2026
+CI: Deep verify 52809004498 on 8748eb2f, shard 2, FAIL runs-on "the sheet still moves after the key changed (41 to 40)".
+Reproduced on 8748eb2f with letter-spacing 0.05px on this laptop: scrollTop 41 as the key changes, 23 one frame later, 40 after 1.5 s.
+At the same frame the sheet's height goes 571 to 507 (Undo row) and the details line 43 to 22.
+Logs: tool-logs/20261230-134734-1378-probe-ci.log, 20261230-134556-1194-probe-wrap.log
+Test commit 0f23971f, src unchanged: FAIL steady "at rest the chart stays where it was (343.546875 to 321.921875)"
+Log: tool-logs/20261230-134911-979-steady-before.log
+RESULTS-PROOF

@@ -6,7 +6,26 @@ GOAL: The band leader can easily find and change the key during Live.
 
 The leader now has a key button at the top of Live, with the bottom drawer closed. One tap opens Down and Up. One more tap moves the key a semitone on every phone in the gig. Members and guests see the key as plain words and cannot change it.
 
-The checks ran on the code in `f7837a03`. The commit after it adds paperwork, new pictures and one fix to the mutation script. Nothing was pushed or deployed.
+RESULTS-HEAD
+
+### Fix round, Dec 30 2026 (Deep verify 52809004498)
+
+CI failed `runs-on` with "the sheet still moves after the key changed (41 to 40)". The scroll had not stopped. A key change made the sheet jump, in two ways.
+
+- **Undo resized the sheet.** The Undo row took 64 px from the sheet for 5 seconds. The scroll plans against the sheet's height, so the chart could jump about 30 px when Undo came, and back when it went. A key change's landing chip and Undo now float above the bar, as they already did with the drawer open. The bar keeps its height.
+- **The details line lost a line.** "Key: Ab major • Time: 4/4 • Tempo: ~120 bpm" just fits on one line in A major and not in Ab major, depending on the phone's font. The chart then moved up 22 px. In a live gig under 600 px wide that line now keeps room for two lines.
+
+CI took its first reading in the 15 ms between the key change and that jump. Text 0.05 px wider on this laptop gives the same numbers, 41 px, then 23 px a frame later, then 40 px.
+
+What a player notices: Undo covers a little of the chart's foot for 5 seconds, and a song whose details fit on one line has a 22 px gap under it on a phone.
+
+The new case `steady` sets up the line wrap from measured text widths, so it does not depend on the font. No existing assertion changed.
+
+Not covered: a details line that needs three lines, or one that wraps from 600 px wide with large text, can still change height with the key. The scroll keeps the chart in place on screen when that happens, except in the first few pixels of a song.
+
+#### The other CI failures
+
+RESULTS-OTHER
 
 ### One thing to decide
 
@@ -29,7 +48,7 @@ On a phone the button does read "Key: Ab major · ~120 bpm".
 
 A key change lands 150 ms after the tap, and Undo used to disappear when it landed. Nobody could tap it in time. Undo for a key change now stays for 5 seconds and puts the old key back with an ordinary key change. This also applies to key changes made in the drawer. It goes away early if the band makes another move. Undo for other moves is as it was. No sync code changed.
 
-While Undo is up and the drawer is closed, it adds a row above Prev and Next.
+Undo for a key change floats above Prev and Next, with the drawer open or closed.
 
 ### Notes for the reviewer
 

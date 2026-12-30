@@ -88,6 +88,11 @@
 }
 
 @media (max-width: 599px) {
+  /* The line that names the key keeps room for the two lines most phones give it, so a shorter key name never pulls the chart up. */
+  .gig-stage .sheet > .meta {
+    min-height: 2.8em;
+  }
+
   .live-key-long,
   .live-key-short {
     display: none;

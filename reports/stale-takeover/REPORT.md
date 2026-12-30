@@ -82,7 +82,8 @@ pstack is confirmed: `pstack:poteto-mode` was loaded, with its Claude Code adapt
 - Skipped in Claude Code: the `no-comments` reviewer. This session has no Agent tool. `/deslop` was not run.
 - Two earlier runs of the import-setlist probe showed more losses here (11 of 12 against 5 of 12, then 8 of 14 against 2
   of 14). In both, this branch started first in every pair (`probe-plan-sum.txt`, `probe-plan-sum2.txt`).
-- One path-jail warning is in `pathjail.log`. It came from a `git worktree add` whose target was the temp folder.
+- `pathjail.log` has seven WOULD-BLOCK lines and blocked nothing. Each path was in a shell variable that the hook does
+  not expand. The real targets were the temp folder and this run's folder.
 
 ## EVIDENCE
 

@@ -62,6 +62,11 @@ export async function openSite(
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
     if (apiBase && (path.startsWith("/api/") || path.startsWith("/c/"))) {
       forward(request, response, apiBase()).catch(() => {
+        // The Worker can break off after its reply started (for example while the check closes). A second writeHead would crash the check.
+        if (response.headersSent) {
+          response.destroy();
+          return;
+        }
         response.writeHead(502);
         response.end();
       });

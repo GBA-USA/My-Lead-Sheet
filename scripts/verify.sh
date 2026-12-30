@@ -39,14 +39,37 @@ run_check() {
   "${lock[@]}" timeout -k 10 "$CHECK_TIMEOUT" npm run --silent "$name" > "$log" 2>&1 < /dev/null
 }
 
-# Each check runs once: a failure is final, with no hidden second attempt (the attempts column is always 1).
+# Each check runs once: a failure is final. The one exception is check:band-song-open, which failed and then passed on the
+# same commit before #355 (Deep verify 52527997343 and 52654865793). It gets one visible retry after a normal failure (exit 1);
+# timeouts are not retried, and a second failure fails the run. Do not add other checks here without the same proof.
 failed=()
 for name in "${names[@]}"; do
   log="$OUT/${name#check:}.log"
   start=$(date +%s)
   run_check "$name" "$log"
   code=$?
-  row "$name" "$code" "$(( $(date +%s) - start ))" 1
+  attempts=1
+  if [ "$name" = "check:band-song-open" ] && [ "$code" -eq 1 ]; then
+    first="$OUT/${name#check:}.first-attempt.log"
+    cp "$log" "$first"
+    echo "verify: RETRY $name failed on attempt 1 (exit $code); retrying once because it is a known flake. First attempt:"
+    cat "$first"
+    if [ "${GITHUB_ACTIONS:-}" = true ]; then
+      echo "::warning::$name failed on attempt 1 and is being retried once (known flake)"
+    fi
+    run_check "$name" "$log"
+    code=$?
+    attempts=2
+    if [ "$code" -eq 0 ]; then
+      echo "verify: RETRY $name passed on attempt 2 (the first attempt failed; logged here so the flake stays visible)"
+    else
+      echo "verify: RETRY $name failed again on attempt 2 (exit $code)"
+    fi
+    { echo "----- attempt 1 -----"; cat "$first"; echo "----- attempt 2 -----"; cat "$log"; } > "$log.combined"
+    mv "$log.combined" "$log"
+    rm -f "$first"
+  fi
+  row "$name" "$code" "$(( $(date +%s) - start ))" "$attempts"
   [ "$code" -eq 0 ] || failed+=("$name")
 done
 

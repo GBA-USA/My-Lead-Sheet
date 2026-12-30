@@ -19,7 +19,7 @@ type Storage = typeof import("../src/storage.ts");
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** The last build before setlists could hold a shared ref (origin/mls-int-20261113 at fe8bf11). */
 const BEFORE_REFS = "fe8bf116e4803f131acb7882c07b896766ab0c25";
-const seed = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(new URL("../scripts/fixtures/seed-15.json", import.meta.url), "utf8")) as LibraryFile;
 const SHARED: SongRef = "band-7f3a/song-91";
 const FRIEND: SongRef = "dm-2c8e/song-4";
 const local = (id: number): SongRef => `local/${id}`;

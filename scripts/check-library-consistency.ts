@@ -17,7 +17,7 @@ import type { LibraryFile } from "../src/types.ts";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as LibraryFile;
 const CATALOG = seed.songs.map((song) => song.title);
 /** My Songs draws titles A to Z; stored library order stays `CATALOG`. */
 const az = (titles: string[]) => [...titles].sort((a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "accent" }));

@@ -54,7 +54,7 @@ const needCodec = (id: string, fn: (c: Codec) => void) => {
   }
 };
 
-const library = JSON.parse(read("data/library.json")) as LibraryFile;
+const library = JSON.parse(read("scripts/fixtures/seed-15.json")) as LibraryFile;
 const exportFile = JSON.parse(read("docs/handoff/lead-sheets-data-export.json")) as LibraryFile;
 const allSongs = [...library.songs, ...exportFile.songs];
 const plan = read("docs/PLAN-chordpro-backbone.md");

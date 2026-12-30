@@ -260,7 +260,7 @@ const rectOf = (selector: string) => `(() => { const el = document.querySelector
 const overlapsVertically = (a: Rect, b: Rect) => a.top < b.bottom - 1 && b.top < a.bottom - 1;
 const leftOf = (a: Rect, b: Rect) => a.right <= b.left + 1;
 
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[]; setlists: { id: number; songIds: number[] }[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[]; setlists: { id: number; songIds: number[] }[] };
 const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
 const SET_SONGS = seed.songs.slice(0, 3);
 const firstSetlist = seed.setlists[0];

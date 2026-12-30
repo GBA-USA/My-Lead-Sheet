@@ -87,7 +87,7 @@ type Player = Awaited<ReturnType<typeof passwordPlayer>>;
 type Reply = { status: number; body: Record<string, any> };
 type NoteList = { notes: Note[]; canWrite: boolean };
 
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const chart = (title: string, artist: string, lyric: string): SongContent => {
   const { id: _id, ...song } = seed.songs[0];
   return { ...song, title, artist, body: [{ heading: "Verse 1", lines: [{ chords: "G       C", lyrics: lyric }] }] };

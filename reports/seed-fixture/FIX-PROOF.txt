@@ -1,0 +1,40 @@
+CHECK=check:seed-fixture
+CLASS=test-plumbing
+WHY=98 lines in 97 scripts read data/library.json, the list the app bundles, so removing those songs from the app would break the checks. The check at 49c7b9e4 over base app code exits 1 with 6 cases failing by name and no import error or timeout. At 3b9b0185 it exits 0.
+
+RED, commit 1 (49c7b9e4), tool-logs/20261230-052921-*-commit1-red.log, exit 1
+  FAIL no script but check-library.mjs reads data/library.json: 98 reads
+  FAIL scripts/fixtures/seed-15.json is data/library.json, byte for byte: the file is missing
+  FAIL the codemod moves every read, leaves other mentions, and a second run changes 0 files: the codemod is missing
+  FAIL the codemod has nothing left to change in this repo: the codemod is missing
+  FAIL an empty browser holds the library before the app loads, in the exact text this build stores: the app stored it
+  FAIL returningPhone alone stores it before the app loads too: the app stored it
+
+GREEN, 3b9b0185, tool-logs/20261230-052811-315254-seed-fixture.log, exit 0, 56 s
+
+HAND EDIT = CODEMOD EDIT (scripts/check-abuse-hardening.ts line 46, edited by hand, kept aside, restored, then converted)
+  - join(root, "data", "library.json")
+  + join(root, "scripts", "fixtures", "seed-15.json")
+  cmp: no difference. sha256 of both files: 9f9d8935de67577d611d0d9541f4d540d933656e6a489820a64fed879f8bdac7
+
+CODEMOD RUNS
+  node scripts/codemods/seed-fixture.mjs --exclude scripts/check-live-return.ts,scripts/check-live-tempo-save.ts
+  first run: 97 files changed. Second run, same command: 0 files changed. Run with no --exclude: 0 files changed.
+
+DIFF OF EXISTING CHECKS (git diff db3c1be9 -- scripts/check-*)
+  97 files, 98 lines added, 98 removed. Every removed line names library.json and every added line names seed-15.json.
+  With the two paths replaced by one word, the removed and added lines are the same.
+
+FIXTURE
+  data/library.json and scripts/fixtures/seed-15.json are the same git blob, 58540dfc39384ba33f1fbfc468d098f1158db530.
+
+MUTANTS, one edit each in a scratch worktree, restored after each. The check exited 1 for all six edits.
+  control, no edit                              exit 0
+  check-stage.ts reads data/library.json again  exit 1, names scripts/check-stage.ts:60
+  one byte of the fixture changed               exit 1, "first difference at byte 5000"
+  the account answer not kept                   exit 1, leadSheetsAccountRequired differs
+  a stored library overwritten                  exit 1
+  an older build's library ignored              exit 1
+  stored on pages without the app               exit 1, "a page that does not run the app is left empty"
+  Logs: tool-logs/*-mutants.log (first six rows; stopped at its 20 minute limit) and *-mutant7-and-commit1.log (last row).
+  They ran before the check opened its browsers one at a time. The cases and the helper have not changed since.

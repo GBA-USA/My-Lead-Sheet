@@ -13,7 +13,7 @@ type VersionModel = typeof import("../src/song-version.ts");
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
-const seed = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(new URL("../scripts/fixtures/seed-15.json", import.meta.url), "utf8")) as LibraryFile;
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 let failures = 0;

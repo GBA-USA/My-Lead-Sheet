@@ -27,7 +27,7 @@ const newId = () => crypto.randomUUID().replace(/-/g, "");
 const today = () => new Date().toLocaleDateString("en-CA");
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as LibraryFile;
 
 let failures = 0;
 async function check(name: string, run: () => Promise<void> | void) {

@@ -7,7 +7,7 @@ import { returningPhone } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as LibraryFile;
+const seed = JSON.parse(readFileSync(join(root, "scripts/fixtures/seed-15.json"), "utf8")) as LibraryFile;
 const FIRE_AWAY = 1;
 const THE_MIDDLE = 4;
 const CHAIN_BREAKER = 10;

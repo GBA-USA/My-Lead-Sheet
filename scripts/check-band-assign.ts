@@ -41,7 +41,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
 const shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: ({ id: number; title: string } & Record<string, unknown>)[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: ({ id: number; title: string } & Record<string, unknown>)[] };
 const content = ({ id: _id, ...song }: { id: number } & Record<string, unknown>) => song;
 
 let failed = 0;

@@ -10,7 +10,7 @@ import { stylesText } from "./styles-text.ts";
 
 const root = new URL("..", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
-const seed = JSON.parse(read("data/library.json")) as LibraryFile;
+const seed = JSON.parse(read("scripts/fixtures/seed-15.json")) as LibraryFile;
 
 let failures = 0;
 const failed = new Set<string>();

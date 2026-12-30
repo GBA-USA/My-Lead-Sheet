@@ -298,7 +298,7 @@ await test("only the admin and the leader see Band status", () => {
 
 const day = new Date(Date.now() + 2 * 86_400_000);
 const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const { id: _seedId, ...song } = seed.songs[0];
 
 const { worker, base } = await startApi({ PASSWORD_PEPPER });

@@ -33,7 +33,7 @@ const WHY = {
 const NOT_A_LINK = `That isn't a ${APP_NAME} link.`;
 const OFFLINE = "Can't reach the server. Check your connection and try again.";
 
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const chart = (index: number, title: string): SongContent => {
   const { id: _id, ...song } = seed.songs[index];
   return { ...song, title };

@@ -37,7 +37,7 @@ const THEMES = [
   ["stage", "dark"],
 ] as const;
 
-const library = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: { id: number; keyLabel?: string }[] };
+const library = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { songs: { id: number; keyLabel?: string }[] };
 const songKey = library.songs.find((song) => song.id === SONG)?.keyLabel ?? "";
 
 let failures = 0;

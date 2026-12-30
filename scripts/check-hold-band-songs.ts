@@ -38,7 +38,7 @@ const WORDS = {
   saveFailed: "This phone couldn't save the setlist. Free some space and try again.",
   pickNone: "No setlists you can change yet. Make one under Setlists.",
 };
-const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { setlists: { id: number; name: string }[] };
+const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as { setlists: { id: number; name: string }[] };
 const BUILT_IN_SETLISTS = seed.setlists.map((s) => s.name);
 const BUILT_IN_IDS = seed.setlists.map((s) => s.id);
 

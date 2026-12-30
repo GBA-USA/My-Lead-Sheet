@@ -28,7 +28,7 @@ const WIDTHS = [360, 390, 412, 430];
 const HEIGHTS: Record<number, number> = { 360: 780, 390: 844, 412: 915, 430: 932 };
 const INSET = { top: 47, bottom: 34 };
 const js = (value: unknown) => JSON.stringify(value);
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[]; setlists: { id: number; songIds: number[] }[] };
+const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: (SongContent & { id: number })[]; setlists: { id: number; songIds: number[] }[] };
 const TIMED = 1;
 const PACED = 5;
 const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;

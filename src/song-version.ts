@@ -431,9 +431,6 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
     if (gig && ref != null && change.notation) {
       const own = loadSongVersions(ref);
       holdView(owner, ref, { notation: change.notation }, defaults && baseline(own.versions[own.selected ?? -1] ?? null, defaults));
-      latest.current = { ...latest.current, notation: change.notation };
-      delete change.notation;
-      setVisit((current) => ({ ...current }));
     }
     if (Object.keys(change).length === 0) return;
     const next = { ...latest.current, ...change };

@@ -8,7 +8,6 @@ const V = "src/song-version.ts";
 const MUTANTS = {
   "not-mounted": ["src/App.tsx", "{following && activeSong && draft ? <LiveChordModeSwitch", "{following && activeSong && !draft ? <LiveChordModeSwitch", "leader,member,guest,screens"],
   "not-kept": [V, "      holdView(owner, ref, { notation: change.notation }, defaults", "      void (defaults", "leader,inside-out"],
-  "pinned-in-the-visit": [V, "      delete change.notation;", "", "running"],
   "one-choice-for-every-account": [V, "      holdView(owner, ref,", "      holdView(null, ref,", "accounts", [["held(owner, ref)?.notation", "held(null, ref)?.notation"]]],
   "asks-after-a-look": [V, "draft && !(saved && !differs(draft, saved)) ?", "draft ?", "no-prompt"],
   "unsaved-change-lost": [V, "draft && !(saved && !differs(draft, saved)) ?", "draft && false ?", "unsaved"],

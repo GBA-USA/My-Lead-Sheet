@@ -15,4 +15,13 @@ WHY=The Live screen had no Chord view switch, and a view set in a gig was kept o
     not-in-live-from-outside: outside-in red
     short-buttons, over-the-metronome: screens red
   RE-PINNED: none.
-  PAPERWORK: EC-296 in reports/live-chord-mode-switch/EDGE-CASES-row.md.
+  PAPERWORK: EC-296 and EC-299 in reports/live-chord-mode-switch/EDGE-CASES-row.md.
+  FIX ROUND 1 (PR #371, Deep verify 52815696395 shard 4). A gig's sheet outside its running session showed the player's own chord view.
+  logs = C:/Users/order/cooks/runs/my-lead-sheet_live-chord-mode-switch_20261230-141732/tool-logs
+  BEFORE (7e38cf19): check:band-song-open exit=1, only gig-as-planned red (20261230-141815-1826-repro-band-song-open-7e38cf19.log).
+  BEFORE (source of 7e38cf19, new case "planned"): check:live-chord-mode-switch exit=1 (20261230-142035-783-planned-before-fix.log).
+  AFTER (3560ddaa): check:band-song-open exit=0 (20261230-143813-952-fix2-band-song-open.log).
+  AFTER (3560ddaa): check:live-chord-mode-switch exit=0, 14 ok (20261230-143925-1065-fix2-live-chord-mode-switch.log).
+  MUTATION (3560ddaa): exit=0, 10 of 10 red (20261230-145032-1529-fix2-mutants.log).
+    planned-sheet-in-own-view, own-view-after-the-end, session-as-planned: planned red
+    flash-on-reload: planned, guest red

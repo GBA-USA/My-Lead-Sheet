@@ -5,7 +5,7 @@ The goal: every musician in Live can switch the chart between Chords, Nashville 
 **The leader, members and guests now have the switch in Band Live, directly under the key and BPM.** One tap redraws that
 musician's own chart. Nothing is sent to the band, and everyone stays in the leader's key.
 
-- Branch `cook/live-chord-mode-switch`, base `86dc49e6`. The code is final at `bdfeabc4`. The last commit is paperwork only.
+- Branch `cook/live-chord-mode-switch`, base `86dc49e6`. The code is final at `3560ddaa`, after fix round 1. The last commit is paperwork only.
 - Nothing was pushed, merged or deployed. CI Deep verify on Linux has not run on this branch.
 - `origin/mls-int-20261113` has since moved to `7bd935c6`. That merge touches four files in `scripts/`, none of them changed here.
 - pstack: this cook ran `/pstack:poteto-mode` from pstack 0.15.46 on `claude-opus-5-6`, in three sessions. Skills read:
@@ -36,7 +36,24 @@ check:band-song-open `gig-as-planned` failed the same way here at `7e38cf19`, wi
   laziness-protocol, prove-it-works and test-behavior-not-implementation. No Agent tool was offered, so nothing was delegated.
   Fix-root-causes put the fix where the session is known, not in the check of the drawn chart. Laziness-protocol kept it to one value.
 
-FIX1-PROOF
+Logs are in `C:/Users/order/cooks/runs/my-lead-sheet_live-chord-mode-switch_20261230-141732/tool-logs/`. Every row but the first two is from `3560ddaa`. Browser checks ran one at a time in headless Edge on Windows.
+
+| Objective | Proof | Result (PASS/FAIL/UNPROVEN) | Log path |
+|---|---|---|---|
+| The CI failure reproduces | check:band-song-open at `7e38cf19`, exit 1, only `gig-as-planned` red | PASS | `20261230-141815-1826-repro-band-song-open-7e38cf19.log` |
+| The new case fails before the fix | check:live-chord-mode-switch "planned" with the source of `7e38cf19`, exit 1 | PASS | `20261230-142035-783-planned-before-fix.log` |
+| check:band-song-open | exit 0, `gig-as-planned` ok | PASS | `20261230-143813-952-fix2-band-song-open.log` |
+| check:live-chord-mode-switch | exit 0, 14 ok | PASS | `20261230-143925-1065-fix2-live-chord-mode-switch.log` |
+| The checks catch a broken fix | `mutate.mjs`, 10 of 10 red. The three mutants of the switch's look and mount were not rerun | PASS | `20261230-145032-1529-fix2-mutants.log` |
+| check:stage | exit 0 | PASS | `20261230-144039-1125-fix2-stage.log` |
+| check:gig-corners | exit 0 | PASS | `20261230-144644-1395-fix2-gig-corners.log` |
+| check:live-key-lock | exit 0 | PASS | `20261230-144238-1204-fix2-live-key-lock.log` |
+| check:live-return | exit 0 | PASS | `20261230-144348-1261-fix2-live-return.log` |
+| check:song-import | exit 0 | PASS | `20261230-144559-1344-fix2-song-import.log` |
+| check:save-model | exit 0 | PASS | `20261230-143814-982-fix2-save-model.log` |
+| check:one-copy | exit 0 | PASS | `20261230-143814-972-fix2-one-copy.log` |
+| check:portable | exit 0 | PASS | `20261230-143814-975-fix2-portable.log` |
+| CI Deep verify on Linux | not run on this head, the branch is not pushed | UNPROVEN | none |
 
 ## What a musician sees
 

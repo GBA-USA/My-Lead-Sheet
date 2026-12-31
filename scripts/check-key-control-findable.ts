@@ -13,6 +13,7 @@ import { passwordKey } from "../src/password.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { settle as still } from "./settle.ts";
 
 type Json = Record<string, any>;
 type Reply = { status: number; body: Json };
@@ -27,6 +28,9 @@ const day = new Date();
 const TODAY = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
 const WIDTHS = [360, 390, 768, 1024, 1280];
 const THEMES = ["day", "stage"];
+/** The most the open top bar may be, in px, and what it is for everyone who does not lead. The folded bar is one row. */
+const barPx = (px: number) => (px < 600 ? 116 : 100);
+const FOLDED_PX = 58;
 /** The strips of a phone in the session. */
 const IN = ["leading", "syncing", "waiting", "synced"];
 /** Longer than the half second a drawer control is held. */
@@ -104,6 +108,46 @@ const SCROLL = `document.querySelector(".live-nav .scroll-pill")`;
 const TITLE = `document.querySelector(".sheet .sheet-name")`;
 const control = (stage: string) => `document.querySelector('[data-stage=${js(stage)}]')`;
 const UNDO = control("undo");
+const view = (name: string) => `[...document.querySelectorAll(".song-chrome-bar .live-chord-mode [role=radio]")].find((b) => b.textContent.trim() === ${js(name)})`;
+type Header = { height: number; rows: number; bad: string[]; boxes: Record<string, number[]> };
+/** The top bar as a player sees it: how tall, how many rows of controls, where each part is as [left, top, width, height], and what is wrong with it. */
+const HEADER = `(() => {
+  const bar = ${BAR}, bad = [], folded = bar.hasAttribute("data-folded");
+  if (document.documentElement.scrollWidth > innerWidth) bad.push("the page scrolls sideways");
+  const parts = [...bar.querySelectorAll("button, a, .shell-title, .gig-key-line")].filter((el) => ${SHOWN}(el) && !el.closest('.nav-menu-panel, [role="group"][aria-label="Change key"]')).map((el) => {
+    const words = document.createRange();
+    words.selectNodeContents(el);
+    const control = el.matches("button, a"), title = el.matches(".shell-title");
+    // From 390 px a phone's title may lose its tail, which the key line under it repeats, but not its place in the set.
+    if (title && !folded && innerWidth >= 390 && innerWidth < 600) words.setEnd(el.firstChild, el.textContent.indexOf(" ·"));
+    return { el, control, name: title ? "the title" : el.matches(".gig-key-line") ? "the key line" : (el.getAttribute("aria-label") ?? el.textContent.trim()), words: words.getBoundingClientRect(), box: el.getBoundingClientRect() };
+  });
+  for (const { el, control, name, words, box } of parts) {
+    if (box.left < 0 || box.right > innerWidth || box.top < 0) bad.push(name + " runs off the screen");
+    if (el.textContent.trim() && (words.left < box.left - 0.5 || words.right > box.right + 0.5 || words.top < box.top - 0.5 || words.bottom > box.bottom + 0.5)) bad.push(name + " is cut");
+    if (el.textContent.trim() && parseFloat(getComputedStyle(el).fontSize) < 12) bad.push(name + " is under 12 px");
+    if (!control) continue;
+    if (box.width < 44 || box.height < 44) bad.push(name + " is " + box.width + " by " + box.height + " px");
+    for (const x of [box.left + 6, box.left + box.width / 2, box.right - 6]) {
+      const on = document.elementFromPoint(x, box.top + box.height / 2);
+      if (!el.contains(on)) bad.push(name + " is covered by " + (on?.className || on?.tagName));
+    }
+  }
+  const at = (part) => (part.control ? part.box : part.words);
+  parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => {
+    const p = at(a), q = at(b);
+    if (p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5) bad.push(a.name + " overlaps " + b.name);
+  }));
+  const rows = [];
+  for (const { box } of parts.filter((part) => part.control)) {
+    const middle = (box.top + box.bottom) / 2;
+    if (!rows.some((row) => Math.abs(row - middle) < 10)) rows.push(middle);
+  }
+  const round = (n) => Math.round(n * 10) / 10;
+  return { height: bar.getBoundingClientRect().height, rows: rows.length, bad: [...new Set(bad)], boxes: Object.fromEntries(parts.map(({ name, box }) => [name, [box.left, box.top, box.width, box.height].map(round)])) };
+})()`;
+/** Every top bar this run measured, by player, width and theme. `SHOTS` keeps it beside the pictures, so two builds can be compared. */
+const layouts: Record<string, Header> = {};
 /** The session this phone's stage bar holds, from React's own tree, so a case can force a change no control offers. */
 const SESSION = `(() => {
   const bar = document.querySelector(".live-nav");
@@ -207,6 +251,19 @@ async function phoneOn(site: Site, name: string) {
       await phone.keyButton();
       await phone.tap(KEY, "the key button at the top");
       await until(`${SHOWN}(${PANEL})`, "Down and Up");
+    },
+    /** The top bar once it is still at `px`, open or folded. */
+    async header(px: number, folded = false) {
+      await phone.size(px);
+      await until(`innerWidth === ${px}`, `${px} px`);
+      if (folded) {
+        await evaluate(`void (document.getElementById("sheet-scroll").scrollTop = 500)`);
+        await until(`${BAR}?.hasAttribute("data-folded")`, "the top bar folded");
+      } else await phone.top();
+      await still(evaluate, ".gig-stage .song-chrome-bar");
+      const header = await evaluate<Header>(HEADER);
+      layouts[`${name} ${px} ${await evaluate("document.documentElement.dataset.theme")}${folded ? " folded" : ""}${(await has(KEY)) ? " leads" : ""}`] = header;
+      return header;
     },
     async drawer(want: boolean) {
       if ((await evaluate(`${HANDLE}?.getAttribute("aria-expanded")`)) !== String(want)) await evaluate(`${HANDLE}.click()`);
@@ -333,6 +390,57 @@ try {
     });
   }
 
+  for (const px of WIDTHS) {
+    await check(`fit-${px}: at ${px} px the leader's top bar holds the key button and the three chord views in two rows and ${barPx(px)} px, and each works in one tap`, async () => {
+      const wrong: string[] = [];
+      await leePhone.keyButton();
+      for (const theme of THEMES) {
+        await leePhone.evaluate(`void (document.documentElement.dataset.theme = ${js(theme)})`);
+        const folded = await leePhone.header(px, true);
+        if (folded.height > FOLDED_PX) folded.bad.push(`the bar is ${folded.height} px tall`);
+        wrong.push(...folded.bad.map((bad) => `${theme}, folded: ${bad}`));
+        const open = await leePhone.header(px);
+        if (open.height > barPx(px)) open.bad.push(`the bar is ${open.height} px tall, over ${barPx(px)} px`);
+        if (open.rows > 2) open.bad.push(`${open.rows} rows of controls`);
+        for (const name of ["Change key: Ab major", "Chords", "Nashville", "Chords only"]) if (!open.boxes[name]) open.bad.push(`no ${name}`);
+        wrong.push(...open.bad.map((bad) => `${theme}: ${bad}`));
+        await leePhone.shot(`fit-${px}-${theme}.png`);
+      }
+      assert.deepEqual(wrong, []);
+      await leePhone.tap(KEY, "the key button");
+      await leePhone.until(`${SHOWN}(${DOWN}) && ${SHOWN}(${UP})`, "Down and Up after one tap");
+      await still(leePhone.evaluate, '.song-chrome-bar [role="group"][aria-label="Change key"]');
+      const over = await leePhone.evaluate<string[]>(`(() => {
+        const panel = ${PANEL}.getBoundingClientRect();
+        return [...${BAR}.querySelectorAll("button, a, .gig-key-line")].filter((el) => ${SHOWN}(el) && !el.closest('.nav-menu-panel, [role="group"][aria-label="Change key"]')).filter((el) => { const r = el.getBoundingClientRect(); return r.left < panel.right && panel.left < r.right && r.top < panel.bottom && panel.top < r.bottom; }).map((el) => el.textContent.trim() || el.getAttribute("aria-label"));
+      })()`);
+      assert.deepEqual(over, [], "Down and Up open clear of the key's name and every other control");
+      // Straight from the open panel, as a player would.
+      await leePhone.tap(view("Nashville"), "Nashville");
+      await leePhone.until(`${view("Nashville")}?.getAttribute("aria-checked") === "true" && !document.querySelector("#chord-section .chords").textContent.includes("Ab")`, "numbers after one tap");
+      assert.equal((await moPhone.seen()).chord, "Ab", "Mo's own view stays");
+      await leePhone.tap(view("Chords"), "Chords");
+      await allShow(0);
+    });
+  }
+
+  await check("fit-long-key: a key with a long caveat keeps the phone's top bar in its two rows, whole", async () => {
+    await toSong(3, CAPO);
+    for (const px of [360, 390]) {
+      const { height, rows, bad } = await leePhone.header(px);
+      assert.deepEqual({ height, rows, bad }, { height: barPx(px), rows: 2, bad: [] }, `at ${px} px`);
+    }
+  });
+
+  /** Who does not lead has the bar they had before the leader's button moved: the same rows at the same heights, and nothing wrong in it. */
+  const asItWas = async (phone: Phone, px: number) => {
+    const { height, rows, bad, boxes } = await phone.header(px);
+    assert.deepEqual({ height, rows, bad }, { height: barPx(px), rows: 2, bad: [] }, `${phone.name}'s top bar at ${px} px`);
+    const at = (name: string) => boxes[name]?.slice(1).filter((_, i) => i !== 1);
+    assert.deepEqual([at("Chords"), at("the key line")], px < 600 ? [[72, 44], [56, 16]] : [[56, 44], undefined], `the chord views and the key line stand where they did at ${px} px`);
+    assert.ok(!Object.keys(boxes).some((name) => name.startsWith("Change key")), "no key button");
+  };
+
   await check("open-changes-nothing: a tap on the button opens Down and Up, and no phone's key moves", async () => {
     const before = await leePhone.ops();
     await leePhone.openKey();
@@ -456,6 +564,7 @@ try {
       await pause(250);
       assert.ok(!(await phone.has(`${KEY} || ${PANEL}`)), `no key button at ${px} px`);
       assert.ok((await phone.evaluate<string>(`${BAR}.innerText`)).includes("Ab major"), `the key is named at ${px} px`);
+      await asItWas(phone, px);
       if (px === 390 || px === 1280) await phone.shot(`${phone.name === "Gus" ? "guest" : "member"}-${px}.png`);
     }
     await phone.size(390);
@@ -535,12 +644,15 @@ try {
 
   await check("locked: the stage lock takes the key button away, the key stays named, and unlocking brings it back", async () => {
     await leePhone.keyButton();
+    const leads = await leePhone.header(390);
     await leePhone.drawer(true);
     await leePhone.tap(control("lock"), "Stage lock");
     await leePhone.until(control("unlock"), "the stage locked");
     for (const px of WIDTHS) {
       await leePhone.size(px);
       await pause(250);
+      await asItWas(leePhone, px);
+      if (px === 390) assert.equal(leads.height, layouts["Lee 390 stage"].height, "locking the stage does not move the chart");
       assert.ok(!(await leePhone.has(`${KEY} || ${PANEL}`)), `no key button at ${px} px`);
       assert.ok((await leePhone.evaluate<string>(`${BAR}.innerText`)).includes("Ab major"), `the key is named at ${px} px`);
     }
@@ -652,6 +764,7 @@ try {
   failed += 1;
   console.log(`FAIL setup: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
 } finally {
+  if (SHOTS) writeFileSync(join(SHOTS, "layouts.json"), JSON.stringify(layouts, null, 1));
   await Promise.all(sites.map((site) => site.close()));
   await worker.dispose();
 }

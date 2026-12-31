@@ -1,0 +1,3 @@
+CHECK=check:key-control-findable
+CLASS=bug
+WHY=The leader's top bar is 144 px and 3 rows on a phone at 1ff8e37f. The tests are commit 89051664. Results are added after the proof runs.

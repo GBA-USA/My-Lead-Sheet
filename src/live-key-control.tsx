@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useEscape } from "./hooks";
 import { chevron, type KeyStep } from "./stage-bar";
 import "./live-key-control.css";
@@ -8,18 +8,19 @@ const EDGE_PX = 12;
 const GAP_PX = 8;
 
 /**
- * The leader's key button in the gig's key row, around the key and BPM a phone shows there. A tap only opens Down and Up,
- * and each tap on those is one step for the band.
+ * The leader's key button at the top of a live gig. A tap only opens Down and Up, and each tap on those is one step for
+ * the band.
  */
-export function LiveKeyControl({ label, step, children }: { label: string; step: KeyStep; children: ReactNode }) {
+export function LiveKeyControl({ label, step }: { label: string; step: KeyStep }) {
   const [place, setPlace] = useState<CSSProperties | null>(null);
   const pill = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setPlace(null), []);
   const toggle = () => {
     if (place) return close();
-    // The panel keeps the place it opened at, since the bar folds under it while the sheet scrolls.
-    const { left, width, bottom } = pill.current!.getBoundingClientRect();
+    // Under the whole bar, so the key's name and the Chord view switch stay in reach. The panel keeps the place it opened at, since the bar folds while the sheet scrolls.
+    const { left, width } = pill.current!.getBoundingClientRect();
+    const { bottom } = pill.current!.closest(".song-chrome-bar")!.getBoundingClientRect();
     const rightmost = window.innerWidth - PANEL_PX - EDGE_PX;
     setPlace({ width: PANEL_PX, top: bottom + GAP_PX, left: Math.max(EDGE_PX, Math.min(left + width / 2 - PANEL_PX / 2, rightmost)) });
   };
@@ -28,10 +29,8 @@ export function LiveKeyControl({ label, step, children }: { label: string; step:
       <button ref={button} type="button" className="live-key-btn" aria-label={`Change key: ${label}`} aria-expanded={place !== null} onClick={toggle}>
         <span className="live-key-long">Change key</span>
         <span className="live-key-short">Key</span>
-        <span className="live-key-colon">Key:</span>
+        <span className="live-key-mark">{chevron("down")}</span>
       </button>
-      {children}
-      <span className="live-key-mark">{chevron("down")}</span>
       {place ? <KeyPanel pill={pill} button={button} place={place} step={step} close={close} /> : null}
     </div>
   );

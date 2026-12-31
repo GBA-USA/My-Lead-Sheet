@@ -63,19 +63,19 @@ const titleKey = (label: string) => (label.length > TITLE_KEY_CHARS ? `${label.s
 /**
  * A gig sheet's top bar: the title, which is the place in the set with the key and BPM, or the count alone below 390 px,
  * and the key and BPM again on a line of their own, for a phone too narrow to hold them beside the buttons. In a live gig
- * the metronome icon is on that line, and the leader's key button. Null with no gig song up.
+ * the metronome icon and the leader's key button come with it. Null with no gig song up.
  */
 export function useGigTitle(set: StageSet | null, song: Song | null | undefined, semitones: number | undefined): { title: string; keyLine: ReactNode } | null {
   const narrow = useSyncExternalStore(watchNarrow, isNarrow, () => false);
+  const locked = keyStep.use() === "locked";
   if (!set || !song || semitones === undefined) return null;
   const keyAndBpm = `${titleKey(displayKeyLabel(song, semitones))} · ${tempoText(song.tempo)}`;
   return {
     title: narrow ? `${set.index + 1}/${set.count}` : `${set.index + 1} of ${set.count} · ${keyAndBpm}`,
     keyLine: (
       <div className="gig-key-row">
-        <GigKey key={song.id} label={song.keyLabel && displayKeyLabel(song, semitones)}>
-          <p className="gig-key-line" aria-hidden={!narrow}>{keyAndBpm}</p>
-        </GigKey>
+        <GigKey key={song.id} label={song.keyLabel && displayKeyLabel(song, semitones)} />
+        <p className="gig-key-line" aria-hidden={!narrow} onClick={locked ? ignore : undefined}>{keyAndBpm}</p>
         <GigIcon song={song} />
       </div>
     ),
@@ -83,14 +83,16 @@ export function useGigTitle(set: StageSet | null, song: Song | null | undefined,
 }
 
 export type KeyStep = (by: 1 | -1) => void;
-/** Moves the band's key for the song it plays, one step at a time. Null on a phone that may not: it doesn't lead, its stage is locked, or no song is up. */
-const keyStep = shared<KeyStep | null>(null);
+/** Moves the band's key for the song it plays, one step at a time. "locked" while the leader's stage is, and null on a phone that doesn't lead or has no song up. */
+const keyStep = shared<KeyStep | "locked" | null>(null);
+/** A browser gives a tap on plain words to the nearest control. On a locked stage the key's name takes its own, so it never lands on the Chord view switch. */
+const ignore = () => {};
 
-/** The key and BPM, in the leader's key button (live-key-control.tsx) while this phone may change the key. A song whose key is unknown has no `label`. */
-function GigKey({ label, children }: { label: string; children: ReactNode }) {
+/** The leader's key button (live-key-control.tsx), while this phone may change the key. A song whose key is unknown has no `label`. */
+function GigKey({ label }: { label: string }) {
   const [parts] = useLiveParts();
   const step = keyStep.use();
-  return parts && step && label ? <parts.LiveKeyControl label={label} step={step}>{children}</parts.LiveKeyControl> : children;
+  return parts && typeof step === "function" && label ? <parts.LiveKeyControl label={label} step={step} /> : null;
 }
 
 /** The metronome icon of a live gig (live-session-menu.tsx), once its script is here. */
@@ -421,12 +423,12 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
   const roles = stageMenu(state, me, view.heard);
   const where = band === null ? null : position(state, band);
   const playing = where?.song.key;
-  const keyed = leading && !locked && song && playing ? playing : null;
+  const keyed = leading && song && playing ? playing : null;
   useEffect(() => {
     if (!keyed) return;
-    keyStep.set((by) => rekey(keyed, by));
+    keyStep.set(locked ? "locked" : (by) => rekey(keyed, by));
     return () => keyStep.set(null);
-  }, [session, keyed]);
+  }, [session, keyed, locked]);
   const ringTime = { "--stage-hold": `${HOLD_MS}ms` } as CSSProperties;
 
   const shown = !panel ? null : live && parts ? (

@@ -97,6 +97,14 @@
   border-top: env(safe-area-inset-top) solid transparent;
 }
 
+/* The words give way to the sync bars. On a second line the bars would push the top bar down as a phone comes in sync. */
+.gig-stage .gig-strip-words:has(+ .gig-strip-bars) {
+  max-width: calc(100% - 10px - 5em);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .gig-stage .song-chrome {
   --song-chrome-folded: calc(var(--bar-inset) + 58px);
 }

@@ -1,0 +1,5 @@
+CHECK=check:gig-corners
+CLASS=bug
+WHY=After the lead moved, the old leader's sheet at 120% ran 1.4 times as fast as at 100%, not 1.2. A blank line #370 kept above every chart, with the taller bar of #371, brought the end of the slow opening into those seconds.
+
+@PROOF@

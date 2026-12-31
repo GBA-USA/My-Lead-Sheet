@@ -1,10 +1,34 @@
 # Band Live: the Room's clock, song following and Take it
 
 The goal was to put every phone of a Band Live gig on one clock, keep members on the leader's song, and make **Take it** tappable while the sheet scrolls.
-The base is merged, S2 and B1 are retired, and two faults found on the merged code are fixed. The Chief of Staff approved three re-pins on Dec 31, 2026, and all three pass. Thirteen of the fifteen named checks pass outright. `check:mirror` and `check:live-chord-mode-switch` each pass on their one rerun. No named check is red on its last run. The 30-minute run with a real band and Deep verify on Linux are not done.
+The base is merged, S2 and B1 are retired, and two faults found on the merged code are fixed. The Chief of Staff approved three re-pins on Dec 31, 2026, and all three pass. Thirteen of the fifteen named checks pass outright. `check:mirror` and `check:live-chord-mode-switch` each pass on their one rerun. No named check is red on its last run. The 30-minute run with a real band is not done.
+Linux Deep verify 52952751503 failed at 759f0fc0 on two checks. Both failed on the laptop too, and both pass after the fix in 6c847b57. Linux has not run on the fix.
 
 The branch is `cook/sync-cook4a-room-clock`. It holds `mls-int-20261113` at ee22e66f, with #370 and #371. This cook pushed and deployed nothing.
 Log names in the HANDOFF table are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock-last_20261231-005858/tool-logs`, unless the row says **run 130112**. Those are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock_20261230-130112/tool-logs`, from before the merge. **Run 031632** is the re-pin round, in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock-repin-fix_20261231-031632/tool-logs`.
+
+## The leader's phone stuck on Syncing, and fixed
+
+Deep verify failed `check:live-session-menu` (`player-leaves` and `keys`) and `check:live-speed-pill` (`corner-pair-same`). All three cases were red on the laptop at 759f0fc0.
+
+The roster change and Escape did not cause it. Both cases read the strip soon after the leader's phone joined. That phone had the gig but no band time, because band time waited for the Room clock to settle. In that gap the strip said "Syncing" and every tap was refused.
+
+| Leader's phone in `corner-pair-same`, one traced run | Time on the page |
+|---|---|
+| first answer from the Room's clock | by 450 ms |
+| the gig arrives | 460 ms |
+| the check taps Scroll, and the tap is refused | 621 ms |
+| band time, after 8 answers | by 743 ms |
+
+The leader's phone now takes band time from the Room's first answer, which came ahead of the gig in every traced join. That time is off by at most half the trip. The settled clock takes over when it is ready. A gig started from the leader's phone starts on the same first answer. I found that second wait by reading the code, and no check was red on it.
+
+- The strip's rule in `keyOf` is unchanged. It says Leading only when the phone has the gig and band time.
+- Followers still wait for the clock to settle, and still show their own state.
+- The leader's click still stays quiet until the clock settles.
+- A words-only change is caught. With the old clock and a strip that says Leading anyway, `check:sync-cook4a-room-clock` goes red in `reload`, because the first tap is refused.
+- In that check's `reload` case, the strip says Leading at most 130 ms after a reload.
+
+No check was edited. The fix is in `src/links/room-clock.ts` and `src/gig-live-model.ts`.
 
 ## Found on the merged code, and fixed
 
@@ -92,9 +116,9 @@ The strip said "You're leading" before the leader's phone was ready. There were 
 1. **No band time yet.** This is the cause of the lost tap, and this branch brought it in. The gig's state can reach the leader's phone before that phone's Room clock settles. Every tap was then refused, with the note "You're not leading now". In one traced join the gap was 868 ms. Before this branch the leader ran on its own clock, so it always had band time (from reading the code).
 2. **No gig yet.** The screen still shows the phone's own bar, whose Scroll pill moves that phone alone. On 10 joins of the old build this gap was 48 to 141 ms. It is partly older than this branch.
 
-The strip now says "Syncing" until the phone has both. The fix is in `keyOf` in `src/gig-live-model.ts`.
+The strip now says "Syncing" until the phone has both. The fix is in `keyOf` in `src/gig-live-model.ts`. That left the first gap open, and Deep verify caught it. The section "The leader's phone stuck on Syncing" closes it.
 In the browser, a tap on the first frame that says "You're leading" sent nothing before the fix. After it the tap sends the start, and all three sheets move.
-In the simulation the strip says Leading at most 420 ms after a reload, over 400 seeds.
+In the simulation of that round the strip said Leading at most 420 ms after a reload, over 400 seeds.
 
 One part remains, and it is in `src/stage-bar.tsx`, which this cook may not touch. The leader's controls can be tapped while the strip says "Syncing". Such a tap does nothing for the band, and the note still says "You're not leading now". Better words, or controls that wait, belong there.
 
@@ -140,6 +164,28 @@ EC-297, EC-303, EC-304 and EC-305 are in `EDGE-CASES-row.md`. EC-303 and EC-304 
 
 ## HANDOFF
 
+Leader fix round, Dec 31, 2026. Logs are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock-leader-fix_20261231-064812/tool-logs`. pstack skills read: poteto-mode, its Claude Code adapter, the Bug fix playbook, principle-fix-root-causes and principle-prove-it-works.
+
+| Objective | Proof | Result | Log |
+|---|---|---|---|
+| `player-leaves` and `keys` red on 759f0fc0 | `check:live-session-menu`, exit 1 on those two cases | PASS | `20261231-064827-229-red-live-session-menu.log` |
+| `corner-pair-same` red on 759f0fc0 | `check:live-speed-pill`, exit 1 on that case | PASS | `20261231-065012-1748-red-live-speed-pill.log` |
+| Cause | temporary trace of the gig, band time and taps, taken out again | PASS | `20261231-065146-1874-trace-menu.log`, `20261231-065217-1899-trace-pill.log` |
+| `check:live-session-menu` on 6c847b57 | exit 0 on the first run, 11 ok | PASS | `20261231-065638-1345-after-live-session-menu.log` |
+| `check:live-speed-pill` on 6c847b57 | exit 0 on the first run, 14 ok | PASS | `20261231-065803-1463-after-live-speed-pill.log` |
+| `check:sync-cook4a-room-clock` on 6c847b57 | exit 0 on the first run, 21 ok | PASS | `20261231-065639-1364-after-sync-cook4a-room-clock.log` |
+| `check:gig-mode-sync-fixes` on 6c847b57 | exit 0 on the first run, 29 ok | PASS | `20261231-071040-1936-after-gig-mode-sync-fixes.log` |
+| `check:key-control-findable` on 6c847b57 | exit 0 on the first run, 30 ok | PASS | `20261231-065859-1514-after-key-control-findable.log` |
+| `check:live-chord-mode-switch` on 6c847b57 | exit 0 on the first run, 14 ok | PASS | `20261231-070013-1573-after-live-chord-mode-switch.log` |
+| `check:gig-corners` on 6c847b57 | exit 0 on the first run, 24 ok | PASS | `20261231-070126-1630-after-gig-corners.log` |
+| `check:live-scroll-sync` on 6c847b57 | exit 0 on the first run, 26 ok | PASS | `20261231-070516-1749-after-live-scroll-sync.log` |
+| `check:settings-panel` on 6c847b57 | exit 0 on the first run, 31 ok | PASS | `20261231-070851-1865-after-settings-panel.log` |
+| A words-only change is caught | mutant of `check:sync-cook4a-room-clock`, exit 1 in `reload`, first tap refused | PASS | `20261231-065647-1393-mutant-words-only.log` |
+| Scope | `git diff --stat 759f0fc0..HEAD` lists `src/gig-live-model.ts`, `src/links/room-clock.ts` and this report | PASS | none, rerun from git |
+| Linux Deep verify on the fix | not run, the branch is not pushed | UNPROVEN | none |
+
+The rows below are from the earlier rounds.
+
 pstack skills loaded: the re-pin round read poteto-mode, its Claude Code adapter, principle-test-behavior-not-implementation, principle-prove-it-works and unslop. Earlier sessions of this cook also read principle-fix-root-causes, principle-prove-it-works, unslop, technical-writing, session-pickup and principle-test-behavior-not-implementation.
 
 Clock error is median / P95 / max in ms.
@@ -167,6 +213,6 @@ Clock error is median / P95 / max in ms.
 | Build, fanout (old clock prompt), band-status, live-tempo-save, metronome-choice, update-now, sync-cook4a-room-clock (Wi-Fi fallback) | exit 0 each at 171bf502. Only `src/gig-live.css` changed after that | PASS | `gates.log` |
 | Red proofs | see `FIX-PROOF.txt` | PASS, except `softResync` | run 130112, `*mutants-*.log` |
 | 30-minute run with a real bot band | not run here. The Chief of Staff runs it later | UNPROVEN | none |
-| CI Deep verify on Linux | not run, the branch is not pushed | UNPROVEN | none |
+| CI Deep verify on Linux | run 52952751503 at 759f0fc0 failed on two checks, fixed in the leader fix round. Not run since | UNPROVEN | `20261231-064939-299-ci-job-163946719379.log`, `20261231-064940-320-ci-job-163946719448.log`, leader fix round |
 
 Merge order stays with the Chief of Staff: key-control-findable and live-chord-mode-switch first, then this branch. starter-songs-swap merges alone and last.

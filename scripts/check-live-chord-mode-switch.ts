@@ -624,6 +624,8 @@ try {
       }
       const others = [...document.querySelectorAll(".song-chrome-bar button, .song-chrome-bar a, .song-chrome-bar .shell-title, .gig-key-line, .gig-strip, .gig-strip button")].filter((el) => !sw.contains(el) && !el.closest(".nav-menu-panel") && ${SHOWN}(el));
       if (!others.some((el) => el.matches(".metronome-pill"))) bad.push("no metronome");
+      const tall = document.querySelector(".gig-stage .song-chrome-bar").getBoundingClientRect().height;
+      if (tall > (innerWidth < 600 ? 116 : 100)) bad.push("the top bar is " + tall + " px tall");
       for (const el of others) if (over(box(sw), box(el))) bad.push("the switch is over " + (el.getAttribute("aria-label") ?? el.textContent));
       return bad;
     })()`;
@@ -635,6 +637,7 @@ try {
           await phone.size(width);
           await pause(250);
           const bad = await phone.evaluate<string[]>(measure);
+          if (role === "leader" && !(await phone.has(`${SHOWN}(document.querySelector('.song-chrome-bar button[aria-label^="Change key"]'))`))) bad.push("no key button with the switch");
           if (bad.length) wrong.push(`${role} ${width} ${theme}: ${bad.join("; ")}`);
           if (SHOTS) await phone.shot(`${role}-${width}-${theme}.png`);
         }

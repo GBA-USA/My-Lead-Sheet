@@ -1,0 +1,2 @@
+CHECK=check:lyric-edit
+The proof for this fix is the last section of reports/key-control-findable/FIX-PROOF.txt. It is test only, so the check passes on both commits here. prove.mjs shows the difference with one late reply.

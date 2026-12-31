@@ -123,6 +123,7 @@
                     "check:live-choice":  "tsc -p worker && node --experimental-strip-types scripts/check-live-choice.ts",
                     "check:live-session-menu":  "tsc -p worker && node --experimental-strip-types scripts/check-live-session-menu.ts",
                     "check:live-session-server":  "tsc -p worker && node --experimental-strip-types scripts/check-live-session-server.ts",
+                    "check:key-control-findable":  "tsc -p worker && node --experimental-strip-types scripts/check-key-control-findable.ts",
                     "check:live-key-lock":  "tsc -p worker && node --experimental-strip-types scripts/check-live-key-lock.ts",
                     "check:live-return":  "tsc -p worker && node --experimental-strip-types scripts/check-live-return.ts",
                     "check:message-alerts":  "tsc -p worker && node --experimental-strip-types scripts/check-message-alerts.ts",

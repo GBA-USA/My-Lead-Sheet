@@ -625,6 +625,47 @@ try {
     }
   });
 
+  await check("no-blank-line: the line that names the key is one line where every key fits on one, and in no key does it move the chart", async () => {
+    for (const phone of [leePhone, moPhone]) {
+      const line = `document.querySelector(".sheet > .meta")`;
+      /** The line's height in lines, how wide its words are on one line, and how far under its top the chart starts. */
+      const look = () => phone.evaluate<{ lines: number; wide: number; chart: number }>(`(() => {
+        const p = ${line}, box = p.getBoundingClientRect(), range = document.createRange(), was = p.style.whiteSpace;
+        const out = { lines: box.height / parseFloat(getComputedStyle(p).lineHeight), wide: 0, chart: document.getElementById("chord-section").getBoundingClientRect().top - box.top };
+        p.style.whiteSpace = "nowrap";
+        range.selectNodeContents(p);
+        out.wide = range.getBoundingClientRect().width;
+        p.style.whiteSpace = was;
+        return out;
+      })()`);
+      const inEveryKey = async () => {
+        const seen = [];
+        for (let semitones = 0; semitones < 12; semitones += 1) {
+          await lead({ kind: "key", song: porch, semitones });
+          await phone.until(`(${SESSION}.view().state.keys?.[${js(porch)}] ?? 0) === ${semitones}`, `the key ${semitones} up`, 1_000);
+          await pause(100);
+          seen.push(await look());
+        }
+        return seen;
+      };
+      try {
+        await phone.size(560);
+        const roomy = await inEveryKey();
+        assert.ok(roomy.every(({ lines }) => Math.abs(lines - 1) < 0.1), `${phone.name}: no blank line under it (${js(roomy.map(({ lines }) => +lines.toFixed(2)))} lines)`);
+        const wide = roomy.map((each) => each.wide);
+        assert.ok(Math.max(...wide) > Math.min(...wide) + 1, `the keys' names differ in width (${js(wide)})`);
+        await phone.evaluate(`void (${line}.style.maxWidth = ${js(`${(Math.max(...wide) + Math.min(...wide)) / 2}px`)})`);
+        const tight = (await inEveryKey()).map(({ chart }) => chart);
+        assert.ok(Math.max(...tight) - Math.min(...tight) < 1, `${phone.name}: where some keys need two lines the chart stands still (${js(tight)})`);
+      } finally {
+        await phone.evaluate(`void (${line}.style.maxWidth = "")`);
+        await phone.size(390);
+        await lead({ kind: "key", song: porch, semitones: 0 });
+        await allShow(0);
+      }
+    }
+  });
+
   await check("member: a member sees the key with no control, and cannot change it", () => cannot(moPhone));
 
   await check("guest: a guest sees the key with no control, and cannot change it", async () => {

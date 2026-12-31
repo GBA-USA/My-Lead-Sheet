@@ -1,0 +1,30 @@
+CHECK=check:sync-cook4a-room-clock
+CLASS=bugfix
+WHY=Every phone followed the leader's own clock, so a hand-off, a sleep or a lost signal could mute the click or show Out of sync. All phones now take the time from the Room. Three more faults are fixed: P8's setup went on before Sam's phone had joined, the open title bar covered Take it, and the strip said "You're leading" before the leader's phone had the gig and band time, so its first tap on Scroll was refused.
+  logs = C:/Users/guard/cooks/runs/my-lead-sheet_sync-cook4a-room-clock_20261230-130112/tool-logs (PREV-* were copied from run 115424)
+  BEFORE:
+    Room clock: PREV-*-room-clock-red.log, the finish line, settle, hand-off, wake and other cases red.
+    Older clocks: PREV-*-stale-red.log, red.
+    Take it: PREV-*-take-it-red.log, red.
+    P8: 20261230-133446-326395-p8-old-wait-cpu6.log, at a 6 times CPU slowdown: P8 red, "sockets sent join-gig=0", the click question still up.
+    Strip: 20261230-134601-327291-strip-case-red.log, the new start case red. 20261230-142715-329231-reload-case-red.log, the new reload case red. 20261230-142540-329202-trace-new2.log, browser: a tap on the first Leading frame is refused, not-allowed, with band time null.
+  AFTER:
+    Room clock and strip: sync-cook4a.log, exit 0 three times in a row at 915d60e5, 21 cases each.
+    Older clocks: 20261230-142915-329432-end-stale-takeover.log, exit 0.
+    Take it: *-end-live-b.log, exit 0.
+    P8: settings-panel.log, exit 0, 31 ok. At the 6 times slowdown P8 is ok too, 20261230-133652-326502-p8-new-wait-cpu6.log.
+    Strip: 20261230-142754-329344-gap-final.log, browser: the same tap sends scrollStart and all three sheets move. The FAIL in that log is the probe's own, since its tap had already started the scroll that the case after it expects to be still. 20261230-143404-329651-start-reload-400.log, 400 seeds.
+  MUTATION (scratch tree, one change at a time, each put back):
+    Clock, 20261230-130404-323606-mutants-clock.log, red: clock-off (13 cases), settle-pace, ask-again, lost-ping-slot, late-quiet, no-screen-reset, auto-dials, start-no-clock, bad-clock-passes, join-no-clock.
+    Wake and reconnect, red: wake-no-rebase and reconnect-no-ping (mutants-clock log), wake-not-asked and reconnect-stops-asking (20261230-130840-324192-mutants-wake-reconnect.log), reconnect-out-kept (20261230-131046-324388-mutants-reconnect.log).
+    wake-not-asked and reconnect-out-kept were green at first. Two new cases turn them red.
+    Older clocks: 20261230-141250-328505-mutant-worker-never-asks.log, worker-never-asks red in check:fanout, the old clock case.
+    Strip: 20261230-143626-329851-mutant2-strip-no-band-time.log and 20261230-143642-329874-mutant2-strip-no-gig.log, both red.
+    Auto gig stays on the Room, auto-dials-browser on the merged code at ea1bc6c3 (logs in LAST, below): the unmutated control passes B1r and S2r, 20261231-025347-336271-control-B1r-S2r.log. The mutant passes B1r and fails S2r on /Through the server/, 20261231-025532-336394-mutant-auto-dials-browser.log. Put back, scratch tree clean.
+    NOT RED: reconnect-no-resync, the softResync line on reconnect. No case shows that this line matters.
+  MERGED CODE (LAST = C:/Users/guard/cooks/runs/my-lead-sheet_sync-cook4a-room-clock-last_20261231-005858/tool-logs):
+    Rows above the bar moved it 58 px after Take it. BEFORE 20261231-022149-334436-frame-cook4a-red-check-key-control-findable.log, handed-over red, with the bar's place in each frame. AFTER 20261231-022436-334614-frame-cook4a-red-check-key-control-findable.log, green, the bar stays at 36 px.
+    A two-line strip moved the bar 25 px as a guest came in sync. BEFORE 20261231-020435-333592-live-chord-mode-switch.log, guest red. 20261231-022528-334647-frame-cook4a-red-check-live-chord-mode-switch.log shows the bar go from 36 to 61 px. AFTER 20261231-022903-334854-frame-cook4a-red-check-live-chord-mode-switch.log, 36 to 38 px.
+    S2 and B1 are retired. S2r and B1r cover the new behavior: 20261231-024742-335765-gig-mode-sync-fixes.log, exit 0.
+  STILL RED, REPIN-NEEDED in REPORT.md: check:key-control-findable asItWas (member, guest, locked), check:live-chord-mode-switch planned, check:gig-corners H6. check:live-chord-mode-switch absent is red on the base too, 3 of 3.
+  PAPERWORK: EC-297, EC-303, EC-304 and EC-305 in EDGE-CASES-row.md.

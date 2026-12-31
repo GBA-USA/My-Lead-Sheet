@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
-import { openSite } from "./chrome.ts";
+import { openSite, type Site } from "./chrome.ts";
 
 /**
  * Accessibility & layout bundle (VET4 V4-15, V4-16, V4-17, V4-22, V4-24, V4-26).
@@ -16,6 +16,27 @@ import { openSite } from "./chrome.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
+
+/** Optional: CHECK_CPU_THROTTLE=4 slows the page's CPU 4 times from its first load on. Unset (CI), nothing is slowed. */
+const cpuThrottle = Number(process.env.CHECK_CPU_THROTTLE || 1);
+if (!(cpuThrottle >= 1)) throw new Error(`CHECK_CPU_THROTTLE must be a number of 1 or more, not ${process.env.CHECK_CPU_THROTTLE}`);
+if (cpuThrottle > 1) console.log(`CPU throttling: ${cpuThrottle}x`);
+
+/** The same tab, slowed by `cpuThrottle`. Set again after each load, since a load can move the tab to a new process. */
+async function slowed(site: Site): Promise<Site> {
+  if (cpuThrottle === 1) return site;
+  const slow = () => site.send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle });
+  await slow();
+  return {
+    ...site,
+    send: async (method, params) => {
+      const reply = await site.send(method, params);
+      if (method === "Page.navigate" || method === "Page.reload") await slow();
+      return reply;
+    },
+  };
+}
+
 const newId = () => crypto.randomUUID().replace(/-/g, "");
 const newGigId = () => `gig_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
 const dayFromNow = (days: number) => {
@@ -45,7 +66,7 @@ async function check(name: string, run: () => Promise<void>) {
 }
 
 let apiBase = "";
-const site = await openSite(root, "check-a11y-bundle", () => apiBase);
+const site = await slowed(await openSite(root, "check-a11y-bundle", () => apiBase));
 const origin = site.origin.replace("127.0.0.1", "localhost");
 const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
@@ -57,17 +78,22 @@ try {
   /**
    * Stub out external catalog lookups so no request leaves this machine. `sessionStorage.a11yFail` maps an API path to
    * "offline" (the fetch rejects, as with no signal) or a status the server answers with, and lasts across reloads.
+   * `__a11yWaiting` counts the app's own requests still out, so `steadyDialog` knows when nothing more can arrive.
    */
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `(() => {
       const realFetch = window.fetch.bind(window);
+      window.__a11yWaiting = 0;
       window.fetch = (input, init = {}) => {
         const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         const url = new URL(href, location.href);
         const fail = JSON.parse(sessionStorage.getItem("a11yFail") || "{}")[url.pathname];
         if (url.origin === location.origin && fail === "offline") return Promise.reject(new TypeError("Failed to fetch"));
         if (url.origin === location.origin && fail) return Promise.resolve(new Response(JSON.stringify({ error: "unavailable" }), { status: fail, headers: { "content-type": "application/json" } }));
-        if (url.origin === location.origin) return realFetch(input, init);
+        if (url.origin === location.origin) {
+          window.__a11yWaiting += 1;
+          return realFetch(input, init).finally(() => { window.__a11yWaiting -= 1; });
+        }
         return Promise.resolve(new Response(JSON.stringify({ created: "2026-12-15T00:00:00.000Z", count: 0, offset: 0, recordings: [], results: [] }), { status: 200, headers: { "content-type": "application/json" } }));
       };
     })();`,
@@ -97,6 +123,35 @@ try {
     await site.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...baseKey });
     await site.send("Input.dispatchKeyEvent", { type: "keyUp", ...baseKey });
     await settle(45);
+  };
+  /** The controls Tab can reach in a dialog, in order. */
+  const tabStops = (dialogExpr: string) =>
+    `[...(${dialogExpr})?.querySelectorAll("button, a[href], input, select, textarea, [tabindex]") ?? []].filter((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0)`;
+  /**
+   * Waits until a dialog is ready for keys: on top, holding focus, its requests answered, and the same controls for 300 ms.
+   * The Account sheet adds its Add buttons once /api/auth/config answers, so controls counted before that are too few.
+   */
+  const steadyDialog = (dialogExpr: string, what: string) =>
+    until(
+      `(() => {
+        const dialog = ${dialogExpr};
+        const box = dialog?.getBoundingClientRect();
+        const ready = !!dialog && window.__a11yWaiting === 0 && dialog.contains(document.activeElement)
+          && dialog.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
+          && dialog.getAnimations({ subtree: true }).every((a) => a.playState !== "running");
+        const stops = ready ? ${tabStops(dialogExpr)} : [];
+        const last = window.__a11ySteady;
+        const same = ready && last?.dialog === dialog && last.stops.length === stops.length && last.stops.every((el, i) => el === stops[i]);
+        if (!same) window.__a11ySteady = { dialog: ready ? dialog : null, stops, since: performance.now() };
+        return same && performance.now() - last.since >= 300;
+      })()`,
+      `${what} to be ready for keys`,
+    );
+  /** One Escape on a dialog that is ready for it, then waits for the dialog to be gone. */
+  const escapeDialog = async (dialogExpr: string, what: string) => {
+    await steadyDialog(dialogExpr, what);
+    await key("Escape");
+    await until(`!${dialogExpr}`, `${what} closed`);
   };
   const settledPanel = () =>
     until(
@@ -257,7 +312,8 @@ try {
   // =========================================================================
   await check("focus trap: Tab and Shift+Tab stay inside Account and New setlist and Escape returns focus to the opener at five widths in light and dark", async () => {
     const tabCycle = async (dialogExpr: string, where: string, steps: number) => {
-      const stopsExpr = `[...(${dialogExpr})?.querySelectorAll("button, a[href], input, select, textarea, [tabindex]") ?? []].filter((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0)`;
+      await steadyDialog(dialogExpr, where);
+      const stopsExpr = tabStops(dialogExpr);
       const count = await site.evaluate<number>(`${stopsExpr}.length`);
       assert.ok(count >= 3, `${where}: expected >= 3 focusable controls, got ${count}`);
       const inDialog = `(() => { const d = ${dialogExpr}; return !!d && (document.activeElement === d || d.contains(document.activeElement)); })()`;
@@ -297,7 +353,6 @@ try {
           await until(`!!${accountBtn}`, `${at}: Account button in Settings`);
           await site.evaluate(`${accountBtn}.focus(); ${accountBtn}.click()`);
           await until(`${signInSheet}?.dataset.step === "account"`, `${at}: Account sheet open`);
-          await settle(200);
           await tabCycle(signInSheet, `${at} Account sheet`, 16);
           await key("Escape");
           await until(`!${signInSheet}`, `${at}: Account sheet closes on Escape`);
@@ -315,7 +370,6 @@ try {
           await site.evaluate(`(() => { const b = document.querySelector(".setlists-new-btn"); b.focus(); b.click(); })()`);
           const builder = `document.querySelector(".setlist-builder[role=dialog]")`;
           await until(`!!${builder}?.querySelector("input")`, `${at}: New setlist dialog open`, 15000);
-          await settle(200);
           await tabCycle(builder, `${at} New setlist dialog`, 10);
           await key("Escape");
           await until(`!${builder}`, `${at}: New setlist dialog closes on Escape`);
@@ -328,6 +382,8 @@ try {
         }
       }
     } finally {
+      // A case that failed with a dialog open must not fail the next one: an Account sheet left open takes New setlist's Escape.
+      await site.evaluate(`document.querySelectorAll(".account-sheet .account-close, .setlist-builder .account-close").forEach((b) => b.click())`);
       await closeSettings();
       await setTheme("stage");
       await screen(390);
@@ -368,8 +424,7 @@ try {
           await site.evaluate(`${builder}.querySelector("form.account-form button[type=submit]").click()`);
           await until(`!!${builder} && !${builder}.querySelector("form.account-form") && ${nameBox}?.value === "Rename me"`, `${look}: the new setlist opens for editing`);
           assertCounter(`${look} Setlist rename`, await probeCounter(builder, nameBox, 60));
-          await key("Escape");
-          await until(`!${builder}`, `${look}: New setlist closed`);
+          await escapeDialog(builder, `${look}: New setlist`);
 
           // Song editor Title & Artist (limit 200), chart (limit 12000)
           await site.evaluate(`location.hash = "#/songs"`);
@@ -471,11 +526,11 @@ try {
           await site.evaluate(`location.hash = "#/setlists"`);
           await until(`!!document.querySelector(".setlists-new-btn")`, `${at}: + New setlist`);
           await site.evaluate(`document.querySelector(".setlists-new-btn").click()`);
-          await until(`!!document.querySelector(".setlist-builder[role=dialog]")`, `${at}: New setlist`, 15000);
+          const builder = `document.querySelector(".setlist-builder[role=dialog]")`;
+          await until(`!!${builder}`, `${at}: New setlist`, 15000);
           await painted();
           await audit(`${at} New setlist`, ".setlist-builder");
-          await key("Escape");
-          await until(`!document.querySelector(".setlist-builder")`, `${at}: New setlist closed`);
+          await escapeDialog(builder, `${at}: New setlist`);
 
           // Gig plan
           await site.evaluate(`location.hash = ${js(`#/band/${bandId}/plan/${planGigId}?setlist=${setlistId}`)}`);

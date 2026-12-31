@@ -162,30 +162,56 @@ function parseDraft(value: unknown): Draft | null {
 }
 
 export const loadDraft = (owner: string | null, ref: SongRef): Draft | null => parseDraft(loadSongDraft(owner, ref));
-export const saveDraft = (owner: string | null, ref: SongRef, draft: Draft | null): boolean => saveSongDraft(owner, ref, draft);
+export const saveDraft = (owner: string | null, ref: SongRef, draft: Held | null): boolean => saveSongDraft(owner, ref, draft);
+
+/** A chord view picked in Live, alone in the draft's place: it shows in and out of Live, and is no change to save. */
+type View = Pick<Draft, "notation">;
+type Held = Draft | View;
+const isDraft = (held: Held | null): held is Draft => held !== null && "plan" in held;
+
+function parseView(value: unknown): View | null {
+  const view = value as View | null | undefined;
+  return view && isNotation(view.notation) && Object.keys(view).length === 1 ? view : null;
+}
 
 /**
  * Changes held in memory, by keeper and song: those made while the phone cannot name its account (an undefined
  * keeper), which go to the account or the signed-out player once it answers, and those the phone refused to store as
  * a draft, which stay their own keeper's and are written once there is room. A reload loses them.
  */
-const memory = new Map<Owner, Map<SongRef, Draft>>();
+const memory = new Map<Owner, Map<SongRef, Held>>();
 
-function remember(keeper: Owner, ref: SongRef, draft: Draft | null) {
-  const songs = memory.get(keeper) ?? new Map<SongRef, Draft>();
+function remember(keeper: Owner, ref: SongRef, draft: Held | null) {
+  const songs = memory.get(keeper) ?? new Map<SongRef, Held>();
   if (draft) songs.set(ref, draft);
   else songs.delete(ref);
   if (songs.size > 0) memory.set(keeper, songs);
   else memory.delete(keeper);
 }
 
-const heldDraft = (keeper: Owner, ref: SongRef): Draft | null => memory.get(keeper)?.get(ref) ?? (keeper === undefined ? null : loadDraft(keeper, ref));
+function held(keeper: Owner, ref: SongRef): Held | null {
+  const kept = memory.get(keeper)?.get(ref);
+  if (kept || keeper === undefined) return kept ?? null;
+  const stored = loadSongDraft(keeper, ref);
+  return parseDraft(stored) ?? parseView(stored);
+}
+
+function heldDraft(keeper: Owner, ref: SongRef): Draft | null {
+  const kept = held(keeper, ref);
+  return isDraft(kept) ? kept : null;
+}
 
 /** Stores the keeper's draft, or holds it in memory while the keeper is not named or the phone refuses the write, so no change is dropped. */
-function holdDraft(keeper: Owner, ref: SongRef, draft: Draft | null) {
+function holdDraft(keeper: Owner, ref: SongRef, draft: Held | null) {
   if (keeper === undefined) return remember(undefined, ref, draft);
   const stored = saveDraft(keeper, ref, draft);
   remember(keeper, ref, stored || !draft ? null : draft);
+}
+
+/** Holds a chord view picked in Live: in the keeper's draft when that is a change to `saved`, what the song has without it, and alone when it is not. */
+function holdView(keeper: Owner, ref: SongRef, { notation }: View, saved: Draft | null) {
+  const draft = heldDraft(keeper, ref);
+  holdDraft(keeper, ref, draft && !(saved && !differs(draft, saved)) ? { ...draft, notation } : { notation });
 }
 
 /** An own song no longer in My Songs. A band song was never there, so its absence says nothing. */
@@ -209,7 +235,8 @@ function flushMemory(owner: string | null) {
       if ((keeper !== undefined) !== named) continue;
       const target = keeper === undefined ? owner : keeper;
       if (!named) remember(undefined, ref, null);
-      holdDraft(target, ref, draft);
+      if (isDraft(draft)) holdDraft(target, ref, draft);
+      else holdView(target, ref, draft, null);
       if (!memory.get(target)?.has(ref) && deleted(ref)) saveDraft(target, ref, null);
     }
   }
@@ -274,11 +301,14 @@ export function findVersion(versions: readonly StoredVersion[], wanted: StoredVe
 
 const NONE: ScrollVersions = { versions: [], selected: null };
 
+/** A gig's sheet: `live` in its running session, and `planned` outside one, where the chord view is as the band planned it. */
+export type GigSheet = "planned" | "live";
+
 /**
- * A song's versions as a gig plays them: the timing each phone scrolls by, as taught or learned here, and no other
- * setting. Kept in a gig, a leader's own tempo would be the band's count-in.
+ * A song's versions as a gig plays them: the timing each phone scrolls by, as taught or learned here, the player's own
+ * chord view, and no other setting. Kept in a gig, a leader's own tempo would be the band's count-in.
  */
-const forGig = ({ versions, selected }: ScrollVersions): ScrollVersions => ({ versions: versions.map(({ name, bpm, marks, tempo, learned }) => ({ name, bpm, marks, tempo, learned })), selected });
+const forGig = ({ versions, selected }: ScrollVersions): ScrollVersions => ({ versions: versions.map(({ name, bpm, marks, tempo, learned, notation }) => ({ name, bpm, marks, tempo, learned, notation })), selected });
 
 type Patch = Partial<Draft> | ((draft: Draft) => Partial<Draft>);
 
@@ -339,11 +369,12 @@ function renamed(visit: Visit, keeper: Owner): Visit {
  * question, or a move off the page it was asked over, keeps the change for later; an account change closes it. A song that
  * keeps nothing (`songRights`, and any song of a `gig`, see `forGig`) holds the draft, and any version
  * picked, only until the player leaves it, and never asks. Every change the controls make goes through `set`.
+ * The chord view is the player's own in a running session too: it is held where the song's page holds it (`holdView`).
  * A shared key (src/shared-key.ts) is laid over the draft as shown. The player's own key stays under it as it was.
  * The page is the screen's address, so a song that loads after the page shows keeps the question; it defaults to the song.
  * The question is tied to the screen alone: a page that rewrites only its query, as a band page adds ?s=members, keeps it.
  */
-export function useSongVersion(song: Song | null, owner: Owner, personal: PersonalDefaults, live = false, page: string | null = song?.ref ?? null, gig = false) {
+export function useSongVersion(song: Song | null, owner: Owner, personal: PersonalDefaults, live = false, page: string | null = song?.ref ?? null, gig: GigSheet | null = null) {
   const screen = page?.split("?")[0].replace(/\/$/, "") ?? null;
   const ref = song?.ref ?? null;
   const keeps = song == null || (!gig && songRights(song, owner).keepsSettings);
@@ -377,7 +408,11 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const defaults = song ? songDefaults(song, personal) : null;
   const base = defaults ? baseline(version, defaults) : null;
   const changed = keeps && visit.draft != null && base != null && differs(visit.draft, base);
-  const draft = visit.draft ?? base;
+  const view = ref != null && (gig === "live" || (keeps && !visit.draft)) ? held(owner, ref)?.notation : undefined;
+  // In a session a view kept for the song itself comes before the version's. A planned sheet takes neither.
+  const notation = gig === "planned" ? defaults?.notation : (view ?? (gig && ref != null && base ? loadNotation(ref, base.notation) : undefined));
+  const sheet = visit.draft ?? base;
+  const draft = sheet && notation ? { ...sheet, notation } : sheet;
   const latest = useRef(draft);
   latest.current = draft;
 
@@ -396,6 +431,10 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
     if (!latest.current || !base) return;
     const change = { ...(patch instanceof Function ? patch(latest.current) : patch) };
     if (sharedKey) delete change.semitones;
+    if (gig && ref != null && change.notation) {
+      const own = loadSongVersions(ref);
+      holdView(owner, ref, { notation: change.notation }, defaults && baseline(own.versions[own.selected ?? -1] ?? null, defaults));
+    }
     if (Object.keys(change).length === 0) return;
     const next = { ...latest.current, ...change };
     if (next.chart !== undefined && song && JSON.stringify(chartBody(next.chart)) === JSON.stringify(song.body)) {

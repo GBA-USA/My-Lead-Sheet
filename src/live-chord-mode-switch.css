@@ -1,0 +1,80 @@
+/* The Chord view switch on the Live screen, under the key and BPM. */
+.live-chord-mode {
+  min-width: 0;
+}
+
+.live-chord-mode .notes-switch {
+  width: 100%;
+  margin-left: 0;
+  padding-block: 0;
+}
+
+/* The least a thumb needs, so the chart keeps 70% of the smallest phone. */
+.live-chord-mode .notes-switch [role="radio"] {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 4px;
+  font-size: 13px;
+  letter-spacing: normal;
+}
+
+/* Folded, the bar is one row. A tap opens it. */
+.song-chrome-bar[data-folded] > .live-chord-mode {
+  display: none;
+}
+
+/* A phone has the key and BPM on a line of their own, then the switch with the metronome icon at its right. The line is the folded bar's size, so its words clear both rows in the 116 px the bar may have. */
+@media (max-width: 599px) {
+  .gig-stage .song-chrome-bar:not([data-folded]):has(> .live-chord-mode) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]):has(> .live-chord-mode) > .shell-header {
+    grid-column: 1 / -1;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]):has(> .live-chord-mode) > .gig-key-row {
+    display: contents;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]):has(> .live-chord-mode) .gig-key-line {
+    grid-column: 1 / -1;
+    font-size: 13px;
+    line-height: 16px;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]) > .live-chord-mode {
+    grid-row: 3;
+    grid-column: 1;
+    padding-left: 12px;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]):has(> .live-chord-mode) .metronome-pill {
+    grid-row: 3;
+    grid-column: 2;
+    margin: 0 12px 0 8px;
+  }
+}
+
+/* From 600 px the key and BPM are in the title, and the switch has the row below it. */
+@media (min-width: 600px) {
+  .gig-stage .song-chrome-bar:not([data-folded]):has(> .live-chord-mode) :is(.shell-header > *, .metronome-pill) {
+    grid-row: 1;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]) > .live-chord-mode {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: min(100%, 420px);
+  }
+}
+
+/* Wide enough for all three under the title alone, so the switch is centred on the key it belongs to. */
+@media (min-width: 768px) {
+  .gig-stage .song-chrome-bar:not([data-folded]) > .live-chord-mode {
+    grid-column: 2;
+  }
+}

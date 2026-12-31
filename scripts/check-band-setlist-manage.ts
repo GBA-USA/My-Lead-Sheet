@@ -1043,9 +1043,28 @@ try {
               const paint = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
               const out = [];
               const scroller = document.getElementById("sheet-scroll");
-              // Let the new width, theme and fonts lay out before the first scroll.
+              // Let the new width, theme and fonts lay out before the first scroll, then wait for layout that has stopped changing.
               await document.fonts.ready;
+              const stable = async () => {
+                const deadline = performance.now() + 5000;
+                let previous = "";
+                let same = 0;
+                while (same < 3) {
+                  await new Promise((done) => requestAnimationFrame(done));
+                  const last = [...document.querySelectorAll(".band-setlist-edit > li, .band-setlist-songs > li")].at(-1);
+                  const bar = document.querySelector(".band-setlist-bar");
+                  const now = JSON.stringify([
+                    innerWidth, innerHeight, scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight,
+                    last ? last.getBoundingClientRect().bottom : null,
+                    bar ? [bar.getBoundingClientRect().top, bar.getBoundingClientRect().height] : null,
+                  ]);
+                  same = now === previous && document.fonts.status !== "loading" ? same + 1 : 0;
+                  previous = now;
+                  if (same < 3 && performance.now() > deadline) throw new Error("setlist layout did not settle: " + now);
+                }
+              };
               await paint();
+              await stable();
               for (const top of [0, 1e6]) {
                 scroller.scrollTop = top;
                 await paint();
@@ -1054,6 +1073,7 @@ try {
                   scroller.scrollTop = top;
                   await paint();
                 }
+                await stable();
                 if (top && scroller.scrollTop < scroller.scrollHeight - scroller.clientHeight - 1) out.push("the setlist did not scroll to its end");
                 const live = ${four.button("Live")};
                 const box = live.getBoundingClientRect();

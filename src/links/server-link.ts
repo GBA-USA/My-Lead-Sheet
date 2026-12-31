@@ -54,7 +54,7 @@ export type RoomState = "connecting" | "open" | "down" | "refused";
  * The band room's socket, kept up across drops. Links ride on it: introductions for data channels, and the server route
  * itself. With `build`, the version id of the page that opens it, both messages that attach a socket to a gig, `join-gig`
  * and `gig-state`, carry that id, so the Room knows which version each phone in the gig runs, after a reload or a
- * reconnect too.
+ * reconnect too. They also say this build reads the Room's clock, so a phone on a build that does not can be asked to update.
  */
 export interface RoomLine {
   readonly state: RoomState;
@@ -165,8 +165,9 @@ export function roomLine(url: string, { build = null }: { build?: string | null 
     send(message) {
       if (state !== "open" || ws?.readyState !== WebSocket.OPEN) return false;
       const kind = (message as { kind?: unknown }).kind;
-      ws.send(JSON.stringify(build !== null && (kind === "join-gig" || kind === "gig-state") ? { ...message, build } : message));
-      if ((message as { kind?: unknown }).kind === "join-gig") startBeats(ws);
+      const attaches = kind === "join-gig" || kind === "gig-state";
+      ws.send(JSON.stringify(attaches ? { ...message, ...(build === null ? {} : { build }), clock: "room" } : message));
+      if (kind === "join-gig") startBeats(ws);
       return true;
     },
     listen(cb) {

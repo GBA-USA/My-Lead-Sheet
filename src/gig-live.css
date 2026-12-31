@@ -80,8 +80,37 @@
   bottom: calc(var(--live-bar) + 8px + env(safe-area-inset-bottom));
 }
 
+/* While the sheet scrolls the open bar hangs over whatever comes after it, so the strip stands above the bar. The rows
+   that come with it stay below: they arrive on their own, and above the bar each would push its buttons out from under
+   a finger. Whichever is at the top of the screen keeps clear of the notch. */
+.gig-stage {
+  --bar-inset: env(safe-area-inset-top);
+}
+
+.gig-stage:has(> .gig-strip) {
+  --bar-inset: 0px;
+}
+
+.gig-stage > .gig-strip {
+  order: -1;
+  flex: none;
+  border-top: env(safe-area-inset-top) solid transparent;
+}
+
+/* The words give way to the sync bars. On a second line the bars would push the top bar down as a phone comes in sync. */
+.gig-stage .gig-strip-words:has(+ .gig-strip-bars) {
+  max-width: calc(100% - 10px - 5em);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .gig-stage .song-chrome {
-  --song-chrome-folded: calc(env(safe-area-inset-top) + 58px);
+  --song-chrome-folded: calc(var(--bar-inset) + 58px);
+}
+
+.gig-stage .shell-header {
+  padding-top: calc(var(--shell-pad-top) + var(--bar-inset));
 }
 
 /* Leave or End, in the place of a song's ⋯ (live-exit.tsx). */
@@ -106,7 +135,7 @@
 
 .gig-stage .song-chrome-bar[data-folded] {
   grid-template-rows: 48px;
-  padding: calc(8px + env(safe-area-inset-top)) 12px 2px;
+  padding: calc(8px + var(--bar-inset)) 12px 2px;
 }
 
 .gig-stage .song-chrome-bar[data-folded] .shell-header > .menu-anchor {
@@ -181,7 +210,7 @@
     grid-auto-flow: column;
     align-items: center;
     column-gap: 8px;
-    padding: calc(var(--shell-pad-top, 8px) + env(safe-area-inset-top)) 12px 0;
+    padding: calc(var(--shell-pad-top, 8px) + var(--bar-inset)) 12px 0;
   }
 
   .gig-stage .song-chrome-bar:not([data-folded]):has(.metronome-pill) > .shell-header {

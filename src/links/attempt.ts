@@ -36,6 +36,10 @@ export interface LinkOptions {
   healthUrl?: string;
   /** The leader's band time, read only if the room makes this phone the leader. */
   bandNow?: () => BandMs;
+  /** Whether the leader's own answers are wanted now: no while the Room keeps the time and hears the leader. Always, by default. */
+  asksLeader?: () => boolean;
+  /** Each answer of the leader's over a direct link. */
+  onPing?: (ping: Ping) => void;
   onChange?: () => void;
 }
 
@@ -48,6 +52,8 @@ export interface GigLinks {
   leading(): boolean;
   /** On the leader's phone, one link per follower and route. */
   followers(): Link[];
+  /** Asks the leader again if `asksLeader` now says so. */
+  askLeader(): void;
   close(): void;
 }
 
@@ -70,6 +76,9 @@ export function linkToLeader(options: LinkOptions): GigLinks {
   const { room, gigId } = options;
   const routes = options.rows ?? ROUTES;
   const rows = routes.filter((route) => route !== "server").map((route) => PEER_ROWS[route as keyof typeof PEER_ROWS](options.stun));
+  /** A phone that dials no one still answers a phone that does, such as one on an older build. */
+  const answers = rows.length ? rows : [PEER_ROWS.wifi(options.stun), PEER_ROWS.internet(options.stun)];
+  const asksLeader = options.asksLeader ?? (() => true);
   const bandNow = options.bandNow ?? (() => localNow() as number as BandMs);
   const healthUrl = options.healthUrl ?? "/api/health";
 
@@ -133,7 +142,7 @@ export function linkToLeader(options: LinkOptions): GigLinks {
     let out: number[] = [];
     const tick = () => {
       pingTimer = stopTimer(pingTimer);
-      if (link !== carrying() || link.state !== "open") return;
+      if (link !== carrying() || link.state !== "open" || !asksLeader()) return;
       if (localNow() - heard > LOST_AFTER_MS) return link.end(LINK_LOST);
       const sent = localNow();
       out = out.filter((at) => sent - at < PING_OUT_MS);
@@ -145,8 +154,9 @@ export function linkToLeader(options: LinkOptions): GigLinks {
           if (link !== carrying()) return;
           heard = localNow();
           take(ping);
+          if (link.route !== "server") options.onPing?.(ping);
           // The quick pings ran out while the leader was away or a page stood still: the rest go out quickly too, not one every 5 s.
-          if (burst <= 0 && wantsPings(next ?? clock)) {
+          if (burst <= 0 && pingTimer && wantsPings(next ?? clock)) {
             burst = BURST.pings;
             stopTimer(pingTimer);
             pingTimer = setTimeout(tick, BURST.everyMs);
@@ -348,7 +358,7 @@ export function linkToLeader(options: LinkOptions): GigLinks {
     const entry = follower(from);
     if (intro.sdp && entry.peer?.a !== intro.a) {
       entry.peer?.link.close();
-      const peer = answerPeer(intro.a, rows, (reply) => room.send({ kind: "intro", to: from, body: reply }), bandNow);
+      const peer = answerPeer(intro.a, answers, (reply) => room.send({ kind: "intro", to: from, body: reply }), bandNow);
       entry.peer = peer;
       peer.link.onState((state) => {
         if (state === "closed" && entry.peer === peer) entry.peer = null;
@@ -433,6 +443,10 @@ export function linkToLeader(options: LinkOptions): GigLinks {
     attempt: () => ({ tried: [...tried], chosen, reasons: { ...reasons } }),
     clock: () => clock,
     leading: () => leading,
+    askLeader() {
+      const link = carrying();
+      if (!closed && !pingTimer && link?.state === "open" && asksLeader()) startPings(link);
+    },
     followers: () => [...followers.values()].flatMap((entry) => [entry.peer?.link, entry.server].filter((link): link is WiredLink => !!link)),
     close() {
       if (closed) return;

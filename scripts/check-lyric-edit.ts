@@ -20,6 +20,26 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.LYRIC_EDIT_SHOTS;
 const js = (value: unknown) => JSON.stringify(value);
 
+/** Optional: CHECK_CPU_THROTTLE=4 slows the page's CPU 4 times from its first load on. Unset (CI), nothing is slowed. */
+const cpuThrottle = Number(process.env.CHECK_CPU_THROTTLE || 1);
+if (!(cpuThrottle >= 1)) throw new Error(`CHECK_CPU_THROTTLE must be a number of 1 or more, not ${process.env.CHECK_CPU_THROTTLE}`);
+if (cpuThrottle > 1) console.log(`CPU throttling: ${cpuThrottle}x`);
+
+/** The same tab, slowed by `cpuThrottle`. Set again after each load, since a load can move the tab to a new process. */
+async function slowed(site: Site): Promise<Site> {
+  if (cpuThrottle === 1) return site;
+  const slow = () => site.send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle });
+  await slow();
+  return {
+    ...site,
+    send: async (method, params) => {
+      const reply = await site.send(method, params);
+      if (method === "Page.navigate" || method === "Page.reload") await slow();
+      return reply;
+    },
+  };
+}
+
 /** Baseline line count of src/App.tsx at the start of this cook (guard G3). */
 const APP_LINE_LIMIT = 483;
 const SEED = 20261202;
@@ -295,13 +315,26 @@ async function setupPhone(site: Site) {
   return page;
 }
 
+/** Loads `hash` in a new document and returns once that document, known by its own `?n=`, has loaded, so no wait after it can read the page before. */
 async function openHash(site: Site, hash: string) {
   navSeq += 1;
-  await site.send("Page.navigate", { url: `${site.origin}/?n=${navSeq}${hash}` });
+  const search = `?n=${navSeq}`;
+  const { errorText } = await site.send("Page.navigate", { url: `${site.origin}/${search}${hash}` });
+  if (errorText) throw new Error(`could not load ${search}${hash}: ${errorText}`);
+  const end = Date.now() + 8000;
+  while (!(await site.evaluate<boolean>(`location.search === ${js(search)} && document.readyState === "complete"`))) {
+    if (Date.now() >= end) throw new Error(`timed out waiting for the new page ${search}${hash} at ${await site.evaluate<string>("location.href")}`);
+    await settle(50);
+  }
 }
 
 /** The sign-in screen with no ✕ and nothing of the app behind it: a phone with no account where one is required. */
 const WALL = `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-sheet[data-step] .account-close") && !document.querySelector(".shell-header")`;
+/**
+ * The screen this phone's launch ends on. The Worker requires an account, so a phone that holds none ends on the wall, but the
+ * app can show first, then a wall still loading its ways to sign in. The app alone does not mean the launch is over.
+ */
+const LAUNCHED = `(localStorage.getItem("leadSheetsSignedIn") === null ? (${WALL}) : !!document.querySelector(".shell-header [aria-label=Settings]"))`;
 /** Re-pin (signin-wall-on): a new account for each fresh phone to sign in to from the wall, so no case sees another case's backup. */
 let wallPlayer: () => Promise<string> = async () => {
   throw new Error("no Worker yet");
@@ -312,6 +345,7 @@ let wallPlayer: () => Promise<string> = async () => {
  * (signin-wall-on): signed in from the wall the sheet may close itself; an account screen left open is closed with ✕.
  */
 async function passwordOnSheet(page: Awaited<ReturnType<typeof appPage>>, handle: string, password: string, movePhoneSongs: boolean) {
+  await page.until(`[...document.querySelectorAll(".account-sheet button")].some((b) => b.textContent.trim() === "Sign in with a password" && !b.disabled)`, "the password button");
   await page.click("Sign in with a password");
   await page.until(`document.querySelector(".account-sheet")?.dataset.step === "password"`, "password step");
   await page.type("Your @name", handle);
@@ -342,7 +376,7 @@ async function passwordOnSheet(page: Awaited<ReturnType<typeof appPage>>, handle
 async function seedAndOpen(site: Site, page: Awaited<ReturnType<typeof appPage>>, hash: string, extraStorage: Record<string, string> = {}, keepAuth = false, signIn: "new" | null = "new") {
   if (!keepAuth) await site.send("Network.clearBrowserCookies");
   await openHash(site, "#/songs");
-  await page.until(`document.readyState === "complete" && !!document.querySelector(".app")`, "page load");
+  await page.until(`!!document.querySelector(".app")`, "page load");
   await site.evaluate(`(() => {
     const keep = ${js(keepAuth)} ? new Set(["leadSheetsSignedIn", "leadSheetsBackupV2", "leadSheetsLibraryMode", "leadSheetsPhoneOwner"]) : new Set();
     for (const k of Object.keys(localStorage)) if (!keep.has(k)) localStorage.removeItem(k);
@@ -350,17 +384,17 @@ async function seedAndOpen(site: Site, page: Awaited<ReturnType<typeof appPage>>
     for (const [k, v] of Object.entries(${js(extraStorage)})) localStorage.setItem(k, v);
   })()`);
   await openHash(site, hash);
-  await page.until(`document.readyState === "complete" && !!document.querySelector(".app") && (!!document.querySelector(".shell-header") || (${WALL}))`, "app mount");
-  // The launch's GET /api/me decides between the app and the wall: wait for its answer before reading which one shows.
+  await page.until(`!!document.querySelector(".shell-header") || (${WALL})`, "app mount");
+  // The launch's GET /api/me decides between the app and the wall: wait for its answer, then for the screen it leads to.
   await page.until(`performance.getEntriesByType("resource").some((e) => new URL(e.name).pathname === "/api/me")`, "the launch's session check", 15000);
-  await settle(300);
+  await page.until(LAUNCHED, "the app or the sign-in wall after the session check", 15000);
   if (await site.evaluate<boolean>(WALL)) {
     if (signIn === null) return;
     await passwordOnSheet(page, await wallPlayer(), "violet tram 42 lantern", false);
     // Let the new session's first backup sync land, then open the song afresh as the signed-in phone, so no case races the sign-in.
     await triggerSync(site);
     await openHash(site, hash);
-    await page.until(`document.readyState === "complete" && !!document.querySelector(".shell-header")`, "the app, signed in", 15000);
+    await page.until(`!!document.querySelector(".shell-header")`, "the app, signed in", 15000);
   }
   if (hash.startsWith("#/song/") || hash.startsWith("#/live/") || hash.startsWith("#/band/")) {
     await page.until(`!!document.querySelector(".sheet .chart")`, "sheet chart");
@@ -579,7 +613,7 @@ async function visibleLowerLyricPoint(site: Site): Promise<{ x: number; y: numbe
 
 async function signInPassword(site: Site, page: Awaited<ReturnType<typeof appPage>>, handle: string, password = "violet tram 42 lantern", movePhoneSongs = false) {
   // Re-pin (signin-wall-on): a phone with no account is on the sign-in wall, whose start screen is already open.
-  await page.until(`!!document.querySelector(".shell-header [aria-label=Settings]") || (${WALL})`, "the app or the sign-in wall", 15000);
+  await page.until(LAUNCHED, "the app or the sign-in wall", 15000);
   if (!(await site.evaluate<boolean>(WALL))) {
     await page.openMenu();
     await page.pick("Sign in");
@@ -866,7 +900,7 @@ let apiBase = "";
 let proxyBase = "";
 const closers: (() => Promise<unknown> | unknown)[] = [];
 
-const siteA = await openSite(root, "lyric-edit-a", () => apiBase);
+const siteA = await slowed(await openSite(root, "lyric-edit-a", () => apiBase));
 closers.push(() => siteA.close());
 const origin = siteA.origin;
 const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "127.0.0.1", PASSWORD_PEPPER });
@@ -2162,7 +2196,7 @@ try {
   // L12 two phones, real Worker (sync + offline edit + no duplicate song)
   // ---------------------------------------------------------------------------
   const syncUser = await passwordPlayer(base, origin, "Jordan Keys", "jordankeys");
-  const siteB = await openSite(root, "lyric-edit-b", () => proxyBase);
+  const siteB = await slowed(await openSite(root, "lyric-edit-b", () => proxyBase));
   closers.push(() => siteB.close());
   const pageB = await setupPhone(siteB);
 

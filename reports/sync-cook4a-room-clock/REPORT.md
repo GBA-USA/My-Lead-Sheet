@@ -6,18 +6,41 @@ This pass is not finished. On the merged code two checks from #370 and #371 are 
 The branch is `cook/sync-cook4a-room-clock`. It holds `mls-int-20261113` at ee22e66f, with #370 and #371. This cook pushed and deployed nothing.
 Log names in the HANDOFF table are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock-last_20261231-005858/tool-logs`, unless the row says **run 130112**. Those are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock_20261230-130112/tool-logs`, from before the merge.
 
+## Found on the merged code, and fixed
+
+Two taps missed because the top bar moved under the finger. Both faults were this branch's. The strip stands above the bar, so anything that makes the strip or its rows taller pushes the bar down. I logged the bar's place in every frame around the tap.
+
+| Case | What moved the bar | Before | After |
+|---|---|---|---|
+| `check:key-control-findable` `handed-over` | 208 ms after Take it, the "1 not ready" row came in above the bar. The tap on Change key landed on that row. | bar 36 to 94 px | bar stays at 36 px |
+| `check:live-chord-mode-switch` `guest` | As the guest's phone came in sync, "The leader is leading · Through the server" and the sync bars took two lines at 390 px. | bar 36 to 61 px | bar 36 to 38 px |
+
+The rows are below the bar again, as on the base. The strip's words now give way to the sync bars, so that line ends in "…" on a narrow phone. Both fixes are in `src/gig-live.css` (7cacd51e and ea1bc6c3).
+
+Two limits remain.
+
+- The open bar covers the first part of those rows while the sheet scrolls, as it does on the base.
+- The strip still grows by about 22 px when it gains a button, such as Take it, and the bar moves with it.
+
 ## Open failures on the merged code
 
-Seven cases are red in two checks. They ran once each. Neither check has been run on the base in this pass.
+Five cases are red in three checks. None of the checks is in this cook's files, so each needs a decision, not a retry.
 
-REPIN-NEEDED check:key-control-findable:440 `asItWas` expects the chord views 72 px and the key line 56 px from the top of the screen. The strip now stands above the bar, so both are lower by the strip's height (61 px for a member and a guest, 94 px for the locked case). The bar's height, its rows and the overlap test pass in the same cases. The cases are `member`, `guest` and `locked`. Measuring from the top of the bar would keep the rule.
+REPIN-NEEDED check:key-control-findable:440 `asItWas`, used by `member`, `guest` and `locked`. It expects the chord views 72 px and the key line 56 px from the top of the screen. The strip now stands above the bar, so both are lower by exactly the strip's height: 38 px for a member and a guest, 36 px for the locked case. The bar's height, its rows and the overlap test pass in the same cases. Measuring from the top of the bar would keep the rule.
 
-- `check:key-control-findable` `handed-over`: right after Take it, a tap on Change key opened no panel within 5 s. Cause not known.
-- `check:live-chord-mode-switch` `guest`: one tap on Nashville left the view on Chords. Cause not known.
-- `check:live-chord-mode-switch` `running`: the widest gap in the member's click was 1304 ms, at a 652 ms beat. Cause not known.
-- `check:live-chord-mode-switch` `planned`: the sheet did not come back within 15 s after a session ended meanwhile. Cause not known.
+REPIN-NEEDED check:live-chord-mode-switch `planned`, the step "on the way back to a session that ended meanwhile". It expects Back to open the planned sheet. That needs a fresh page load. Chrome loads the page afresh only when the phone held a direct link. Otherwise it brings back the old page, which sees that the session ended and goes to the band page with "That's the gig. Nice playing."
 
-`check:live-stage-controls`, `check:gig-corners`, `check:one-copy` and the `auto-dials-browser` mutation have not finished on the merged code.
+I repeated that step five times on each build.
+
+| Tree | Route Mo's phone was on | What Back did |
+|---|---|---|
+| Base ee22e66f | Room, 4 times | old page came back, then the band page |
+| Base ee22e66f | Wi-Fi, once | fresh load, the planned sheet |
+| This branch at 171bf502 | Room, 5 times | old page came back, then the band page |
+
+An auto gig on this branch always stays on the Room, so the step is now red each time. On the base it passes or fails by which route the phone happened to have. The app does the same thing on both builds once the route is the same.
+
+REPIN-NEEDED check:gig-corners `H6`. It allows the leader's phone to send the six speed changes and clock pings, and nothing else. It knows a clock ping only as a `link` message holding `ping`. A phone now asks the Room for the time with a message of kind `time`, so H6 counts that as something extra. Nothing else was sent: six `gig-op` and one `time`. Counting `time` as a clock ping would keep the rule.
 
 ## Rule flips
 
@@ -33,7 +56,8 @@ S2 also timed the first Synced after a reload, at under 3 s. S2r does not time i
 - All phones in a gig, the leader's too, take the time from the Room. A hand-off no longer changes the clock.
 - An auto gig stays on the Room and opens no direct link. A Wi-Fi gig still opens one, and it carries the gig if the Room is out of reach.
 - A phone on a build that can't read the Room's clock gets the existing update prompt, once, when it joins or when the gig starts.
-- The live strip stands above the title bar, so nothing covers **Take it** while the sheet scrolls.
+- The live strip stands above the title bar, so nothing covers **Take it** while the sheet scrolls. Its rows, such as "1 not ready", stay below the bar.
+- The strip's words and sync bars stay on one line. Long words end in "…" on a narrow phone.
 - The strip says "You're leading" only once the leader's taps can move the band. Before that it says "Syncing".
 
 ## The lost Scroll tap

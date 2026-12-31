@@ -1,0 +1,71 @@
+CHECK=check:key-control-findable
+CLASS=feature
+WHY=New behavior and a new check. On base the top of Live has no key button, so every case that needs one fails.
+
+Commit 1 (a8494bf0) is the check and its package.json line only.
+
+Base, first version of the check: exit 1, 19 failed
+18 cases: "the key button at the top: not within 2 s"
+member: "the top bar open: not within 5 s". This was a fault in the check's setup, not the missing button.
+guest and "no page errors" pass.
+Log: tool-logs/20261230-120051-1247-key-control-base2.log
+
+Setup fixes after commit 1, in a35472f9:
+leader-390 counted the cut-off tail of the title, which repeats the key on base too.
+member reset Mo's sheet while it was still scrolling by itself.
+The room case was added in f7837a03.
+
+Base (src from 86dc49e6), final version of the check: exit 1, 19 failed
+All 19: "the key button at the top: not within 2 s"
+member, guest and "no page errors" pass, since a member and a guest have no key button on base either. The follower-has-it mutant turns member red. No mutant was run against guest.
+Log: tool-logs/20261230-123208-6263-base-final.log
+
+Head (f7837a03), whole check: exit 0, 22 of 22 ok
+Log: tool-logs/key-control-findable.log
+
+Mutants on f7837a03, 8 of 8 caught (proof/mutate.mjs):
+gone: leader-360, leader-1280, one-tap, undo
+tap-changes-key: open-changes-nothing
+lock-ignored: locked
+follower-has-it: member
+unknown-key: no-key
+undo-till-landing: undo
+outside-stays: outside
+one-line: room
+Logs: tool-logs/20261230-122932-5885-mutants.log, tool-logs/20261230-123341-6520-mutant-one-line.log
+The first log shows one-line as survived. That mutant broke nothing, so it was corrected and run again.
+
+FIX ROUND, Dec 30 2026
+CI: Deep verify 52809004498 on 8748eb2f, shard 2, FAIL runs-on "the sheet still moves after the key changed (41 to 40)".
+Reproduced on 8748eb2f with letter-spacing 0.05px on this laptop: scrollTop 41 as the key changes, 23 one frame later, 40 after 1.5 s.
+At the same frame the sheet's height goes 571 to 507 (Undo row) and the details line 43 to 22.
+Logs: tool-logs/20261230-134734-1378-probe-ci.log, 20261230-134556-1194-probe-wrap.log
+Test commit 0f23971f, src unchanged: FAIL steady "at rest the chart stays where it was (343.546875 to 321.921875)"
+Log: tool-logs/20261230-134911-979-steady-before.log
+Fix commit 07bdbd8a: check:key-control-findable exit 0, 23 of 23 ok
+Log: tool-logs/20261230-135201-1326-key-control-findable.log
+runs-on after the key changed, on the fix: 41 to 50 at CI's text width, 46 to 62 Arial, 45 to 61 Verdana, 45 to 62 Arial with 0.8px spacing
+Log: tool-logs/20261230-135318-1357-probe-fixed.log
+Mutants on 07bdbd8a, 10 of 10 caught. New: undo-in-the-bar and no-room-kept, both by steady.
+Log: 20261230-141207-1290-mutants.log
+
+TEST RACE FIX, Dec 30 2026 (test files only, so src is the same before and after)
+CHECKS: check:lyric-edit, check:a11y-bundle
+CI: Deep verify 52821902336 on 7817695b, shard 7.
+Fault: /api/auth/config answers 700 ms late. Old checks are 7817695b's. Tool: reports/key-control-testfix/prove.mjs
+Old lyric-edit: FAIL L22 "timed out waiting for sheet chart at ...?n=2#/song/901". CI said the same at ?n=8.
+Old a11y-bundle: FAIL focus trap "360 px light Account sheet: Shift+Tab wrapped from first (0) to last (5)", then FAIL counter "timed out waiting for 360 px light: New setlist closed". CI had both.
+New checks, same fault: exit 0.
+New checks, real faults, all still fail:
+  page never replaced: "timed out waiting for the new page ?n=3#/song/901"
+  controls that never settle: "Account sheet to be ready for keys"
+  Tab leaves the dialog: "Tab #8 left the dialog"
+  Escape ignored: "New setlist closed"
+Logs: tool-logs/20261230-162456-1498-prove.log (dialogs), tool-logs/20261230-163025-1821-prove-lyric2.log (lyrics)
+Found by the first throttled proof run, on d1d65534: FAIL L13 "timed out waiting for the gear at ...?n=154#/songs"
+Log: tool-logs/run20-a/lyric-edit-throttled-1.log
+Fault: the second phone's /api/me 900 ms late and the test process stalled 1.5 s. Old: FAIL L13 with the same message. New: exit 0.
+Log: tool-logs/20261230-164034-2106-prove-l13b.log
+Proof runs on ee2708ad: 20 of 20 exit 0. Log: tool-logs/20261230-164120-2150-run20.log
+Lyric faults again on ee2708ad: tool-logs/20261230-174737-2719-prove-final.log
+The first log also has two early lyric rows. One is an old-code row that failed with other messages, so its fault was replaced.

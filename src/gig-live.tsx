@@ -43,6 +43,7 @@ import { CHOICE_ROUTES } from "./routes";
 import { scrollMotion, type Motion } from "./scroll-timing";
 import { shareKey } from "./shared-key";
 import { ApiError, api } from "./sign-in-methods";
+import type { GigSheet } from "./song-version";
 import { savePersonal } from "./storage";
 import { FREE_STUN } from "./sync-history";
 import type { Song } from "./types";
@@ -147,6 +148,8 @@ export type Live = {
    * gig is live, "song" while it is going back into a live gig and the leader's song has not arrived. Null when it knows.
    */
   waitingFor(gigId: string): Waiting | null;
+  /** Whether the server has said that this gig is not live, or not live for this player. False until it answers. */
+  isOver(gigId: string): boolean;
 };
 type Waiting = "answer" | "song";
 
@@ -605,6 +608,7 @@ export function useLiveGig({ me, poll = true, stage = null, metronome, personal,
       if (gigs?.some((gig) => gig.gigId === gigId && gig.status === "live")) return "song";
       return pending ? "answer" : null;
     },
+    isOver: (gigId) => overs.includes(gigId) || (gigs !== null && !gigs.some((gig) => gig.gigId === gigId && gig.status === "live")),
   };
 }
 
@@ -702,6 +706,8 @@ export function useGigStage({ me, route, personal, setPersonal, deps }: { me: st
   const kept = keptAt ? (pack?.songs.findIndex((song) => song.songId === keptAt.songId) ?? -1) : -1;
   const hold = useHold(waiting && kept < 0 ? `${gigId}/${waiting}` : null, HOLD_SONG_MS[waiting ?? "song"]);
   const place = playing ?? (kept >= 0 ? { index: kept, canMove: false, goTo: () => {} } : own);
+  // A page reloaded in the session is still in it, a guest's too, who has to tap Join, so the player's own chord view holds from the first frame.
+  const gigSheet: GigSheet | null = route && (following || (keptSong(me, route.gigId) && !live.isOver(route.gigId)) ? "live" : "planned");
   // The sheet is in the band's key from its first frame. Until the session's state is here that is the key a reload kept, or the pack's.
   // A gig that hasn't started has no session, so its songs are as written.
   const songId = pack?.songs[place.index]?.songId;
@@ -721,7 +727,7 @@ export function useGigStage({ me, route, personal, setPersonal, deps }: { me: st
     stageLive.set(following && me ? { gig: following.gig, session: following.session, me, names, asks, leave: live.leave } : null);
   }, [following?.session, me, names, asks]);
   const unread = (chats: readonly ChatEntry[] | null | undefined, offStage: number) => (live.joined ? unreadOnStage(chats ?? [], Date.now(), live.joined.gig.bandId) : offStage);
-  return { live, pack: hold ? undefined : pack, position: place, following, sink, unread };
+  return { live, pack: hold ? undefined : pack, position: place, following, gigSheet, sink, unread };
 }
 
 /** The leader's count-in: one bar at `bpm`, and the speed the scroll goes at when the band's setting starts it too. */

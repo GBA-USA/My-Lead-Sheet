@@ -1,0 +1,22 @@
+[
+  {"check":"check:a11y-bundle","mode":"normal","run":1,"exit":0},
+  {"check":"check:a11y-bundle","mode":"normal","run":2,"exit":0},
+  {"check":"check:a11y-bundle","mode":"normal","run":3,"exit":0},
+  {"check":"check:a11y-bundle","mode":"normal","run":4,"exit":0},
+  {"check":"check:a11y-bundle","mode":"normal","run":5,"exit":0},
+  {"check":"check:a11y-bundle","mode":"throttled","run":1,"exit":0},
+  {"check":"check:a11y-bundle","mode":"throttled","run":2,"exit":0},
+  {"check":"check:a11y-bundle","mode":"throttled","run":3,"exit":0},
+  {"check":"check:a11y-bundle","mode":"throttled","run":4,"exit":0},
+  {"check":"check:a11y-bundle","mode":"throttled","run":5,"exit":0},
+  {"check":"check:lyric-edit","mode":"normal","run":1,"exit":0},
+  {"check":"check:lyric-edit","mode":"normal","run":2,"exit":0},
+  {"check":"check:lyric-edit","mode":"normal","run":3,"exit":0},
+  {"check":"check:lyric-edit","mode":"normal","run":4,"exit":0},
+  {"check":"check:lyric-edit","mode":"normal","run":5,"exit":0},
+  {"check":"check:lyric-edit","mode":"throttled","run":1,"exit":0},
+  {"check":"check:lyric-edit","mode":"throttled","run":2,"exit":0},
+  {"check":"check:lyric-edit","mode":"throttled","run":3,"exit":0},
+  {"check":"check:lyric-edit","mode":"throttled","run":4,"exit":0},
+  {"check":"check:lyric-edit","mode":"throttled","run":5,"exit":0}
+]

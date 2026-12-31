@@ -105,8 +105,13 @@ Each line read `data/library.json` or expected it in the app.
 | scripts/check-new-song.ts | a shipped song can't be edited, deleted or counted as the player's own | it can. A friend's copy still can't, on a song page and on a live setlist |
 | scripts/check-song-import.ts, B6 | no Replace for a shipped song | Replace is offered. A friend's copy still gets none |
 | scripts/check-hold-setlists.ts, scripts/check-setlist-builder.ts B11 | a shipped setlist has no Delete | it has Delete, like any own setlist |
-| scripts/check-import-setlist.ts | shipped setlists are not listed as Mine | exactly the 2 are, and once deleted only Create shows |
+| scripts/check-import-setlist.ts | shipped setlists are not listed as Mine | exactly the 2 are, and once deleted only Create shows. The 600-run loop counts them like any own setlist, band links included |
 | scripts/check-chordpro-phone.ts P3, P12 | removing an edit brings the shipped song back | the song goes and the other 14 stay |
+| scripts/check-chordpro-phone.ts P6 | a phone with no stored library opens with the shipped songs | the check starts from an existing phone |
+| scripts/check-backup-periodic-pull.ts | every phone holds the shipped songs, and the mock server always answers empty counts | the phone starts with the 15, and the mock counts rows as the Worker does |
+| scripts/check-delete-account-wipe.ts | every new account lists the shipped songs | the first one on an existing phone lists those nobody edited, each later one exactly the three. The 500 seeds run on an existing and on a new phone |
+| scripts/check-stage.ts, scripts/check-live-bar-slim.ts | the shipped setlist is there after storage is cleared | the check puts the 15 songs and 2 setlists back first |
+| scripts/check-tabs-session-end.ts | an account made through the API lists the shipped songs | it lists none until the check adds one |
 | docs/STARTER-SONGS.md, scripts/check-starter-songs.ts | the app does not read the starter file | it does |
 | build-cache.ts, check-library-consistency.ts, check-my-songs-per-account.ts, check-original-key-button.ts | a comment or message names the old file | names the fixture |
 
@@ -120,5 +125,9 @@ Each line read `data/library.json` or expected it in the app.
 - An account that used a shared phone and left nothing marked on it gets no copy of the 15 there. A second account does not get back the
   original of an old song that another account edited there.
 - An old song whose stored text is damaged on a phone with no account is not refilled. The text is set aside on the phone.
+- A phone that pulls a song row it can't read drops it, then sends a delete for it. `src/backup.ts` is the same as on base `86dc49e6`,
+  so this was there before. I read it in the code and did not run it on base.
+- `builtInNote` in `src/setlist-builder.tsx` can no longer show, because no setlist counts as built in now. That file is outside the owned files.
+- The old marker word is still in about 100 files from other cooks that came with integration. They are outside the owned files.
 - `README.md:5` still says a first visit copies data/library.json. It is outside the owned files.
 

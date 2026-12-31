@@ -2,4 +2,21 @@ CHECK=check:gig-corners
 CLASS=bug
 WHY=After the lead moved, the old leader's sheet at 120% ran 1.4 times as fast as at 100%, not 1.2. A blank line #370 kept above every chart, with the taller bar of #371, brought the end of the slow opening into those seconds.
 
-@PROOF@
+Test first: commit 9e486ccf, red (20261230-214604-1625-red-newcase2.log). Fix: 915402ea and the padding commit after 7ded448f.
+
+BEFORE (3be39225), REGRESSION-CHECK.sh exit 1, 1 of 3 passed
+  H8: 1.420 after the hand-off, 1.466 after the take-over. no-blank-line: 2 lines in every key.
+  log: 20261230-222229-1316-fin-r1-before.log
+AFTER, REGRESSION-CHECK.sh exit 0, 3 of 3 passed
+  log: 20261230-222410-1362-fin-r1-after.log
+AFTER, full check:gig-corners exit 0
+  log: 20261230-222725-1434-fin-gig-corners.log
+
+MUTATIONS (mutate.mjs in a scratch worktree), 3 of 3 red
+  blank-line-back: H8, no-blank-line
+  no-room-kept: steady, no-blank-line
+  first-key-only: no-blank-line
+  log: 20261230-221946-221-mutate3.log
+
+RERUN: bash reports/key-control-header-fit-scroll/REGRESSION-CHECK.sh <worktree>
+Logs: C:\Users\order\cooks\runs\my-lead-sheet_key-control-header-fit-scroll_20261230-213420\tool-logs\

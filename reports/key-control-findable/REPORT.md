@@ -2,7 +2,7 @@
 
 ## HANDOFF
 GOAL: After a hand-off or take-over, the former leader's sheet keeps scrolling at the speed the leader set, with #370 and #371 together.
-STATE: @STATE@
+STATE: Done on the laptop. H8 passes both ways, all named checks and the build exit 0, and the header is unchanged.
 DECIDED: The line that names the key takes a second line on a phone only when one of the song's key names needs it. The compact header and both controls did not change.
 CORRECTION: The last round's report said H8 was "not from this PR". That was wrong. A style rule from #370 is half of the cause.
 NEEDS TERRY: none.
@@ -29,7 +29,7 @@ The band kept the leader's speed all along. The band's scroll had a rate of 1.2 
 - `src/live-key-control.css`: below 600 px in a live gig, that longer text sits unseen in the same grid cell, so the line is as tall as the longest name makes it. The blank line is gone and the chart still never moves on a key change.
 - 0.2em of spare room covers names of the same length that differ in width. The widest difference measured in the app's font is 0.16em.
 
-A song whose longest key name does need two lines still gets them in every key. Its chart starts as low as before.
+A song whose longest key name does need two lines still gets them in every key. Its chart starts as low as before. The song in the 390 px screenshots is one: "Ab major" ends under 1 px from the edge, which is less than the spare room, so the second line is kept.
 
 ## Header heights
 | Width | Leader before | Leader now | Limit |
@@ -40,7 +40,7 @@ A song whose longest key name does need two lines still gets them in every key. 
 | 1024 | 100 px | 100 px | 100 px |
 | 1280 | 100 px | 100 px | 100 px |
 
-The heights are the same in light and dark. `layouts-after.json` holds every control's place. @LAYOUTS@
+The heights are the same in light and dark. `layouts-after.json` holds every control's place. It is byte for byte the last round's file, so the member and guest headers did not move either.
 
 ## Tests
 - New case `no-blank-line` in check:key-control-findable, committed red before the fix (9e486ccf). It reads the key line in all 12 keys, for the leader and a member.
@@ -56,4 +56,18 @@ The heights are the same in light and dark. `layouts-after.json` holds every con
 ## EVIDENCE
 Logs are in `C:\Users\order\cooks\runs\my-lead-sheet_key-control-header-fit-scroll_20261230-213420\tool-logs\`. All ran on the Windows laptop with Edge.
 
-@EVIDENCE@
+| Objective | Proof | Result | Log |
+|---|---|---|---|
+| H8 fails on 3be39225 | REGRESSION-CHECK.sh, exit 1: 1.420 after the hand-off, 1.466 after the take-over | PASS (red as expected) | 20261230-222229-1316-fin-r1-before.log |
+| H8 and the key line after | REGRESSION-CHECK.sh, exit 0, 3 of 3 | PASS | 20261230-222410-1362-fin-r1-after.log |
+| Scroll speed after lead moves | full check:gig-corners, exit 0, H8 at 6.6 over 5.5 px/s both ways | PASS | 20261230-222725-1434-fin-gig-corners.log |
+| Key control, Undo, no chart jump, header sizes, member and guest headers | check:key-control-findable, exit 0 | PASS | 20261230-222558-1405-fin-key-control-findable.log |
+| Chord view | check:live-chord-mode-switch, exit 0 | PASS | 20261230-223114-1463-fin-live-chord-mode-switch.log |
+| Header budget | check:live-stage-controls, exit 0 | PASS | 20261230-223226-1492-fin-live-stage-controls.log |
+| Other scrolling | check:live-scroll-sync, exit 0 | PASS | 20261230-223349-1521-fin-live-scroll-sync.log |
+| Earlier test fixes | check:lyric-edit, exit 0 | PASS | 20261230-223715-1550-fin-lyric-edit.log |
+| Earlier test fixes | check:a11y-bundle, exit 0 | PASS | 20261230-224050-1579-fin-a11y-bundle.log |
+| Build | npm run build, exit 0 | PASS | 20261230-222220-1287-fin-build.log |
+| The tests catch the fault | mutate.mjs, exit 0, 3 of 3 caught | PASS | 20261230-221946-221-mutate3.log |
+| Screens | after-360, 390, 768, 1024 and 1280, each in day and stage | PASS | check:key-control-findable run above |
+| H8 on the Linux runner | Deep verify, after the watcher pushes | UNPROVEN | none yet |

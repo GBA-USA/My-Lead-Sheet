@@ -1,10 +1,10 @@
 # Band Live: the Room's clock, song following and Take it
 
 The goal was to put every phone of a Band Live gig on one clock, keep members on the leader's song, and make **Take it** tappable while the sheet scrolls.
-The base is merged, S2 and B1 are retired, and two faults found on the merged code are fixed. Eleven of the fifteen named checks pass outright and `check:mirror` passes on its one rerun. Three stay red: `check:key-control-findable`, `check:live-chord-mode-switch` and `check:gig-corners`. They need a decision on checks this cook may not edit. The 30-minute run with a real band and Deep verify on Linux are not done.
+The base is merged, S2 and B1 are retired, and two faults found on the merged code are fixed. The Chief of Staff approved three re-pins on Dec 31, 2026, and all three pass. Thirteen of the fifteen named checks pass outright. `check:mirror` and `check:live-chord-mode-switch` each pass on their one rerun. No named check is red on its last run. The 30-minute run with a real band and Deep verify on Linux are not done.
 
 The branch is `cook/sync-cook4a-room-clock`. It holds `mls-int-20261113` at ee22e66f, with #370 and #371. This cook pushed and deployed nothing.
-Log names in the HANDOFF table are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock-last_20261231-005858/tool-logs`, unless the row says **run 130112**. Those are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock_20261230-130112/tool-logs`, from before the merge.
+Log names in the HANDOFF table are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock-last_20261231-005858/tool-logs`, unless the row says **run 130112**. Those are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock_20261230-130112/tool-logs`, from before the merge. **Run 031632** is the re-pin round, in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock-repin-fix_20261231-031632/tool-logs`.
 
 ## Found on the merged code, and fixed
 
@@ -22,15 +22,18 @@ Two limits remain.
 - The open bar covers the first part of those rows while the sheet scrolls, as it does on the base.
 - The strip still grows by about 22 px when it gains a button, such as Take it, and the bar moves with it.
 
-## Open failures on the merged code
+## Re-pinned checks and open failures
 
-Six cases are red in three checks. Five need a re-pin, and this cook may not edit those checks. The sixth, `absent`, is red on the base too.
+The re-pin round changed three checks and no app code. The approval is `fixround-decision-sync-cook4a-room-clock`.
 
-REPIN-NEEDED check:key-control-findable:440 `asItWas`, used by `member`, `guest` and `locked`. It expects the chord views 72 px and the key line 56 px from the top of the screen. The strip now stands above the bar, so both are lower by exactly the strip's height: 38 px for a member and a guest, 36 px for the locked case. The bar's height, its rows and the overlap test pass in the same cases. Measuring from the top of the bar would keep the rule.
+RE-PINNED check:key-control-findable `asItWas`, used by `member`, `guest` and `locked`. The strip now stands above the bar, so the chord views and the key line are lower by exactly the strip's height. The case adds the measured height of `.gig-strip` to the old places, 72 and 56 px on a phone and 56 px on wider screens. The bar's height, its rows and the overlap test are unchanged. It passes at 360, 390, 768, 1024 and 1280 px.
 
-REPIN-NEEDED check:live-chord-mode-switch `planned`, the step "on the way back to a session that ended meanwhile". It expects Back to open the planned sheet. That needs a fresh page load. Chrome loads the page afresh only when the phone held a direct link. Otherwise it brings back the old page, which sees that the session ended and goes to the band page with "That's the gig. Nice playing."
+RE-PINNED check:live-chord-mode-switch `planned`, the step "on the way back to a session that ended meanwhile". Back has two approved results.
 
-I repeated that step five times on each build.
+- Chrome loads the page afresh. The planned sheet opens, and every earlier assertion on it still runs.
+- Chrome brings back the old page, which sees that the session ended. It goes to this band's page with "That's the gig. Nice playing."
+
+I repeated that step five times on each build before the re-pin.
 
 | Tree | Route Mo's phone was on | What Back did |
 |---|---|---|
@@ -38,18 +41,36 @@ I repeated that step five times on each build.
 | Base ee22e66f | Wi-Fi, once | fresh load, the planned sheet |
 | This branch at 171bf502 | Room, 5 times | old page came back, then the band page |
 
-An auto gig on this branch always stays on the Room, so the step is now red each time. On the base it passes or fails by which route the phone happened to have. The app does the same thing on both builds once the route is the same.
+An auto gig on this branch stays on the Room. Every run in the re-pin round took the band page, so the fresh-load result did not come up and is not proven there.
 
-REPIN-NEEDED check:gig-corners `H6`. It allows the leader's phone to send the six speed changes and clock pings, and nothing else. It knows a clock ping only as a `link` message holding `ping`. A phone now asks the Room for the time with a message of kind `time`, so H6 counts that as something extra. Nothing else was sent: six `gig-op` and one `time`. Counting `time` as a clock ping would keep the rule.
+RE-PINNED check:gig-corners `H6`. A phone asks the Room for the time with a message of kind `time`. H6 counts it as a clock ping when it holds only `kind`, `n` and `t0`, which is what the phone sends to the Room. A `time` message that names a receiver still fails.
 
-`check:live-chord-mode-switch` `absent` is red on the base as well. The case takes a song out of the band during a session and expects Mo's phone to show no chart. The phone sometimes shows the removed song's chart. The case ran alone three times on each build: red 3 of 3 on the base, and 2 of 3 on this branch. It passed in the first full run and failed in the second. I did not find the cause. My guess is a saved copy of the gig's songs. It deserves its own fix.
+I broke the app in seven ways, one at a time, to see that the re-pinned cases still fail. Every one went red, and each change was taken back.
+
+| Case | What I broke | What the check said |
+|---|---|---|
+| `member` | 6 px gap under the strip | chord views at 116 px, 110 expected |
+| `member` | strip overlaps the bar by 6 px | chord views at 104 px, 110 expected |
+| `planned` | the ended session goes to My Songs | neither approved result within 20 s |
+| `planned` | it goes to another band's page | the same |
+| `planned` | it stays on the old sheet with no fresh load | the same |
+| `planned` | the band page shows other words | the same |
+| `H6` | the clock message names another phone | `time` listed as an extra message |
+
+Two cases in `check:live-chord-mode-switch` pass on some runs and fail on others.
+
+- `accounts` failed in the re-pin round's named run and passed on the one rerun. It also passed in both full runs of the earlier round, on the same app code. Ada's tap on "Chords only" had no effect. The case runs before the re-pinned step. I did not find the cause.
+- `absent` passed in both runs of the re-pin round, and I did not touch it. It is not fixed. The case takes a song out of the band during a session and expects Mo's phone to show no chart. The phone sometimes shows the removed song's chart. The case ran alone three times on each build earlier: red 3 of 3 on the base, and 2 of 3 on this branch. My guess is a saved copy of the gig's songs. It deserves its own fix.
 
 ## Rule flips
 
-| Check | Old case, removed | New case, unchanged | Why | Approved in |
+| Check | Old case | New case | Why | Approved in |
 |---|---|---|---|---|
 | `check:gig-mode-sync-fixes` | S2, line 393 at 79c3fb9e, waits for the word "Wi-Fi" on an auto gig | S2r | An auto gig stays on the Room and opens no direct link. | `cooks/briefs/sync-cook4a-room-clock-last.checks.md` |
 | `check:gig-mode-sync-fixes` | B1, line 813 at 79c3fb9e, drops only the leader's ping answers | B1r | The Room now says that the leader is still there. B1r drops the leader's heartbeats too. | the same file |
+| `check:key-control-findable` | `asItWas`, line 440 at 92cc0581, pins the chord views and the key line to fixed places from the top of the screen | `asItWas`, the same places plus the strip's measured height | The strip stands above the bar, as approved earlier. | `fixround-decision-sync-cook4a-room-clock`, in `cooks/briefs/sync-cook4a-room-clock-repin-fix.checks.md` |
+| `check:live-chord-mode-switch` | `planned`, lines 554 to 556 at 92cc0581, accepts only the planned sheet after Back | `planned`, the planned sheet after a fresh load, or this band's page with "That's the gig. Nice playing." | Which one opens depends on whether Chrome kept the old page. Base and branch do the same on the same route. | the same decision and file |
+| `check:gig-corners` | `H6`, line 952 at 92cc0581, counts only a `link` ping as a clock ping | `H6`, also counts a `time` message to the Room | Phones now take the time from the Room. | the same decision and file |
 
 S2 also timed the first Synced after a reload, at under 3 s. S2r does not time it. S1 still holds 3 s from the tap on Join, and R2 holds 5 s after a load.
 
@@ -119,22 +140,26 @@ EC-297, EC-303, EC-304 and EC-305 are in `EDGE-CASES-row.md`. EC-303 and EC-304 
 
 ## HANDOFF
 
-pstack skills loaded: this session read poteto-mode and its Claude Code adapter. Earlier sessions of this cook also read principle-fix-root-causes, principle-prove-it-works, unslop, technical-writing, session-pickup and principle-test-behavior-not-implementation.
+pstack skills loaded: the re-pin round read poteto-mode, its Claude Code adapter, principle-test-behavior-not-implementation, principle-prove-it-works and unslop. Earlier sessions of this cook also read principle-fix-root-causes, principle-prove-it-works, unslop, technical-writing, session-pickup and principle-test-behavior-not-implementation.
 
 Clock error is median / P95 / max in ms.
 
 | Objective | Proof | Result | Log |
 |---|---|---|---|
 | Room clock, 3 green runs in a row | `check:sync-cook4a-room-clock`, exit 0 three times, 21 cases each, 0 Out of sync, 0 s muted. lee 0.18/0.75/1.25, mo 0.20/0.81/2.62, sam 0.83/2.11/3.13, ana 0.26/0.67/1.69 | PASS | run 130112, `sync-cook4a.log` |
-| Song following with Settings open and closed (P8, P8b, P8c) | `check:settings-panel`, exit 0, 31 ok | PASS | `20261231-025059-336046-settings-panel.log` |
-| Take it tappable while scrolling, five widths | `check:live-scroll-sync` take-it, and 20 screenshots in this folder | PASS | `20261231-024224-335473-live-scroll-sync.log` |
+| Song following with Settings open and closed (P8, P8b, P8c) | `check:settings-panel`, exit 0, 31 ok | PASS | run 031632, `20261231-034047-337563-settings-panel.log` |
+| Take it tappable while scrolling, five widths | `check:live-scroll-sync` take-it, and 20 screenshots in this folder | PASS | run 031632, `20261231-033601-337530-live-scroll-sync.log` |
 | Leader's first Scroll tap reaches the band | new start and reload cases, red before and green after, and a tap in the browser on the first Leading frame | PASS | run 130112, `*-strip-case-red.log`, `*-reload-case-red.log`, `*-start-reload-400.log`, `*-trace-new2.log`, `*-gap-final.log` |
-| Live scroll, whole check in one run | `check:live-scroll-sync`, exit 0 | PASS | `20261231-024224-335473-live-scroll-sync.log` |
-| Base merged and re-pinned, S2r and B1r | merge 9d103c62, `check:gig-mode-sync-fixes`, exit 0, 29 of 29 | PASS | `20261231-024742-335765-gig-mode-sync-fixes.log` |
+| Live scroll, whole check in one run | `check:live-scroll-sync`, exit 0, 26 ok | PASS | run 031632, `20261231-033601-337530-live-scroll-sync.log` |
+| Base merged and re-pinned, S2r and B1r | merge 9d103c62, `check:gig-mode-sync-fixes`, exit 0, 29 of 29 | PASS | run 031632, `20261231-034308-337596-gig-mode-sync-fixes.log` |
 | Leader's bar, stage controls at five widths | `check:live-stage-controls`, exit 0 | PASS | `20261231-023915-335309-live-stage-controls.log` |
-| Change key and the key line on the merged bar | `check:key-control-findable`, exit 1. 3 FAIL, all `asItWas`, see REPIN-NEEDED. `handed-over` passes | FAIL, re-pin needed | `20261231-023026-334895-key-control-findable.log` |
-| Chord views on the merged bar | `check:live-chord-mode-switch`, exit 1. `planned` needs a re-pin, `absent` is under Open failures. `guest`, `running` and `screens` pass | FAIL, re-pin needed | `20261231-023248-334996-live-chord-mode-switch.log` |
-| Corner controls | `check:gig-corners`, exit 1. Only H6 is red, see REPIN-NEEDED | FAIL, re-pin needed | `20261231-023510-335042-gig-corners.log` |
+| Change key and the key line on the merged bar | RE-PINNED `asItWas`. `check:key-control-findable`, exit 0, 30 ok | PASS | run 031632, `20261231-032725-337429-key-control-findable.log`. Red before: `20261231-023026-334895-key-control-findable.log` |
+| Back to an ended session | RE-PINNED `planned`, ok in both full runs through the band page | PASS | run 031632, `20261231-032933-337462-live-chord-mode-switch.log`. Red before: `20261231-023248-334996-live-chord-mode-switch.log` |
+| Back to an ended session after a fresh load | the re-pin accepts it, but no run in this round took that path | UNPROVEN | none |
+| Chord views on the merged bar, whole check | `check:live-chord-mode-switch`, exit 1 on `accounts` alone, then exit 0 on the one rerun. `absent` passes in both | FAIL, then PASS on the rerun | run 031632, `20261231-032933-337462-live-chord-mode-switch.log`, `20261231-034644-337692-live-chord-mode-switch-diagnostic-rerun.log` |
+| Corner controls | RE-PINNED `H6`. `check:gig-corners`, exit 0, 24 ok | PASS | run 031632, `20261231-033201-337497-gig-corners.log`. Red before: `20261231-023510-335042-gig-corners.log` |
+| Re-pinned cases still fail when the app is wrong | seven broken builds, seven red | PASS | run 031632, `*-mut-*.log` |
+| Scope of the re-pin round | `git diff --stat 92cc0581..HEAD` lists the three checks and this report, and `git grep` finds no old marker in this report | PASS | none, both rerun from git |
 | Mirror | `check:mirror`, red once, then exit 0 on the one rerun | PASS on the rerun | `20261231-011428-330797-mirror.log`, `20261231-015537-333030-mirror-rerun.log` |
 | Copied helpers | `check:one-copy` with no Worker running, exit 0. The run before it was red only on Worker temp folders left by this cook's own runs, `20261231-*-one-copy.log`. I cleared them | PASS | `20261231-030237-336963-one-copy.log` |
 | auto-dials-browser mutation | control: B1r and S2r pass. Mutant: B1r passes, S2r fails because the strip no longer says "Through the server" | PASS | `20261231-025347-336271-control-B1r-S2r.log`, `20261231-025532-336394-mutant-auto-dials-browser.log` |

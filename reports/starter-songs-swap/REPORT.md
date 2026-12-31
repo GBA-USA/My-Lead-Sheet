@@ -215,6 +215,6 @@ Logs are in `C:\Users\guard\cooks\runs\my-lead-sheet_starter-songs-swap-repin-fi
 | Privacy | exit 0 | PASS | 20261231-111556-356912-privacy-final.log |
 | Old charts leave the bundle | main script 819082 bytes, 874553 on the merged base, no old title in the build | PASS | 20261231-105325-354314-bundle-size.log |
 | learn L5.1 and L1.2 | fail on old base `86dc49e6` too, both say "pending" | FAIL | 131931-324879-learn-head.log, 131931-324880-learn-base.log in the first run's tool-logs |
-| Screens | 40 images from the first run. No visual code changed since, so they were not taken again | PASS | reports/starter-songs-swap/*.png |
+| Screens | 40 images from the first run. No visual code changed since, so they were not taken again | PASS | Saved proof images kept outside the repo: /workspace/mls-cooks/sync-build-20261229/repin-c8-20261231/screens/ on the CoS box |
 | Preview play-through | Chief of Staff, later | UNPROVEN | none |
 | Full `npm run verify` | not allowed on this laptop. CI Deep verify on Linux is the gate | UNPROVEN | none |

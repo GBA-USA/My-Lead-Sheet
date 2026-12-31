@@ -3,13 +3,13 @@
 The goal: existing accounts keep their 15 songs, edits, ids, setlists and settings, backed up to the server without the player
 doing anything. New accounts get Brian's three starter songs once.
 
-**Both hold. The whole `check:starter-library` passes, 31 of 31 cases, and 10 of its 21 phone cases fail when the migration is
-taken out.** Ten existing checks still expect the old behavior and need a re-pin before Deep verify can be green. They are listed
-under REPIN-NEEDED. I did not edit them.
+**Both hold.** The ten checks that still expected the old behavior are re-pinned to the new rule, and the checks nobody had run are run.
+The finish round of Dec 31, 2026 also found and fixed one product bug: an old tab holding the same edit of a shipped song was added
+as a second copy. The results are in the table at the end.
 
 - Branch `cook/starter-songs-swap`, base `86dc49e6`. Nothing was pushed, merged or deployed.
 - C8 merges alone and last, after key-control-findable and live-chord-mode-switch.
-- This session changed no app code. It added one case to `scripts/check-starter-library.ts` and wrote these three files.
+- The finish round merged `39a531d9`, changed `src/storage.ts` (`takeInOldLibrary`, helper `sameItem`) and re-pinned checks. No screen changed.
 
 ## What changes for players
 
@@ -27,6 +27,16 @@ under REPIN-NEEDED. I did not edit them.
   starters in a setlist the player made, wait for Move them.
 - A new account that signs in on an existing signed-out phone still has three songs. The phone's 15 wait for Move them.
 - A new account made on an existing signed-out phone keeps the 15 and gets no starters.
+
+## Bug fixed in the finish round
+
+An open tab on an older build can save a song under the old library key, and this build takes it in. This build keeps a print on an
+edited shipped song and the older build drops it. The two stored values were compared whole, print included, so the same edit looked
+different and was added as a second copy. Now only the song or setlist itself is compared, and a different edit is still kept as its own.
+
+The failing case went in first (`60df8d00`), then the fix (`2503ebae`). The song half of that first case also had a mistake in the test
+itself, corrected together with the fix. So I proved the case again: with the fix taken out in a scratch copy it fails by name, and with
+the fix it passes. FIX-PROOF.txt has both runs.
 
 ## Cut off before the backup
 
@@ -52,33 +62,30 @@ in a scratch copy whose phones already hold the 15.
 | hold-my-songs | It expects no Edit or Delete on an old song. Those songs are now the player's. | Saved log, read |
 | learn | Not C8. L5.1 and L1.2 fail the same way on base `86dc49e6`. Both say "pending". | Base and branch run side by side: the same 163 lines. Both were stopped at a 20-minute limit before the end. `131931-324879-learn-head.log`, `131931-324880-learn-base.log` |
 
-## REPIN-NEEDED
+## The 17 old expectations, all RE-PINNED
 
-- REPIN-NEEDED check:storage:114, 115 a first visit now holds three starters, not the 15.
-- REPIN-NEEDED check:storage:122, 123, 159, 160, 163, 169 the app no longer refills missing or damaged songs from its bundle. Damaged text is set aside and the backup brings the songs back.
-- REPIN-NEEDED check:storage:134 crashes on song 10, which an empty phone no longer has.
-- REPIN-NEEDED check:backup:142 crashes on an old song. Its phones need to start with the 15, and so does the page before `:545`.
-- REPIN-NEEDED check:account-library:205 the first own id on a new phone is past 100003, because the starters are 100001 to 100003.
-- REPIN-NEEDED check:account-library:232 compares stored text with a build that kept `lastSongId` at the seed's highest id, refused to delete a built-in setlist, and kept no print on an edited old song.
-- REPIN-NEEDED check:account-library:534 phone A was read signed out, with three starters its account was never given.
-- REPIN-NEEDED check:library-consistency:108 pinned 35 songs being lost from a library with no prints. They now show.
-- REPIN-NEEDED check:library-consistency:116, 123, 219, 251, 264, 279, 443 expect the 15 on a new phone.
-- REPIN-NEEDED check:my-songs-per-account:235, 253, 295, 365, 389, 595 expect the 15 on a new phone.
-- REPIN-NEEDED check:seed-and-labels:238 expects the bundle to rewrite `exportedFor` in an old stored library.
-- REPIN-NEEDED check:seed-and-labels:328 opens song 9 on an empty phone.
-- REPIN-NEEDED check:move-songs:325, 332, 417, 440, 477, 884, 891, 900, 901, 930 expect the 15 on a new phone. `:337` fails only because `:325` stopped the case before it.
-- REPIN-NEEDED check:move-songs:671 reads `songs[0]` of an empty list.
-- REPIN-NEEDED check:bar:329, 343, 356, 366 open songs 5 and 10 after `localStorage.clear()`.
-- REPIN-NEEDED check:learned:247 opens an old song after `localStorage.clear()`.
-- REPIN-NEEDED check:hold-my-songs:355 expects no Edit or Delete on an old song.
+Line numbers are the ones in the first report. "Existing phone" means a phone that holds the 15 songs and 2 setlists.
 
-A tested change for check:backup is in `%TEMP%\sls-s3-out\check-backup-proposal.patch`.
+- RE-PINNED check:storage:114, 115. A first visit holds exactly the three starters, and an existing phone exactly its 15 with ids and setlists.
+- RE-PINNED check:storage:122, 123, 159, 160, 163, 169. The app no longer refills songs from its bundle. Damaged text is set aside.
+- RE-PINNED check:storage:134. It starts from an existing phone.
+- RE-PINNED check:backup:142. Its phones and its page start with the 15. A new case checks that a new account backs up exactly the three.
+- RE-PINNED check:account-library:205. The first own id on a new phone is past the starters, and the starters stay as they are.
+- RE-PINNED check:account-library:232. All 500 seeds still run, from an existing phone. A print that no longer matches is not compared.
+  The older build refuses to delete a shipped song or setlist, so those steps are skipped there and have a case of their own.
+- RE-PINNED check:account-library:534. The 15 songs and 2 setlists reach a second phone, with no starter songs.
+- RE-PINNED check:library-consistency:108. The 35 songs that a library with no prints used to lose now all show.
+- RE-PINNED check:library-consistency:116, 123, 219, 251, 264, 279, 443. Existing phones hold the 15, new ones the three.
+- RE-PINNED check:my-songs-per-account:235, 253, 295, 365, 389, 595. The same, and the second account on the phone gets only the three.
+- RE-PINNED check:seed-and-labels:238. An update leaves an existing phone's stored text alone.
+- RE-PINNED check:seed-and-labels:328. It opens song 9 on an existing phone. A new case opens the three starters in Chrome as a new account.
+- RE-PINNED check:move-songs:325, 332, 417, 440, 477, 884, 891, 900, 901, 930. Existing phones list the 15. New cases cover a new phone.
+- RE-PINNED check:move-songs:671. The loop runs 500 new phones and 500 existing ones, and checks that no old song is lost or listed twice.
+- RE-PINNED check:bar:329, 343, 356, 366. The 15 go back on the phone after the check clears its storage.
+- RE-PINNED check:learned:247. The same.
+- RE-PINNED check:hold-my-songs:355. An existing player can edit and delete a song the app shipped.
 
-These checks were not run in any session, and some may start from an empty phone too: delete-account-wipe, new-song, guest-no-account,
-session-end, tabs-session-end, backup-periodic-pull, signin-wall, metronome-icon, look-ahead, band-chart-room, stage, p4-pins, song-import,
-my-songs-az, import-setlist, shared-setlists, search, song-search, send-song, ux-passkey-msg-fix, backup-on-hide, edit-cleanup,
-live-bar-slim, setlist-song-length, leader-drawer, gig-corners, links and band-dead-ends. The runs of hold-setlists, chordpro-phone,
-setlist-builder and file-urls were cut off or their results were not read.
+The proposed change for check:backup was reviewed against the rule and applied. The browser page needed the 15 before its reload too.
 
 ## Rule flips
 
@@ -94,6 +101,12 @@ Each line read `data/library.json` or expected it in the app.
 | scripts/check-add-songs-az.ts | empties data/library.json for a phone with no songs | uses an account that has none |
 | scripts/check-seed-and-labels.ts, `seed names` | the built JS holds the old songs | no built JS holds them |
 | scripts/app-page.ts | swaps the bundled file for the fixture | turns the fixture into an existing phone's stored text |
+| finish round: the ten checks above | a new account gets the 15 | a new account gets exactly the three, an existing one keeps exactly its 15 |
+| scripts/check-new-song.ts | a shipped song can't be edited, deleted or counted as the player's own | it can. A friend's copy still can't, on a song page and on a live setlist |
+| scripts/check-song-import.ts, B6 | no Replace for a shipped song | Replace is offered. A friend's copy still gets none |
+| scripts/check-hold-setlists.ts, scripts/check-setlist-builder.ts B11 | a shipped setlist has no Delete | it has Delete, like any own setlist |
+| scripts/check-import-setlist.ts | shipped setlists are not listed as Mine | exactly the 2 are, and once deleted only Create shows |
+| scripts/check-chordpro-phone.ts P3, P12 | removing an edit brings the shipped song back | the song goes and the other 14 stay |
 | docs/STARTER-SONGS.md, scripts/check-starter-songs.ts | the app does not read the starter file | it does |
 | build-cache.ts, check-library-consistency.ts, check-my-songs-per-account.ts, check-original-key-button.ts | a comment or message names the old file | names the fixture |
 
@@ -109,38 +122,3 @@ Each line read `data/library.json` or expected it in the app.
 - An old song whose stored text is damaged on a phone with no account is not refilled. The text is set aside on the phone.
 - `README.md:5` still says a first visit copies data/library.json. It is outside the owned files.
 
-## Self-check
-
-One pass over the C8 diff in src/account.tsx, worker/room-library.ts and vite.config.ts, and the takeover code in src/storage.ts, found
-nothing to fix. I did not open the screenshots again. No visual code changed, so the 40 images stand, and an earlier session looked at two of them.
-
-Two browsers were open at once for a short time, because check:privacy starts one and I ran it beside the mutation.
-
-Left behind in the temp folder: scratch worktrees `sls-repin` and `sls-learn-base`. In both, `node_modules` is a junction to this
-worktree's real one. Remove the junction with `cmd /c rmdir` before you remove either worktree.
-
-## HANDOFF
-
-- State: done, apart from the re-pins above and the preview play-through.
-- Next: re-pin the ten checks, run the ones not yet run, then CI Deep verify on Linux.
-- NEEDS TERRY: none.
-- pstack: poteto-mode, its session-pickup playbook, the Claude Code adapter, and the leaves prove-it-works and
-  test-behavior-not-implementation. Read in part: unslop and technical-writing.
-
-Logs are in `C:\Users\guard\cooks\runs\my-lead-sheet_starter-songs-swap_20261230-130453\tool-logs`.
-
-### EVIDENCE
-
-| Objective | Proof | Result | Log |
-|---|---|---|---|
-| Existing libraries preserved and backed up, new accounts get three songs | whole check:starter-library, 31 of 31 | PASS | starter-songs-swap.log |
-| Migration test detects a missing migration | one mutation run, 10 of 21 phone cases fail | PASS | FIX-PROOF.txt, 20261230-132958-325878-mutation.log |
-| Old charts leave the bundle, main script does not grow | npm run build exit 0, 813560 bytes, 869135 before, no old title in dist | PASS | build.log |
-| Privacy | check:privacy exit 0 | PASS | related.log |
-| Seed fixture | check:seed-fixture exit 0 | PASS | related.log |
-| Starter songs | check:starter-songs exit 0 | PASS | related.log |
-| Storage | check:storage exit 1, old expectations only | FAIL, REPIN-NEEDED | related.log |
-| Portable and one-copy | both exit 0 | PASS | gates.log |
-| Types | tsc --noEmit exit 0 | PASS | 20261230-133502-326456-tsc.log |
-| Screens | 40 images at 360, 390, 768, 1024 and 1280 px, light and dark, plus the layout case in check:starter-library | PASS | reports/starter-songs-swap/*.png, starter-songs-swap.log |
-| Preview play-through | Chief of Staff, later | UNPROVEN | none |

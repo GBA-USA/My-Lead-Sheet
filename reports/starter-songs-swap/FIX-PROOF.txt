@@ -86,3 +86,71 @@ lost starter (091737 ...-lost-starter)     FAIL a first visit loads exactly the 
 doubled song (091740 ...-double)           FAIL a first visit loads exactly the three starter songs, FAIL an existing phone loads exactly its 15 songs
 lost old song (091743 ...-lost-old-song)   FAIL an existing phone loads exactly its 15 songs, FAIL an existing phone's songs keep their ids
 A first clean run (091730) stopped for want of a .git folder in the copy, so it proves nothing.
+
+4. Deep verify fix (Dec 31, 2026): the changed checks on broken copies of the app
+Where: copies of the sources in %TEMP%/dvfix-mut, one per mutant. This worktree was not mutated. Only src/storage.ts differs:
+  none      no change, the control
+  lost      the app drops the old songs with ids 1 to 15 when it reads a library
+  wrong     each of those songs holds the next one's content under its own id
+  doubled   each of those songs has a second copy under a new id
+  giftsets  an account made in the app is handed the old setlists too
+  nosets    an existing phone loses its two setlists
+Exit 1 or 124 means the mutant was caught.
+
+Plain Node checks (tool-logs/*-mut-node2.log)
+doubled check:save-model exit 0 |
+doubled check:screens exit 1 | FAIL My Songs lists the player's 15 songs, each once (found Born on the Bayou, Born on the Bayou, Brown Eyed Girl, Chain Breaker, Chain Breaker, East to West, East to West, Fire Away, Fire Away, Give
+doubled check:teach exit 0 |
+lost check:save-model exit 1 | TypeError: Cannot read properties of undefined (reading 'tempo')
+lost check:screens exit 1 | FAIL My Songs lists the player's 15 songs, each once (found Brown Eyed Girl)
+lost check:teach exit 1 | FAIL Discard while teaching: no "Scroll settings" button in: My SongsSetlistsBandsGroovist – My SongsThat song isn't in this library.Back to My Songs
+none check:save-model exit 0 |
+none check:screens exit 0 |
+none check:teach exit 0 |
+wrong check:save-model exit 0 |
+wrong check:screens exit 1 | FAIL My Songs lists the player's 15 songs, each once (found Born on the Bayou (wrong) (wrong) (wrong) (wrong) (wrong) (wrong) (wrong) (wrong) (wrong) (wrong) (wrong) (wrong) (wrong) (wrong) (wrong) (w
+wrong check:teach exit 1 | FAIL Teach starts a take and the scroll
+
+chords and headers, final version (tool-logs/mut-web3). Before the new assertion, lost and wrong hung both and doubled passed both.
+lost check:chords exit 1 17s | AssertionError [ERR_ASSERTION]: My Songs lists the existing player's 15 songs, each once
+lost check:headers exit 1 18s | AssertionError [ERR_ASSERTION]: My Songs lists the existing player's 15 songs, each once
+wrong check:chords exit 1 17s | AssertionError [ERR_ASSERTION]: My Songs lists the existing player's 15 songs, each once
+wrong check:headers exit 1 17s | AssertionError [ERR_ASSERTION]: My Songs lists the existing player's 15 songs, each once
+doubled check:chords exit 1 17s | AssertionError [ERR_ASSERTION]: My Songs lists the existing player's 15 songs, each once
+doubled check:headers exit 1 17s | AssertionError [ERR_ASSERTION]: My Songs lists the existing player's 15 songs, each once
+
+Setlists, and the control (tool-logs/mut-web2)
+none check:chords exit 0 18s |
+none check:headers exit 0 18s |
+giftsets check:ux-plan-gig-route exit 1 32s | FAIL with no band setlist the screen says Share a setlist first. and its button opens the Setlists section: the screen says to share a setlist first
+giftsets check:gig-date-display exit 1 18s | FAIL "mine and no setlist": with Mine empty the screen says Share a setlist first. and Go to Setlists; with Mine listed it does not say the band has none: Mine is empty
+giftsets check:band-assign exit 1 95s | FAIL A2 with no own setlists the sheet says so under Create new: no own rows (the built-in samples are not Sam's) + actual - expected  + [ +   { +     count: '4 songs',
+nosets check:hold-band-songs exit 1 102s | FAIL setlist holds the band song: an own setlist on the phone ([])
+
+The other changed browser checks (tool-logs/mut-web)
+none check:chords exit 0 26s |
+none check:band-song-open exit 0 155s |
+lost check:heard exit 1 80s | FAIL L3.1 every change names a chord from the fixed vocabulary or none, never only from the chart: the blues' G7 bar reads G7 or G (G7 bar: ? at 119.60 s, 0; outside the vocabulary: none) (pending unt
+lost check:view-pill exit 1 21s | FAIL V14 long key label: timed out waiting for song 13 at http://127.0.0.1:59780/#/song/13
+lost check:ux-chords-only exit 1 33s | FAIL the notation switch includes Chords only next to Notes and Nashville
+lost check:text-default exit 1 37s | FAIL F5 the built-in songs fit: the app's loader lists 1 of the 15 songs on an existing phone
+lost check:headless-text-size exit 1 18s | FAIL HT5 (old S2): upgrade (guard): no such song: 10
+lost check:learn-file exit 1 49s | FAIL L1.15 at 360 px a real WAV through the real file input is heard to the end: timed out waiting for No Half Steppin' (Groovist – My Songs
+lost check:ux-datamuse-fix exit 1 12s | FAIL while transposed, a note line that names chords or a key shows the original key hint
+lost check:scroll-sync exit 1 126s | FAIL Live 360×800: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+lost check:band-song-open exit 1 111s | FAIL never-in-my-songs: My Songs is as it was, and Mona's own room holds no line of the band's chart: Mona's settings and her own 15 songs reach her own room
+lost check:hold-band-songs exit 0 137s |
+lost check:song-text-size exit 1 120s | FAIL S8 unreadable values: timed out waiting for song 12 (Gravel Road) at #/song/12
+lost check:ux-shell-settings exit 1 49s | FAIL the header, document.title and the manifest say Groovist, and no screen says My Lead Sheet: a song's title is Groovist
+lost check:original-key-button exit 124 400s | FAIL the song is written in C major and the default −2 opens it in Bb major: timed out waiting for the song at #/song/10
+wrong check:scroll-sync exit 1 14s | FAIL fields not entered still follow the seed
+wrong check:band-song-open exit 1 107s | FAIL never-in-my-songs: My Songs is as it was, and Mona's own room holds no line of the band's chart: only her own song 8 holds the words + actual - expected  + [] - [ -   'leadSheetsSong.8
+doubled check:band-song-open exit 1 97s | FAIL never-in-my-songs: My Songs is as it was, and Mona's own room holds no line of the band's chart: only her own song 8 holds the words + actual - expected    [     'leadSheetsSong.8', +
+
+Not caught, and why
+- doubled: teach and save-model pass. Each opens one song by its id, before and after this change. save-model also passes wrong here,
+  because its library is one song and the mutant then only changes the title.
+- lost: hold-band-songs passes. Its own songs are not the 15. What it takes from the existing phone is the two setlists, and nosets fails it.
+- A first setlist mutant, in the library of a phone with no account, did not fail the three setlist checks: they make an account, and an
+  account does not get what the phone holds. giftsets breaks the path they do use. check:starter-library covers the phone with no account.
+- original-key-button under lost was stopped at 400 s with FAIL lines already printed.

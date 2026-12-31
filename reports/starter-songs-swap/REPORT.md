@@ -124,6 +124,7 @@ Each line read `data/library.json` or expected it in the app.
 | scripts/check-view-pill.ts V9 | a shipped song's More menu has Edit and Delete off, with a note | a friend's copy does. A shipped song is the player's own now |
 | scripts/check-scroll-sync.ts, runtimes | a library saved before runtimes picks them up from the bundle | it keeps every song once and loads with no runtime. This is the locked rule that an existing library is not rewritten |
 | scripts/check-scroll-sync.ts, seed update | the changed song values come from a changed bundle | they come from the phone's stored library. The assertions are the same |
+| scripts/check-e2e-walks.ts, walk 1 | an account made through the API lists some songs, the shipped ones | it lists exactly the one song the check put in that account, once. Accounts made in the app get the three starters; `check:starter-library` proves that |
 | docs/STARTER-SONGS.md, scripts/check-starter-songs.ts | the app does not read the starter file | it does |
 | build-cache.ts, check-library-consistency.ts, check-my-songs-per-account.ts, check-original-key-button.ts | a comment or message names the old file | names the fixture |
 
@@ -155,7 +156,7 @@ Each line read `data/library.json` or expected it in the app.
 Left in the temp folder: scratch worktrees `sls-repin` and `sls-learn-base` from the first run. In both, `node_modules` is a junction to this
 worktree's real one. Remove the junction with `cmd /c rmdir` before you remove the worktree.
 
-## HANDOFF
+## HANDOFF of the finish round
 
 - State: done. Everything is committed and nothing was pushed.
 - Next: CI Deep verify on Linux, then the preview play-through. C8 merges alone and last.
@@ -166,7 +167,7 @@ worktree's real one. Remove the junction with `cmd /c rmdir` before you remove t
 Logs are in `C:\Users\guard\cooks\runs\my-lead-sheet_starter-songs-swap-repin-fix_20261231-085305\tool-logs`. The first run's are in
 `C:\Users\guard\cooks\runs\my-lead-sheet_starter-songs-swap_20261230-130453\tool-logs`.
 
-### EVIDENCE
+### EVIDENCE of the finish round
 
 | Objective | Proof | Result | Log |
 |---|---|---|---|
@@ -228,3 +229,118 @@ Logs are in `C:\Users\guard\cooks\runs\my-lead-sheet_starter-songs-swap-repin-fi
 | Screens | 40 images from the first run. No visual code changed since, so they were not taken again | PASS | Saved proof images kept outside the repo: /workspace/mls-cooks/sync-build-20261229/repin-c8-20261231/screens/ on the CoS box |
 | Preview play-through | Chief of Staff, later | UNPROVEN | none |
 | Full `npm run verify` | not allowed on this laptop. CI Deep verify on Linux is the gate | UNPROVEN | none |
+
+## Deep verify fix (Dec 31, 2026)
+
+Deep verify run 53000142331 on `1f2853c8` failed 24 checks, and 29 more in shard 2 never reported. The cause was test setup: the checks
+opened one of the old 15 songs on what is now a new player's phone. Each now sets up an existing player's phone or its own songs.
+No product file changed.
+
+**Full suite on this laptop: 247 checks, 247 run, 245 passed, 2 failed, 0 not run.** It was run in parts, not as one `verify.sh` pass:
+one browser and one Worker at a time, each check through `scripts/verify.sh` or `npm run`. Some checks ran before the last small edits.
+Those edits touch only `check-screens.ts`, `check-chords.ts`, `check-headers.ts` and one new helper in `app-page.ts` that only the last two use.
+Those three, `starter-library` and `seed-fixture` were run again on the final code.
+
+- **The two failures are Windows fonts, not this branch.** `ux-metronome-sheet` and `ux-sheet-controls-save` fail only their first-chord x pins,
+  112.00 against 109.59 and 124.00 against 121.59. `39a531d9`, the integration head before C8, fails the same cases with the same numbers here.
+  Whether they pass on Linux is for CI to show.
+- `ci-deep` failed once because Windows checks out `pages.yml` with CRLF. The committed file has the pinned hash, and the check passes on an LF copy.
+- `offline` failed once before its first case with a browser connection error, then passed its one rerun. This branch does not touch it.
+- `song-import` and `links`, the finish round's two speed failures, both pass now.
+
+New assertions, on top of the originals:
+
+- `screens` lists the player's 15 songs in My Songs, each once. Before this it passed with all 15 gone.
+- `chords` and `headers` do the same first. A lost or wrong song used to hang them until the time limit. They now fail in about 18 s and
+  name the songs. This adds up to 3 s to each.
+
+### Results and durations
+
+"Before C8" is `39a531d9` on this laptop. The 24 failed checks took 1,200 s in total before C8 and take 1,145 s now. The few that are slower
+are so by 1 to 3 s, except `band-assign`, 83 s before and 81 s and 94 s in two runs now. In CI, `chords`, `headers` and
+`original-key-button` had each used the whole 20-minute limit. The shard 2 checks listed as not timed never failed, so nothing was changed in them.
+
+| Check | Before C8 (39a531d9) | Now | Result | Log folder |
+|---|---|---|---|---|
+| check:ux-sheet-controls-save | 109 s (exit 1) | 108 s | FAIL | fix1 |
+| check:ux-metronome-sheet | 102 s (exit 1) | 98 s | FAIL | fix1 |
+| check:ux-chords-only | 53 s (exit 0) | 51 s | PASS | fix1 |
+| check:chords | 16 s (exit 0) | 19 s | PASS | final3 |
+| check:hold-band-songs | 129 s (exit 0) | 130 s | PASS | fix2 |
+| check:text-default | 62 s (exit 0) | 62 s | PASS | fix2 |
+| check:view-pill | 21 s (exit 0) | 21 s | PASS | fix2 |
+| check:headers | 16 s (exit 0) | 19 s | PASS | final3 |
+| check:band-song-open | 72 s (exit 0) | 71 s | PASS | fix1 |
+| check:ux-plan-gig-route | 22 s (exit 0) | 25 s | PASS | final-web |
+| check:gig-date-display | 18 s (exit 0) | 20 s | PASS | final-web |
+| check:learn-file | 8 s (exit 0) | 8 s | PASS | fix1 |
+| check:scroll-sync | 5 s (exit 0) | 5 s | PASS | fix2 |
+| check:screens | 2 s (exit 0) | 3 s | PASS | final2 |
+| check:original-key-button | 105 s (exit 0) | 102 s | PASS | fix1 |
+| check:e2e-walks | 35 s (exit 0) | 28 s | PASS | fix3 |
+| check:headless-text-size | 14 s (exit 0) | 14 s | PASS | fix2 |
+| check:save-model | 93 s (exit 0) | 43 s | PASS | final4 |
+| check:song-text-size | 115 s (exit 0) | 113 s | PASS | fix1 |
+| check:band-assign | 83 s (exit 0) | 94 s | PASS | final-web |
+| check:ux-shell-settings | 41 s (exit 0) | 40 s | PASS | fix1 |
+| check:ux-datamuse-fix | 5 s (exit 0) | 4 s | PASS | fix1 |
+| check:teach | 1 s (exit 0) | 3 s | PASS | final2 |
+| check:heard | 73 s (exit 0) | 64 s | PASS | fix1 |
+| check:chordpro-worker | not timed | 22 s | PASS | run-worker |
+| check:band-move | not timed | 13 s | PASS | run-both1 |
+| check:time | not timed | 79 s | PASS | final |
+| check:settle | not timed | 9 s | PASS | run-browser |
+| check:band-invite-forever | not timed | 10 s | PASS | run-worker |
+| check:api | not timed | 22 s | PASS | run-both1 |
+| check:fit | not timed | 5 s | PASS | final |
+| check:import-torture | not timed | 6 s | PASS | final |
+| check:ci-deep | not timed | 2 s | PASS | run-worker2 |
+| check:ci-shard | not timed | 2 s | PASS | r1 |
+| check:data | not timed | 3 s | PASS | final4 |
+| check:deep-verify-reuse | not timed | 3 s | PASS | r1 |
+| check:gig | not timed | 5 s | PASS | final |
+| check:learn-local | not timed | 3 s | PASS | final |
+| check:legal-audit | not timed | 4 s | PASS | run-worker |
+| check:metronome | not timed | 4 s | PASS | final |
+| check:music | not timed | 2 s | PASS | final |
+| check:one-copy | not timed | 5 s | PASS | final4 |
+| check:paste-chords | not timed | 3 s | PASS | final |
+| check:paste-header | not timed | 3 s | PASS | final |
+| check:paste-junk | not timed | 3 s | PASS | final |
+| check:paste-sections | not timed | 4 s | PASS | final |
+| check:personal-settings | not timed | 4 s | PASS | final |
+| check:share | not timed | 3 s | PASS | final |
+| check:share-cleanup | not timed | 6 s | PASS | final |
+| check:stage-selectors | not timed | 4 s | PASS | final |
+| check:storage | not timed | 8 s | PASS | final4 |
+| check:theme-river-brand | not timed | 3 s | PASS | final |
+| check:update-now-model | not timed | 10 s | PASS | final |
+| check:starter-library | not timed | 117 s | PASS | final5 |
+| check:seed-fixture | not timed | 24 s | PASS | final5 |
+
+### HANDOFF
+
+- State: done and committed on `cook/starter-songs-swap`. Nothing was pushed or deployed. CI Deep verify on Linux is the gate.
+- NEEDS TERRY: none.
+- `teach` and `save-model` still pass if a song is doubled, because each opens one song by its id. `screens`, `chords`, `headers`,
+  `band-song-open` and `storage` catch it. The other changed checks were not tried with a doubled song.
+- `My-Lead-Sheet/node_modules` is empty, so nothing runs from this worktree. Checks ran in scratch worktrees `dvfix-head`, `dvfix-base` and
+  `dvfix-pre` in the temp folder, each with its own install.
+- pstack: poteto-mode, the Claude Code adapter, the bug-fix playbook, and the leaves prove-it-works and test-behavior-not-implementation.
+
+Logs are in `C:\Users\order\cooks\runs\my-lead-sheet_starter-songs-swap-dv-fix_20261231-121712\tool-logs`.
+
+### EVIDENCE
+
+| Objective | Proof | Result | Log |
+|---|---|---|---|
+| Setlist decision | the decisions line at the top. A new account handed the old setlists fails all three setlist checks | PASS | mut-web2/summary.txt |
+| The 24 failed checks | 22 exit 0, 2 fail their font pins as before C8 does | 22 PASS, 2 FAIL | table above, pre/summary.tsv |
+| The 29 shard 2 checks with no report | each exit 0 | PASS | table above |
+| Starter rule unchanged: new gets exactly 3, existing keeps exactly 15 | check:starter-library, exit 0 | PASS | final5/starter-library.log |
+| Seed fixture | exit 0 | PASS | final5/seed-fixture.log |
+| Changed checks catch wrong, lost and doubled songs | mutants, with the gaps named | PASS | FIX-PROOF.txt section 4 |
+| Full local suite | 247 run, 245 passed, 2 failed, 0 not run | FAIL on the 2 font pins | the summary.tsv files in the log folder |
+| Checks no slower | 1,200 s before, 1,145 s now, a few up by 1 to 3 s | PASS | pre/summary.tsv |
+| No new lint error | the same 24 errors at `1f2853c8` and now, in the touched files | PASS | eslint-base.txt, eslint-head.txt |
+| Linux Deep verify | not run here | UNPROVEN | CI |

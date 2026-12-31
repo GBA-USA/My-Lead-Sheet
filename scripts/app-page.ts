@@ -79,10 +79,14 @@ export async function returningPhone(site: Site, userId = SEEDED_ID) {
   });
 }
 
-/** Drives the app in one Chrome tab the way a player taps it, at phone size, with a phone's Face ID authenticator. */
-export async function appPage(site: Site) {
+/**
+ * Drives the app in one Chrome tab the way a player taps it, at phone size, with a phone's Face ID authenticator.
+ * An empty phone gets the 15 seed songs, as an existing player's has. With `newPhone` it stays empty, as a brand-new one is.
+ */
+export async function appPage(site: Site, { newPhone = false } = {}) {
   await site.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: 844, deviceScaleFactor: 2, mobile: true });
-  await seedLibrary(site);
+  if (newPhone) await site.send("Page.enable");
+  else await seedLibrary(site);
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `window.__errors = []; addEventListener("error", (e) => __errors.push(String(e.message))); addEventListener("unhandledrejection", (e) => __errors.push(String(e.reason)));`,
   });

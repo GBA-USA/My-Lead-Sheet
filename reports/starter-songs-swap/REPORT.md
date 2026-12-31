@@ -5,7 +5,8 @@ doing anything. New accounts get Brian's three starter songs once.
 
 **Both hold.** The ten checks that still expected the old behavior are re-pinned to the new rule, and the checks nobody had run are run.
 The finish round of Dec 31, 2026 also found and fixed one product bug: an old tab holding the same edit of a shipped song was added
-as a second copy. The results are in the table at the end.
+as a second copy. All 42 listed checks have a result in the table at the end. 40 pass. `song-import` and `links` each fail one speed case
+on this laptop, and the merged base without C8 fails the same case.
 
 - Branch `cook/starter-songs-swap`, base `86dc49e6`. Nothing was pushed, merged or deployed.
 - C8 merges alone and last, after key-control-findable and live-chord-mode-switch.
@@ -17,7 +18,7 @@ as a second copy. The results are in the table at the end.
 - An existing phone keeps its 15 songs and 2 setlists. Its stored library is not rewritten when the app opens.
 - On an existing account's first sync on the new build, the 15 songs and 2 setlists become the account's own. The next sync backs
   them up. That is within 60 seconds, or when the page hides or shows.
-- The old charts are out of the build, and the main script went from 869135 to 813560 bytes.
+- The old charts are out of the build, and the main script is 819082 bytes. It is 874553 on the merged base.
 
 ## How signing in merges songs
 
@@ -112,6 +113,7 @@ Each line read `data/library.json` or expected it in the app.
 | scripts/check-delete-account-wipe.ts | every new account lists the shipped songs | the first one on an existing phone lists those nobody edited, each later one exactly the three. The 500 seeds run on an existing and on a new phone |
 | scripts/check-stage.ts, scripts/check-live-bar-slim.ts | the shipped setlist is there after storage is cleared | the check puts the 15 songs and 2 setlists back first |
 | scripts/check-tabs-session-end.ts | an account made through the API lists the shipped songs | it lists none until the check adds one |
+| scripts/check-signin-wall.ts | with the account setting off, a new phone reads as the base build does on every page | an existing phone does. A new phone lists exactly the three, and its other pages still read as the base does. Fresh phones there are now really empty: `appPage` used to put the 15 and an answer on them |
 | docs/STARTER-SONGS.md, scripts/check-starter-songs.ts | the app does not read the starter file | it does |
 | build-cache.ts, check-library-consistency.ts, check-my-songs-per-account.ts, check-original-key-button.ts | a comment or message names the old file | names the fixture |
 
@@ -131,3 +133,88 @@ Each line read `data/library.json` or expected it in the app.
 - The old marker word is still in about 100 files from other cooks that came with integration. They are outside the owned files.
 - `README.md:5` still says a first visit copies data/library.json. It is outside the owned files.
 
+## What the last checks found
+
+- No product bug beyond the one above. Every other failure was a check that still counted on the 15, or a mistake in a re-pin.
+- `delete-account-wipe` once said Ana's scroll setting was left behind. It was Bea's, on the same song with the same value. Ana now sets
+  a different song.
+- `song-import` and `links` were each run on this branch and on the merged base, one at a time on an idle laptop. Each fails the same
+  single speed case on both sides. `links` had also failed twice before that on this branch, at 5.6 s and 5.3 s.
+- `library-consistency` first passed before the product fix, so it was run again on the final code.
+
+Left in the temp folder: scratch worktrees `sls-repin` and `sls-learn-base` from the first run. In both, `node_modules` is a junction to this
+worktree's real one. Remove the junction with `cmd /c rmdir` before you remove the worktree.
+
+## HANDOFF
+
+- State: done. Everything is committed and nothing was pushed.
+- Next: CI Deep verify on Linux, then the preview play-through. C8 merges alone and last.
+- NEEDS TERRY: none.
+- pstack: poteto-mode and the Claude Code adapter in every session. Session 1 also loaded the leaves prove-it-works and
+  test-behavior-not-implementation.
+
+Logs are in `C:\Users\guard\cooks\runs\my-lead-sheet_starter-songs-swap-repin-fix_20261231-085305\tool-logs`. The first run's are in
+`C:\Users\guard\cooks\runs\my-lead-sheet_starter-songs-swap_20261230-130453\tool-logs`.
+
+### EVIDENCE
+
+| Objective | Proof | Result | Log |
+|---|---|---|---|
+| Integration merged | `git merge-base --is-ancestor 39a531d9 HEAD`, exit 0 | PASS | 20261231-111640-356956-ancestor-final.log |
+| No pending marker left | `git grep` for it over the files this branch changed finds none | PASS | 20261231-111641-356976-marker-final.log |
+| Product fix: an old tab's same edit is not doubled | check:storage fails by name without the fix and passes with it | PASS | FIX-PROOF.txt section 2 |
+| Migration test detects a missing migration | one mutation run, 10 of 21 phone cases fail | PASS | FIX-PROOF.txt section 1 |
+| check:storage detects wrong, lost and doubled songs | mutants in FIX-PROOF.txt section 3 | PASS | FIX-PROOF.txt section 3 |
+| Ten checks: storage | exit 0 | PASS | 20261231-092027-340223-storage-final.log |
+| Ten checks: backup | exit 0 | PASS | 20261231-103720-352008-backup.log |
+| Ten checks: account-library | exit 0 | PASS | 20261231-090902-338658-account-library.log |
+| Ten checks: library-consistency | exit 0, 32 ok | PASS | 20261231-111510-356871-library-consistency-final.log |
+| Ten checks: my-songs-per-account | exit 0 | PASS | 20261231-091219-339289-my-songs-per-account.log |
+| Ten checks: seed-and-labels | exit 0 | PASS | 20261231-094727-343679-seed-and-labels.log |
+| Ten checks: move-songs | exit 0, 19 ok | PASS | 20261231-104147-352675-move-songs.log |
+| Ten checks: bar | exit 0 | PASS | 20261231-091341-339432-bar.log |
+| Ten checks: learned | exit 0 | PASS | 20261231-091406-339502-learned.log |
+| Ten checks: hold-my-songs | exit 0 | PASS | 20261231-091449-339578-hold-my-songs.log |
+| Never run: delete-account-wipe | exit 0, 7 ok | PASS | 20261231-105246-354197-delete-account-wipe.log |
+| Never run: new-song | exit 0, 35 ok | PASS | 20261231-094850-343967-new-song.log |
+| Never run: guest-no-account | exit 0, 7 ok | PASS | 20261231-100937-347461-guest-no-account.log |
+| Never run: session-end | exit 0 | PASS | 20261231-091940-340138-session-end.log |
+| Never run: tabs-session-end | exit 0, 4 ok | PASS | 20261231-101218-348008-tabs-session-end.log |
+| Never run: backup-periodic-pull | exit 0, 8 ok | PASS | 20261231-093644-341973-backup-periodic-pull.log |
+| Never run: signin-wall | exit 0, 23 ok | PASS | 20261231-111057-356748-signin-wall-final.log |
+| Never run: metronome-icon | exit 0, 32 ok | PASS | 20261231-092842-340936-metronome-icon.log |
+| Never run: look-ahead | exit 0, 61 ok | PASS | 20261231-093547-341801-look-ahead.log |
+| Never run: band-chart-room | exit 0, 93 ok | PASS | 20261231-093852-342350-band-chart-room.log |
+| Never run: stage | exit 0, 189 ok | PASS | 20261231-103423-351531-stage.log |
+| Never run: p4-pins | exit 0, 7 ok | PASS | 20261231-094136-342849-p4-pins.log |
+| Never run: my-songs-az | exit 0, 13 ok | PASS | 20261231-101637-348637-my-songs-az.log |
+| Never run: import-setlist | exit 0, 38 ok | PASS | 20261231-095747-345325-import-setlist.log |
+| Never run: shared-setlists | exit 0, 14 ok | PASS | 20261231-101654-348701-shared-setlists.log |
+| Never run: search | exit 0, 14 ok | PASS | 20261231-101815-348928-search.log |
+| Never run: song-search | exit 0, 63 ok | PASS | 20261231-101852-349047-song-search.log |
+| Never run: send-song | exit 0, 11 ok | PASS | 20261231-101953-349226-send-song.log |
+| Never run: ux-passkey-msg-fix | exit 0, 32 ok | PASS | 20261231-102030-349343-ux-passkey-msg-fix.log |
+| Never run: backup-on-hide | exit 0, 8 ok | PASS | 20261231-102059-349440-backup-on-hide.log |
+| Never run: edit-cleanup | exit 0, 9 ok | PASS | 20261231-102129-349542-edit-cleanup.log |
+| Never run: live-bar-slim | exit 0, 10 ok | PASS | 20261231-102149-349624-live-bar-slim.log |
+| Never run: setlist-song-length | exit 0, 10 ok | PASS | 20261231-102218-349726-setlist-song-length.log |
+| Never run: leader-drawer | exit 0, 242 ok | PASS | 20261231-102228-349788-leader-drawer.log |
+| Never run: gig-corners | exit 0, 24 ok | PASS | 20261231-102338-349986-gig-corners.log |
+| Never run: band-dead-ends | exit 0, 6 ok | PASS | 20261231-103134-351086-band-dead-ends.log |
+| Never run: song-import | 60 ok, 1 FAIL: perf 2, 100 files took 15.8 s against 5 s. The merged base takes 20.0 s | FAIL | 20261231-110049-355786-idle-song-import.log, base 20261231-105906-355609-base-song-import.log |
+| Never run: links | 23 ok, 1 FAIL: case 1, the Wi-Fi link opened in 7.7 s against 5 s. The merged base takes 5.3 s | FAIL | 20261231-110604-356283-idle-links.log, base 20261231-110207-355937-base-links.log |
+| Cut off: hold-setlists | exit 0, 21 ok | PASS | 20261231-100242-345976-hold-setlists.log |
+| Cut off: chordpro-phone | exit 0, 18 ok | PASS | 20261231-103639-351880-chordpro-phone.log |
+| Cut off: setlist-builder | exit 0, 50 ok | PASS | 20261231-100512-346353-setlist-builder.log |
+| Cut off: file-urls | exit 0 | PASS | 20261231-100627-346879-file-urls.log |
+| New accounts get exactly three, existing ones keep 15 | check:starter-library, 31 ok | PASS | 20261231-103842-352222-starter-library.log |
+| Seed fixture | exit 0, 15 ok | PASS | 20261231-110957-356611-seed-fixture-final.log |
+| Starter songs, portable, check:data | each exit 0 | PASS | 20261231-092028-340228-starter-songs-final.log, 340231-portable-final.log, 340496-data-final.log |
+| One copy | exit 0, 46 ok | PASS | 20261231-111052-356698-one-copy-final.log |
+| Types | `tsc --noEmit -p .` exit 0 | PASS | 20261231-111140-356813-tsc-last.log |
+| Privacy | exit 0 | PASS | 20261231-111556-356912-privacy-final.log |
+| Old charts leave the bundle | main script 819082 bytes, 874553 on the merged base, no old title in the build | PASS | 20261231-105325-354314-bundle-size.log |
+| learn L5.1 and L1.2 | fail on old base `86dc49e6` too, both say "pending" | FAIL | 131931-324879-learn-head.log, 131931-324880-learn-base.log in the first run's tool-logs |
+| Screens | 40 images from the first run. No visual code changed since, so they were not taken again | PASS | reports/starter-songs-swap/*.png |
+| Preview play-through | Chief of Staff, later | UNPROVEN | none |
+| Full `npm run verify` | not allowed on this laptop. CI Deep verify on Linux is the gate | UNPROVEN | none |

@@ -22,6 +22,8 @@ const BEFORE_REFS = "fe8bf116e4803f131acb7882c07b896766ab0c25";
 const seed = JSON.parse(readFileSync(new URL("../scripts/fixtures/seed-15.json", import.meta.url), "utf8")) as LibraryFile;
 const SHARED: SongRef = "band-7f3a/song-91";
 const FRIEND: SongRef = "dm-2c8e/song-4";
+/** Brian's songs: all a new account holds. */
+const STARTERS = ["Amazing Grace", "House of the Rising Sun", "Oh! Susanna"];
 const local = (id: number): SongRef => `local/${id}`;
 const { id: _seedId, ...songShape } = seed.songs[1];
 const songNamed = (title: string, practiceTip = "") => ({ ...JSON.parse(JSON.stringify(songShape)), title, practiceTip });
@@ -85,6 +87,14 @@ const appCode = await bundle(`export * from "./src/backup.ts"; export * from "./
 /** A fresh module instance: what a reload of the app reads. */
 const openApp = (): Promise<App> => import(`data:text/javascript;base64,${appCode}#${Math.random()}`);
 const app = await openApp();
+/** The library text an existing player's phone holds: the 15 songs and 2 setlists the app shipped until Dec 2026. */
+const existingText = (library = seed) => app.withOwnLibraryItems(JSON.stringify(library), new Map());
+function existingPhone() {
+  const store = new FakeStorage();
+  store.setItem(app.LIBRARY_KEY, existingText());
+  useStore(store);
+  return store;
+}
 
 const setlistOf = (library: Library, id: number) => library.setlists.find((setlist) => setlist.id === id);
 const storedSetlist = (store: FakeStorage, id: number) => (JSON.parse(store.getItem(app.LIBRARY_KEY)!).setlists as Record<string, unknown>[]).find((setlist) => setlist.id === id);
@@ -199,8 +209,8 @@ try {
   });
 
   await test("old-library take-in keeps refs in step", () => {
-    const store = new FakeStorage();
-    useStore(store);
+    // Rule flip (starter-songs-swap): only an existing player's phone holds the 15 songs, so its next song is 17.
+    const store = existingPhone();
     app.loadLibrary();
     expect(app.addOwnSongs([songNamed("New tab song")])?.[0] === 17, "the new tab holds song 17");
     const old = JSON.parse(store.getItem(app.LIBRARY_KEY)!);
@@ -213,6 +223,46 @@ try {
     const moved = library.songs.find((song) => song.title === "Old tab song")?.id;
     expect(moved === 18, `the old tab's song moves to 18 (got ${moved})`);
     same(setlistOf(library, 3)?.songRefs, [SHARED, local(18), local(2)], "the taken-in setlist");
+    same(library.songs.map((song) => song.title), [...seed.songs.map((song) => song.title), "New tab song", "Old tab song"], "every song on the existing phone, once");
+  });
+
+  await test("an old tab's copy of a song and setlist edited here is not added twice, and a different edit is kept", () => {
+    const editedPhone = (tip: string) => {
+      const store = existingPhone();
+      expect(app.replaceOwnSong(1, songNamed("Edited", "Same tip")) && app.saveOwnSetlist(1, "Sunday", [local(1)]), "the shipped song and setlist take an edit");
+      const old = JSON.parse(store.getItem(app.LIBRARY_KEY)!);
+      // A build before this one drops the print of a song or setlist it edits.
+      delete old.seedPrints.songs[1];
+      delete old.seedPrints.setlists[1];
+      old.songs.find((song: { id: number }) => song.id === 1).practiceTip = tip;
+      const chart = old.songs.find((song: { id: number }) => song.id === 1);
+      if (chart.chordpro) chart.chordpro = chart.chordpro.replace("Same tip", tip);
+      store.setItem(app.OLD_LIBRARY_KEY, JSON.stringify(old));
+      const was = app.loadLibrary();
+      app.takeInOldLibrary();
+      return { was, now: app.loadLibrary() };
+    };
+    const same1 = editedPhone("Same tip");
+    same(same1.now, same1.was, "the library after an old tab with the same edit");
+    const other = editedPhone("Other tip");
+    same(other.now.songs.filter((song) => song.title === "Edited").map((song) => song.practiceTip), ["Same tip", "Other tip"], "both edits of the song");
+  });
+
+  await test("a new phone's own songs leave the starter songs alone", () => {
+    const { ids } = phoneWithSongs();
+    const library = app.loadLibrary();
+    same(library.songs.map((song) => song.title), [...STARTERS, "Lantern Road", "Windmill Waltz", "Harbor Lights"], "the new phone's songs");
+    same(new Set([...seed.songs.map((song) => song.id), ...library.songs.map((song) => song.id)]).size, seed.songs.length + STARTERS.length + ids.length, "ids no other song had");
+  });
+
+  await test("an existing player can delete a setlist the app shipped", async () => {
+    const store = existingPhone();
+    const was = app.loadLibrary();
+    expect(app.removeOwnSetlist(1), "Worship Set is deleted");
+    same(app.loadLibrary(), { ...was, setlists: was.setlists.filter((setlist) => setlist.id !== 1) }, "everything else stays");
+    const reloaded = await openApp();
+    useStore(store);
+    same(reloaded.loadLibrary().setlists.map((setlist) => setlist.name), ["Biker church"], "the setlists after a reload");
   });
 
   await test("a refused write changes nothing (EC-29)", () => {
@@ -275,7 +325,7 @@ function bothBuilds() {
     } finally {
       rmSync(tree, { recursive: true, force: true });
     }
-    const now: Storage = await import(`data:text/javascript;base64,${await bundle(`export * from "./src/storage.ts";`, root, smallSeed)}#${Math.random()}`);
+    const now: Storage = await import(`data:text/javascript;base64,${await bundle(`export * from "./src/storage.ts";`, root)}#${Math.random()}`);
     return { before, now };
   })();
   return builds;
@@ -381,7 +431,28 @@ function mixedBuildRun(seedNo: number, before: Storage, now: Storage, tally: Tal
   return null;
 }
 
-/** One seeded run of own-only library edits on the build before refs and on this build. Null when every step stores the same text. */
+/**
+ * What the build before refs and this one both have to store. Rule flip (starter-songs-swap): this build keeps the print of a
+ * song the app shipped after the player edits it, until an account takes it, so only prints that still match count.
+ */
+function withoutStalePrints(value: unknown): unknown {
+  if (typeof value === "string" && /^(\[|\{")/.test(value)) return withoutStalePrints(JSON.parse(value));
+  if (Array.isArray(value)) return value.map(withoutStalePrints);
+  if (!value || typeof value !== "object") return value;
+  const { print: _print, seedPrints, ...rest } = value as { print?: string; seedPrints?: Record<"songs" | "setlists", Record<string, string>>; songs: { id: number }[]; setlists: { id: number }[] };
+  if (!seedPrints) return Object.fromEntries(Object.entries(rest).map(([key, item]) => [key, withoutStalePrints(item)]));
+  const live = (kind: "songs" | "setlists") => rest[kind].filter((item) => seedPrints[kind][item.id] === printOf(item)).map((item) => item.id);
+  return { ...rest, untouched: { songs: live("songs"), setlists: live("setlists") } };
+}
+
+/** The print src/storage.ts gives an item. */
+function printOf(item: unknown): string {
+  let hash = 0x811c9dc5;
+  for (const char of JSON.stringify(item)) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+
+/** One seeded run of own-only library edits on the build before refs and on this build, on an existing player's phone. Null when every step stores the same library. */
 function ownOnlyRun(seedNo: number, before: Storage, now: Storage): string | null {
   const random = seededRandom(seedNo);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
@@ -392,14 +463,18 @@ function ownOnlyRun(seedNo: number, before: Storage, now: Storage): string | nul
     const out = builds.map((build, i) => {
       useStore(stores[i]);
       const result = act(build);
-      return JSON.stringify([result === undefined ? null : result, [...stores[i].map].sort()]);
+      return JSON.stringify(withoutStalePrints([result === undefined ? null : result, [...stores[i].map].sort()]));
     });
-    return out[0] === out[1] ? null : `step ${step} differs: before ${out[0].slice(0, 300)} / now ${out[1].slice(0, 300)}`;
+    if (out[0] === out[1]) return null;
+    const at = [...out[0]].findIndex((char, i) => char !== out[1][i]);
+    const near = (text: string) => text.slice(Math.max(0, at - 160), at + 160);
+    return `step ${step} differs at ${at}: before ${near(out[0])} / now ${near(out[1])}`;
   };
   const library = () => {
     useStore(stores[0]);
     return before.loadLibrary();
   };
+  for (const store of stores) store.setItem(app.LIBRARY_KEY, existingText(smallSeed));
   let problem = both("open", (build) => build.loadLibrary());
   for (let step = 0; step < 24 && !problem; step += 1) {
     const shown = library();
@@ -423,7 +498,10 @@ function ownOnlyRun(seedNo: number, before: Storage, now: Storage): string | nul
       const id = pick(songs);
       problem = both(label, (build) => build.removeOwnSong(id));
     } else if (kind === 5) {
-      const id = pick(setlists);
+      // The build before refs refuses to delete the two shipped setlists. Now they are the player's own (the case above).
+      const made = setlists.filter((id) => id > smallSeed.setlists.length);
+      if (made.length === 0) continue;
+      const id = pick(made);
       problem = both(label, (build) => build.removeOwnSetlist(id));
     } else if (kind === 6) {
       const from = pick(songs);
@@ -513,12 +591,16 @@ async function workerCases() {
       const created = await a.phone.createAccount("Terry Bass");
       userId = created.body.account.userId;
       a.use();
+      // Rule flip (starter-songs-swap): a new account is given the three starter songs, as src/account.tsx does, before backup turns on.
+      app.giveStarters(userId);
       app.backupOn(userId);
       // Rule flip (signin-move-songs): the songs and setlists were made before the account, so phone A taps Move them first.
       expect(app.movePhoneSongs(), "phone A taps Move them for the songs and setlists made before the account");
       await a.sync();
       const held = await a.rows();
-      const want = [...ids.map((id) => `${app.SONG_ROW}.${id}`), `${app.SETLIST_ROW}.${friday}`, `${app.SETLIST_ROW}.${sunday}`].sort();
+      const starters = aLibrary.songs.filter((song) => STARTERS.includes(song.title)).map((song) => song.id);
+      expect(starters.length === STARTERS.length, `phone A opened with the three starter songs (${starters})`);
+      const want = [...[...starters, ...ids].map((id) => `${app.SONG_ROW}.${id}`), `${app.SETLIST_ROW}.${friday}`, `${app.SETLIST_ROW}.${sunday}`].sort();
       same([...held.keys()].sort(), want, "the account holds each own song and setlist");
       same(JSON.parse(held.get(`${app.SETLIST_ROW}.${friday}`)!).item.refs, fridayRefs, "the account's Friday row");
       b = new Device(new Phone(base, a.phone.authenticator), android);
@@ -532,6 +614,25 @@ async function workerCases() {
       same(setlistOf(bLibrary, friday), setlistOf(aLibrary, friday), "phone B's Friday");
       same(setlistOf(bLibrary, sunday), setlistOf(aLibrary, sunday), "phone B's Sunday");
       same(bLibrary, aLibrary, "phone B's whole library");
+    });
+
+    await test("an existing account's 15 songs and 2 setlists reach a second phone, with no starter songs", async () => {
+      const old = new Device(new Phone(base), iphone);
+      const { account } = (await old.phone.createAccount("Olga Keys")).body;
+      old.store.setItem(app.LIBRARY_KEY, existingText());
+      const was = old.boot();
+      old.use();
+      app.backupOn(account.userId);
+      await old.sync();
+      await old.sync();
+      same(old.boot(), was, "the old phone's library");
+      const next = new Device(new Phone(base, old.phone.authenticator), android);
+      expect((await next.phone.signIn()).status === 200, "the next phone signs in to the same account");
+      next.use();
+      app.backupOn(account.userId);
+      await next.sync();
+      same(next.boot(), was, "the next phone's library");
+      same(was.songs.map((song) => song.title), seed.songs.map((song) => song.title), "the 15 songs");
     });
 
     await test("two phones change one setlist: keep-both keeps refs (EC-04)", async () => {

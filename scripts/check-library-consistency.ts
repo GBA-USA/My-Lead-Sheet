@@ -21,7 +21,8 @@ const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.
 const CATALOG = seed.songs.map((song) => song.title);
 /** My Songs draws titles A to Z; stored library order stays `CATALOG`. */
 const az = (titles: string[]) => [...titles].sort((a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "accent" }));
-const CATALOG_AZ = az(CATALOG);
+/** Brian's songs: all a new phone or a new account holds. */
+const STARTERS = ["Amazing Grace", "House of the Rising Sun", "Oh! Susanna"];
 
 let failed = 0;
 async function check(name: string, run: () => Promise<void> | void) {
@@ -72,6 +73,12 @@ const useStore = (store: FakeStorage) => Object.defineProperty(globalThis, "loca
 /** A song as `scripts/fixtures/seed-15.json` holds it, under a new id and title: one that passes every check a stored song gets. */
 const ownSong = (id: number, title: string, extra: object = {}) => ({ ...JSON.parse(JSON.stringify(seed.songs[1])), id, title, ...extra });
 
+/** A phone of an existing player: it holds the 15 songs the app shipped until Dec 2026. */
+function existingPhone(app: App, store = new FakeStorage()) {
+  store.setItem("leadSheetsLibraryV2", app.withOwnLibraryItems(JSON.stringify(seed), new Map()));
+  return store;
+}
+
 /** Puts songs into the stored library the way the app keeps it, then loads it, as the app does on start. */
 function storeSongs(app: App, store: FakeStorage, songs: object[]) {
   useStore(store);
@@ -98,29 +105,34 @@ await check("condition 1, path (b): a stored own song whose key is H shows on no
   assert.ok(!(store.getItem("leadSheetsLibraryV2") ?? "").includes("Blue Train"), "and loadLibrary wrote the shorter library back, so no later build can show it");
 });
 
-await check("condition 1, path (c): 35 own songs in a stored library with no seed prints show on no load and are gone after the first", () => {
+// Rule flip (starter-songs-swap): the build that shipped the catalog erased these 35. Now nothing changes for an existing player.
+await check("condition 1, path (c): 35 own songs in a stored library with no seed prints all show beside the catalog, on every load", () => {
   const store = new FakeStorage();
   useStore(store);
   const older = { ...JSON.parse(JSON.stringify(seed)), songs: [...JSON.parse(JSON.stringify(seed.songs)), ...fiftySongs()] };
   store.setItem("leadSheetsLibraryV2", JSON.stringify(older));
-  const shown = app.loadLibrary();
   assert.equal(older.songs.length, 50, "the stored library holds 50 songs");
-  assert.equal(shown.songs.length, CATALOG.length, `this build shows the catalog only (${shown.songs.length})`);
-  assert.ok(!REPORTED.some((title) => (store.getItem("leadSheetsLibraryV2") ?? "").includes(title)), "and the 35 extra songs are erased from storage on that first load");
+  for (let load = 1; load <= 3; load += 1) assert.deepEqual(titlesOf(app.loadLibrary()), titlesOf(older), `load ${load} shows all 50, once each`);
+  assert.equal(store.getItem("leadSheetsLibraryV2"), JSON.stringify(older), "and the stored library is not rewritten");
 });
 
 await check("condition 1, control: the same 50 songs stored the way this build stores them show on every one of three loads", () => {
-  const store = new FakeStorage();
+  const store = existingPhone(app);
   storeSongs(app, store, fiftySongs());
   const counts = [app.loadLibrary(), app.loadLibrary(), app.loadLibrary()].map((library) => library.songs.length);
   assert.deepEqual(counts, [50, 50, 50], "fifty songs, three times");
 });
 
 await check("condition 3, pure: the picker's search finds nothing for After in the catalog, and an empty query lists every song", () => {
-  const store = new FakeStorage();
+  const store = existingPhone(app);
   const library = storeSongs(app, store, [ownSong(30, "Night Owl"), ownSong(31, "Owl From Kim", { copy: { id: "copy-kim-1", canSendOn: true, from: { name: "Kim Keys" } } })]);
   assert.deepEqual(app.matchingSongs(library.songs, "After"), [], "no song matches After");
   assert.deepEqual(titlesOf({ songs: app.matchingSongs(library.songs, "") }), [...CATALOG, "Night Owl", "Owl From Kim"], "an empty query lists the catalog, own songs and friend copies");
+});
+
+await check("a new phone holds exactly the three starter songs, on every load", () => {
+  useStore(new FakeStorage());
+  for (let load = 1; load <= 3; load += 1) assert.deepEqual(titlesOf(app.loadLibrary()), STARTERS, `load ${load}`);
 });
 
 await check("the switch is on in the test and production configs (Terry, Dec 13 2026): both declare MY_SONGS_PER_ACCOUNT as 1", () => {
@@ -165,6 +177,13 @@ async function accountSwitch(perAccount: boolean) {
       const result = await this.use().syncBackup();
       assert.ok(result.ok, `the sign-in sync went through (${js(result)})`);
     }
+    /** Makes an account on this phone, as src/account.tsx does: a new account is given its starter songs before backup turns on. */
+    async signUp(name: string): Promise<string> {
+      const userId: string = (await this.phone.createAccount(name)).body.account.userId;
+      this.use().giveStarters(userId);
+      await this.signIn(this.phone, userId);
+      return userId;
+    }
     async signOut() {
       this.use().backupOff();
       await this.phone.call("/api/auth/sign-out", {});
@@ -193,8 +212,7 @@ async function accountSwitch(perAccount: boolean) {
   try {
     const beaPhone = new Device(new Phone(base), android);
     storeSongs(app, beaPhone.store, [ownSong(30, "Bee Song")]);
-    const bea: string = (await beaPhone.phone.createAccount("Bea Drums")).body.account.userId;
-    await beaPhone.signIn(beaPhone.phone, bea);
+    const bea = await beaPhone.signUp("Bea Drums");
     // Rule flip (signin-move-songs): Bee Song was made before B's account, so B taps Move them before it backs up.
     assert.ok(beaPhone.use().movePhoneSongs() && (await beaPhone.use().syncBackup()).ok, "B taps Move them for the song made before the account");
 
@@ -202,21 +220,20 @@ async function accountSwitch(perAccount: boolean) {
     storeSongs(app, shared.store, [ownSong(30, "Night Owl"), ownSong(31, "Owl Two")]);
     shared.use().saveSongData(app.localRef(30), { tempo: 91, timeSignature: "3/4" });
     const alPhone = shared.phone;
-    const al: string = (await alPhone.createAccount("Al Bass")).body.account.userId;
-    await shared.signIn(alPhone, al);
+    const al = await shared.signUp("Al Bass");
     // Rule flip (signin-move-songs): A's two songs were made on this browser before A's account, so A taps Move them first.
     assert.ok(shared.use().movePhoneSongs() && (await shared.use().syncBackup()).ok, "A taps Move them for the songs made before the account");
     const alRows = await songRows(alPhone);
 
-    await check(`${mode}: account A's first backup holds the two songs A made on this browser`, () => {
-      assert.deepEqual(Object.values(alRows.songs).sort(), ["Night Owl", "Owl Two"], js(alRows.songs));
+    await check(`${mode}: account A's first backup holds A's starter songs and the two songs A made on this browser`, () => {
+      assert.deepEqual(Object.values(alRows.songs).sort(), [...STARTERS, "Night Owl", "Owl Two"].sort(), js(alRows.songs));
     });
 
     await check(`${mode}, condition 4: My Songs is the same on three loads and in a second tab while A is signed in`, async () => {
       const tab = await loadApp();
       const loads = [shared.titles(), shared.titles(), shared.titles(), shared.titles(tab)];
       assert.ok(loads.every((titles) => js(titles) === js(loads[0])), `the same list each time (${loads.map((titles) => titles.length).join(", ")})`);
-      assert.ok(loads[0].includes("Night Owl") && loads[0].includes("Owl Two") && CATALOG.every((title) => loads[0].includes(title)), "the catalog and A's own songs");
+      assert.deepEqual([...loads[0]].sort(), [...STARTERS, "Night Owl", "Owl Two"].sort(), "the three starter songs and A's own songs");
     });
 
     await shared.signOut();
@@ -226,7 +243,7 @@ async function accountSwitch(perAccount: boolean) {
     const beaRows = await songRows(beaOnShared);
 
     await check(`${mode}, condition 2: B's backup holds no leadSheetsSong row A made, and none of A's song settings`, () => {
-      assert.deepEqual(Object.values(beaRows.songs), ["Bee Song"], `B's song rows ${js(beaRows.songs)}`);
+      assert.deepEqual(Object.values(beaRows.songs).sort(), [...STARTERS, "Bee Song"].sort(), `B's song rows ${js(beaRows.songs)}`);
       assert.ok(!beaRows.keys.some((key) => key.startsWith("leadSheetsSongData.")), `B's backup has no song data row (${js(beaRows.keys)})`);
     });
 
@@ -240,7 +257,7 @@ async function accountSwitch(perAccount: boolean) {
     await beaPhone.use().syncBackup();
     await check(`${mode}: B's own phone pulls none of A's songs after B used A's browser`, () => {
       const titles = beaPhone.titles();
-      assert.ok(titles.includes("Bee Song") && !titles.some((title) => title.includes("Owl")), js(titles.filter((title) => !CATALOG.includes(title))));
+      assert.deepEqual([...titles].sort(), [...STARTERS, "Bee Song"].sort(), "the three starter songs and B's own song");
     });
 
     if (perAccount) {
@@ -248,20 +265,20 @@ async function accountSwitch(perAccount: boolean) {
         const tab = await loadApp();
         const loads = [shared.titles(), shared.titles(), shared.titles(), shared.titles(tab)];
         assert.ok(loads.every((titles) => js(titles) === js(loads[0])), `the same list each time (${loads.map((titles) => titles.length).join(", ")})`);
-        assert.deepEqual(loads[0], [...CATALOG, "Bee Song"], "the catalog and B's own song");
+        assert.deepEqual([...loads[0]].sort(), [...STARTERS, "Bee Song"].sort(), "the three starter songs and B's own song");
       });
     } else {
       await check("switch off: the phone library still shows A's other song to B on the shared browser", () => {
         const titles = shared.titles();
-        assert.ok(titles.includes("Owl Two") && titles.includes("Bee Song"), js(titles.filter((title) => !CATALOG.includes(title))));
+        assert.ok(titles.includes("Owl Two") && titles.includes("Bee Song"), js(titles));
       });
     }
 
     await shared.signOut();
     if (perAccount) {
-      await check("switch on: signed out, the shared browser shows the catalog and neither account's songs", () => {
+      await check("switch on: signed out, the shared browser shows neither account's songs, their starter songs included", () => {
         const loads = [shared.titles(), shared.titles(), shared.titles()];
-        assert.ok(loads.every((titles) => js(titles) === js(CATALOG)), js(loads[0].filter((title) => !CATALOG.includes(title))));
+        assert.deepEqual(loads, [[], [], []]);
       });
     }
 
@@ -271,16 +288,31 @@ async function accountSwitch(perAccount: boolean) {
     const alAfter = await songRows(alAgain);
 
     await check(`${mode}: back on A's browser, A has both songs and A's song data, and A's backup gained no copy and none of B's`, () => {
-      assert.deepEqual(Object.values(alAfter.songs).sort(), ["Night Owl", "Owl Two"], js(alAfter.songs));
+      assert.deepEqual(Object.values(alAfter.songs).sort(), [...STARTERS, "Night Owl", "Owl Two"].sort(), js(alAfter.songs));
       const library = shared.use().loadLibrary();
       const thirty = library.songs.find((song) => song.id === 30);
       assert.equal(thirty?.title, "Night Owl", `song 30 is A's again (${thirty?.title})`);
       assert.deepEqual(app.loadSongData(thirty!.ref), { tempo: 91, timeSignature: "3/4" }, "with A's tempo and time signature");
-      if (perAccount) assert.deepEqual(titlesOf(library), [...CATALOG, "Night Owl", "Owl Two"], "and only A's songs");
+      if (perAccount) assert.deepEqual(titlesOf(library).sort(), [...STARTERS, "Night Owl", "Owl Two"].sort(), "and only A's songs");
     });
 
     await check(`${mode}: B's backup is unchanged after A came back`, async () => {
       assert.deepEqual((await songRows(beaPhone.phone)).songs, beaRows.songs);
+    });
+
+    await check(`${mode}: an existing account keeps its 15 songs, own song, ids and setlists, and its backup holds each once`, async () => {
+      const olga = new Device(new Phone(base), iphone);
+      existingPhone(app, olga.store);
+      const olgaId: string = (await olga.phone.createAccount("Olga Keys")).body.account.userId;
+      await olga.signIn(olga.phone, olgaId);
+      assert.ok(olga.use().addOwnSong(ownSong(0, "Porch Light")), "an own song beside the 15");
+      const was = olga.use().loadLibrary();
+      assert.ok((await olga.use().syncBackup()).ok && (await olga.use().syncBackup()).ok, "two syncs go through");
+      assert.deepEqual(olga.use().loadLibrary(), was, "nothing changes on the phone");
+      assert.deepEqual(titlesOf(was), [...CATALOG, "Porch Light"], "the 15 songs and the own song");
+      assert.deepEqual(was.setlists.map((setlist) => setlist.name), seed.setlists.map((setlist) => setlist.name), "both setlists");
+      const { songs } = await songRows(olga.phone);
+      assert.deepEqual(songs, Object.fromEntries(was.songs.map((song) => [`leadSheetsSong.${song.id}`, song.title])), "the backup");
     });
   } finally {
     globalThis.fetch = realFetch;
@@ -440,7 +472,8 @@ async function onScreen() {
     await check("switch on, conditions 2 and 4: after A signs out and B signs in on the same browser, B's My Songs has none of A's songs on three reloads and in a second tab", async () => {
       const loads = [await reload(), await reload(), await reload(), await secondTab()];
       assert.ok(loads.every((titles) => js(titles) === js(loads[0])), `the same list each time (${loads.map((titles) => titles.length).join(", ")})`);
-      assert.deepEqual(loads[0], CATALOG_AZ, js(loads[0].filter((title) => !CATALOG.includes(title))));
+      // Rule flip (starter-songs-swap): B's account is new, so it holds the three starter songs and not A's 15.
+      assert.deepEqual(loads[0], STARTERS, js(loads[0]));
     });
 
     await check("the screens raised no errors", async () => {

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
 import { appPage, returningPhone, settle } from "./app-page.ts";
+import { SEEDED_ID } from "./seeded-keys.ts";
 import { builtSite } from "./build-cache.ts";
 import { openSite, type Site } from "./chrome.ts";
 
@@ -312,11 +313,17 @@ try {
 
   await check("new phone", async () => {
     const starters = ["Amazing Grace", "House of the Rising Sun", "Oh! Susanna"];
-    (globalThis as { localStorage?: unknown }).localStorage = new FakeStorage();
-    const { songs } = (await loadStorage()).loadLibrary();
+    const store = new FakeStorage();
+    (globalThis as { localStorage?: unknown }).localStorage = store;
+    const fresh = await loadStorage();
+    const { songs } = fresh.loadLibrary();
     assert.deepEqual(songs.map((song) => song.title), starters, "a new phone holds exactly the three starter songs");
+    // The page is signed in, so its account is given the starter songs, as src/account.tsx does for an account just made.
+    fresh.giveStarters(SEEDED_ID);
+    const phone = Object.fromEntries(["leadSheetsLibraryV2", "leadSheetsLeftBy"].map((key) => [key, store.getItem(key)!]));
+    assert.ok(Object.values(phone).every(Boolean), "the phone stored them for the new account");
     for (const { id, title } of songs) {
-      await openFreshAt(`#/song/${id}`, {});
+      await openFreshAt(`#/song/${id}`, phone);
       assert.equal(await s.evaluate<string>(`document.querySelector("#sheet-scroll .sheet .sheet-name")?.textContent?.trim() ?? ""`), title, `Chrome new phone opens ${title}`);
     }
     assert.deepEqual(await app.errors(), [], "Chrome new phone loads with zero errors");

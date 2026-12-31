@@ -343,12 +343,17 @@ await check("P1: library and backup state under old keys copy byte-for-byte to V
   assert.equal(store61.getItem("leadSheetsBackup"), oldBak, "61f18be old backup key unchanged");
 });
 
+/** The library text of an existing player's phone: the 15 songs and 2 setlists the app shipped until Dec 2026. */
+const existingText = (phone: PhoneBundle) => phone.withOwnLibraryItems(JSON.stringify(seed), new Map());
+
 // P3
-await check("P3: edited built-in song is stored as text and removing the edit brings the built-in song back", async () => {
+await check("P3: an edited song the app shipped is stored as text, and removing it takes that song away and no other", async () => {
   const store = new FakeStorage();
   useStore(store);
   const fresh = await loadBundle();
+  store.setItem("leadSheetsLibraryV2", existingText(fresh));
   const initial = fresh.loadLibrary();
+  assert.deepEqual(initial.songs.map((s) => s.title), seed.songs.map((s) => s.title), "an existing phone holds its 15 songs");
   const builtIn = initial.songs[0];
   const { ref: _ref, id: builtInId, ...rest } = builtIn;
   const editedTitle = `${builtIn.title} (Stage Edit)`;
@@ -362,12 +367,12 @@ await check("P3: edited built-in song is stored as text and removing the edit br
   assert.equal(savedBuiltIn.bassNotes, undefined, "no bassNotes field on stored ChordPro song");
   assert.equal(fresh.loadLibrary().songs.find((s) => s.id === builtInId)?.title, editedTitle, "edited title loads back");
 
-  // Remove the edit -> built-in comes back
+  // Rule flip (starter-songs-swap): the 15 songs are the player's own, so a removed one does not come back.
   const revertedRaw = fresh.withOwnLibraryItems(rawAfter, new Map([[`leadSheetsSong.${builtInId}`, null]]));
   store.setItem("leadSheetsLibraryV2", revertedRaw);
   const reverted = fresh.loadLibrary();
-  assert.equal(reverted.songs.find((s) => s.id === builtInId)?.title, builtIn.title, "built-in song returns after removing edit");
-  assert.equal(fresh.ownLibraryItems(store.getItem("leadSheetsLibraryV2")).size, 0, "no own items left after reverting built-in");
+  assert.deepEqual(reverted.songs.map((s) => s.id), seed.songs.map((s) => s.id).filter((id) => id !== builtInId), "the removed song is gone and the other 14 stay");
+  assert.equal(fresh.ownLibraryItems(store.getItem("leadSheetsLibraryV2")).size, 0, "no edited song is left");
 });
 
 // P4
@@ -649,6 +654,7 @@ await check("P12: opening a library of 500 made-up songs parses each text once a
   const store = new FakeStorage();
   useStore(store);
   const writer = await loadBundle();
+  store.setItem("leadSheetsLibraryV2", existingText(writer));
   writer.loadLibrary();
   const batch = Array.from({ length: 500 }, (_, i) =>
     madeSong(`Bench Song ${i + 1}`, `Line one of bench song ${i + 1} across the room`, {

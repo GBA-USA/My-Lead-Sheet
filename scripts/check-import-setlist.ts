@@ -16,7 +16,7 @@ import { type BandSectionName, bandPageReady, bandSectionSelected, openBandSecti
  * Contract. `#/band/<bandId>/plan/<gigId>` with no `?setlist=`, or with a setlist the band no longer has, shows
  * `.gig-setlist-pick` inside the Plan gig screen, headed "Setlist", with up to three groups `[data-group]`, each headed
  * by an `h4`: "Shared with this band" (`band`, every band setlist, rows `li[data-setlist]`), "Mine" (`mine`, this
- * account's own setlists on the phone that are not yet in this band: no built-in sample, no friend's saved link, no row
+ * account's own setlists on the phone that are not yet in this band: no friend's saved link, no row
  * another account left, rows `li[data-own]`) and "Create a new setlist" (`new`, a "+ New setlist" button). A group with
  * no rows is not shown. A band row opens the form at once. A Mine row asks once, "Private" or "Public", shares that
  * setlist with the band through the builder's share (src/band-add.ts), then opens the form from the band's copy. A failed
@@ -438,12 +438,32 @@ try {
   const sundaySet = await share(samPhone, blue.bandId, seed.songs.slice(9, 11).map(content), "Sunday set");
   assert.equal((await appCalls("/api/bands/join", { code: tides.code })).status, 200, "Sam joins The Low Tides as a member");
 
+  // Rule flip (starter-songs-swap): Sam's phone held the 2 setlists the app shipped, and they are the player's own now.
+  await check("the 2 setlists the app shipped are the player's own: they are listed as Mine, and can be deleted", async () => {
+    const both = (await appCalls("/api/bands/create", { name: "First Room" })).body.bandId as string;
+    await planFromGigs(both);
+    const seen = await shown(both);
+    assert.deepEqual(seen.heads, [GROUPS.mine, GROUPS.new], "Mine and Create");
+    assert.deepEqual([...seen.mine].sort(), ["Biker church", "Worship Set"], "exactly the 2 shipped setlists");
+    for (const name of ["Worship Set", "Biker church"]) {
+      await site.evaluate(`location.hash = "#/setlists"`);
+      const row = `[...document.querySelectorAll(".setlists .setlist-name-btn")].find((b) => b.textContent.trim() === ${js(name)})`;
+      await app.until(`!!${row}`, `${name} on Setlists`);
+      await site.evaluate(`${row}.click()`);
+      await app.until(`!!document.querySelector(".setlist-builder[role=dialog]")`, `the builder on ${name}`);
+      await app.click("Delete setlist", `document.querySelector(".setlist-builder")`);
+      await app.click("Yes, delete", `document.querySelector(".setlist-builder")`);
+      await app.until(`!document.querySelector(".setlist-builder[role=dialog]") && !${row}`, `${name} to go`);
+    }
+    assert.deepEqual(await ownNames(), [], "both are gone from the phone");
+  });
+
   await check("no setlists shows only Create", async () => {
     const empty = (await appCalls("/api/bands/create", { name: "Empty Room" })).body.bandId as string;
     await planFromGigs(empty);
     const seen = await shown(empty);
     assert.equal(seen.title, "Setlist", "the step is headed Setlist");
-    assert.deepEqual(seen.heads, [GROUPS.new], "only the Create group, since the band and Sam have no setlist (built-in samples are not Mine)");
+    assert.deepEqual(seen.heads, [GROUPS.new], "only the Create group, since the band and Sam have no setlist");
     assert.deepEqual([...seen.band, ...seen.mine], [], "no rows");
     assert.ok(
       await site.evaluate<boolean>(
@@ -483,7 +503,7 @@ try {
     assert.equal(seen.title, "Setlist", "the step is headed Setlist");
     assert.deepEqual(seen.heads, [GROUPS.band, GROUPS.mine, GROUPS.new], "three groups in order");
     assert.deepEqual([...seen.band].sort(), ["Friday set", "Sunday set"], "the 2 band setlists");
-    assert.deepEqual([...seen.mine].sort(), ["Bar set", "Porch set", "Wedding set"], "the 3 own setlists, and no built-in sample");
+    assert.deepEqual([...seen.mine].sort(), ["Bar set", "Porch set", "Wedding set"], "the 3 own setlists, and no deleted one");
     assert.equal(await hasForm(blue.bandId), false, "no form yet");
     assert.equal(
       await site.evaluate<string>(`${plan(blue.bandId)}.querySelector("h2")?.textContent.trim()`),

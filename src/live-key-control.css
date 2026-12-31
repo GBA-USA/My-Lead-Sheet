@@ -58,9 +58,22 @@
 }
 
 @media (max-width: 599px) {
-  /* The line that names the key keeps room for the two lines most phones give it, so a shorter key name never pulls the chart up. */
+  /* The line that names the key is as tall as the song's longest key name makes it, so a key change never moves the chart. The padding covers names of one length that differ in width. */
   .gig-stage .sheet > .meta {
-    min-height: 2.8em;
+    display: grid;
+    justify-items: start;
+  }
+
+  .gig-stage .sheet > .meta > span,
+  .gig-stage .sheet > .meta::after {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  .gig-stage .sheet > .meta::after {
+    content: attr(data-longest);
+    padding-right: 0.5em;
+    visibility: hidden;
   }
 
   .live-key-short {

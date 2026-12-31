@@ -39,6 +39,10 @@ export function LeadSheet({
   const click = metronome.click ?? metronome.prefs;
   const pill = band ? runs && (metronome.playing || click.indicator || click.sound) : metronome.playing;
 
+  const details = (key: string) => `Key: ${key} • Time: ${song.timeSignature} • Tempo: ${tempoText(song.tempo)}`;
+  // A live sheet keeps room for this one (live-key-control.css), so the chart stands still as the key changes.
+  const longestKey = Array.from({ length: 12 }, (_, i) => displayKeyLabel(song, i)).reduce((a, b) => (b.length > a.length ? b : a));
+
   return (
     <article className="sheet" style={{ fontSize: `calc(16px * ${scale})` }}>
       {pill ? <BeatDot metronome={metronome} battery={battery} band={band} /> : null}
@@ -48,8 +52,8 @@ export function LeadSheet({
         <span className="sheet-artist"> — {song.artist}</span>
       </h1>
 
-      <p className="meta">
-        Key: {displayKeyLabel(song, semitones)} • Time: {song.timeSignature} • Tempo: {tempoText(song.tempo)}
+      <p className="meta" data-longest={details(longestKey)}>
+        <span>{details(displayKeyLabel(song, semitones))}</span>
       </p>
 
       <SongInfo key={`info/${song.ref}`} song={song} semitones={semitones} notation={notation} notes={notes} />

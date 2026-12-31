@@ -375,8 +375,10 @@ export function liveGig(options: LiveGigOptions): LiveGig {
     return { ...measured, offset: measured.offset - gap + Math.sign(gap) * room };
   }
 
+  /** The leader's taps move the band, so the leader's phone has band time from the Room's first answer, which comes ahead of the gig. A follower waits for the clock to settle. */
   function bandAt(local: LocalMs): BandMs | null {
-    const line = onRoom() ? adoptLead(bandClock(), local) : isLeader() ? ownLine() : followed(local);
+    const leads = isLeader();
+    const line = onRoom() ? (leads && time ? time.line(local) : adoptLead(bandClock(), local)) : leads ? ownLine() : followed(local);
     return line && onLine(line, local);
   }
 
@@ -504,7 +506,7 @@ export function liveGig(options: LiveGigOptions): LiveGig {
   }
 
   function begin(plan: StartPlan) {
-    const waits = onRoom() && !settled(bandClock());
+    const waits = onRoom() && bandNow() === null;
     toStart = waits ? plan : null;
     if (!waits) sync.start(startGig({ ...plan, gigId, leader: me, clock: onRoom() ? "room" : "phone", now: bandNow() ?? (own() as BandMs) }));
   }

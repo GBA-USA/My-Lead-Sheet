@@ -1,4 +1,4 @@
-import { addPing, adoptLead, bandAt, newAnchor, newClock, nextPingMs, rebase, settled, softResync, type BandMs, type Clock, type LocalMs, type Ping } from "../band-time";
+import { addPing, adoptLead, bandAt, newAnchor, newClock, nextPingMs, rebase, settled, softResync, type BandMs, type Clock, type Line, type LocalMs, type Ping } from "../band-time";
 import type { RoomIn, RoomLine } from "./server-link";
 import { PING_TIMEOUT_MS, localNow } from "./wire";
 
@@ -17,6 +17,8 @@ export type LeaderHeardByRoom = { id: string; answering: boolean; at: LocalMs | 
 export interface RoomClock {
   /** This phone's estimate of the Room's clock, one for the whole gig. */
   clock(): Clock;
+  /** The Room's time as well as this phone can tell it at `local`: from the first answer on, good to half that trip, and from the clock once it settles. */
+  line(local: LocalMs): Line | null;
   /** Whether the Room keeps time: null until it has answered a ping, or answered the messages sent after one. */
   keepsTime(): boolean | null;
   leader(): LeaderHeardByRoom | null;
@@ -45,15 +47,22 @@ export function roomClock(room: RoomLine, gigId: string, onChange: () => void): 
   let closed = false;
   const out = new Map<number, LocalMs>();
 
+  function line(local: LocalMs): Line | null {
+    const served = adoptLead(clock, local);
+    if (served || clock.points.length === 0) return served;
+    const { lo, hi } = clock.points.reduce((best, next) => (next.hi - next.lo < best.hi - best.lo ? next : best));
+    return { at: local, offset: (lo + hi) / 2, skew: 0 };
+  }
+
   function hear(ping: Ping, from: typeof anchor) {
     if (from !== anchor) {
       anchor = from;
       clock = newAnchor(clock);
     }
     const now = localNow();
-    const before = adoptLead(clock, now);
+    const before = line(now);
     clock = addPing(clock, ping, null);
-    const after = adoptLead(clock, now);
+    const after = line(now);
     if (before && after && Math.abs(bandAt(after, now) - bandAt(before, now)) > RESET_MS) resets += 1;
   }
 
@@ -111,6 +120,7 @@ export function roomClock(room: RoomLine, gigId: string, onChange: () => void): 
 
   return {
     clock: () => clock,
+    line,
     keepsTime: () => keepsTime,
     leader: () => leader,
     resets: () => resets,

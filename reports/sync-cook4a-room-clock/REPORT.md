@@ -1,13 +1,19 @@
 # Band Live: the Room's clock, song following and Take it
 
 The goal was to put every phone of a Band Live gig on one clock, keep members on the leader's song, and make **Take it** tappable while the sheet scrolls.
-All three work in the checks. Two older cases are red on purpose and need new pins. The 30-minute run with a real band is not done.
+All three work in the checks on the merged code. The 30-minute run with a real band is not done.
 
-The branch is `cook/sync-cook4a-room-clock`. Nothing is pushed, merged or deployed.
-Log names below are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock_20261230-130112/tool-logs`. Names that start with `PREV-` were copied from run 115424.
+The branch is `cook/sync-cook4a-room-clock`. It holds `mls-int-20261113` at ee22e66f, with #370 and #371. This cook pushed and deployed nothing.
+Log names in the HANDOFF table are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock-last_20261231-005858/tool-logs`, unless the row says **run 130112**. Those are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock_20261230-130112/tool-logs`, from before the merge.
 
-REPIN-NEEDED check:gig-mode-sync-fixes:393 S2 waits for the word "Wi-Fi" on an auto gig. An auto gig no longer opens a direct link. S2r covers the new behavior.
-REPIN-NEEDED check:gig-mode-sync-fixes:813 B1 drops only the leader's ping answers. The Room now says that the leader is still there, so the strip stays right. B1r drops the leader's heartbeats too.
+## Rule flips
+
+| Check | Old case, removed | New case, unchanged | Why | Approved in |
+|---|---|---|---|---|
+| `check:gig-mode-sync-fixes` | S2, line 393 at 79c3fb9e, waits for the word "Wi-Fi" on an auto gig | S2r | An auto gig stays on the Room and opens no direct link. | `cooks/briefs/sync-cook4a-room-clock-last.checks.md` |
+| `check:gig-mode-sync-fixes` | B1, line 813 at 79c3fb9e, drops only the leader's ping answers | B1r | The Room now says that the leader is still there. B1r drops the leader's heartbeats too. | the same file |
+
+S2 also timed the first Synced after a reload, at under 3 s. S2r does not time it. S1 still holds 3 s from the tap on Join, and R2 holds 5 s after a load.
 
 ## What changed for players
 
@@ -40,21 +46,21 @@ One part remains, and it is in `src/stage-bar.tsx`, which this cook may not touc
 - **The strip moved above the title bar.** The open bar hangs over what follows it while the sheet scrolls, and it covered **Take it**.
 - **The strip's row gap is 2 px, down from 6.** At 360 px wide a two-row strip had pushed the account door to 73 px, past the 72 px limit in `check:settings-panel`. The limit is unchanged. The Take it screenshots were taken again.
 - **P8c waits for a settled screen** in place of a fixed sleep. P8's own older `sleep(800)` predates this branch and stays.
-- **B1r now steps to song 2 itself**, because B1 stops early and leaves the band on song 3.
+- **B1r steps to song 2 itself.** The cases before it leave the band on song 3.
 - The warn and mute limits, the metronome choice, the live tempo save and the leader-only key changes are as they were.
 
 ## Limits of the proof
 
 - The clock numbers come from simulated phones with fixed seeds. Three runs in a row show that the check is stable. They are not three different samples.
 - The `softResync` line in `src/links/room-clock.ts`, which runs when a phone reconnects, has no case that needs it. Every case passes without it.
-- `check:interval-clock`, `check:time` and `check:sync-rating` last ran at b1164c77. The one source change after that is the strip's rule in `keyOf`, which none of them reads.
+- `check:interval-clock`, `check:time`, `check:sync-rating`, `check:stale-takeover`, `check:settle`, `check:portable` and `check:scroll-sync` did not run on the merged code. They were not in this pass's list. They passed before the merge, in run 130112.
 - `check:sync-rating` ran beside another browser check for a few minutes, against the brief's rule of one browser at a time. It passed.
 - One of the three-in-a-row runs at be81a562 was red, in the new reload case. The simulation used the real `Date.now()`, so two pages could make the same op id. Each simulated phone now has its own `Date`, and the three runs were taken again from the start.
 - The full `npm run verify` was not run. CLAUDE.md leaves that to CI on Linux.
 
 ## Edge cases
 
-EC-295, EC-296 and EC-297 are in `EDGE-CASES-row.md`. Another cook may have taken the same numbers.
+EC-297, EC-303 and EC-304 are in `EDGE-CASES-row.md`. The last two were EC-295 and EC-296. #370 and #371 took those numbers. Branches not merged yet may still clash.
 
 ## HANDOFF
 

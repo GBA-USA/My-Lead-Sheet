@@ -1,5 +1,10 @@
 # C8: starter songs swap
 
+decisions: The old Worship Set and Biker church setlists do not reach a new phone, so nothing in the product changed. A new phone's
+library is made with no setlists (`src/storage.ts:334`), and `check:starter-library` asserts "no setlist" for it. The three setlist
+checks saw them because `appPage` sets up an existing player's phone unless told otherwise. They now run on a new player's phone,
+where every one of their original setlist assertions passes unchanged. Existing players keep both setlists as their own, as locked.
+
 The goal: existing accounts keep their 15 songs, edits, ids, setlists and settings, backed up to the server without the player
 doing anything. New accounts get Brian's three starter songs once.
 
@@ -114,6 +119,11 @@ Each line read `data/library.json` or expected it in the app.
 | scripts/check-stage.ts, scripts/check-live-bar-slim.ts | the shipped setlist is there after storage is cleared | the check puts the 15 songs and 2 setlists back first |
 | scripts/check-tabs-session-end.ts | an account made through the API lists the shipped songs | it lists none until the check adds one |
 | scripts/check-signin-wall.ts | with the account setting off, a new phone reads as the base build does on every page | an existing phone does. A new phone lists exactly the three, and its other pages still read as the base does. Fresh phones there are now really empty: `appPage` used to put the 15 and an answer on them |
+| scripts/check-band-song-open.ts, `never-in-my-songs` | Mona's room holds no song row and no line of the band's chart | it holds exactly her own 15 song rows, and only her own song 8 has the chart's words. A copy of the band's chart would be a 16th row |
+| scripts/check-hold-band-songs.ts | a phone with no setlists lists the two shipped ones in the picker | an existing phone's two are both choices. A phone with none has none in the picker and reads "No setlists you can change yet. Make one under Setlists." |
+| scripts/check-view-pill.ts V9 | a shipped song's More menu has Edit and Delete off, with a note | a friend's copy does. A shipped song is the player's own now |
+| scripts/check-scroll-sync.ts, runtimes | a library saved before runtimes picks them up from the bundle | it keeps every song once and loads with no runtime. This is the locked rule that an existing library is not rewritten |
+| scripts/check-scroll-sync.ts, seed update | the changed song values come from a changed bundle | they come from the phone's stored library. The assertions are the same |
 | docs/STARTER-SONGS.md, scripts/check-starter-songs.ts | the app does not read the starter file | it does |
 | build-cache.ts, check-library-consistency.ts, check-my-songs-per-account.ts, check-original-key-button.ts | a comment or message names the old file | names the fixture |
 

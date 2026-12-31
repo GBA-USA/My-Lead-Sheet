@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { ChordProStoredSong } from "../src/storage.ts";
 import type { Song } from "../src/types.ts";
-import { appPage, existingPhoneScript, returningPhone, settle } from "./app-page.ts";
+import { appPage, existingLibrary, existingPhoneScript, returningPhone, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 /**
@@ -56,6 +56,8 @@ const { songToStored, loadLibrary } = (await import(`data:text/javascript;base64
   loadLibrary(): { songs: Song[] };
 };
 /** The built-in songs, as the app's own loader lists them on a phone with nothing stored. */
+const existing = await existingLibrary();
+memory.set(existing.key, existing.text);
 const BUILT_IN = loadLibrary().songs.map((song) => ({ id: song.id, title: song.title }));
 
 // ---------------------------------------------------------------------------------------------- made-up songs
@@ -258,7 +260,7 @@ try {
 
   // -------------------------------------------------------------------------------------------- F5
   await check("F5 the built-in songs fit", async () => {
-    expect(BUILT_IN.length > 0, "the app's loader lists no built-in songs");
+    expect(BUILT_IN.length === 15, `the app's loader lists ${BUILT_IN.length} of the 15 songs on an existing phone`);
     const problems: string[] = [];
     const counts: string[] = [];
     for (const base of [undefined, "1"]) {

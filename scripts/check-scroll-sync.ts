@@ -842,7 +842,10 @@ let saved: ReturnType<App["finishTake"]>;
   stored.songs.push({ ...stored.songs[0], id: 99, title: "My own song" });
   store.set("leadSheetsLibraryV2", JSON.stringify(stored));
   const library = app.loadLibrary();
-  check(library.songs.find((item) => item.id === 10)?.officialRuntimeSec === 197, "a library saved before runtimes picks them up from the seed");
+  // The app ships these songs no more, so nothing fills a runtime in: the player's songs stay as they are, all of them, and still load.
+  check(JSON.stringify(library.songs.map((item) => item.id)) === JSON.stringify([...seed.songs.map((item) => item.id), 99]), "a library saved before runtimes keeps every song, once");
+  const early = library.songs.find((item) => item.id === 10);
+  check(early?.title === "Chain Breaker" && app.withSongData(early, {}).officialRuntimeSec === null, "a song saved before runtimes still loads, with no runtime");
   const own = library.songs.find((item) => item.id === 99);
   check(own != null && app.withSongData(own, {}).officialRuntimeSec === null, "a song saved without a runtime still loads, with no runtime");
 }

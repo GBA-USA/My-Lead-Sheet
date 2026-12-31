@@ -86,6 +86,10 @@ for (const hash of routes) {
   check(rows.length === 3 && own === (hash.startsWith("#/messages") ? 0 : 1), `${hash} the menu holds the three sections, ${hash.startsWith("#/messages") ? "none" : "one"} of them the screen's own (found ${rows.length}, ${own})`);
 }
 
+// The existing player's 15 songs, each in My Songs once: a lost, doubled or wrong one shows here.
+const listed = [...render("#/songs").matchAll(/<span class="song-title">([^<]*)<\/span>/g)].map((match) => match[1].replaceAll("&#x27;", "'").replaceAll("&amp;", "&")).sort();
+check(JSON.stringify(listed) === JSON.stringify(seed.songs.map((song) => song.title).sort()), `My Songs lists the player's ${seed.songs.length} songs, each once (found ${listed.join(", ")})`);
+
 const empty = render("#/live/77/0");
 check(empty.includes("This setlist is empty."), "an empty setlist says it is empty");
 check(!empty.includes("1/0"), "an empty setlist does not count 1/0");

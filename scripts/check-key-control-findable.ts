@@ -657,7 +657,7 @@ try {
         assert.ok(roomy.every(({ lines }) => Math.abs(lines - 1) < 0.1), `${phone.name}: no blank line under it (${js(roomy.map(({ lines }) => +lines.toFixed(2)))} lines)`);
         const wide = roomy.map((each) => each.wide);
         assert.ok(Math.max(...wide) > Math.min(...wide) + 1, `the keys' names differ in width (${js(wide)})`);
-        await phone.evaluate(`void (${line}.style.maxWidth = ${js(`${(Math.max(...wide) + Math.min(...wide)) / 2}px`)})`);
+        await phone.evaluate(`void (${line}.style.maxWidth = ${js(`${Math.max(...wide) - 1}px`)})`);
         const tight = (await inEveryKey()).map(({ chart }) => chart);
         assert.ok(Math.max(...tight) - Math.min(...tight) < 1, `${phone.name}: where some keys need two lines the chart stands still (${js(tight)})`);
       } finally {

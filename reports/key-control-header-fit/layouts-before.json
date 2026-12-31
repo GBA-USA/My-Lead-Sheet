@@ -1,5 +1,5 @@
 {
- "Lee 360 day folded": {
+ "Lee 360 day folded leads": {
   "height": 58,
   "rows": 1,
   "bad": [],
@@ -42,7 +42,7 @@
    ]
   }
  },
- "Lee 360 day": {
+ "Lee 360 day leads": {
   "height": 144,
   "rows": 3,
   "bad": [
@@ -112,7 +112,7 @@
    ]
   }
  },
- "Lee 360 stage folded": {
+ "Lee 360 stage folded leads": {
   "height": 58,
   "rows": 1,
   "bad": [],
@@ -155,9 +155,9 @@
    ]
   }
  },
- "Lee 360 stage": {
-  "height": 116,
-  "rows": 2,
+ "Lee 360 stage leads": {
+  "height": 144,
+  "rows": 3,
   "bad": [],
   "boxes": {
    "Menu": [
@@ -184,39 +184,45 @@
     48,
     48
    ],
-   "the key line": [
-    0,
+   "Change key: F# minor (capo 2, played as Em)": [
+    12,
     56,
-    360,
+    44,
+    44
+   ],
+   "the key line": [
+    60,
+    70,
+    197,
     16
    ],
    "Metronome: off": [
     300,
-    72,
+    100,
     48,
     44
    ],
    "Chords": [
     14,
-    72,
+    100,
     90.7,
     44
    ],
    "Nashville": [
     106.7,
-    72,
+    100,
     90.7,
     44
    ],
    "Chords only": [
     199.3,
-    72,
+    100,
     90.7,
     44
    ]
   }
  },
- "Lee 390 day folded": {
+ "Lee 390 day folded leads": {
   "height": 58,
   "rows": 1,
   "bad": [],
@@ -253,7 +259,7 @@
    ]
   }
  },
- "Lee 390 day": {
+ "Lee 390 day leads": {
   "height": 144,
   "rows": 3,
   "bad": [
@@ -323,7 +329,7 @@
    ]
   }
  },
- "Lee 390 stage folded": {
+ "Lee 390 stage folded leads": {
   "height": 58,
   "rows": 1,
   "bad": [],
@@ -360,9 +366,9 @@
    ]
   }
  },
- "Lee 390 stage": {
-  "height": 116,
-  "rows": 2,
+ "Lee 390 stage leads": {
+  "height": 144,
+  "rows": 3,
   "bad": [],
   "boxes": {
    "Menu": [
@@ -389,39 +395,45 @@
     48,
     48
    ],
-   "the key line": [
-    0,
+   "Change key: Ab major": [
+    12,
     56,
-    390,
+    44,
+    44
+   ],
+   "the key line": [
+    60,
+    70,
+    131,
     16
    ],
    "Metronome: off": [
     330,
-    72,
+    100,
     48,
     44
    ],
    "Chords": [
     14,
-    72,
+    100,
     100.7,
     44
    ],
    "Nashville": [
     116.7,
-    72,
+    100,
     100.7,
     44
    ],
    "Chords only": [
     219.3,
-    72,
+    100,
     100.7,
     44
    ]
   }
  },
- "Lee 768 day folded": {
+ "Lee 768 day folded leads": {
   "height": 58,
   "rows": 1,
   "bad": [],
@@ -464,7 +476,7 @@
    ]
   }
  },
- "Lee 768 day": {
+ "Lee 768 day leads": {
   "height": 100,
   "rows": 2,
   "bad": [],
@@ -525,7 +537,7 @@
    ]
   }
  },
- "Lee 768 stage folded": {
+ "Lee 768 stage folded leads": {
   "height": 58,
   "rows": 1,
   "bad": [],
@@ -568,7 +580,7 @@
    ]
   }
  },
- "Lee 768 stage": {
+ "Lee 768 stage leads": {
   "height": 100,
   "rows": 2,
   "bad": [],
@@ -629,7 +641,7 @@
    ]
   }
  },
- "Lee 1024 day folded": {
+ "Lee 1024 day folded leads": {
   "height": 58,
   "rows": 1,
   "bad": [],
@@ -672,7 +684,7 @@
    ]
   }
  },
- "Lee 1024 day": {
+ "Lee 1024 day leads": {
   "height": 100,
   "rows": 2,
   "bad": [],
@@ -733,7 +745,7 @@
    ]
   }
  },
- "Lee 1024 stage folded": {
+ "Lee 1024 stage folded leads": {
   "height": 58,
   "rows": 1,
   "bad": [],
@@ -776,7 +788,7 @@
    ]
   }
  },
- "Lee 1024 stage": {
+ "Lee 1024 stage leads": {
   "height": 100,
   "rows": 2,
   "bad": [],
@@ -837,7 +849,7 @@
    ]
   }
  },
- "Lee 1280 day folded": {
+ "Lee 1280 day folded leads": {
   "height": 58,
   "rows": 1,
   "bad": [],
@@ -880,7 +892,7 @@
    ]
   }
  },
- "Lee 1280 day": {
+ "Lee 1280 day leads": {
   "height": 100,
   "rows": 2,
   "bad": [],
@@ -941,7 +953,7 @@
    ]
   }
  },
- "Lee 1280 stage folded": {
+ "Lee 1280 stage folded leads": {
   "height": 58,
   "rows": 1,
   "bad": [],
@@ -984,7 +996,7 @@
    ]
   }
  },
- "Lee 1280 stage": {
+ "Lee 1280 stage leads": {
   "height": 100,
   "rows": 2,
   "bad": [],
@@ -1735,6 +1747,128 @@
     580.2,
     56,
     137.3,
+    44
+   ]
+  }
+ },
+ "Lee 360 stage": {
+  "height": 116,
+  "rows": 2,
+  "bad": [],
+  "boxes": {
+   "Menu": [
+    12,
+    8,
+    48,
+    48
+   ],
+   "the title": [
+    64,
+    22,
+    180,
+    20
+   ],
+   "End": [
+    248,
+    8,
+    48,
+    48
+   ],
+   "Settings": [
+    300,
+    8,
+    48,
+    48
+   ],
+   "the key line": [
+    0,
+    56,
+    360,
+    16
+   ],
+   "Metronome: off": [
+    300,
+    72,
+    48,
+    44
+   ],
+   "Chords": [
+    14,
+    72,
+    90.7,
+    44
+   ],
+   "Nashville": [
+    106.7,
+    72,
+    90.7,
+    44
+   ],
+   "Chords only": [
+    199.3,
+    72,
+    90.7,
+    44
+   ]
+  }
+ },
+ "Lee 390 stage": {
+  "height": 116,
+  "rows": 2,
+  "bad": [],
+  "boxes": {
+   "Menu": [
+    12,
+    8,
+    48,
+    48
+   ],
+   "the title": [
+    64,
+    22,
+    210,
+    20
+   ],
+   "End": [
+    278,
+    8,
+    48,
+    48
+   ],
+   "Settings": [
+    330,
+    8,
+    48,
+    48
+   ],
+   "the key line": [
+    0,
+    56,
+    390,
+    16
+   ],
+   "Metronome: off": [
+    330,
+    72,
+    48,
+    44
+   ],
+   "Chords": [
+    14,
+    72,
+    100.7,
+    44
+   ],
+   "Nashville": [
+    116.7,
+    72,
+    100.7,
+    44
+   ],
+   "Chords only": [
+    219.3,
+    72,
+    100.7,
     44
    ]
   }

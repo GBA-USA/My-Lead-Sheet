@@ -80,11 +80,26 @@
     display: contents;
   }
 
+  /* The header is a box of its own where the browser can share the columns with it. It lies over the button, so it lets taps through. */
+  @supports (grid-template-columns: subgrid) {
+    .app.gig-stage .song-chrome-bar:not([data-folded]):has(.live-key) > .shell-header {
+      display: grid;
+      grid-area: 1 / 1 / 2 / -1;
+      grid-template-columns: subgrid;
+      padding: 0;
+      pointer-events: none;
+    }
+
+    .gig-stage .song-chrome-bar:not([data-folded]):has(.live-key) > .shell-header > * {
+      pointer-events: auto;
+    }
+  }
+
   .gig-stage .song-chrome-bar:not([data-folded]) .live-key {
     grid-area: 1 / 3;
   }
 
-  .gig-stage .song-chrome-bar:not([data-folded]):has(.live-key) .live-exit {
+  .gig-stage .song-chrome-bar:not([data-folded]):has(.live-key) > .shell-header > .menu-anchor {
     grid-area: 1 / 4;
   }
 
@@ -93,8 +108,14 @@
   }
 
   .gig-stage .song-chrome-bar:not([data-folded]) .live-key-btn {
-    padding: 0 10px;
-    font-size: 14px;
+    gap: 1px;
+    padding: 0 7px;
+    font-size: 13px;
+  }
+
+  /* The mark's own margins are inside its drawing. The room goes to the title, which has at least what a member's has. */
+  .gig-stage .song-chrome-bar:not([data-folded]) .live-key-mark {
+    margin: 0 -4px;
   }
 
   /* A tap on the key's own name opens it too: this lies over the middle of the line under the row. */

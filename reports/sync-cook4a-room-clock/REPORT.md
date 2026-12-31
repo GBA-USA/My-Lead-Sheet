@@ -1,10 +1,23 @@
 # Band Live: the Room's clock, song following and Take it
 
 The goal was to put every phone of a Band Live gig on one clock, keep members on the leader's song, and make **Take it** tappable while the sheet scrolls.
-All three work in the checks on the merged code. The 30-minute run with a real band is not done.
+This pass is not finished. On the merged code two checks from #370 and #371 are red, see Open failures. The 30-minute run with a real band is not done.
 
 The branch is `cook/sync-cook4a-room-clock`. It holds `mls-int-20261113` at ee22e66f, with #370 and #371. This cook pushed and deployed nothing.
 Log names in the HANDOFF table are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock-last_20261231-005858/tool-logs`, unless the row says **run 130112**. Those are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock_20261230-130112/tool-logs`, from before the merge.
+
+## Open failures on the merged code
+
+Seven cases are red in two checks. They ran once each. Neither check has been run on the base in this pass.
+
+REPIN-NEEDED check:key-control-findable:440 `asItWas` expects the chord views 72 px and the key line 56 px from the top of the screen. The strip now stands above the bar, so both are lower by the strip's height (61 px for a member and a guest, 94 px for the locked case). The bar's height, its rows and the overlap test pass in the same cases. The cases are `member`, `guest` and `locked`. Measuring from the top of the bar would keep the rule.
+
+- `check:key-control-findable` `handed-over`: right after Take it, a tap on Change key opened no panel within 5 s. Cause not known.
+- `check:live-chord-mode-switch` `guest`: one tap on Nashville left the view on Chords. Cause not known.
+- `check:live-chord-mode-switch` `running`: the widest gap in the member's click was 1304 ms, at a 652 ms beat. Cause not known.
+- `check:live-chord-mode-switch` `planned`: the sheet did not come back within 15 s after a session ended meanwhile. Cause not known.
+
+`check:live-stage-controls`, `check:gig-corners`, `check:one-copy` and the `auto-dials-browser` mutation have not finished on the merged code.
 
 ## Rule flips
 

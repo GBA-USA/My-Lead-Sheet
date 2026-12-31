@@ -80,8 +80,9 @@
   bottom: calc(var(--live-bar) + 8px + env(safe-area-inset-bottom));
 }
 
-/* While the sheet scrolls the open bar hangs over whatever comes after it, so the strip and its rows stand above the bar.
-   Whichever is at the top of the screen keeps clear of the notch. */
+/* While the sheet scrolls the open bar hangs over whatever comes after it, so the strip stands above the bar. The rows
+   that come with it stay below: they arrive on their own, and above the bar each would push its buttons out from under
+   a finger. Whichever is at the top of the screen keeps clear of the notch. */
 .gig-stage {
   --bar-inset: env(safe-area-inset-top);
 }
@@ -90,12 +91,9 @@
   --bar-inset: 0px;
 }
 
-.gig-stage > :is(.gig-strip, .check-in-warning, .update-self, .update-panel, .update-prompt, .lineup-ask, .gig-question, .gig-ask-lead) {
+.gig-stage > .gig-strip {
   order: -1;
   flex: none;
-}
-
-.gig-stage > .gig-strip {
   border-top: env(safe-area-inset-top) solid transparent;
 }
 

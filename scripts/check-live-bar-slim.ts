@@ -17,6 +17,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
+import { existingPhoneScript } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { loaded, settle, SETTLE_CAP_MS } from "./settle.ts";
 
@@ -302,6 +303,8 @@ async function runCheck(site: Site, script: string, css: string) {
   await send("Page.navigate", { url: `${site.origin}/#/songs` });
   await until("app ready", () => page<boolean>(`document.readyState === "complete"`), Boolean);
   await page(`(() => { localStorage.clear(); localStorage.setItem("leadSheetsAccountRequired", "0"); localStorage.setItem("leadSheetsTextScale", "1"); })()`);
+  // An existing player's phone: "Worship Set" is one of the setlists the app used to ship.
+  await page(await existingPhoneScript());
   await send("Page.navigate", { url: `${site.origin}/?slim=1#/live/1/0` });
   await until("solo Live bar", () => page<boolean>(`!!document.querySelector(".live-nav .live-count") && !!document.querySelector(".sheet .sheet-name")`), Boolean, 15_000);
   await page(HELPERS);

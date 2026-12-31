@@ -108,14 +108,16 @@
   }
 
   .gig-stage .song-chrome-bar:not([data-folded]) .live-key-btn {
-    gap: 1px;
-    padding: 0 7px;
+    gap: 3px;
+    padding: 0 6px;
     font-size: 13px;
   }
 
   /* The mark's own margins are inside its drawing. The room goes to the title, which has at least what a member's has. */
-  .gig-stage .song-chrome-bar:not([data-folded]) .live-key-mark {
-    margin: 0 -4px;
+  .gig-stage .song-chrome-bar:not([data-folded]) .live-key-mark svg {
+    width: 12px;
+    height: 12px;
+    margin: 0 -2px;
   }
 
   /* A tap on the key's own name opens it too: this lies over the middle of the line under the row. */

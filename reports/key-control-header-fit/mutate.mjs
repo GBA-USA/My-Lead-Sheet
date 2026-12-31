@@ -11,7 +11,7 @@ const CSS = "src/live-key-control.css";
 const MUTANTS = [
   ["over-budget: the button has a row of its own", CSS, "    grid-area: 1 / 3;", "    grid-area: 4 / 1 / 5 / 6;", "fit-360,fit-390"],
   ["overlap: the button slides under End", CSS, "    grid-area: 1 / 3;", "    grid-area: 1 / 3;\n    margin-right: -30px;", "fit-360,fit-390"],
-  ["clipped: the button is too narrow for its words", CSS, "    padding: 0 7px;", "    padding: 0 7px;\n    width: 60px;\n    overflow: hidden;", "fit-360,fit-390"],
+  ["clipped: the button is too narrow for its words", CSS, "    padding: 0 6px;", "    padding: 0 6px;\n    width: 60px;\n    overflow: hidden;", "fit-360,fit-390"],
   ["small: the button is under 44 px", CSS, "  height: 44px;", "  height: 36px;", "fit-360,fit-768"],
   ["panel: Down and Up open over the switch", "src/live-key-control.tsx", `pill.current!.closest(".song-chrome-bar")!`, "pill.current!", "fit-360,fit-768"],
   ["locked-tap: the key's name no longer takes its own tap", "src/stage-bar.tsx", " onClick={locked ? ignore : undefined}", "", "locked"],

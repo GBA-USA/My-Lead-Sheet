@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
-import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
+import { existingPhoneScript, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 /**
@@ -75,7 +75,7 @@ async function fresh(transpose = -2, theme = "stage") {
   await site.send("Page.navigate", { url: `${site.origin}/#/songs` });
   await until(`document.readyState === "complete"`, "the page");
   const seed = js({ "": { chordStyle: "notes", transpose, clickAsked: true } });
-  await evaluate(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem("leadSheetsTextScale", "1"); localStorage.setItem("leadSheetsPersonal", ${js(seed)}); localStorage.setItem("leadSheetsTheme", ${js(theme)}); 0`);
+  await evaluate(`localStorage.clear(); sessionStorage.clear(); ${await existingPhoneScript()}; localStorage.setItem("leadSheetsTextScale", "1"); localStorage.setItem("leadSheetsPersonal", ${js(seed)}); localStorage.setItem("leadSheetsTheme", ${js(theme)}); 0`);
   await site.send("Page.navigate", { url: `${site.origin}/#/song/${SONG}` });
   await until(`location.hash === "#/song/${SONG}"`, "the song's address");
   await site.send("Page.reload");

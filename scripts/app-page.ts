@@ -33,9 +33,12 @@ async function firstLibrary() {
 }
 let first: ReturnType<typeof firstLibrary> | undefined;
 
+/** The storage key and text of an existing player's library, for a check that fills its own store in Node. */
+export const existingLibrary = () => (first ??= firstLibrary());
+
 /** Page script that puts the 15 songs back on an existing player's phone, for a check that clears its storage while the app is open. */
 export async function existingPhoneScript(): Promise<string> {
-  const { key, text } = await (first ??= firstLibrary());
+  const { key, text } = await existingLibrary();
   return `localStorage.setItem(${js(key)}, ${js(text)})`;
 }
 
@@ -46,11 +49,11 @@ export async function existingPhoneScript(): Promise<string> {
  * The app reads "no library" as a brand-new phone (src/account.tsx, `required`), so the answer it would store goes in too.
  */
 async function seedLibrary(site: Site) {
-  const { key, oldKey, text } = await (first ??= firstLibrary());
+  const { key, oldKey, text } = await existingLibrary();
   await site.send("Page.enable");
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `document.addEventListener("readystatechange", () => {
-      if (document.readyState !== "interactive" || !document.getElementById("root")) return;
+      if (window.__newPhone || document.readyState !== "interactive" || !document.getElementById("root")) return;
       try {
         if (localStorage.getItem(${js(key)}) !== null || localStorage.getItem(${js(oldKey)}) !== null) return;
         if (localStorage.getItem(${js(ACCOUNT_REQUIRED_KEY)}) === null) localStorage.setItem(${js(ACCOUNT_REQUIRED_KEY)}, "1");
@@ -58,6 +61,12 @@ async function seedLibrary(site: Site) {
       } catch {}
     });`,
   });
+}
+
+/** Leaves this tab's phones empty, as a brand-new player's are, for a check whose driver (scripts/headless.ts) opened the page as an existing player's. */
+export async function newPhones(site: Site) {
+  await site.send("Page.enable");
+  await site.send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__newPhone = true;" });
 }
 
 /**

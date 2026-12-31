@@ -82,7 +82,8 @@ const origin = site.origin.replace("127.0.0.1", "localhost");
 const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 try {
-  const app = await appPage(site);
+  // A new player's phone, which holds no setlist of its own.
+  const app = await appPage(site, { newPhone: true });
   await site.send("Network.enable");
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `(() => {

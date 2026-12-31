@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { startApi } from "./api-session.ts";
-import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
+import { existingPhoneScript, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import { leaveScreen } from "./nav-shell.ts";
 
@@ -70,10 +70,13 @@ async function holdSession(player: { cookie: string }) {
   const [name, value] = player.cookie.split(/=(.*)/s);
   await site.send("Network.setCookie", { name, value, url: origin, httpOnly: true, secure: true, sameSite: "Lax" });
 }
+/** The account whose session the browser holds. */
+let pat = "";
+/** The phone of a player from before the starter songs, signed in as Pat: it holds the 15 and nothing else. */
 async function freshPhone(hash = "#/songs") {
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
   await until(`document.readyState === "complete"`, "the page");
-  await evaluate(`localStorage.clear()`);
+  await evaluate(`localStorage.clear(); ${await existingPhoneScript()}; localStorage.setItem("leadSheetsSignedIn", ${js(pat)})`);
   await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);
   await load(hash);
 }
@@ -126,7 +129,9 @@ try {
   });
   // Re-pin (signin-wall-on): the cases that are not about signing in run on a phone signed in to a password account (Pat).
   await site.send("Network.enable");
-  await holdSession(await passwordPlayer(base, origin, "Pat Player", "patplayer"));
+  const player = await passwordPlayer(base, origin, "Pat Player", "patplayer");
+  pat = player.userId;
+  await holdSession(player);
 
   await test("the header, document.title and the manifest say Groovist, and no screen says My Lead Sheet", async () => {
     await freshPhone("#/songs");

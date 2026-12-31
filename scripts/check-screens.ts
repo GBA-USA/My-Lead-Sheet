@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile } from "../src/types.ts";
+import { existingLibrary } from "./app-page.ts";
 import { SEEDED_ID } from "./seeded-keys.ts";
 
 const seed = JSON.parse(readFileSync(new URL("../scripts/fixtures/seed-15.json", import.meta.url), "utf8")) as LibraryFile;
@@ -43,7 +44,8 @@ const bundle = join(mkdtempSync(join(tmpdir(), "check-screens-")), "ui.mjs");
 writeFileSync(bundle, result.outputFiles[0].text);
 const ui: { renderApp: () => string; renderOpenMenu: () => string; renderLockedMenu: () => string } = await import(pathToFileURL(bundle).href);
 
-const store = new Map<string, string>([["leadSheetsSignedIn", SEEDED_ID]]);
+const existing = await existingLibrary();
+const store = new Map<string, string>([["leadSheetsSignedIn", SEEDED_ID], [existing.key, existing.text]]);
 const page = { hash: "" };
 Object.assign(globalThis, {
   localStorage: {

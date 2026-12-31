@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
-import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
+import { newPhones, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openHeadless, type Headless } from "./headless.ts";
 import { todayPlus } from "./gig-dates.ts";
 import { BAND_SECTION_NAMES, type BandSectionName, bandSectionNames, bandSectionSelected, openBandSection } from "./nav-band.ts";
@@ -84,6 +84,7 @@ let worker: Awaited<ReturnType<typeof startApi>>["worker"] | null = null;
 try {
   page = await openHeadless(root, { name: "check-e2e-walks", apiBase: () => apiBase, width: SIZES[0].width, height: SIZES[0].height, mobile: true });
   const p = page;
+  await newPhones(p.site);
   // The Worker's sign-in cookie and Origin check want the app on localhost, as every other sign-in check runs it.
   const origin = p.origin.replace("127.0.0.1", "localhost");
   const api = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });

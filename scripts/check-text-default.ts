@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { ChordProStoredSong } from "../src/storage.ts";
 import type { Song } from "../src/types.ts";
-import { appPage, returningPhone, settle } from "./app-page.ts";
+import { appPage, existingPhoneScript, returningPhone, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 /**
@@ -162,7 +162,7 @@ await site.send("Page.addScriptToEvaluateOnNewDocument", {
  */
 async function freshPhone({ base, songs = true }: { base?: string; songs?: boolean } = {}) {
   await reload("#/songs");
-  await ev(`localStorage.clear(); sessionStorage.clear(); 0`);
+  await ev(`localStorage.clear(); sessionStorage.clear(); ${await existingPhoneScript()}; 0`);
   await reload("#/songs");
   await ev(`(() => {
     if (${songs}) {

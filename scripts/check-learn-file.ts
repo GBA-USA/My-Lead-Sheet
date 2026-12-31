@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LibraryFile } from "../src/types.ts";
 import { openSite } from "./chrome.ts";
-import { returningPhone } from "./app-page.ts";
+import { existingPhoneScript, returningPhone } from "./app-page.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.json"), "utf8")) as LibraryFile;
@@ -114,7 +114,7 @@ try {
       await send("Emulation.setDeviceMetricsOverride", size);
       await send("Page.navigate", { url: `${site.origin}/?load=${(loads += 1)}#/songs` });
       await until(`document.readyState === "complete"`, "the app");
-      await evaluate(`localStorage.clear()`);
+      await evaluate(`localStorage.clear(); ${await existingPhoneScript()}`);
       await send("Page.navigate", { url: `${site.origin}/?load=${(loads += 1)}#/song/${SONG}` });
       await until(`document.querySelector(".sheet-name")?.textContent === ${JSON.stringify(title)}`, title);
 

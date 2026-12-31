@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
 import type { ChordProStoredSong } from "../src/storage.ts";
 import type { Song } from "../src/types.ts";
+import { existingLibrary } from "./app-page.ts";
 import { openHeadless, type Headless } from "./headless.ts";
 
 /**
@@ -96,13 +97,15 @@ await new Promise<void>((done) => api.listen(0, "127.0.0.1", done));
 const apiAddr = api.address();
 const apiBase = `http://127.0.0.1:${typeof apiAddr === "object" && apiAddr ? apiAddr.port : 0}`;
 
+/** The 15 songs of a player from before the starter songs, as stored, for the cases that open one by its number. */
+const shipped = (JSON.parse((await existingLibrary()).text) as { songs: { id: number }[] }).songs;
 const freshPhone = async (page: Headless, opts: { base?: string | null; sizes?: string } = {}) => {
   activeAccount = FRESH;
   const base = opts.base === undefined ? "1" : opts.base;
   await page.evaluate(`(() => {
     localStorage.clear();
     sessionStorage.clear();
-    const songs = ${js(SONGS.map(songToStored))};
+    const songs = ${js([...shipped, ...SONGS.map(songToStored)])};
     const ids = new Set(songs.map((s) => s.id));
     localStorage.setItem("leadSheetsLibraryV2", JSON.stringify({ exportedFrom: "check", exportedFor: "check", exportedAt: "", songCount: songs.length, songs, setlists: [], seedPrints: { songs: {}, setlists: {} }, lastSongId: Math.max(...ids) }));
     if (${js(base)} !== null) localStorage.setItem(${js(BASE)}, ${js(base ?? "")});

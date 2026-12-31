@@ -30,7 +30,6 @@ const LIBRARY_KEY = "leadSheetsLibraryV2";
 const MENU = {
   link: ["Add to setlist", "Remove link"],
   own: ["Add to setlist", "Share to band", "Send to a friend", "Edit", "Delete"],
-  builtIn: ["Add to setlist", "Share to band", "Send to a friend"],
   band: ["Open", "Share in chat", "Add to a setlist"],
 };
 const WORDS = {
@@ -352,7 +351,8 @@ try {
       assert.equal(await hash(), "#/songs", "the hold did not open the song");
       await key("Escape", 27);
       await openMenu("Fire Away");
-      assert.deepEqual(await menuItems(), MENU.builtIn, "a built-in song has no Edit or Delete");
+      // Rule flip (starter-songs-swap): the 15 songs the app shipped are an existing player's own.
+      assert.deepEqual(await menuItems(), MENU.own, "an existing player can edit and delete a song the app shipped");
     } finally {
       await tidy();
     }

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile } from "../src/types.ts";
-import { returningPhone } from "./app-page.ts";
+import { existingPhoneScript, returningPhone } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -54,7 +54,7 @@ let loads = 0;
 async function openSong(id: number) {
   await send("Page.navigate", { url: `${site.origin}/?load=${(loads += 1)}#/songs` });
   await until(`document.readyState === "complete"`, "the app");
-  await evaluate(`localStorage.clear()`);
+  await evaluate(`localStorage.clear(); ${await existingPhoneScript()}`);
   await send("Page.navigate", { url: `${site.origin}/?load=${(loads += 1)}#/song/${id}` });
   await until(`!!document.querySelector("#chord-section .chart-heading")`, `song ${id}`);
 }

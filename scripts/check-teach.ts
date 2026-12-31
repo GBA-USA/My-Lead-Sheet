@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { existingLibrary } from "./app-page.ts";
 import { fakeDom, type FakeElement } from "./fake-dom.ts";
 import type { ScrollVersions } from "../src/storage.ts";
 import { SEEDED_ID, songDraftKey } from "./seeded-keys.ts";
@@ -40,7 +41,8 @@ const RUNTIME = 197;
 let now = 0;
 let nextId = 1;
 const frames = new Map<number, (time: number) => void>();
-const store = new Map<string, string>([["leadSheetsSignedIn", SEEDED_ID]]);
+const existing = await existingLibrary();
+const store = new Map<string, string>([["leadSheetsSignedIn", SEEDED_ID], [existing.key, existing.text]]);
 const dom = fakeDom();
 
 /** #sheet-scroll: 800px tall over a 5000px page whose chord section runs from 1000px to 4000px. */

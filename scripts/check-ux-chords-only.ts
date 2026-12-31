@@ -7,7 +7,7 @@ import { build } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
 import type { ScrollVersions, StoredVersion } from "../src/storage.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
-import { returningPhone } from "./app-page.ts";
+import { existingPhoneScript, returningPhone } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 /** The last build before Chords only. Its version check drops a version whose notation it does not know. */
@@ -155,7 +155,7 @@ async function phone(width: number, height = 844) {
 async function open(hash: string, setup = "", ready = `!!document.querySelector("#chord-section .chart-heading")`) {
   await send("Page.navigate", { url: `${site.origin}/?load=${(loads += 1)}#/songs` });
   await until(`document.readyState === "complete"`, "the app");
-  await evaluate(`(() => { const library = localStorage.getItem("leadSheetsLibraryV2"); localStorage.clear(); ${setup}; localStorage.setItem("leadSheetsTextScale", "${SCALE_15}"); })()`);
+  await evaluate(`(() => { const library = localStorage.getItem("leadSheetsLibraryV2"); localStorage.clear(); ${await existingPhoneScript()}; ${setup}; localStorage.setItem("leadSheetsTextScale", "${SCALE_15}"); })()`);
   await send("Page.navigate", { url: `${site.origin}/?load=${(loads += 1)}${hash}` });
   await until(ready, hash);
   await evaluate(`document.fonts.ready.then(() => true)`);

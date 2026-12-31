@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
 import { openSite } from "./chrome.ts";
-import { returningPhone } from "./app-page.ts";
+import { existingPhoneScript, returningPhone } from "./app-page.ts";
 
 /** Set SHOTS to a folder to save the Review panel, the name sheet, and headings on the reading line. */
 const shots = process.env.SHOTS;
@@ -116,6 +116,8 @@ const shoot = async (name: string) => {
 };
 const stored = (songId: number) => evaluate<{ versions: { name: string; learned?: object }[] } | null>(`JSON.parse(localStorage.getItem("${app.SCROLL_VERSIONS_KEY}.${songId}"))`);
 
+/** Empties an existing player's phone down to its 15 songs. */
+const CLEARED = `localStorage.clear(); ${await existingPhoneScript()}`;
 let loads = 0;
 /** Opens the song fresh at a text scale, after `setup` runs on the page's storage. */
 async function openSong(id: number, scale: number, setup = "") {
@@ -168,7 +170,7 @@ try {
   await send("Page.addScriptToEvaluateOnNewDocument", { source: STAND_INS });
   await send("Emulation.setDeviceMetricsOverride", PHONE);
 
-  await openSong(NO_HALF_STEPPIN, 1, "localStorage.clear()");
+  await openSong(NO_HALF_STEPPIN, 1, CLEARED);
   const chart = await evaluate<{ heading: string; bars: number }[]>(
     `[...document.querySelectorAll("#chord-section .chart-section")].map((section) => ({ heading: section.querySelector(".chart-heading").textContent, bars: section.querySelectorAll(".bars").length }))`,
   );
@@ -244,7 +246,7 @@ try {
   ]) {
     const song = seed.songs.find((each) => each.id === run.id) as Song;
     const where = `${song.title} learned at x${run.learnAt}, played at x${run.playAt}${run.larger ? `, A+ before section ${run.larger + 1}, rotated to 844x390 before section ${run.resize! + 1}` : ""}`;
-    await openSong(run.id, run.learnAt, "localStorage.clear()");
+    await openSong(run.id, run.learnAt, CLEARED);
     const headings = await evaluate<{ heading: string; fraction: number }[]>(`(() => {
       const chart = document.getElementById("chord-section");
       const { top, height } = chart.getBoundingClientRect();
@@ -327,7 +329,7 @@ try {
     const beats = Array.from({ length: Math.floor(((end - downbeat) * 112) / 60) }, (_, k) => +(downbeat + (k * 60) / 112).toFixed(3));
     const sections = oldChart.map((heading, i) => ({ heading, at: at[i] }));
     const version = { name: "V1", bpm: 112, marks: [{ at: 0, progress: 0 }, { at: end, progress: 1 }], learned: { beatsPerBar: 4, downbeat, beats, sections, vocals: [] } };
-    await openSong(NO_HALF_STEPPIN, 1, `localStorage.clear(); localStorage.setItem("${app.SCROLL_VERSIONS_KEY}.${NO_HALF_STEPPIN}", ${JSON.stringify(JSON.stringify({ versions: [version], selected: 0 }))})`);
+    await openSong(NO_HALF_STEPPIN, 1, `${CLEARED}; localStorage.setItem("${app.SCROLL_VERSIONS_KEY}.${NO_HALF_STEPPIN}", ${JSON.stringify(JSON.stringify({ versions: [version], selected: 0 }))})`);
     const headings = await evaluate<string[]>(`[...document.querySelectorAll(".chart-heading")].map((heading) => heading.textContent)`);
     check(sections.length > headings.length, `a V1 learned on the old chart has more sections (${sections.length}) than No Half Steppin' now has headings (${headings.length})`);
     await click(".scroll-pill");

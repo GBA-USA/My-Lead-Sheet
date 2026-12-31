@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { existingLibrary } from "./app-page.ts";
 import { fakeDom, type FakeElement } from "./fake-dom.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -426,6 +427,12 @@ const settle = async () => {
 };
 /** A version saved before versions held a key: it keeps the song line up and plays the song's own key. It holds no timing, so the key alone decides whether a draft differs. */
 const SETTINGS_ONLY = { name: "V1" };
+/** The library of an existing player who kept only this check's song. The app reads it on every step, so the other 14 would only cost time. */
+const existing = await existingLibrary().then(({ key, text }) => {
+  const library = JSON.parse(text) as { songs: { id: number }[]; setlists: object[] };
+  return { key, text: JSON.stringify({ ...library, songs: library.songs.filter((song) => `local/${song.id}` === REF), setlists: [] }) };
+});
+store.set(existing.key, existing.text);
 const SONG = real.song(REF);
 
 class Mismatch extends Error {}
@@ -479,6 +486,7 @@ async function forget() {
 async function plant(seed: Seed) {
   await forget();
   store.clear();
+  store.set(existing.key, existing.text);
   full = "none";
   if (seed.mark) store.set(MARK_KEY, seed.mark);
   const defaults = (owner: string | null) => real.songDefaults(SONG, real.loadPersonal(owner));

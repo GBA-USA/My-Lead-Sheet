@@ -289,7 +289,7 @@ function check(ok: boolean, message: string) {
 }
 const near = (a: number, b: number, tolerance = 0.5) => Math.abs(a - b) <= tolerance;
 
-async function loadApp(seedFile: LibraryFile): Promise<App> {
+async function loadApp(): Promise<App> {
   const entry = `
     export * from "./src/scroll-timing.ts";
     export * from "./src/storage.ts";
@@ -306,14 +306,6 @@ async function loadApp(seedFile: LibraryFile): Promise<App> {
     loader: { ".css": "empty" },
     banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
     logLevel: "silent",
-    plugins: [
-      {
-        name: "seed",
-        setup(b) {
-          b.onLoad({ filter: /library\.json$/ }, () => ({ contents: JSON.stringify(seedFile), loader: "json" }));
-        },
-      },
-    ],
   });
   const file = join(mkdtempSync(join(tmpdir(), "check-scroll-")), "app.mjs");
   writeFileSync(file, result.outputFiles[0].text);
@@ -399,7 +391,10 @@ function scroller(app: App, start: Parameters<App["runScroll"]>[1]["current"], a
   return { sheet, motion, clock, stops, startedAt, cancel, elapsed: () => now / 1000 - startedAt };
 }
 
-const app = await loadApp(seed);
+const app = await loadApp();
+/** Stores `file` as an existing player's library: the app no longer ships these songs, so the phone holds them. */
+const holdLibrary = (file: LibraryFile) => store.set(app.LIBRARY_KEY, app.withOwnLibraryItems(JSON.stringify(file), new Map()));
+holdLibrary(seed);
 const song = (id: number) => app.withSongData(seed.songs.find((item) => item.id === id) as Song, {});
 const chain = song(10);
 const take = song(5);
@@ -824,7 +819,8 @@ let saved: ReturnType<App["finishTake"]>;
   const seedChain = updatedSeed.songs.find((item) => item.id === 10)!;
   seedChain.officialRuntimeSec = 190;
   seedChain.feel = "Updated feel";
-  const reloaded = await loadApp(updatedSeed);
+  holdLibrary(updatedSeed);
+  const reloaded = await loadApp();
   const library = reloaded.loadLibrary();
   const edited = (id: number) => reloaded.withSongData(library.songs.find((item) => item.id === id)!, reloaded.loadSongData(`local/${id}`));
   check(edited(13).tempo === 96, "an entered BPM survives a reload");
@@ -841,12 +837,15 @@ let saved: ReturnType<App["finishTake"]>;
   store.clear();
   const old = JSON.parse(JSON.stringify(seed)) as LibraryFile & { songs: Partial<Song>[] };
   for (const item of old.songs) delete item.officialRuntimeSec;
-  (await loadApp(old as LibraryFile)).loadLibrary();
+  holdLibrary(old as LibraryFile);
   const stored = JSON.parse(store.get("leadSheetsLibraryV2")!);
   stored.songs.push({ ...stored.songs[0], id: 99, title: "My own song" });
   store.set("leadSheetsLibraryV2", JSON.stringify(stored));
   const library = app.loadLibrary();
-  check(library.songs.find((item) => item.id === 10)?.officialRuntimeSec === 197, "a library saved before runtimes picks them up from the seed");
+  // The app ships these songs no more, so nothing fills a runtime in: the player's songs stay as they are, all of them, and still load.
+  check(JSON.stringify(library.songs.map((item) => item.id)) === JSON.stringify([...seed.songs.map((item) => item.id), 99]), "a library saved before runtimes keeps every song, once");
+  const early = library.songs.find((item) => item.id === 10);
+  check(early?.title === "Chain Breaker" && app.withSongData(early, {}).officialRuntimeSec === null, "a song saved before runtimes still loads, with no runtime");
   const own = library.songs.find((item) => item.id === 99);
   check(own != null && app.withSongData(own, {}).officialRuntimeSec === null, "a song saved without a runtime still loads, with no runtime");
 }

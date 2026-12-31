@@ -900,7 +900,7 @@ const SCREEN_CASES = {
   U7: "U7. a second tap on the save button, and a second Save after it finished, add no song",
   B11: "B11. after a save and a reload, picking the same pile again flags every saved song and adds none without a tap",
   B5s: "B5b. on the sheet, Keep both on a flagged row saves a second song and leaves the first unchanged",
-  B6: "B6. Replace on a song the player made keeps its id and its place in a setlist and changes its chart; Replace is not offered for a built-in song",
+  B6: "B6. Replace on a song the player made keeps its id and its place in a setlist and changes its chart; Replace is offered for a song the app shipped, which is the player's own, and not for a friend's copy",
   B3s: "B3b. with every file failed, the list shows each reason and the bottom button is disabled and says Nothing to save",
   B8: "B8. with the write refused by a full store, the saved rows are marked, the rest stay, the message shows, and a second Save after space is freed adds each remaining song once",
   U9: "U9. closing with unsaved rows asks once, and Escape closes through the same question",
@@ -1401,17 +1401,25 @@ if (site) {
       assert.ok(lanterns, "Paper Lanterns is saved");
       // A setlist that holds it, written by the app's own storage code, then read by the app on reload.
       await inPage(`__read.storage.addOwnSetlist({ name: "Friday Set", songIds: [${lanterns.id}] })`);
+      await s.evaluate(`(() => {
+        const library = JSON.parse(localStorage.getItem("leadSheetsLibraryV2"));
+        library.songs.push({ ...library.songs.find((song) => song.body), id: 90_801, title: "Gift Tune", artist: "Sam Sender", copy: { id: "copy_1", canSendOn: true, from: { name: "Sam" } } });
+        localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(library));
+      })()`);
       await s.send("Page.reload");
       await app.library();
-      const builtIn = await s.evaluate<{ title: string; artist: string }>(`fetch("/data/library.json").then((r) => r.json()).then((l) => ({ title: l.songs[0].title, artist: l.songs[0].artist }))`);
+      const builtIn = (JSON.parse(readFileSync(new URL("./fixtures/seed-15.json", import.meta.url), "utf8")) as { songs: { title: string; artist: string }[] }).songs[0];
       const newer = LANTERNS.replace("[Em]Hold the [C]string", "[Am]Hold the [D]string tight");
       await openImport();
-      await pick([write("lanterns-new.cho", newer), write("built-in.txt", `{title: ${builtIn.title}}\n{artist: ${builtIn.artist}}\n\n[Verse 1]\n[G]Zorble words [C]here\n`)]);
-      await allRead(2);
-      const builtInRow = (await rowsOf())[1];
+      await pick([write("lanterns-new.cho", newer), write("built-in.txt", `{title: ${builtIn.title}}\n{artist: ${builtIn.artist}}\n\n[Verse 1]\n[G]Zorble words [C]here\n`), write("gift.txt", "{title: Gift Tune}\n{artist: Sam Sender}\n\n[Verse 1]\n[G]Zorble gift [C]here\n")]);
+      await allRead(3);
+      const [, builtInRow, giftRow] = await rowsOf();
       assert.ok(builtInRow.text.includes(`You already have ${builtIn.title}.`), `the built-in song is flagged (${builtInRow.text})`);
       assert.ok(builtInRow.text.includes("Keep both") && builtInRow.text.includes("Skip"), "Keep both and Skip for a built-in song");
-      assert.equal(await s.evaluate<boolean>(`!!${rowButton("built-in.txt", "Replace")}`), false, "no Replace for a built-in song");
+      // Rule flip (starter-songs-swap): the 15 songs the app shipped are an existing player's own, so Replace is offered.
+      assert.equal(await s.evaluate<boolean>(`!!${rowButton("built-in.txt", "Replace")}`), true, "Replace for a song the app shipped");
+      assert.ok(giftRow.text.includes("You already have Gift Tune."), `the friend's copy is flagged (${giftRow.text})`);
+      assert.equal(await s.evaluate<boolean>(`!!${rowButton("gift.txt", "Replace")}`), false, "no Replace for a friend's copy");
       await tapIn(rowButton("lanterns-new.cho", "Replace"), "Replace on lanterns-new.cho", ".song-import-ask");
       await app.until(`(${sheet}?.textContent ?? "").includes("Replace the chart of Paper Lanterns? This can't be undone.")`, "the Replace question");
       await tapIn(`${sheet}.querySelector(".song-import-ask .is-danger")`, "Replace in the question", ".song-import[role=dialog]");
@@ -1424,6 +1432,14 @@ if (site) {
       const setlists = await s.evaluate<{ name: string; songIds: number[] }[]>(`JSON.parse(localStorage.getItem("leadSheetsLibraryV2")).setlists`);
       assert.deepEqual(setlists.find((each) => each.name === "Friday Set")?.songIds, [lanterns.id], "its place in the setlist");
       await closeImport();
+      // The friend's copy goes, so the cases after this one start from the player's own songs.
+      await s.evaluate(`(() => {
+        const library = JSON.parse(localStorage.getItem("leadSheetsLibraryV2"));
+        library.songs = library.songs.filter((song) => song.id !== 90_801);
+        localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(library));
+      })()`);
+      await s.send("Page.reload");
+      await app.library();
     });
 
     await check(SCREEN_CASES.B3s, async () => {

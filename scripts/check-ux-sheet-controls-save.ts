@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
 import type { LibraryFile } from "../src/types.ts";
 import { startApi } from "./api-session.ts";
-import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
+import { existingPhoneScript, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite } from "./chrome.ts";
 import { openMetronomeSheet } from "./metronome-page.ts";
@@ -185,7 +185,9 @@ async function freshPhone(hash = `#/song/${CHAIN_BREAKER}`, setup: string | (() 
     pat = await signIn(`Pat Player ${patCount}`, `patplayer${patCount}`);
     PAT_DRAFT = `${DRAFT}.${pat.userId}`;
   }
-  await evaluate(`localStorage.clear(); ${typeof setup === "function" ? setup() : setup}`);
+  // The phone of a player from before the starter songs: it holds the 15, and `pat` signed in on it before.
+  const mark = newAccounts ? `localStorage.setItem("leadSheetsSignedIn", ${js(pat.userId)});` : "";
+  await evaluate(`localStorage.clear(); ${await existingPhoneScript()}; ${mark} ${typeof setup === "function" ? setup() : setup}`);
   await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);
   await load(hash);
 }

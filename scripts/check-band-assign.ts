@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { startApi } from "./api-session.ts";
-import { appPage, PASSWORD_PEPPER, settle } from "./app-page.ts";
+import { appPage, existingLibrary, PASSWORD_PEPPER, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { bandPageReady, openBandSection } from "./nav-band.ts";
 
@@ -130,7 +130,8 @@ apiBase = api.base;
 
 /** One phone: the page driver, its own account's API calls and what the band page shows on it. */
 async function phoneOf(on: Site) {
-  const app = await appPage(on);
+  // A new player's phone: three starter songs and no setlist, so every own row in the sheet is one this check made.
+  const app = await appPage(on, { newPhone: true });
   await on.send("Page.addScriptToEvaluateOnNewDocument", { source: SPY });
   await on.send("Page.addScriptToEvaluateOnNewDocument", { source: LISTEN });
   await on.send("Network.enable");
@@ -367,8 +368,10 @@ try {
     await closeSheet();
   });
 
-  // Sam's own setlists: two plain ones, one with a song kept Private, and a friend's saved link that must never show.
+  const { text: existingText } = await existingLibrary();
+  // The 15 songs this check picks from, as Sam's own, and the setlists: two plain ones, one with a song kept Private, and a friend's saved link that must never show.
   await stock(`
+    lib.songs.unshift(...${js((JSON.parse(existingText) as { songs: object[] }).songs)});
     lib.songs.push({ ...lib.songs.find((s) => s.id === 9), id: 950, copy: { id: "copy-950", canSendOn: false } });
     lib.setlists.push(
       { id: 901, name: "Porch set", songIds: [1, 2, 3] },

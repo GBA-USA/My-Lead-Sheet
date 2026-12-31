@@ -54,7 +54,7 @@ await fetch("data:,start"); // the first fetch makes Node set up its own dispatc
 const nodeDispatcher = slots[DISPATCHER];
 const { unstable_readConfig } = await import("wrangler");
 const { startApi } = await import("./api-session.ts");
-const { PASSWORD_PEPPER, passwordPlayer } = await import("./app-page.ts");
+const { existingPhoneScript, PASSWORD_PEPPER, passwordPlayer } = await import("./app-page.ts");
 const keepNodeFetch = () => {
   if (nodeDispatcher !== undefined) slots[DISPATCHER] = nodeDispatcher;
 };
@@ -118,6 +118,11 @@ async function secondTab(): Promise<Site> {
   return { origin: site.origin, send, evaluate, close: async () => socket.close() };
 }
 
+/** A song as this build stores one, for addSong to copy. */
+let stored = "";
+new Function("localStorage", await existingPhoneScript())({ setItem: (_key: string, text: string) => (stored = text) });
+const TEMPLATE = JSON.parse(stored).songs[0] as { id: number };
+
 /** One tab, driven the way a player taps it. Waits poll the screen each frame until it shows what they wait for. */
 function tab(page: Site, label: string) {
   const until = async (expression: string, what: string, ms = 15000) => {
@@ -131,9 +136,10 @@ function tab(page: Site, label: string) {
   const door = () => page.evaluate<string>(`document.querySelector(".shell-header [aria-label=Settings]")?.textContent.trim() ?? ""`);
   const titles = () => page.evaluate<string[]>(`[...document.querySelectorAll(".song-list .song-title")].map((t) => t.textContent.trim())`);
   // Re-pin (signin-wall-on): a signed-out tab is ready on the sign-in wall.
+  // Rule flip (starter-songs-swap): these accounts are made through the API, so they start with no songs, and a tab with none is ready too.
   const ready = () =>
     until(
-      `(document.querySelectorAll(".song-list .song-title").length > 0 && !!document.querySelector(".shell-header [aria-label=Settings]")) || ${WALL}`,
+      `!!document.querySelector(".shell-header [aria-label=Settings] .settings-door-initial") || ${WALL}`,
       "My Songs, or the sign-in wall signed out",
     );
   const open = async () => {
@@ -181,12 +187,12 @@ function tab(page: Site, label: string) {
     await page.evaluate(`document.querySelector(".settings") && document.querySelector(".shell-header [aria-label=Back]").click(); true`);
     await until(`!document.querySelector(".settings")`, "Settings to close");
   };
-  /** Adds a made-up song to this phone's library the way a save leaves it: a copy of the first stored song under a new id and title. */
+  /** Adds a made-up song to this phone's library the way a save leaves it: a stored song under a new id and title. */
   const addSong = (title: string) =>
     page.evaluate<boolean>(`(() => {
       const library = JSON.parse(localStorage.getItem(${js(KEYS.library)}));
-      const song = structuredClone(library.songs[0]);
-      song.id = Math.max(...library.songs.map((s) => s.id)) + 1;
+      const song = ${js(TEMPLATE)};
+      song.id = Math.max(song.id, ...library.songs.map((s) => s.id)) + 1;
       if (typeof song.chordpro === "string") song.chordpro = song.chordpro.replace(/^\\{title: .*\\}$/m, "{title: " + ${js(title)} + "}");
       song.title = ${js(title)};
       library.songs.push(song);

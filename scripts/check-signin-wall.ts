@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
 import { APP_NAME, HOLD_TIP_KEY } from "../src/data-kinds.ts";
 import { startApi } from "./api-session.ts";
-import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
+import { appPage, existingPhoneScript, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
 
 /**
@@ -52,7 +52,7 @@ export const NAMES = {
   guestInvite: "guest invite: a guest invite on a new phone opens the pass sheet, never the wall",
   guestPass: "guest pass: a phone holding a live guest pass opens the guest home, never the wall",
   cleared: "storage cleared: a phone whose storage was cleared while its session lives opens signed in, never walled",
-  off: "off: a phone at 0, or a Worker that answers false, shows today's app: the page text of #/songs, #/bands and #/messages equals the base build's",
+  off: "off: a phone at 0, or a Worker that answers false, shows today's app: the page text of #/songs, #/bands and #/messages equals the base build's on an existing phone, and a new phone's differs by its three songs only",
   inUseOff: "in use, off: a phone in use with no answer stored opens the app at once with no signal, with a reply slower than 5 seconds and with a reply with no field; it stores 0 and every song stays",
   inUseRequired: "in use, required: a phone in use shows the app, then the wall when the 401 arrives; it stores 1 and after sign-up every song is still on the phone",
   noAnswer: "no answer: an empty phone with no reply or a reply with no field is held, then walled (the can't-reach words when no reply), stores 1 and never shows the app; a later false opens the app and stores 0",
@@ -229,7 +229,7 @@ const required = await startApi(vars);
 const workers = { off: off.base, required: required.base };
 type WorkerName = keyof typeof workers;
 
-const app = await appPage(site);
+const app = await appPage(site, { newPhone: true });
 await site.send("Network.enable");
 
 let script: string | null = null;
@@ -271,6 +271,9 @@ const shown = async () => (await seen()).map((each) => each.s);
 const stored = (key = KEY) => site.evaluate<string | null>(`localStorage.getItem(${js(key)})`);
 const calls = () => site.evaluate<{ path: string; method: string; at: number; end: string | null; endAt?: number }[]>("window.__calls ?? []");
 const text = () => site.evaluate<string>("document.body.textContent ?? ''");
+/** Brian's songs, the ones a new phone or account starts with. */
+const STARTERS = ["Amazing Grace", "House of the Rising Sun", "Oh! Susanna"];
+const listedTitles = () => site.evaluate<string[]>(`[...document.querySelectorAll(".song-list .song-title")].map((t) => t.textContent.trim()).sort()`);
 const songCount = () => site.evaluate<number>(`(JSON.parse(localStorage.getItem(${js(LIBRARY)}) ?? "null")?.songs ?? []).length`);
 const sheetQ = `document.querySelector(${js(SIGN_IN)})`;
 const waitFor = async (expression: string, what: string, ms = 15000) => {
@@ -326,20 +329,9 @@ async function worldOn(base: string) {
   return { terry, bandId, gigId, linkOf, pass, members, friends };
 }
 
-/** The library a phone in use holds: the one this build writes at its first launch, read once. */
+/** The library a phone in use holds: an existing player's 15 songs and 2 setlists. */
 let usedLibrary = "";
-async function inUse() {
-  if (usedLibrary) return usedLibrary;
-  await launch({ fresh: true, set: { [KEY]: "0" }, net: "none" });
-  usedLibrary = (await stored(LIBRARY)) ?? "";
-  if (!usedLibrary) {
-    // The base build writes no answer key, so read the library it writes the same way.
-    await settle(500);
-    usedLibrary = (await stored(LIBRARY)) ?? "";
-  }
-  assert.ok(usedLibrary.length > 0, "a first launch writes the built-in library");
-  return usedLibrary;
-}
+new Function("localStorage", await existingPhoneScript())({ setItem: (_key: string, text: string) => (usedLibrary = text) });
 
 let world: Awaited<ReturnType<typeof worldOn>>;
 let worldOff: Awaited<ReturnType<typeof worldOn>>;
@@ -347,7 +339,7 @@ let worldOff: Awaited<ReturnType<typeof worldOn>>;
 try {
   world = await worldOn(required.base);
   worldOff = await worldOn(off.base);
-  const LIB = await inUse();
+  const LIB = usedLibrary;
   const builtInCount = (JSON.parse(LIB).songs as unknown[]).length;
 
   await check(NAMES.newPhone, async () => {
@@ -405,7 +397,9 @@ try {
     if ((await stored(MARK).catch(() => null)) === null) throw new Error("needs the account from the no signal case");
     await launch({ worker: "required", net: "none" });
     same(await shown(), ["app"], "a relaunch with no signal");
-    assert.ok((await songCount()) >= builtInCount, "the songs are on the phone");
+    // Rule flip (starter-songs-swap): an account made on a new phone has exactly the three starter songs.
+    await waitFor(`document.querySelectorAll(".song-list .song-title").length > 0`, "the song list with no signal");
+    same(await listedTitles(), STARTERS, "the songs on the phone");
   });
 
   await check(NAMES.signOut, async () => {
@@ -505,18 +499,23 @@ try {
       }
       return out;
     };
-    // Today's app: the base build of this branch, as a phone at its first launch with the off Worker.
+    // Today's app: the base build of this branch, as an existing player's phone with the off Worker.
+    // Rule flip (starter-songs-swap): a new phone lists the three starter songs, so only an existing phone reads as the base does on
+    // every page. A new phone's Songs page is read by its titles, and its other two pages are still compared with the base's.
     const base = execFileSync("git", ["merge-base", "HEAD", "origin/mls-int-20261113"], { cwd: root, encoding: "utf8" }).trim();
     const baseRoot = mkdtempSync(join(tmpdir(), "signin-wall-base-"));
     execFileSync("sh", ["-c", `git archive ${base} | tar -x -C ${js(baseRoot)}`], { cwd: root });
     symlinkSync(join(root, "node_modules"), join(baseRoot, "node_modules"), "junction");
     let baseApi = workers.off;
-    const baseSite: Site = await openSite(baseRoot, "check-signin-wall-base", () => baseApi);
+    // The base's build reads its data files from the folder it runs in.
+    process.chdir(baseRoot);
+    const baseSite: Site = await openSite(baseRoot, "check-signin-wall-base", () => baseApi).finally(() => process.chdir(root));
     let today: Record<string, string>;
     try {
       const baseOrigin = baseSite.origin.replace("127.0.0.1", "localhost");
       // New-document scripts (openSite's Hold tip seed) run only while the Page domain is on, as appPage turns it on.
       await baseSite.send("Page.enable");
+      await baseSite.send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem(${js(LIBRARY)}, ${js(LIB)}); } catch {}` });
       await baseSite.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
       await baseSite.send("Page.navigate", { url: `${baseOrigin}/#/songs` });
       await settle(3000);
@@ -531,12 +530,21 @@ try {
       await baseSite.close();
     }
     for (const [what, opts] of [
-      ["a phone at 0", { worker: "off", fresh: true, set: { [KEY]: "0" } }],
+      ["an existing phone at 0", { worker: "off", fresh: true, set: { [KEY]: "0", [LIBRARY]: LIB } }],
+      ["an existing phone the Worker answers false", { worker: "off", fresh: true, set: { [LIBRARY]: LIB } }],
+      ["a new phone at 0", { worker: "off", fresh: true, set: { [KEY]: "0" } }],
       ["a new phone the Worker answers false", { worker: "off", fresh: true }],
     ] as const) {
       await launch(opts as Launch);
       const now = await pages();
+      const isNew = what.startsWith("a new phone");
+      await site.evaluate(`location.hash = "#/songs"`);
+      await settle(1500);
+      const listed = await listedTitles();
+      if (isNew) same(listed, STARTERS, `${what}: the songs it lists`);
+      else same(listed.length, 15, `${what}: how many songs it lists`);
       for (const route of Object.keys(today)) {
+        if (isNew && route === "#/songs") continue;
         // nav-hamburger changed the header on purpose: the base's tab row (My Songs, Setlists, Bands) is gone and its title
         // "Groovist" (or "Messages") now reads "Groovist – <section>". A changed title must still name what the base's did;
         // everything else must read as the base does.
@@ -612,7 +620,7 @@ try {
   await check(NAMES.secondLaunch, async () => {
     const holdSite = await openSite(root, "check-signin-wall-tip", () => workers.off, [], { showHoldTip: true });
     try {
-      await appPage(holdSite);
+      await appPage(holdSite, { newPhone: true });
       const band = await world.linkOf({ kind: "band", bandId: world.bandId });
       await holdSite.send("Page.addScriptToEvaluateOnNewDocument", { source: pageScript("second", {}, "none") });
       const look = () => holdSite.evaluate<{ shown: string[]; key: string | null; library: boolean; invite: boolean }>(`({ shown: window.__seen.map((e) => e.s), key: localStorage.getItem(${js(KEY)}), library: localStorage.getItem(${js(LIBRARY)}) !== null, invite: localStorage.getItem("leadSheetsPendingInvite") !== null })`);
@@ -726,7 +734,7 @@ try {
   });
 
   await check(NAMES.songChrome, async () => {
-    await launch({ worker: "required", fresh: true, route: "#/song/10" });
+    await launch({ worker: "required", fresh: true, route: "#/song/10", set: { [LIBRARY]: LIB, [KEY]: "1" } });
     await walled("#/song/10");
     await signUpFromWall("Sol Chrome");
     await waitFor(`!!document.querySelector(".sheet .sheet-name") && !!document.querySelector(".song-chrome")`, "the song sheet after sign-up");

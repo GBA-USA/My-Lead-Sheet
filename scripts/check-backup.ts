@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { ScrollVersion } from "../src/scroll-timing.ts";
@@ -43,6 +44,8 @@ class FakeStorage {
   }
 }
 
+/** A phone whose account took the 15 songs the app shipped until Dec 2026, as it stored them. */
+const EXISTING = app.withOwnLibraryItems(readFileSync(new URL("./fixtures/seed-15.json", import.meta.url), "utf8"), new Map()).replaceAll(/("\d+"):"[0-9a-z]{4,7}"/g, '$1:"taken!"');
 const realFetch = globalThis.fetch;
 const { worker, base } = await startApi();
 
@@ -60,6 +63,7 @@ class Device {
     this.phone = phone;
     this.agent = agent;
     this.origin = origin;
+    this.store.setItem(app.LIBRARY_KEY, EXISTING);
   }
 
   use() {
@@ -276,6 +280,18 @@ try {
   app.backupOn((await other.phone.call("/api/me")).body.account.userId);
   await other.sync();
   check(Object.keys(other.backedUp()).every((key) => key === app.LIBRARY_KEY) && other.boot().songs.length === first.songs.length, "another account's phone receives nothing from Terry's backup");
+  const fresh = new Device(new Phone(base), iphone);
+  fresh.store.removeItem(app.LIBRARY_KEY);
+  fresh.boot();
+  const freshId = (await fresh.phone.createAccount("Nia Harp")).body.account.userId;
+  fresh.use();
+  app.giveStarters(freshId);
+  app.backupOn(freshId);
+  await fresh.sync();
+  const freshTitles = fresh.boot().songs.map((song) => song.title);
+  const freshRows = (await post(fresh.phone.cookie, { since: 0, changes: [] })).body.rows ?? [];
+  check(JSON.stringify(freshTitles) === JSON.stringify(["Amazing Grace", "House of the Rising Sun", "Oh! Susanna"]), `a new account holds exactly the three starter songs (${freshTitles})`);
+  check(freshRows.length === 3 && freshRows.every((row) => row.key.startsWith(`${app.SONG_ROW}.`)), `a new account's backup holds its three starter songs and nothing else (${freshRows.map((row) => row.key)})`);
   const forged = await post(other.phone.cookie, { since: 0, changes: [{ key: `${app.SCROLL_PERCENT_KEY}.${first.songs[3].id}`, kind: "scroll", value: "1", base: 0 }] });
   b.use();
   await b.sync();
@@ -537,6 +553,7 @@ try {
   await until(`!!document.querySelector(".shell-header")`);
   await site.evaluate(`(() => {
     localStorage.setItem(${JSON.stringify(SONG_ONE)}, ${JSON.stringify(JSON.stringify({ versions: [version("Mine", 150)], selected: null }))});
+    localStorage.setItem(${JSON.stringify(app.LIBRARY_KEY)}, ${JSON.stringify(EXISTING)});
     localStorage.setItem("leadSheetsBackupV2", JSON.stringify({ account: ${JSON.stringify(sheetUser)}, pulled: 0, synced: {}, at: null }));
   })()`);
   await site.send("Page.reload");

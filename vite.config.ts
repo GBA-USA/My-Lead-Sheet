@@ -6,19 +6,6 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { privacyPage } from "./scripts/build-privacy.ts";
 
-function shipLibrary(): Plugin {
-  return {
-    name: "ship-library",
-    generateBundle() {
-      this.emitFile({
-        type: "asset",
-        fileName: "data/library.json",
-        source: readFileSync("data/library.json", "utf8"),
-      });
-    },
-  };
-}
-
 const WORKER = "sw.js";
 const WORKER_BUILD_LINE = 'const BUILD = { version: "dev", files: [] };';
 const PUBLISHED = "build.json";
@@ -121,5 +108,5 @@ export default defineConfig({
       },
     },
   },
-  plugins: [react(), shipLibrary(), shipPdfWorker(), privacyPage(), publishBuildId(), stampServiceWorker()],
+  plugins: [react(), shipPdfWorker(), privacyPage(), publishBuildId(), stampServiceWorker()],
 });

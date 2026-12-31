@@ -24,25 +24,8 @@ function check(ok: boolean, message: string) {
   }
 }
 
-async function loadApp(seedFile: LibraryFile): Promise<Storage> {
-  const result = await build({
-    entryPoints: [fileURLToPath(new URL("../src/storage.ts", import.meta.url))],
-    bundle: true,
-    write: false,
-    format: "esm",
-    platform: "neutral",
-    plugins: [
-      {
-        name: "seed",
-        setup(b) {
-          b.onLoad({ filter: /library\.json$/ }, () => ({ contents: JSON.stringify(seedFile), loader: "json" }));
-        },
-      },
-    ],
-  });
-  const code = Buffer.from(result.outputFiles[0].text).toString("base64");
-  return import(`data:text/javascript;base64,${code}#${Math.random()}`);
-}
+/** This build's `src/storage.ts`, as a new module: what a reload of the app reads. */
+const loadApp = () => loadTree(root);
 
 /** A tree's `src/storage.ts`, as that build's phone reads and writes this phone's storage. */
 async function loadTree(tree: string): Promise<Storage> {
@@ -107,66 +90,80 @@ function renders(library: Library): string | null {
   }
 }
 
-const app = await loadApp(seed);
+const app = await loadApp();
+const STARTERS = ["Amazing Grace", "House of the Rising Sun", "Oh! Susanna"];
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const titles = (library: Library | LibraryFile) => library.songs.map((entry) => entry.title);
+const localRefs = (ids: number[]) => ids.map((id) => `local/${id}`);
+/** The library text an existing player's phone holds: the 15 songs and 2 setlists the app shipped until Dec 2026. */
+const EXISTING = app.withOwnLibraryItems(JSON.stringify(seed), new Map());
+const onPhone = () => storage.getItem("leadSheetsLibraryV2");
+function existingPhone() {
+  freshStorage();
+  storage.map.set("leadSheetsLibraryV2", EXISTING);
+}
 
 freshStorage();
 const first = app.loadLibrary();
-check(first.songs.length === seed.songs.length, "first visit loads every seed song");
-check(stored()?.songs.length === seed.songs.length, "first visit stores the seed");
+check(sameJson(titles(first), STARTERS) && first.setlists.length === 0, `a first visit loads exactly the three starter songs (got ${titles(first)})`);
+check(stored()?.songs.length === STARTERS.length && sameJson((await loadApp()).loadLibrary(), first), "a first visit stores the starter songs, and the next visit loads the same three");
+
+existingPhone();
+const existing = app.loadLibrary();
+check(seed.songs.length === 15 && sameJson(titles(existing), titles(seed)), `an existing phone loads exactly its 15 songs (got ${titles(existing)})`);
+check(sameJson(existing.songs.map((entry) => entry.id), seed.songs.map((entry) => entry.id)), "an existing phone's songs keep their ids");
+check(sameJson(existing.setlists.map((set) => [set.name, set.songRefs]), seed.setlists.map((set) => [set.name, localRefs(set.songIds)])), "an existing phone keeps its setlists");
+check(onPhone() === EXISTING, "opening the app does not rewrite an existing phone's library");
 
 freshStorage();
 const stale = clone(seed);
 stale.songs = [{ ...stale.songs[0], title: "STALE SONG" }];
 putStored(stale);
 const fromStale = app.loadLibrary();
-check(fromStale.songs.length === seed.songs.length, `stale stored library picks up the seed (got ${fromStale.songs.length} songs)`);
-check(title(fromStale, seed.songs[0].id) === seed.songs[0].title, "stale stored copy of a seed song is replaced");
+check(sameJson(titles(fromStale), ["STALE SONG"]), `an older stored library keeps its own songs as they are, with none added (got ${titles(fromStale)})`);
 
-const oldSeed = clone(seed);
-const updatedId = 11;
-const newId = seed.songs[seed.songs.length - 1].id;
-oldSeed.songs = oldSeed.songs.filter((song) => song.id !== newId);
-oldSeed.songs.find((song) => song.id === updatedId)!.title = "OLD TITLE";
-const oldApp = await loadApp(oldSeed);
-freshStorage();
-oldApp.loadLibrary();
+const oldId = 11;
+existingPhone();
 const edited = stored();
+edited.songs.find((song) => song.id === oldId)!.title = "OLD TITLE";
 edited.songs.find((song) => song.id === 10)!.title = "My Chain Breaker";
 edited.songs.push({ ...clone(seed.songs[0]), id: 99, title: "My Own Song" });
 putStored(edited);
 const upgraded = app.loadLibrary();
-check(title(upgraded, updatedId) === title(seed, updatedId), `updated seed song reaches a return visit (got ${title(upgraded, updatedId)})`);
-check(title(upgraded, newId) === title(seed, newId), "new seed song reaches a return visit");
+check(title(upgraded, oldId) === "OLD TITLE", `an older copy of a song stays as this phone has it (got ${title(upgraded, oldId)})`);
 check(title(upgraded, 10) === "My Chain Breaker", "a song the user edited is not overwritten");
 check(title(upgraded, 99) === "My Own Song", "a song the user added is kept");
-check(upgraded.songs.length === seed.songs.length + 1, `upgrade keeps one copy of each song (got ${upgraded.songs.length})`);
-const again = app.loadLibrary();
-check(title(again, 10) === "My Chain Breaker" && title(again, updatedId) === title(seed, updatedId), "a second visit keeps the same result");
+check(sameJson(titles(upgraded), titles(edited)), `an update keeps one copy of each song and adds none (got ${titles(upgraded)})`);
+const again = (await loadApp()).loadLibrary();
+check(sameJson(again, upgraded), "a second visit keeps the same result");
 
-freshStorage();
-app.loadLibrary();
+existingPhone();
 const broken = stored() as unknown as { songs: Record<string, unknown>[]; setlists: Record<string, unknown>[] };
-delete broken.songs.find((song) => song.id === 10)!.keyLabel;
-broken.songs.find((song) => song.id === 8)!.keyRoot = "H";
+const brokenSong = (id: number) => broken.songs.find((song) => song.id === id)!;
+for (const id of [10, 8]) delete brokenSong(id).chordpro;
+Object.assign(brokenSong(10), clone(seed.songs.find((song) => song.id === 10)!), { keyLabel: undefined });
+Object.assign(brokenSong(8), clone(seed.songs.find((song) => song.id === 8)!), { keyRoot: "H" });
 broken.songs.push({ ...clone(seed.songs[0]), id: 99, title: "My Own Song" });
 broken.songs.push({ id: 98, title: "Half a song", body: [] });
 delete broken.setlists[0].songIds;
 broken.setlists[1].songIds = ["10", 11];
 putStored(broken);
-const repaired = app.loadLibrary();
+const brokenText = onPhone()!;
+const repaired = (await loadApp()).loadLibrary();
 check(renders(repaired) === null, `repaired library renders (${renders(repaired)})`);
-const song = (library: Library | LibraryFile, id: number) => library.songs.find((entry) => entry.id === id);
-check(song(repaired, 10)?.keyLabel === song(seed, 10)?.keyLabel, "a seed song with a missing field comes back from the seed");
-check(song(repaired, 8)?.keyRoot === song(seed, 8)?.keyRoot, "a seed song with a bad key comes back from the seed");
-check(title(repaired, 99) === "My Own Song", "a good user song survives a repair");
-check(title(repaired, 98) === undefined, "an unrenderable user song is dropped");
-check(JSON.stringify(repaired.setlists.map((set) => set.songRefs)) === JSON.stringify(seed.setlists.map((set) => set.songIds.map((id) => `local/${id}`))), "broken setlists come back from the seed");
+check(
+  sameJson(titles(repaired), [...titles(seed).filter((_, at) => ![10, 8].includes(seed.songs[at].id)), "My Own Song"]),
+  `every readable song survives a repair, once, and an unrenderable one is not shown (got ${titles(repaired)})`,
+);
+check(repaired.setlists.length === 0, "a broken setlist is not shown");
+check([...storage.map.values()].includes(brokenText), "the damaged library's text is set aside whole on the phone");
 
 for (const garbage of ["null", "[]", '{"songs":5,"setlists":[]}', "{not json", '{"songs":[null],"setlists":[1]}']) {
   freshStorage();
   storage.map.set("leadSheetsLibraryV2", garbage);
-  const library = app.loadLibrary();
-  check(library.songs.length === seed.songs.length && renders(library) === null, `garbage ${garbage} reseeds`);
+  const library = (await loadApp()).loadLibrary();
+  check(library.songs.length === 0 && renders(library) === null, `garbage ${garbage} loads as an empty library`);
+  check([...storage.map].some(([key, value]) => key !== "leadSheetsLibraryV2" && value === garbage), `garbage ${garbage} is set aside, not lost`);
 }
 
 freshStorage();
@@ -198,7 +195,7 @@ storage.failWrites = true;
 check(app.saveScrollPercent("local/10", 150) === false, "a failed scroll save is reported to the caller");
 check(app.saveNotation("local/10", "nashville") === false, "a failed notation save is reported to the caller");
 check(app.saveTextScaleIndex(2) === false, "a failed text size save is reported");
-check(app.loadLibrary().songs.length === seed.songs.length, "the library still loads in memory when storage is full");
+check(sameJson(titles(app.loadLibrary()), STARTERS), "the library still loads in memory when storage is full");
 storage.failWrites = false;
 check(app.saveScrollPercent("local/10", 150) === true, "a stored scroll save is reported as saved");
 
@@ -315,9 +312,10 @@ const phone: Record<string, string> = {
   leadSheetsNotation: JSON.stringify({ 11: "nashville" }),
 };
 for (const [key, value] of Object.entries(phone)) storage.map.set(key, value);
+storage.map.set("leadSheetsLibraryV2", EXISTING);
 const loadedOnce = app.loadLibrary();
 const storedBefore = storage.getItem("leadSheetsLibraryV2")!;
-const fromPhone = (await loadApp(seed)).loadLibrary();
+const fromPhone = (await loadApp()).loadLibrary();
 const ref = (id: number) => fromPhone.songs.find((entry) => entry.id === id)!.ref;
 check(JSON.stringify(loadedOnce) === JSON.stringify(fromPhone), "a second visit loads the same library with the same refs");
 check(fromPhone.songs.every((entry) => entry.ref === `local/${entry.id}`), "every song on this phone has a local/<id> ref");

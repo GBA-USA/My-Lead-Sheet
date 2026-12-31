@@ -6,7 +6,7 @@ import { build, type Plugin } from "esbuild";
 import type { ChordProStoredSong } from "../src/storage.ts";
 import type { Song } from "../src/types.ts";
 import { startApi } from "./api-session.ts";
-import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
+import { appPage, existingLibrary, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 /**
@@ -226,10 +226,12 @@ async function reload(hash: string, ready = `!!document.querySelector(".shell-he
   await until(`!window.__before && document.readyState === "complete" && (${ready})`, `${hash} to load`, 20000);
   await settle(400);
 }
+/** The 15 songs of a player from before the starter songs, as stored, for the cases that open one by its number. */
+const shipped = (JSON.parse((await existingLibrary()).text) as { songs: { id: number }[] }).songs;
 async function seedSongs() {
   await ev(`(() => {
     const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
-    const songs = ${js(SONGS.map(songToStored))};
+    const songs = ${js([...shipped, ...SONGS.map(songToStored)])};
     const ids = new Set(songs.map((song) => song.id));
     lib.songs = [...(lib.songs || []).filter((song) => !ids.has(song.id)), ...songs];
     lib.setlists = [...(lib.setlists || []).filter((set) => set.id !== ${SETLIST.id}), ${js(SETLIST)}];

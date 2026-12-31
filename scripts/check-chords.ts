@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
 import { build } from "vite";
 import type { LibraryFile, Song } from "../src/types.ts";
-import { existingPhoneScript } from "./app-page.ts";
+import { assertExistingSongs, existingPhoneScript } from "./app-page.ts";
 import { SEEDED_ID } from "./seeded-keys.ts";
 import { canWrap, chordAnchors, lyricWords, type Row } from "./chord-anchors.ts";
 
@@ -160,6 +160,7 @@ try {
     await evaluate(`localStorage.setItem("leadSheetsSignedIn", ${JSON.stringify(SEEDED_ID)})`);
     await evaluate(await existingPhoneScript());
     await send("Page.navigate", { url: `${origin}/?scale=${index}#/song/${seed.songs[0].id}` });
+    if (views === 0) await assertExistingSongs(evaluate);
     const normal = +(13 * scale).toFixed(2);
     for (const window of WIDTHS) {
       await send("Emulation.setDeviceMetricsOverride", { width: window, height: 900, deviceScaleFactor: 2, mobile: false });

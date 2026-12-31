@@ -43,6 +43,24 @@ export async function existingPhoneScript(): Promise<string> {
 }
 
 /**
+ * Fails unless My Songs lists the existing player's 15 songs, each once. A check that waits for each song by its title calls
+ * it first: a lost, doubled or wrong song is named here, where the wait for it would never end.
+ */
+export async function assertExistingSongs(evaluate: <T>(expression: string) => Promise<T>) {
+  // From the fixture file, not from `existingLibrary`: the app's own code writes that one, so a break there would be expected too.
+  const { songs } = JSON.parse(readFileSync(new URL("./fixtures/seed-15.json", import.meta.url), "utf8")) as { songs: { title: string }[] };
+  const expected = songs.map((song) => song.title).sort();
+  const listed = `[...document.querySelectorAll(".song-list a.song-row .song-title")].map((title) => title.textContent)`;
+  await evaluate(`location.hash = "#/songs"`);
+  let found: string[] = [];
+  for (const end = Date.now() + 8000; Date.now() < end; await settle(50)) {
+    found = (await evaluate<string[]>(listed)).sort();
+    if (js(found) === js(expected)) return;
+  }
+  assert.deepEqual(found, expected, "My Songs lists the existing player's 15 songs, each once");
+}
+
+/**
  * Stores the 15 seed songs on a phone that holds no library, each time a page of the app is about to run. It waits until
  * the page is parsed, which is after every script a check adds for new documents and before the app's own module, so what a
  * check or an earlier launch stored is always there first and is never written over. An older build's library counts as one.

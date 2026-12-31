@@ -1,4 +1,4 @@
-// Breaks the fixed header six ways, one at a time, in a scratch worktree, and expects the named case to turn red each time.
+// Breaks the fixed header seven ways, one at a time, in a scratch worktree, and expects the named case to turn red each time.
 // Usage: node mutate.mjs <scratch worktree at the commit under test>. It refuses this worktree and restores each file.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";

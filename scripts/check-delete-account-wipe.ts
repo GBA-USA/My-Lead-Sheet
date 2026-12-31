@@ -376,8 +376,8 @@ async function browserCases() {
     const signedOutDraft = `${KEYS.songDraft}.${seed[6]}`;
 
     // Ana signs up, adds songs, then deletes her account. The phone's shipped songs become hers, but the one Bea edited, and go
-    // with her account. Every account made here after that is a new account on a phone without them: it gets the starter songs.
-    const a = await newAccount("Ana Wipe", "Anwipe", fifteen.filter((song) => song.id !== b.seedEdit).map((song) => song.title), { edit: 2, setting: 4 }, 9002);
+    // with her account. She lists 14, so place 3 is the shipped song 5; Bea's setting is on song 6. Every account made here after that is a new account on a phone without them: it gets the starter songs.
+    const a = await newAccount("Ana Wipe", "Anwipe", fifteen.filter((song) => song.id !== b.seedEdit).map((song) => song.title), { edit: 2, setting: 3 }, 9002);
     const beaBefore = holdings(await readPhone(), b);
     const draftBefore = (await readPhone())[signedOutDraft];
     assert.ok(!(await shown("Bekeep Song One")), "Ana does not see Bea's songs");

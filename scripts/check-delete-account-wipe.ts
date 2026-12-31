@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -127,13 +128,18 @@ const parsed = (store: FakeStorage | Record<string, string>, key: string): Recor
   return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
 };
 
+/** The last library text read and its items: most steps of the seeded loop leave the library as it is. */
+let read: { raw: string | null; items: Map<string, string> } = { raw: null, items: new Map() };
+
 /** Every backed-up value on the phone by key, as written here: own songs and setlists one per row, plus the per-song and phone settings. */
 function backedUp(store: FakeStorage): Map<string, string> {
   const values = new Map<string, string>();
   for (const [key, value] of store.map) {
     if (EXACT.includes(key) || PER_SONG.some((prefix) => key.startsWith(`${prefix}.`))) values.set(key, value);
   }
-  for (const [key, value] of app.ownLibraryItems(store.getItem(KEYS.library))) values.set(key, value);
+  const raw = store.getItem(KEYS.library);
+  if (raw !== read.raw) read = { raw, items: app.ownLibraryItems(raw) };
+  for (const [key, value] of read.items) values.set(key, value);
   return values;
 }
 
@@ -147,6 +153,9 @@ const draftOwner = (key: string): string | null | undefined => {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The phone: the real app in headless Chrome/Edge against a real Worker.
+
+/** Brian's songs, the ones every new account starts with. */
+const STARTERS = ["Amazing Grace", "House of the Rising Sun", "Oh! Susanna"];
 
 const BROWSER_CASES = ["wipes A", "keeps B", "delete fails", "sign-out", "lost reply", "lost sync"];
 
@@ -290,15 +299,20 @@ async function browserCases() {
     app.backupOff();
     return titles;
   };
-  /** Signs up a new account with Face ID on this phone, waits for its first backup, then gives it songs. */
-  const newAccount = async (name: string, label: string, seeds: { seedEdit: number; seedSetting: number; setAside: number }) => {
+  /**
+   * Signs up a new account with Face ID on this phone, waits for its first backup, checks it lists exactly `titles`, then
+   * gives it songs of its own, an edit of the `edit`th listed song and a setting on the `setting`th.
+   */
+  const newAccount = async (name: string, label: string, titles: string[], at: { edit: number; setting: number }, setAside: number) => {
     await page.signUp(name);
     const who = await site.evaluate<string>(`localStorage.getItem(${js(KEYS.signedIn)}) ?? ""`);
     assert.ok(who, `${name} is signed in on the phone`);
     await page.until(`JSON.parse(localStorage.getItem(${js(KEYS.backup)}) ?? "{}").account === ${js(who)}`, `${name}'s backup to start`);
     await settle(1500);
     const store = onPhone(await readPhone());
-    const given = giveSongs(who, label, seeds.seedEdit, seeds.seedSetting, seeds.setAside);
+    const listed = app.loadLibrary().songs;
+    assert.deepEqual(listed.map((song) => song.title).sort(), [...titles].sort(), `${name}'s new account lists exactly its songs`);
+    const given = giveSongs(who, label, listed[at.edit].id, listed[at.setting].id, setAside);
     await putPhone(store);
     await page.until(`document.body.innerText.includes(${js(`${label} Song One`)})`, `${label}'s songs in My Songs`);
     const before = await readPhone();
@@ -343,7 +357,10 @@ async function browserCases() {
     await site.send("Network.enable");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
     await page.until(WALL, "the sign-in screen on a new phone", 15000);
-    const seed = app.loadLibrary().songs.map((song) => song.id);
+    onPhone(await readPhone());
+    const fifteen = app.loadLibrary().songs;
+    const seed = fifteen.map((song) => song.id);
+    assert.equal(seed.length, 15, "an existing player's phone holds its 15 songs");
 
     // Bea used this phone first and signed out: her songs stay here, hidden, until she signs in again. With accounts
     // required the phone is on the sign-in screen (signin-flip-account), her songs still in storage.
@@ -358,8 +375,9 @@ async function browserCases() {
     assert.ok(listedFor(await readPhone(), bea.userId).includes("Bekeep Song One"), "Bea signed out: her songs are still on the phone");
     const signedOutDraft = `${KEYS.songDraft}.${seed[6]}`;
 
-    // Ana signs up, adds songs, then deletes her account.
-    const a = await newAccount("Ana Wipe", "Anwipe", { seedEdit: seed[2], seedSetting: seed[4], setAside: 9002 });
+    // Ana signs up, adds songs, then deletes her account. The phone's shipped songs become hers, but the one Bea edited, and go
+    // with her account. Every account made here after that is a new account on a phone without them: it gets the starter songs.
+    const a = await newAccount("Ana Wipe", "Anwipe", fifteen.filter((song) => song.id !== b.seedEdit).map((song) => song.title), { edit: 2, setting: 4 }, 9002);
     const beaBefore = holdings(await readPhone(), b);
     const draftBefore = (await readPhone())[signedOutDraft];
     assert.ok(!(await shown("Bekeep Song One")), "Ana does not see Bea's songs");
@@ -383,12 +401,14 @@ async function browserCases() {
       for (const title of ["Bekeep Song One", "Bekeep Song Two", "Bekeep Seed Edit", "Bekeep Set Aside"])
         assert.ok(titles.includes(title), `Bea signs back in and sees ${title}`);
       assert.ok(!titles.some((title) => title.includes("Anwipe")), "and none of Ana's");
+      const hers = fifteen.map((song) => (song.id === b.seedEdit ? "Bekeep Seed Edit" : song.title));
+      assert.deepEqual(titles.filter((title) => hers.includes(title)).sort(), [...hers].sort(), "Bea's 15 songs, with her edit, are all still hers, once each");
       assert.ok(app.loadSongDraft(bea.userId, app.localRef(b.one)) !== undefined, "Bea's draft comes back with her");
       assert.ok(phone.getItem(`leadSheetsScrollPercent.${b.one}`) === "70", "and her per-song setting");
     });
 
     // Dee's delete fails twice, server error then no network: nothing goes, still signed in. Delete again works.
-    const d = await newAccount("Dee Retry", "Deretry", { seedEdit: seed[2], seedSetting: seed[4], setAside: 9003 });
+    const d = await newAccount("Dee Retry", "Deretry", STARTERS, { edit: 0, setting: 1 }, 9003);
     anaShown ||= await shown("Anwipe Song One");
     const deeBefore = holdings(await readPhone(), d);
     await openAccount();
@@ -421,11 +441,13 @@ async function browserCases() {
         assert.deepEqual(holdings(phone, d), deeBefore, `after ${what} none of Dee's songs, drafts or settings are gone`);
       }
       assertWiped(afterRetry, d);
+      const kept = [...app.ownLibraryItems(afterRetry[KEYS.library] ?? null).values()].map((value) => (JSON.parse(value) as { item: { title?: string } }).item.title);
+      assert.deepEqual(kept.filter((title) => title !== undefined && STARTERS.includes(title)), [], "Dee's starter songs she never edited went with her account");
       assert.deepEqual(holdings(afterRetry, b), beaBeforeD, "Bea's songs stay through Dee's delete");
     });
 
     // Eve signs out without deleting: her songs stay on the phone, hidden, as today.
-    const e = await newAccount("Eve Leave", "Evleave", { seedEdit: seed[2], seedSetting: seed[4], setAside: 9004 });
+    const e = await newAccount("Eve Leave", "Evleave", STARTERS, { edit: 0, setting: 1 }, 9004);
     const eveBefore = holdings(await readPhone(), e);
     await openAccount();
     await page.click("Sign out");
@@ -453,7 +475,7 @@ async function browserCases() {
 
     // Fay's delete reaches the server, which deletes her account, but the answer is lost. She taps Delete again and is
     // told signed-out: her account is gone, so her songs, drafts and settings leave the phone all the same.
-    const f = await newAccount("Fay Lost", "Falost", { seedEdit: seed[7], seedSetting: seed[8], setAside: 9005 });
+    const f = await newAccount("Fay Lost", "Falost", STARTERS, { edit: 0, setting: 1 }, 9005);
     eveShown ||= await shown("Evleave Song One");
     const beaBeforeF = holdings(await readPhone(), b);
     await openAccount();
@@ -469,7 +491,7 @@ async function browserCases() {
     let fayShown = listedFor(afterLost, null).includes("Falost Song One");
     // Gus's session ends elsewhere before he taps Delete. Signed-out with no lost answer before it says nothing about his
     // account, which the server still holds, so his songs stay on the phone, hidden, as after a sign-out.
-    const g = await newAccount("Gus Ended", "Guended", { seedEdit: seed[9], seedSetting: seed[10], setAside: 9006 });
+    const g = await newAccount("Gus Ended", "Guended", STARTERS, { edit: 0, setting: 1 }, 9006);
     fayShown ||= await shown("Falost Song One");
     const gusBefore = holdings(await readPhone(), g);
     await openAccount();
@@ -492,7 +514,7 @@ async function browserCases() {
 
     // Hal's answer is lost too, then the app comes back to the front and its own backup sync is told signed-out first:
     // the app turns the backup off and forgets who was signed in. Delete again is still Hal's delete going through.
-    const h = await newAccount("Hal Sync", "Halsync", { seedEdit: seed[7], seedSetting: seed[8], setAside: 9007 });
+    const h = await newAccount("Hal Sync", "Halsync", STARTERS, { edit: 0, setting: 1 }, 9007);
     const beaBeforeH = holdings(await readPhone(), b);
     await openAccount();
     await countDeletes();
@@ -554,10 +576,17 @@ const A = ACCOUNTS[0];
 /** How much the seeded phones held, so a loop that never meets both owners fails. */
 const tally = { anaValues: 0, otherValues: 0, mixedPhones: 0, leftOnly: 0, anaDrafts: 0 };
 
-function seededPhone(seed: number): string | null {
+/** An existing player's library: the 15 songs and 2 setlists the app used to ship, as it stored them. */
+const EXISTING = app.withOwnLibraryItems(readFileSync(new URL("./fixtures/seed-15.json", import.meta.url), "utf8"), new Map());
+onPhone({ [KEYS.library]: EXISTING });
+const BASE_SONG = withoutIds(app.loadLibrary().songs[0]);
+
+/** Runs one seed on an existing player's phone, or on a new one where each account is made and so gets the starter songs. */
+function seededPhone(seed: number, kind: "existing" | "new"): string | null {
   const rand = random(seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rand() * list.length)];
-  const store = onPhone();
+  const store = onPhone(kind === "existing" ? { [KEYS.library]: EXISTING } : {});
+  const made = new Set<string>();
   if (rand() < 0.7) store.setItem(KEYS.mode, "account");
   let current: string | null = null;
   let counter = 0;
@@ -579,21 +608,26 @@ function seededPhone(seed: number): string | null {
     signOut();
     // Rule flip (signin-move-songs): what was made signed out waits under `phone` until Move them; this model's accounts tap it at once.
     if (next !== null) {
+      const first = kind === "new" && !made.has(next);
+      made.add(next);
+      if (first) app.giveStarters(next);
       app.backupOn(next);
       app.movePhoneSongs();
+      // Two accounts' starter songs share ids and text, and this model tells owners apart by value, so each account renames its own.
+      if (first) for (const song of app.loadLibrary().songs) if (STARTERS.includes(song.title)) app.replaceOwnSong(song.id, { ...withoutIds(song), title: `${song.title} of ${next}` });
     }
     current = next;
     observe();
   };
   const visible = () => app.loadLibrary().songs;
-  const model = () => {
-    return withoutIds(visible()[0]);
-  };
+  const model = () => BASE_SONG;
 
   const steps = 10 + Math.floor(rand() * 30);
   for (let i = 0; i < steps; i += 1) {
     counter += 1;
     const op = rand();
+    // A player who deleted every song has none to edit, set or list until the next add.
+    if (op >= 0.35 && op < 0.9 && visible().length === 0) continue;
     if (op < 0.15) switchTo(pick([...ACCOUNTS, null]));
     else if (op < 0.35) app.addOwnSong({ ...model(), title: `song ${seed}-${counter}` });
     else if (op < 0.45) {
@@ -610,7 +644,7 @@ function seededPhone(seed: number): string | null {
           .slice(0, 1 + Math.floor(rand() * 3))
           .map((song) => song.ref),
       });
-    else if (op < 0.68) app.saveScrollPercent(pick(visible()).ref, counter);
+    else if (op < 0.68) app.saveScrollPercent(pick(visible()).ref, 20 + counter); // the app raises anything lower to 20, and then two accounts' values are the same
     else if (op < 0.74) app.saveSongData(pick(visible()).ref, { tempo: 40 + counter });
     else if (op < 0.84) {
       const ref = pick(visible()).ref;
@@ -698,14 +732,41 @@ function seededPhone(seed: number): string | null {
   return null;
 }
 
-await browserCases();
+/** Every seed on both kinds of phone. Throws on the first problem, with the seed that shows it. */
+function runSeeds(seeds: number[]) {
+  for (const seed of seeds)
+    for (const kind of ["existing", "new"] as const) {
+      const problem = seededPhone(seed, kind);
+      if (problem !== null) throw new Error(`seed ${seed}, ${kind} phone: ${problem} (rerun: SEED=${seed})`);
+    }
+}
 
 // SEED=<n> runs only that seed.
 const ONLY = process.env.SEED ? [Number(process.env.SEED)] : Array.from({ length: SEEDS }, (_, index) => index + 1);
-await check(`seeded loop: ${ONLY.length} random phones, the wipe removes exactly Ana's`, () => {
-  for (const seed of ONLY) {
-    const problem = seededPhone(seed);
-    if (problem !== null) throw new Error(`seed ${seed}: ${problem} (rerun: SEED=${seed})`);
+
+// The loop is split over a few processes to finish sooner. WIPE_SHARD=<n> is one of them: its seeds only, then what they held.
+const SHARDS = 4;
+if (process.env.WIPE_SHARD) {
+  runSeeds(ONLY.filter((seed) => seed % SHARDS === Number(process.env.WIPE_SHARD)));
+  console.log(js(tally));
+  process.exit(0);
+}
+
+await browserCases();
+
+await check(`seeded loop: ${ONLY.length} random phones, each as an existing and as a new one, the wipe removes exactly Ana's`, async () => {
+  if (ONLY.length === 1) runSeeds(ONLY);
+  else {
+    const shardRun = (shard: number) =>
+      new Promise<string>((done, fail) =>
+        execFile(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url)], { env: { ...process.env, WIPE_SHARD: String(shard) } }, (error, stdout, stderr) =>
+          error ? fail(new Error(/Error: (.*)/.exec(stderr)?.[1] ?? String(error))) : done(stdout),
+        ),
+      );
+    for (const stdout of await Promise.all(Array.from({ length: SHARDS }, (_, shard) => shardRun(shard)))) {
+      const held = JSON.parse(stdout) as typeof tally;
+      for (const key of Object.keys(tally) as (keyof typeof tally)[]) tally[key] += held[key];
+    }
   }
   console.log(`     ${js(tally)}`);
   if (ONLY.length > 1) {

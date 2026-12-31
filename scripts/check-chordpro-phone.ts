@@ -532,6 +532,11 @@ await check("P6: two phones on one account, one holding old shape and one new, s
     // Re-pin (signin-move-songs fix round 1): song 901 was made before the account, so Phone A taps Move them before it backs up.
     assert.ok(phoneA.movePhoneSongs(), "Phone A taps Move them for the song made before the account");
     await phoneA.syncBackup();
+    // The first sync makes the 15 songs and 2 setlists the app used to ship the account's own, and the next one backs up exactly those.
+    room.requests.length = 0;
+    await phoneA.syncBackup();
+    const shipped = [...seed.songs.map((song) => `leadSheetsSong.${song.id}`), ...seed.setlists.map((setlist) => `leadSheetsSetlist.${setlist.id}`)];
+    assert.deepEqual(room.requests.flatMap((r) => r.changes.map((c) => c.key)).sort(), shipped.sort(), "Phone A backs up the 15 songs and 2 setlists, once each");
     const oldEntry901 = phoneA.ownLibraryItems(storeA.getItem("leadSheetsLibraryV2")).get("leadSheetsSong.901");
     assert.ok(oldEntry901 && !oldEntry901.includes('"chordpro"'), "song 901 rests in old shape on Phone A");
 
@@ -580,6 +585,8 @@ await check("P6: two phones on one account, one holding old shape and one new, s
     const aFinal = phoneA.loadLibrary().songs;
     assert.equal(aFinal.find((s) => s.id === 901)?.title, "Mixed Sync Old (Updated)", "Phone A pulls updated ChordPro 901");
     assert.ok(!aFinal.some((s) => s.title.includes("· from")), "still no second copy on Phone A");
+    assert.equal(new Set(aFinal.map((s) => s.title)).size, aFinal.length, "no song is listed twice");
+    assert.equal(aFinal.length, 17, "Phone A holds the 15, 901 and the new song");
     assert.ok(phoneA.ownLibraryItems(storeA.getItem("leadSheetsLibraryV2")).get("leadSheetsSong.901")?.includes('"chordpro"'), "901 is now ChordPro on Phone A");
   } finally {
     globalThis.fetch = realFetch;

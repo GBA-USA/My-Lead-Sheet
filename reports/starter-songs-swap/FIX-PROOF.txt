@@ -66,3 +66,23 @@ ok   on screen: an existing player sees the 15 songs and both setlists, and a se
 ok   on screen: My Songs and Setlists fit at 360, 390, 768, 1024 and 1280 px, light and dark, for a new and an existing player
 ok   on screen: no page raised an error
 31 of 31 cases ok
+
+2. Bug fixed in the finish round (Dec 31, 2026): an old tab's same edit was added as a second copy
+Where: a scratch copy of src and the check under %TEMP%, removed afterwards. This worktree was not mutated.
+Fix: src/storage.ts `takeInOldLibrary` compares the songs and setlists with `sameItem`, without their print.
+Logs from here on are in C:\Users\guard\cooks\runs\my-lead-sheet_starter-songs-swap-repin-fix_20261231-085305\tool-logs.
+
+With the fix (20261231-091711-339758-sameitem-with-fix.log): the case "an old tab's copy of a song and setlist edited here is not
+added twice, and a different edit is kept" passes. It covers both sides: the same edit is not doubled, a different edit is kept.
+With the fix reverted (20261231-091715-339784-sameitem-reverted.log):
+FAIL an old tab's copy of a song and setlist edited here is not added twice, and a different edit is kept: the library after an old tab with the same edit
+That run's exit code was 0, because the cut-down copy ended with process.exit. The FAIL line is the proof, not the exit code.
+
+3. The re-pinned check:storage still fails on wrong, lost and doubled songs
+Where: the same scratch copy, one change to the song data per run.
+clean (091807 mut-storage-clean2)          storage ok
+wrong song (091733 mut-storage-wrong-song) FAIL a first visit loads exactly the three starter songs (got ..., Clementine)
+lost starter (091737 ...-lost-starter)     FAIL a first visit loads exactly the three starter songs (got House of the Rising Sun,Oh! Susanna)
+doubled song (091740 ...-double)           FAIL a first visit loads exactly the three starter songs, FAIL an existing phone loads exactly its 15 songs
+lost old song (091743 ...-lost-old-song)   FAIL an existing phone loads exactly its 15 songs, FAIL an existing phone's songs keep their ids
+A first clean run (091730) stopped for want of a .git folder in the copy, so it proves nothing.

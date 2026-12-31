@@ -8,6 +8,7 @@
  */
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
+import { existingPhoneScript } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -19,11 +20,13 @@ const TICK_MS = 60_000;
 
 interface Change {
   key: string;
+  kind: string;
   value: string | null;
   base: number;
 }
 interface Row {
   key: string;
+  kind: string;
   value: string | null;
   rev: number;
 }
@@ -58,9 +61,12 @@ const server = createServer((request, response) => {
     if (session === "down" && !other) return reply(503, { error: "down" });
     if (path === "/api/me") return reply(200, { account: ACCOUNT });
     if (!backup) return reply(404, { error: "not-found" });
-    for (const { key, value, base } of body.changes) if ((stored.get(key)?.rev ?? 0) === base) stored.set(key, { key, value, rev: (rev += 1) });
+    for (const { key, kind, value, base } of body.changes) if ((stored.get(key)?.rev ?? 0) === base) stored.set(key, { key, kind, value, rev: (rev += 1) });
+    // As the Worker counts: the rows with a value, by kind. The app says Backed up once these match its own.
+    const counts: Record<string, number> = {};
+    for (const row of stored.values()) if (row.value !== null) counts[row.kind] = (counts[row.kind] ?? 0) + 1;
     const sent = new Set(body.changes.map((change) => change.key));
-    reply(200, { rev, rows: [...stored.values()].filter((row) => row.rev > body.since || sent.has(row.key)), counts: {} });
+    reply(200, { rev, rows: [...stored.values()].filter((row) => row.rev > body.since || sent.has(row.key)), counts });
   });
 });
 await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -144,13 +150,24 @@ try {
       localStorage.setItem("leadSheetsSignedIn", ${js(USER)});
       localStorage.setItem("leadSheetsBackupV2", JSON.stringify({ account: ${js(USER)}, pulled: 0, synced: {}, at: null }));
     })()`);
+  // An existing player's phone: its 15 songs are the account's own, and the first backups send them up.
+  await site.evaluate(await existingPhoneScript());
+  /** Every song on the phone but the other device's, as stored. */
+  const ownSongs = () => site.evaluate<string>(`JSON.stringify(JSON.parse(localStorage.getItem("leadSheetsLibraryV2")).songs.filter((song) => song.id !== 900))`);
+  const fifteen = await ownSongs();
+  if ((JSON.parse(fifteen) as unknown[]).length !== 15) throw new Error(`the phone starts with ${(JSON.parse(fifteen) as unknown[]).length} songs, want 15`);
   await signInHere();
   await reload();
   if (seen.length === 0) throw new Error("the first backup never reached the mock");
+  // The first sync makes the 15 the account's own; the next one backs them up.
+  await reload();
+  const sentUp = [...stored.values()].filter((row) => row.key.startsWith("leadSheetsSong.") && row.value !== null).length;
+  if (sentUp !== 15) throw new Error(`the account's backup holds ${sentUp} songs after the first launches, want the phone's 15`);
 
   const NEW_SONG = 900;
   const songKey = `leadSheetsSong.${NEW_SONG}`;
   const shape = await site.evaluate<object>(`JSON.parse(localStorage.getItem("leadSheetsLibraryV2")).songs[1]`);
+  if (!shape) throw new Error("the phone has no song to copy the other device's from");
   /** The other device saves this title for the song and backs it up, over the same API. */
   const otherDeviceSaves = async (title: string) => {
     const change = { key: songKey, kind: "song", value: js({ item: { ...shape, id: NEW_SONG, title } }), base: stored.get(songKey)?.rev ?? 0 };
@@ -212,6 +229,7 @@ try {
     const problems: string[] = [];
     if (visible !== "visible") problems.push(`the page is ${visible}, want visible`);
     if (early !== null) problems.push("the song was there before the tick");
+    if ((await ownSongs()) !== fifteen) problems.push("the phone's own 15 songs changed");
     if (held !== title) problems.push(`after ${TICK_MS / 1000 + 5} s the phone holds ${js(held)}, want ${js(title)}`);
     if (!shown) problems.push("the song is not on the Songs screen");
     if (!same) problems.push("the page reloaded or its visibility changed");

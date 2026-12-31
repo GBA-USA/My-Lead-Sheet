@@ -163,7 +163,7 @@ try {
     const player = await passwordPlayer(apiBase, origin, `Walk ${tag}`, handle);
     // The player has one song on the server already, so what walk 1 lists on a new phone came with the account.
     const own = { ...(JSON.parse((await existingLibrary()).text) as { songs: object[] }).songs[0], id: 501, title: `Walk Opener ${tag}` };
-    const kept = await player.call("/api/backup", { since: 0, changes: [{ key: "leadSheetsSong.501", kind: "library", value: js({ item: own }), base: 0 }] });
+    const kept = await player.call("/api/backup", { since: 0, changes: [{ key: "leadSheetsSong.501", kind: "song", value: js({ item: own }), base: 0 }] });
     assert.equal(kept.status, 200, `the player's song is kept (${js(kept.body)})`);
     const songRefs: string[] = [];
     let setlistId = -1;

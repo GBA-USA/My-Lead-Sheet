@@ -126,6 +126,9 @@ function merge(dir, out, n) {
     bad.length ? `**${bad.length} failed:** ${bad.map((r) => `${r[0]} (${r[1]}, shard ${r[4]})`).join(", ")}` : `All ${planned.size} checks passed.`,
   ];
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+  const retries = rows.filter((r) => Number(r[3]) > 1).map((r) => "RETRY " + r[0] + ": " + (r[1] === "0" ? "passed" : "failed") + " on attempt " + r[3] + " after failing the first attempt (shard " + r[4] + ")");
+  for (const line of retries) console.log(line);
+  if (process.env.GITHUB_STEP_SUMMARY && retries.length) appendFileSync(process.env.GITHUB_STEP_SUMMARY, [""].concat(retries.map((line) => "- " + line), [""]).join("\n"));
   for (const r of bad) console.log(`FAIL ${r[0]} ${r[1] === "missing" ? "never reported" : `exit ${r[1]} after ${r[3]} attempt(s)`} (shard ${r[4]})`);
   console.log(bad.length ? `merge: ${bad.length} of ${rows.length} rows failed` : `merge: build and all ${planned.size} checks passed in ${shardSeconds.size} shards`);
   return bad.length ? 1 : 0;

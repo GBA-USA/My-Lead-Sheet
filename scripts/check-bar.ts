@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
 import { openSite } from "./chrome.ts";
-import { returningPhone } from "./app-page.ts";
+import { existingPhoneScript, returningPhone } from "./app-page.ts";
 import { setMetronome } from "./metronome-page.ts";
 
 /** Set SHOTS to a folder to save the version line closed, the version list and the chooser open, teaching, and the metronome with its beat dot. */
@@ -129,11 +129,13 @@ const menus = () =>
   })`);
 
 let loads = 0;
+const existingPhone = await existingPhoneScript();
 async function openSong(id: number, versions: object | null, scale = 1, route = `#/song/${id}`, others: number[] = []) {
   await send("Page.navigate", { url: `${site.origin}/?load=${(loads += 1)}#/songs` });
   await until(`document.readyState === "complete"`, "the app");
   await evaluate(`(() => {
     localStorage.clear();
+    ${existingPhone};
     localStorage.setItem("${app.TEXT_SCALE_KEY}", "${app.TEXT_SCALES.indexOf(scale as (typeof app.TEXT_SCALES)[number])}");
     ${versions ? [id, ...others].map((song) => `localStorage.setItem("${app.SCROLL_VERSIONS_KEY}.${song}", ${JSON.stringify(JSON.stringify(versions))});`).join("") : ""}
   })()`);

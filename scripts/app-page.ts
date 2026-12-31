@@ -33,6 +33,12 @@ async function firstLibrary() {
 }
 let first: ReturnType<typeof firstLibrary> | undefined;
 
+/** Page script that puts the 15 songs back on an existing player's phone, for a check that clears its storage while the app is open. */
+export async function existingPhoneScript(): Promise<string> {
+  const { key, text } = await (first ??= firstLibrary());
+  return `localStorage.setItem(${js(key)}, ${js(text)})`;
+}
+
 /**
  * Stores the 15 seed songs on a phone that holds no library, each time a page of the app is about to run. It waits until
  * the page is parsed, which is after every script a check adds for new documents and before the app's own module, so what a

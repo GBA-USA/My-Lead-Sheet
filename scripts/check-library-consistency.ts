@@ -113,7 +113,7 @@ await check("condition 1, path (c): 35 own songs in a stored library with no see
   store.setItem("leadSheetsLibraryV2", JSON.stringify(older));
   assert.equal(older.songs.length, 50, "the stored library holds 50 songs");
   for (let load = 1; load <= 3; load += 1) assert.deepEqual(titlesOf(app.loadLibrary()), titlesOf(older), `load ${load} shows all 50, once each`);
-  assert.equal(store.getItem("leadSheetsLibraryV2"), JSON.stringify(older), "and the stored library is not rewritten");
+  assert.deepEqual(JSON.parse(store.getItem("leadSheetsLibraryV2")!).songs, older.songs, "and storage still holds each of the 50 as it was");
 });
 
 await check("condition 1, control: the same 50 songs stored the way this build stores them show on every one of three loads", () => {

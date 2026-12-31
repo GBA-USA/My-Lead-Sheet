@@ -352,7 +352,8 @@ try {
       assert.equal(await hash(), "#/songs", "the hold did not open the song");
       await key("Escape", 27);
       await openMenu("Fire Away");
-      assert.deepEqual(await menuItems(), MENU.builtIn, "a built-in song has no Edit or Delete");
+      // Rule flip (starter-songs-swap): the 15 songs the app shipped are an existing player's own.
+      assert.deepEqual(await menuItems(), MENU.own, "an existing player can edit and delete a song the app shipped");
     } finally {
       await tidy();
     }

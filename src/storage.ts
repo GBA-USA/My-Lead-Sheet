@@ -389,6 +389,9 @@ function copyOldToV2(): boolean {
   return false;
 }
 
+/** Whether two `ownLibraryItems` values hold the same song or setlist. An older build keeps no print on one it edited, so prints do not count. */
+const sameItem = (a: string | undefined, b: string) => a !== undefined && JSON.stringify(JSON.parse(a).item) === JSON.stringify(JSON.parse(b).item);
+
 /**
  * Takes in songs and setlists an open tab on an older build added or edited under `leadSheetsLibrary`. Never overwrites
  * or drops anything in `leadSheetsLibraryV2`, and never touches `leadSheetsLibrary`.
@@ -422,7 +425,7 @@ export function takeInOldLibrary(): boolean {
 
   for (const [key, value] of pendingSongs) {
     const oldId = Number(key.slice(SONG_ROW.length + 1));
-    if (newOwn.get(key) === value) {
+    if (sameItem(newOwn.get(key), value)) {
       taken.add(takenTag(key, value));
       continue;
     }
@@ -473,7 +476,7 @@ export function takeInOldLibrary(): boolean {
     });
     const remapped = remappedRefs.some((ref, i) => ref !== refs[i]);
     const remappedItem = withRefs(entry.item, remappedRefs);
-    if (!remapped && newOwn.get(key) === value) {
+    if (!remapped && sameItem(newOwn.get(key), value)) {
       taken.add(takenTag(key, value));
       continue;
     }

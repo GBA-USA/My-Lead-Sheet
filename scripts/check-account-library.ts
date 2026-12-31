@@ -82,6 +82,7 @@ const smallSeed: LibraryFile = (() => {
   const kept = new Set(songs.map((song) => song.id));
   return { ...seed, songCount: songs.length, songs, setlists: seed.setlists.map((setlist) => ({ ...setlist, songIds: setlist.songIds.filter((id) => kept.has(id)) })) };
 })();
+const prints = new Map<string, string>();
 let builds: Promise<{ before: Storage; now: Storage }> | null = null;
 const appCode = await bundle(`export * from "./src/backup.ts"; export * from "./src/storage.ts";`, root);
 /** A fresh module instance: what a reload of the app reads. */
@@ -234,9 +235,9 @@ try {
       // A build before this one drops the print of a song or setlist it edits.
       delete old.seedPrints.songs[1];
       delete old.seedPrints.setlists[1];
-      old.songs.find((song: { id: number }) => song.id === 1).practiceTip = tip;
       const chart = old.songs.find((song: { id: number }) => song.id === 1);
-      if (chart.chordpro) chart.chordpro = chart.chordpro.replace("Same tip", tip);
+      expect(chart.chordpro.includes("Same tip"), "the edit is in the stored chart");
+      chart.chordpro = chart.chordpro.replace("Same tip", tip);
       store.setItem(app.OLD_LIBRARY_KEY, JSON.stringify(old));
       const was = app.loadLibrary();
       app.takeInOldLibrary();
@@ -255,14 +256,18 @@ try {
     same(new Set([...seed.songs.map((song) => song.id), ...library.songs.map((song) => song.id)]).size, seed.songs.length + STARTERS.length + ids.length, "ids no other song had");
   });
 
-  await test("an existing player can delete a setlist the app shipped", async () => {
+  await test("an existing player can delete a song and a setlist the app shipped", async () => {
     const store = existingPhone();
+    const full = app.loadLibrary();
+    expect(app.removeOwnSong(7), "song 7 is deleted");
     const was = app.loadLibrary();
+    same(was, { ...full, songs: full.songs.filter((song) => song.id !== 7) }, "the other 14 songs and both setlists stay");
     expect(app.removeOwnSetlist(1), "Worship Set is deleted");
     same(app.loadLibrary(), { ...was, setlists: was.setlists.filter((setlist) => setlist.id !== 1) }, "everything else stays");
     const reloaded = await openApp();
     useStore(store);
     same(reloaded.loadLibrary().setlists.map((setlist) => setlist.name), ["Biker church"], "the setlists after a reload");
+    same(reloaded.loadLibrary().songs, was.songs, "the songs after a reload");
   });
 
   await test("a refused write changes nothing (EC-29)", () => {
@@ -445,11 +450,16 @@ function withoutStalePrints(value: unknown): unknown {
   return { ...rest, untouched: { songs: live("songs"), setlists: live("setlists") } };
 }
 
-/** The print src/storage.ts gives an item. */
+/** The print src/storage.ts gives an item, worked out once per text: the seeded runs ask for the same few again and again. */
 function printOf(item: unknown): string {
+  const text = JSON.stringify(item);
+  const known = prints.get(text);
+  if (known !== undefined) return known;
   let hash = 0x811c9dc5;
-  for (const char of JSON.stringify(item)) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
-  return (hash >>> 0).toString(36);
+  for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+  const print = (hash >>> 0).toString(36);
+  prints.set(text, print);
+  return print;
 }
 
 /** One seeded run of own-only library edits on the build before refs and on this build, on an existing player's phone. Null when every step stores the same library. */
@@ -460,11 +470,13 @@ function ownOnlyRun(seedNo: number, before: Storage, now: Storage): string | nul
   const stores = [new FakeStorage(), new FakeStorage()] as const;
   const builds = [before, now] as const;
   const both = (step: string, act: (build: Storage) => unknown): string | null => {
-    const out = builds.map((build, i) => {
+    const raw = builds.map((build, i) => {
       useStore(stores[i]);
       const result = act(build);
-      return JSON.stringify(withoutStalePrints([result === undefined ? null : result, [...stores[i].map].sort()]));
+      return [result === undefined ? null : result, [...stores[i].map].sort()];
     });
+    if (JSON.stringify(raw[0]) === JSON.stringify(raw[1])) return null;
+    const out = raw.map((stored) => JSON.stringify(withoutStalePrints(stored)));
     if (out[0] === out[1]) return null;
     const at = [...out[0]].findIndex((char, i) => char !== out[1][i]);
     const near = (text: string) => text.slice(Math.max(0, at - 160), at + 160);
@@ -495,7 +507,10 @@ function ownOnlyRun(seedNo: number, before: Storage, now: Storage): string | nul
       const name = random() < 0.5 ? `Renamed ${step}` : (shown.setlists.find((setlist) => setlist.id === id)?.name ?? "Gone");
       problem = both(label, (build) => build.saveOwnSetlist(id, name, refs));
     } else if (kind === 4) {
-      const id = pick(songs);
+      // The build before refs refuses to delete a shipped song. Now it is the player's own (the case above).
+      const made = songs.filter((id) => !smallSeed.songs.some((song) => song.id === id));
+      if (made.length === 0) continue;
+      const id = pick(made);
       problem = both(label, (build) => build.removeOwnSong(id));
     } else if (kind === 5) {
       // The build before refs refuses to delete the two shipped setlists. Now they are the player's own (the case above).

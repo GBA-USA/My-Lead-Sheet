@@ -49,6 +49,22 @@ One part remains, and it is in `src/stage-bar.tsx`, which this cook may not touc
 - **B1r steps to song 2 itself.** The cases before it leave the band on song 3.
 - The warn and mute limits, the metronome choice, the live tempo save and the leader-only key changes are as they were.
 
+## The red mirror run
+
+`check:mirror` failed once on the merged code, in case 2. Sam's page sleeps for 30 s and must be in time again within 30 s of waking. It was still at "Syncing". The one rerun that CLAUDE.md allows passed, exit 0. No code changed in between.
+
+I ran that case alone, on this branch and on the base ee22e66f, with a log of frames, timers and messages.
+
+| Tree | Seconds from waking to Synced, one run each |
+|---|---|
+| This branch | 6.3, 7.4, 11.4, 12.1, 13.8, 15.1, 15.5, 18.9 |
+| Base | 5.2, 5.9, 7.3, 7.5, 8.1, 13.8, 26.3 |
+
+- The slowest run is on the base. The stall does not need this branch.
+- The case gives the gig its own clock, so the Room clock is never made in it.
+- After waking, Sam's page stands still for seconds at a time. In the profiled runs it was idle for 34 of 42 s on both trees, so the app's code was not what held it.
+- The branch's median is 13 s and the base's is 7.5 s. The runs are few and the laptop was busy in some of them. I found no code that explains the difference, and I have not shown that there is none. Linux Deep verify is the next evidence.
+
 ## Limits of the proof
 
 - The clock numbers come from simulated phones with fixed seeds. Three runs in a row show that the check is stable. They are not three different samples.

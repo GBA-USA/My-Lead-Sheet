@@ -13,6 +13,17 @@ export const ROUTE_WORDS: Record<LinkRoute, string> = {
   server: "Through the server",
 };
 
+/**
+ * The links each choice tries, best first. The Room carries the changes and the time of every gig, so Auto opens no direct
+ * link of its own; a band that picks Wi-Fi or the internet gets that one, with the server behind it.
+ */
+export const CHOICE_ROUTES: Record<RouteChoice, readonly LinkRoute[]> = {
+  auto: ["server"],
+  band_wifi: ["wifi", "server"],
+  direct_cell: ["internet", "server"],
+  server: ["server"],
+};
+
 /** The four choices for how a gig connects, as Settings and Plan a gig show them (PLAN.md 7.5, 8.1, 8.2). */
 export const CHOICE_WORDS: Record<RouteChoice, { name: string; line: string }> = {
   auto: { name: "Auto", line: "Works with any Wi-Fi, or none. The app figures it out." },

@@ -210,6 +210,7 @@
                     "check:stage-selectors":  "node --experimental-strip-types scripts/check-stage-selectors.ts",
                     "check:starter-songs":  "node --experimental-strip-types scripts/check-starter-songs.ts",
                     "check:storage":  "node --experimental-strip-types scripts/check-storage.ts",
+                    "check:sync-cook4a-room-clock":  "node --experimental-strip-types scripts/check-sync-cook4a-room-clock.ts",
                     "check:styles-text":  "node --experimental-strip-types scripts/check-styles-text.ts",
                     "check:sync-rating":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-sync-rating.ts",
                     "check:teach":  "node --experimental-strip-types scripts/check-teach.ts",

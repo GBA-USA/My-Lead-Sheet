@@ -547,13 +547,18 @@ try {
     await asPlanned("while another session runs");
     await moPhone.go(sheet(session));
     await moPhone.shows("Nashville", "back in the session", LIVE, 10_000);
-    // The session ends while the phone is on another site, and Back opens the page it played from.
+    // The session ends while the phone is on another site. Back opens the page it played from afresh, as planned, or
+    // brings the old page back, which finds the session over and goes to the band's page with the closing words.
+    await moPhone.evaluate("void (window.__old = true)");
     await moPhone.site.send("Page.navigate", { url: "about:blank" });
     await moPhone.until(`location.href === "about:blank"`, "another site");
     await lee.post("/api/bands/gig/end", session);
     await moPhone.evaluate("history.back()");
-    await moPhone.until(`location.hash.startsWith(${js(`#/gig/${bandId}/${session.gigId}/`)}) && history.state?.gigSong && document.querySelector("#root")?.childElementCount`, "the page it played from", 20_000);
-    await asPlanned("on the way back to a session that ended meanwhile");
+    const afresh = `!window.__old && location.hash.startsWith(${js(`#/gig/${bandId}/${session.gigId}/`)}) && history.state?.gigSong && document.querySelector("#root")?.childElementCount`;
+    const bandPage = `location.hash.split("?")[0] === ${js(`#/band/${bandId}`)} && ${SHOWN}(document.querySelector(${js(`.band-page[data-band="${bandId}"]`)})) && !document.querySelector(".gig-stage") && ${SHOWN}(${STRIP}) && ${STRIP}.querySelector(".gig-strip-words")?.textContent === "That's the gig. Nice playing."`;
+    const back = await waitFor("Mo's phone: the page it played from afresh, or the band's page with the closing words", 20_000, () => moPhone.evaluate<string>(`(${afresh}) ? "afresh" : (${bandPage}) ? "band page" : ""`));
+    console.log(`     Back to the ended session: ${back}`);
+    if (back === "afresh") await asPlanned("on the way back to a session that ended meanwhile");
     await moPhone.go("#/songs");
     await moPhone.go(sheet(session));
     await asPlanned("after the session");

@@ -39,6 +39,7 @@ import type { PersonalDefaults } from "./personal-settings-model";
 import { heldFor } from "./phone-db";
 import { ownPace, shared, showSpeed, shownRate, useBandScroll } from "./hooks";
 import { gigHref, parseHash, type Route } from "./route";
+import { CHOICE_ROUTES } from "./routes";
 import { scrollMotion, type Motion } from "./scroll-timing";
 import { shareKey } from "./shared-key";
 import { ApiError, api } from "./sign-in-methods";
@@ -325,7 +326,7 @@ export function useLiveGig({ me, poll = true, stage = null, metronome, personal,
   function follow(gig: GigPlan, pack: GigPack, starting: boolean, watched: RoomLine | null = null) {
     if (!me) return watched?.close();
     const room = watched ?? use.room(gig.bandId);
-    const session = withSongTempos(liveGig({ me, gigId: gig.gigId, room, stun: FREE_STUN, onChange: changed }), pack);
+    const session = withSongTempos(liveGig({ me, gigId: gig.gigId, room, stun: FREE_STUN, rows: CHOICE_ROUTES[gig.route], onChange: changed }), pack);
     setJoining(null);
     setEnded(null);
     setJoined({ gig, pack, room, session, starting, began: starting });
@@ -821,7 +822,7 @@ const TONE_STYLE: Record<Strip["tone"], CSSProperties> = {
   amber: { background: "#c77700", color: "#13120d" },
   grey: { background: "#3a3a36", color: "#f2efe6" },
 };
-const STRIP_STYLE: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 10px", padding: "8px 12px", fontWeight: 600 };
+const STRIP_STYLE: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2px 10px", padding: "8px 12px", fontWeight: 600 };
 const FLASH_STYLE: CSSProperties = { filter: "brightness(1.6)" };
 const BUTTON_STYLE: CSSProperties = { minHeight: 44, padding: "0 14px", borderRadius: 8, border: "2px solid currentColor", background: "transparent", color: "inherit", font: "inherit" };
 

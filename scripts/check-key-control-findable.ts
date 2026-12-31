@@ -109,8 +109,8 @@ const TITLE = `document.querySelector(".sheet .sheet-name")`;
 const control = (stage: string) => `document.querySelector('[data-stage=${js(stage)}]')`;
 const UNDO = control("undo");
 const view = (name: string) => `[...document.querySelectorAll(".song-chrome-bar .live-chord-mode [role=radio]")].find((b) => b.textContent.trim() === ${js(name)})`;
-type Header = { height: number; rows: number; bad: string[]; boxes: Record<string, number[]> };
-/** The top bar as a player sees it: how tall, how many rows of controls, where each part is as [left, top, width, height], and what is wrong with it. */
+type Header = { height: number; rows: number; bad: string[]; strip: number; boxes: Record<string, number[]> };
+/** The top bar as a player sees it: how tall, how many rows of controls, where each part is as [left, top, width, height], what is wrong with it, and how tall the strip above it is. */
 const HEADER = `(() => {
   const bar = ${BAR}, bad = [], folded = bar.hasAttribute("data-folded");
   if (document.documentElement.scrollWidth > innerWidth) bad.push("the page scrolls sideways");
@@ -144,7 +144,7 @@ const HEADER = `(() => {
     if (!rows.some((row) => Math.abs(row - middle) < 10)) rows.push(middle);
   }
   const round = (n) => Math.round(n * 10) / 10;
-  return { height: bar.getBoundingClientRect().height, rows: rows.length, bad: [...new Set(bad)], boxes: Object.fromEntries(parts.map(({ name, box }) => [name, [box.left, box.top, box.width, box.height].map(round)])) };
+  return { height: bar.getBoundingClientRect().height, rows: rows.length, bad: [...new Set(bad)], strip: document.querySelector(".gig-strip")?.getBoundingClientRect().height ?? 0, boxes: Object.fromEntries(parts.map(({ name, box }) => [name, [box.left, box.top, box.width, box.height].map(round)])) };
 })()`;
 /** Every top bar this run measured, by player, width and theme. `SHOTS` keeps it beside the pictures, so two builds can be compared. */
 const layouts: Record<string, Header> = {};
@@ -432,12 +432,13 @@ try {
     }
   });
 
-  /** Who does not lead has the bar they had before the leader's button moved: the same rows at the same heights, and nothing wrong in it. */
+  /** Who does not lead has the bar they had before the leader's button moved: the same rows at the same heights, lower by the strip above the bar and no more, and nothing wrong in it. */
   const asItWas = async (phone: Phone, px: number) => {
-    const { height, rows, bad, boxes } = await phone.header(px);
+    const { height, rows, bad, strip, boxes } = await phone.header(px);
     assert.deepEqual({ height, rows, bad }, { height: barPx(px), rows: 2, bad: [] }, `${phone.name}'s top bar at ${px} px`);
     const at = (name: string) => boxes[name]?.slice(1).filter((_, i) => i !== 1);
-    assert.deepEqual([at("Chords"), at("the key line")], px < 600 ? [[72, 44], [56, 16]] : [[56, 44], undefined], `the chord views and the key line stand where they did at ${px} px`);
+    const under = (top: number) => Math.round((top + strip) * 10) / 10;
+    assert.deepEqual([at("Chords"), at("the key line")], px < 600 ? [[under(72), 44], [under(56), 16]] : [[under(56), 44], undefined], `the chord views and the key line stand where they did, under a strip of ${strip} px, at ${px} px`);
     assert.ok(!Object.keys(boxes).some((name) => name.startsWith("Change key")), "no key button");
   };
 

@@ -51,6 +51,8 @@ export interface GigState extends Shown {
   /** The band's key for each song, from the setlist and then the leader. A state stored before keys were shared has none. */
   keys?: SongKeys;
   gigId: string;
+  /** The clock every time in this state is on: the Room's, or with none, the clock of the leader who began it. */
+  clock?: "room";
   rev: number;
   epoch: number;
   status: "live" | "ended";
@@ -235,11 +237,14 @@ export function startGig(plan: {
   route: RouteChoice;
   scrollAlong: boolean;
   keys?: SongKeys;
+  /** Whose clock `now` was read from: the Room's by default. */
+  clock?: "room" | "phone";
   now: BandMs;
 }): GigState {
-  const { now, order, ...rest } = plan;
+  const { now, order, clock = "room", ...rest } = plan;
   return {
     ...rest,
+    ...(clock === "room" ? { clock } : {}),
     claim: claimOf(plan, plan.leader),
     backup: plan.backup === plan.leader ? null : plan.backup,
     rev: 0,

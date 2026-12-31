@@ -446,7 +446,7 @@ await check("walks: 500 random walks hold S1 (all phones agree), S2 (a follower 
 
 // ---------------------------------------------------------------- three phones
 
-const LIVE = ["start-all", "stop-all", "speed-all", "follower-pause", "follower-sends-nothing", "follower-alone", "next-song", "chart-end", "own-timing", "late-joiner", "count-in-setting", "no-signal-leader", "take-over", "solo-unchanged", "widths"];
+const LIVE = ["start-all", "stop-all", "speed-all", "follower-pause", "follower-sends-nothing", "follower-alone", "next-song", "chart-end", "own-timing", "late-joiner", "count-in-setting", "no-signal-leader", "take-over", "take-it", "solo-unchanged", "widths"];
 const newId = (kind: string) => `${kind}_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
 const today = new Date();
 const TODAY = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -969,6 +969,77 @@ if (LIVE.some(wanted)) {
         await phone.size(390);
       }
       assert.deepEqual(wrong, []);
+    });
+
+    await check("take-it: offered the lead, Mo can see and tap Take it at five widths in day and stage, with the scroll on and off, and one tap takes it", async () => {
+      await live([moPhone]);
+      const TAKE = moPhone.button("Take it", `document.querySelector(".gig-strip")`);
+      const offer = async (from: Phone, to: Player) => {
+        await from.menu();
+        await from.tap(control("hand-off"), "Hand off");
+        await from.hold(`document.querySelector('[data-stage-to=${js(to.userId)}]')`, to.name);
+      };
+      /**
+       * Each corner of the button and its middle, as a finger would find them, with the top bar as it is and with one
+       * more row in it than today's. The bar folds as the sheet scrolls and reaches furthest down open, so a look at a
+       * folded bar says so and does not count.
+       */
+      const covered = () => moPhone.evaluate<string[] | null>(`(() => {
+        const bar = document.querySelector(".song-chrome-bar");
+        if (bar.dataset.folded) return null;
+        const el = ${TAKE};
+        const look = () => {
+          if (!el) return "no Take it";
+          const box = el.getBoundingClientRect();
+          if (box.height < 44 || box.width < 44) return "it is " + box.width + " by " + box.height + " px";
+          if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) return "it is off the screen";
+          const spots = [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]];
+          const over = spots.map(([x, y]) => document.elementFromPoint(box.left + box.width * x, box.top + box.height * y)).find((hit) => !el.contains(hit));
+          return over ? "it is under " + (over.id || over.className || over.tagName) : "";
+        };
+        const now = look();
+        bar.insertAdjacentHTML("beforeend", '<div id="one-more-row" style="height:52px;grid-row:2;grid-column:1/-1"></div>');
+        const lower = look();
+        document.getElementById("one-more-row").remove();
+        return [now, lower && lower !== now ? "with one more row " + lower : ""].filter(Boolean);
+      })()`);
+      const wrong: string[] = [];
+      for (const on of [true, false]) {
+        if ((await leePhone.has(PILL_ON)) !== on) await scroll();
+        await moPhone.until(on ? PILL_ON : `!(${PILL_ON})`, `the scroll ${on ? "on" : "off"}`, 5_000);
+        if (on) await moving([moPhone], "Mo's sheet moves", 5_000);
+        for (const theme of THEMES) {
+          await moPhone.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+          await offer(leePhone, mo);
+          await moPhone.until(TAKE, "Take it on Mo's strip", 5_000);
+          for (const px of [360, 390, 768, 1024, 1280]) {
+            await moPhone.size(px);
+            await pause(350);
+            const bad = await waitFor(`the open bar at ${px} px`, 5_000, async () => {
+              const seen = await covered();
+              if (!seen) await moPhone.tap(`document.querySelector(".shell-title")`, "the folded bar");
+              return seen;
+            });
+            for (const words of bad) wrong.push(`${px} px ${theme}, scroll ${on ? "on" : "off"}: ${words}`);
+            if (SHOTS) {
+              const { data } = await moPhone.site.send("Page.captureScreenshot", { format: "png" });
+              writeFileSync(join(SHOTS, `take-it-${px}-${theme}-scroll-${on ? "on" : "off"}.png`), Buffer.from(data, "base64"));
+            }
+          }
+          await moPhone.size(390);
+        }
+      }
+      assert.deepEqual(wrong, []);
+      for (const on of [false, true]) {
+        const [from, to, who] = on ? [moPhone, leePhone, lee] : [leePhone, moPhone, mo];
+        if (on) {
+          await moPhone.tap(PILL, "Mo's Scroll pill");
+          await moving([leePhone], "Lee's sheet moves", 5_000);
+        }
+        await offer(from, who);
+        await to.tap(to.button("Take it", `document.querySelector(".gig-strip")`), "Take it");
+        await waitFor(`${who.name} to lead`, 5_000, async () => (await to.strip()) === "leading");
+      }
     });
 
     await check("start-all: no page errors", async () => {

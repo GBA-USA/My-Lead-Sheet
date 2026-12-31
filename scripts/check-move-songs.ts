@@ -30,7 +30,8 @@ const seed = JSON.parse(readFileSync(join(root, "scripts", "fixtures", "seed-15.
 const SAMPLES = seed.songs.map((song) => song.title);
 /** My Songs draws titles A to Z; stored library order stays `SAMPLES`. */
 const az = (titles: string[]) => [...titles].sort((a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "accent" }));
-const SAMPLES_AZ = az(SAMPLES);
+/** The starter songs a new phone and a new account hold, written out so a wrong song fails here. Already A to Z. */
+const STARTERS = ["Amazing Grace", "House of the Rising Sun", "Oh! Susanna"];
 const WIDTHS = [360, 390, 768, 1024, 1280];
 const THEMES = ["day", "stage"] as const;
 // The localStorage keys this check reads, written out: src/storage.ts LIBRARY_KEY, LEFT_BY_KEY, SET_ASIDE_KEY, BACKUP_KEY; data-kinds SESSION_ENDED_KEY.
@@ -58,6 +59,7 @@ const BACKUP_EVERY_MS = 60_000;
 
 const NAMES = {
   asked: "asked first: 3 songs and 1 setlist made with no account, then sign up: the ask names 3 songs and 1 setlist; before any tap 0 backup requests carry them and My Songs does not list them",
+  newPhone: "new phone: exactly the three starter songs; an account made elsewhere gets none of them; a new account gets exactly the three, and Move them adds the player's own songs once",
   move: "move them: the 3 songs and the setlist list at once, the next backup carries them, and a second phone on the account gets them",
   notNow: "not now: nothing uploaded after 10 fake minutes and 3 visibility changes; the songs still wait; Move them works later, after a relaunch too",
   edited: "a song edited after Not now is the account's and backs up; the other 2 still wait",
@@ -67,7 +69,7 @@ const NAMES = {
   deleted: "delete account after Not now: the waiting songs are still on the phone, still waiting, and the next account is asked",
   sameBack: "same account back: a session that ends and the same account signs back in marks nothing again and is not asked; its changes made meanwhile back up",
   refusedModel: "refused write: the browser refuses a storage write during Move them: nothing changes and the songs still wait; Move them works once writes work again",
-  loop: `seeded loop: ${PHONES} phones with random own, built-in, edited-built-in and left-by-an-account items through backupOn, Move them or Not now, and a sync: nothing uploaded before the tap, nothing lost after it`,
+  loop: `seeded loop: ${PHONES} new phones and ${PHONES} existing phones with random own, built-in, edited-built-in and left-by-an-account items through backupOn, Move them or Not now, and a sync: nothing uploaded before the tap, nothing lost after it`,
   askScreen: "ask on screen: signing up over 3 songs and 1 setlist shows the ask on the account step; closing the sheet is Not now; the row offers them after a reopen and a relaunch, and Move them lists and backs them up",
   noAskScreen: "no ask on screen: signing up on a phone with only built-ins shows no ask and no row",
   refusedScreen: "refused write on screen: the browser refuses the write during Move them: the ask stays and says so; Move them works once writes work again",
@@ -218,6 +220,11 @@ class Device {
   titles() {
     return this.library().songs.map((song) => song.title);
   }
+  /** Makes this the phone of an existing player: it holds the 15 songs and 2 setlists the app shipped until Dec 2026. */
+  existing() {
+    this.store.setItem(KEYS.library, app.withOwnLibraryItems(js(seed), new Map()));
+    return this;
+  }
   setlists() {
     return this.library().setlists.map((setlist) => setlist.name);
   }
@@ -276,9 +283,16 @@ async function backupRows(phone: Phone) {
   return { songs: Object.fromEntries(named("leadSheetsSong.")), setlists: Object.fromEntries(named("leadSheetsSetlist.")) };
 }
 
+/** The backup rows of the 15 songs and 2 setlists the app shipped until Dec 2026: an existing account's own, under their old ids. */
+const SHIPPED_ROWS = {
+  songs: Object.fromEntries(seed.songs.map((song) => [`leadSheetsSong.${song.id}`, song.title])),
+  setlists: Object.fromEntries(seed.setlists.map((setlist) => [`leadSheetsSetlist.${setlist.id}`, setlist.name])),
+};
+const SHIPPED_SETLISTS = Object.values(SHIPPED_ROWS.setlists);
+
 /** A sample song as the app loads it, without its id: the body each made-up song is added with. */
 const SONG = (() => {
-  const song: Partial<ReturnType<App["loadLibrary"]>["songs"][number]> = { ...new Device().library().songs[1] };
+  const song: Partial<ReturnType<App["loadLibrary"]>["songs"][number]> = { ...new Device().existing().library().songs[1] };
   delete song.ref;
   delete song.id;
   return song as Omit<ReturnType<App["loadLibrary"]>["songs"][number], "ref" | "id">;
@@ -317,7 +331,7 @@ async function phoneCases() {
 
   // asked first + move them + second phone
   const al = await player("Al Bass");
-  const askedPhone = new Device();
+  const askedPhone = new Device().existing();
   let askedKeys: string[] = [];
   await check(NAMES.asked, async () => {
     askedPhone.library();
@@ -330,7 +344,32 @@ async function phoneCases() {
     assert.ok(askedPhone.sent.length > 0, "the sign-in sync sent its requests");
     none(askedPhone.carried(), askedKeys, "before any tap");
     assert.deepEqual(askedPhone.titles(), SAMPLES, "My Songs on a per-account server does not list them");
-    assert.deepEqual(await backupRows(askedPhone.phone!), { songs: {}, setlists: {} }, "the account's backup holds none of them");
+    assert.deepEqual(await backupRows(askedPhone.phone!), SHIPPED_ROWS, "the account's backup holds the 15 songs and 2 setlists it had, and none of them");
+  });
+
+  await check(NAMES.newPhone, async () => {
+    const phone = new Device();
+    assert.deepEqual(phone.titles(), STARTERS, "a new phone lists exactly the three starter songs");
+    const { keys } = makeSongs(phone, three, "Friday Set");
+    assert.deepEqual(phone.titles(), [...STARTERS, ...three], "with no account the 3 songs list after them");
+    const ivy = await player("Ivy Keys");
+    await phone.signIn(ivy);
+    assert.deepEqual(phone.titles(), [], "an account made elsewhere is given no starter songs by this phone");
+    assert.deepEqual(phone.waiting(), { songs: 3, setlists: 1 }, "only the player's own songs wait, not the starter songs");
+    assert.deepEqual(await backupRows(phone.phone!), { songs: {}, setlists: {} }, "and nothing went to that account's backup");
+    await phone.signOut();
+    // An account made on this phone is given the starter songs, as src/account.tsx does before backup turns on.
+    const joe = await player("Joe Fiddle");
+    phone.use().giveStarters(joe.userId);
+    await phone.signIn(joe);
+    assert.deepEqual(phone.titles(), STARTERS, "a new account lists exactly the three starter songs");
+    assert.deepEqual(phone.waiting(), { songs: 3, setlists: 1 }, "and the player's own songs still wait");
+    none(phone.carried(), keys, "before any tap");
+    assert.equal(phone.move(), true, "Move them goes through");
+    assert.deepEqual(phone.titles().sort(), [...STARTERS, ...three].sort(), "the new account lists its starter songs and the 3 moved songs, each once");
+    assert.ok((await phone.sync()).ok, "the backup goes through");
+    assert.deepEqual(Object.values((await backupRows(phone.phone!)).songs).sort(), [...STARTERS, ...three].sort(), "and its backup holds the same 6");
+    await phone.signOut();
   });
 
   await check(NAMES.move, async () => {
@@ -343,8 +382,8 @@ async function phoneCases() {
     assert.ok((await askedPhone.sync()).ok, "the backup goes through");
     for (const key of askedKeys) assert.ok(askedPhone.carried().has(key), `the next backup carries ${key}`);
     const rows = await backupRows(askedPhone.phone!);
-    assert.deepEqual(Object.values(rows.songs).sort(), [...three].sort(), `the account's backup holds the 3 songs (${js(rows)})`);
-    assert.deepEqual(Object.values(rows.setlists), ["Friday Set"], "and the setlist");
+    assert.deepEqual(Object.values(rows.songs).sort(), [...SAMPLES, ...three].sort(), `the account's backup holds its 15 songs and the 3 songs (${js(rows)})`);
+    assert.deepEqual(Object.values(rows.setlists).sort(), [...SHIPPED_SETLISTS, "Friday Set"].sort(), "and the setlist");
     const other = new Device();
     other.library();
     await other.signIn(al);
@@ -406,7 +445,7 @@ async function phoneCases() {
   // only built-ins
   const dee = await player("Dee Horns");
   await check(NAMES.builtIns, async () => {
-    const phone = new Device();
+    const phone = new Device().existing();
     phone.library();
     const builtIn = phone.library().songs[0];
     assert.ok(phone.use().saveScrollPercent(builtIn.ref, 40), "a built-in song's scroll setting is saved");
@@ -415,21 +454,28 @@ async function phoneCases() {
     assert.equal(phone.askFor(), null, "no ask");
     assert.equal(Object.values(phone.leftBy()).filter((mark) => mark[0] === PHONE).length, 0, `nothing is held by ${PHONE}`);
     assert.deepEqual(phone.titles(), SAMPLES, "My Songs lists the built-ins");
+    assert.deepEqual(await backupRows(phone.phone!), SHIPPED_ROWS, "and they are the account's own, backed up");
     await phone.signOut();
+    const fresh = new Device();
+    assert.ok(fresh.use().saveScrollPercent(fresh.library().songs[0].ref, 40), "a starter song's scroll setting is saved");
+    await fresh.signIn(await player("Kit Horns"));
+    assert.deepEqual(fresh.waiting(), { songs: 0, setlists: 0 }, "starter songs nobody edited do not wait");
+    assert.equal(fresh.askFor(), null, "and ask nothing");
+    await fresh.signOut();
   });
 
   // the account has songs of its own, under the same ids
   const eve = await player("Eve Strings");
   await check(NAMES.accountHasSongs, async () => {
-    const own = new Device();
+    const own = new Device().existing();
     own.library();
     await own.signIn(eve);
     const theirs = makeSongs(own, ["Eve One", "Eve Two"], "Eve Set");
     assert.ok((await own.sync()).ok, "Eve's own phone backs up");
     const before = await backupRows(own.phone!);
-    assert.deepEqual(Object.values(before.songs).sort(), ["Eve One", "Eve Two"], "Eve's backup holds Eve's 2 songs");
+    assert.deepEqual(Object.values(before.songs).sort(), [...SAMPLES, "Eve One", "Eve Two"].sort(), "Eve's backup holds the 15 songs and Eve's 2");
 
-    const phone = new Device();
+    const phone = new Device().existing();
     phone.library();
     const mine = makeSongs(phone, ["Phone One", "Phone Two"], "Phone Set");
     assert.deepEqual(mine.ids, theirs.ids, "the phone's songs have the same ids as the account's");
@@ -447,9 +493,8 @@ async function phoneCases() {
     assert.ok((await phone.sync()).ok, "the backup goes through");
     const after = await backupRows(phone.phone!);
     for (const [key, title] of Object.entries(before.songs)) assert.equal(after.songs[key], title, `the account's ${title} keeps its row ${key}`);
-    assert.deepEqual(Object.values(after.songs).sort(), ["Eve One", "Eve Two", "Phone One", "Phone Two"], `the backup holds all 4 (${js(after.songs)})`);
-    assert.deepEqual(Object.values(after.setlists).sort(), ["Eve Set", "Phone Set"], "and both setlists");
-    assert.equal(new Set(Object.keys(after.songs)).size, 4, "under 4 different ids");
+    assert.deepEqual(Object.values(after.songs).sort(), [...SAMPLES, "Eve One", "Eve Two", "Phone One", "Phone Two"].sort(), `the backup holds the 15 and all 4 (${js(after.songs)})`);
+    assert.deepEqual(Object.values(after.setlists).sort(), [...SHIPPED_SETLISTS, "Eve Set", "Phone Set"].sort(), "and both setlists");
     await phone.signOut();
     await own.signOut();
   });
@@ -458,7 +503,7 @@ async function phoneCases() {
   const fay = await player("Fay Reed");
   const gus = await player("Gus Bow");
   await check(NAMES.second, async () => {
-    const phone = new Device();
+    const phone = new Device().existing();
     phone.library();
     const { keys } = makeSongs(phone, three, "Shared Set");
     await phone.signIn(fay);
@@ -478,7 +523,7 @@ async function phoneCases() {
     assert.deepEqual(phone.waiting(), { songs: 0, setlists: 0 }, "nothing waits");
     assert.equal(phone.askFor(), null, "and there is no ask");
     none(phone.carried(), keys, "the first account back");
-    assert.deepEqual(await backupRows(phone.phone!), { songs: {}, setlists: {} }, "the first account's backup holds none of them");
+    assert.deepEqual(await backupRows(phone.phone!), SHIPPED_ROWS, "the first account's backup holds its 15 songs and 2 setlists and none of them");
     await phone.signOut();
   });
 
@@ -597,12 +642,14 @@ class StandInRoom {
   }
 }
 
-async function loopPhone(seedValue: number) {
+/** One seeded phone. `existing` starts it with the 15 songs the app shipped until Dec 2026, else it is a new phone with the starter songs. */
+async function loopPhone(seedValue: number, existing: boolean) {
   const rand = random(seedValue);
   const pick = (n: number) => Math.floor(rand() * n);
   const rooms = new Map<string, StandInRoom>();
   let on = "";
   const phone = new Device();
+  if (existing) phone.existing();
   phone.net = async (path, init) => {
     if (!path.includes("/api/backup")) return new Response("{}", { status: 404 });
     if (!rooms.has(on)) rooms.set(on, new StandInRoom());
@@ -620,7 +667,9 @@ async function loopPhone(seedValue: number) {
   // An earlier account left items here.
   const earlier = `01EARLIER${seedValue}`;
   const leftKeys: string[] = [];
+  let earlierHere = false;
   if (rand() < 0.5) {
+    earlierHere = true;
     await signIn(earlier);
     for (let i = 0, n = pick(3); i < n; i += 1) {
       const id = phone.use().addOwnSong({ ...SONG, title: `L${seedValue}-${i}` });
@@ -668,7 +717,8 @@ async function loopPhone(seedValue: number) {
     setlistSongs.set(name, chosen.map((songId) => titles[songIds.indexOf(songId)]));
     guestKeys.push(`leadSheetsSetlist.${id}`);
   }
-  if (rand() < 0.3) phone.use().saveScrollPercent(phone.library().songs[0].ref, 33);
+  const firstSong = phone.library().songs[0];
+  if (rand() < 0.3 && firstSong) phone.use().saveScrollPercent(firstSong.ref, 33);
   const songCount = guestKeys.filter((key) => key.startsWith("leadSheetsSong.")).length;
 
   // The new account may already hold songs under the same ids.
@@ -725,16 +775,32 @@ async function loopPhone(seedValue: number) {
     for (const title of everyTitle) assert.ok(phone.keptAt(title).length > 0, `seed ${seedValue}: ${title} is still on the phone`);
   }
   for (const key of leftKeys) assert.ok(!phone.carried().has(key), `seed ${seedValue}: the earlier account's ${key} never went out`);
+
+  const listed = phone.titles();
+  assert.equal(new Set(listed).size, listed.length, `seed ${seedValue}: no song lists twice (${listed})`);
+  if (!existing) {
+    for (const title of STARTERS) assert.ok(!listed.includes(title), `seed ${seedValue}: an account made elsewhere is given no starter song`);
+    return;
+  }
+  // Each of the 15 is the first account's own: in its backup, or on the phone when the player edited it or another account holds it.
+  assert.ok((await phone.sync()).ok, `seed ${seedValue}: the last sync goes through`);
+  const heldFor = (room: StandInRoom | undefined, key: string) => !!room?.rows.get(key)?.value;
+  for (const { id, title } of seed.songs) {
+    const key = `leadSheetsSong.${id}`;
+    if (guestKeys.includes(key)) assert.ok(phone.items().has(key) || heldFor(room, key) || phone.keptAt(title).length > 0, `seed ${seedValue}: edited old song ${id} is on the phone or backed up`);
+    else assert.ok(heldFor(earlierHere ? rooms.get(earlier) : room, key), `seed ${seedValue}: old song ${id} is in the backup of the first account that signed in`);
+  }
 }
 
 async function loopCase() {
   await check(NAMES.loop, async () => {
-    for (let n = 0; n < PHONES; n += 1) {
-      const seedValue = 20261218 + n;
+    for (let n = 0; n < PHONES * 2; n += 1) {
+      const seedValue = 20261218 + Math.floor(n / 2);
+      const existing = n % 2 === 1;
       try {
-        await loopPhone(seedValue);
+        await loopPhone(seedValue, existing);
       } catch (error) {
-        throw new Error(`failing seed ${seedValue}: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`failing seed ${seedValue}, ${existing ? "existing" : "new"} phone: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
   });
@@ -795,8 +861,9 @@ const step = () => site.evaluate<string | null>(`${SHEET}?.dataset.step ?? null`
 const backups = () => site.evaluate<string>(`(window.__backups ?? []).join("\\n")`);
 
 /** The library text a phone holds after `titles` and one setlist are made with no account, from the app's own storage module. */
-function phoneLibrary(titles: string[], setlist: string | null) {
+function phoneLibrary(titles: string[], setlist: string | null, existing = false) {
   const maker = new Device();
+  if (existing) maker.existing();
   maker.library();
   makeSongs(maker, titles, setlist);
   const text = maker.store.getItem(KEYS.library)!;
@@ -867,40 +934,45 @@ async function screenCases() {
   const three = ["Lantern Road", "Porch Swing", "Old Mill"];
   const what = "3 songs and 1 setlist";
 
-  await check(NAMES.askScreen, async () => {
-    await launch({ set: phoneLibrary(three, "Friday Set") });
-    // Re-pin (signin-wall-on): with no account the wall covers the app, so no song lists; the 3 songs wait in the phone's storage.
-    assert.deepEqual(await songTitles(), [], "with no account no song lists behind the wall");
-    const stored = await site.evaluate<string>(`localStorage.getItem(${js(KEYS.library)}) ?? ""`);
-    assert.ok(three.every((title) => stored.includes(title)), "the 3 songs are on the phone");
-    await signUpToAccount("Lu Mover");
-    assert.equal(await step(), "account", "the ask is on the account step");
-    const text = await sheetText();
-    assert.ok(text.includes(WORDS.ask(what)), `the ask names 3 songs and 1 setlist (${js(text)})`);
-    const sent = await backups();
-    assert.ok(sent.length > 0, "the sign-up's backup request went out");
-    for (const title of [...three, "Friday Set"]) assert.ok(!sent.includes(title), `no backup request carried ${title} before any tap`);
-    await closeSheet();
-    assert.deepEqual(await songTitles(), SAMPLES_AZ, "after closing the sheet (Not now) My Songs does not list them");
-    await openAccount();
-    const reopened = await sheetText();
-    assert.ok(!reopened.includes(WORDS.ask(what)), "reopened, the ask is not shown again");
-    assert.ok(reopened.includes(WORDS.row(what)), `the row names the count (${js(reopened)})`);
-    await closeSheet();
-    await relaunch();
-    assert.deepEqual(await songTitles(), SAMPLES_AZ, "after a relaunch they still do not list");
-    assert.ok(!(await backups()).includes("Lantern Road"), "and the relaunch's backup did not carry them");
-    await openAccount();
-    const after = await sheetText();
-    assert.ok(!after.includes(WORDS.ask(what)), "after a relaunch there is no ask");
-    assert.ok(after.includes(WORDS.row(what)), "and the row is still there");
-    await page.click(WORDS.move, SHEET);
-    await page.until(`!${SHEET}.innerText.includes(${js(WORDS.row(what))})`, "the row to go once they moved");
-    await closeSheet();
-    await page.until(`document.querySelectorAll(".song-list .song-title").length === ${SAMPLES.length + 3}`, "the 3 songs to list");
-    assert.deepEqual(await songTitles(), az([...SAMPLES, ...three]), "Move them lists them at once");
-    await page.until(`(window.__backups ?? []).join("").includes("Lantern Road")`, "a backup request carrying the moved songs", 8000);
-  });
+  // Signing up on an existing player's phone keeps its 15 songs; signing up on a new phone gives the three starter songs.
+  for (const existing of [true, false]) {
+    const had = existing ? SAMPLES : STARTERS;
+    const who = existing ? "existing phone, 15 songs" : "new phone, 3 starter songs";
+    await check(`${NAMES.askScreen} (${who})`, async () => {
+      await launch({ set: phoneLibrary(three, "Friday Set", existing) });
+      // Re-pin (signin-wall-on): with no account the wall covers the app, so no song lists; the 3 songs wait in the phone's storage.
+      assert.deepEqual(await songTitles(), [], "with no account no song lists behind the wall");
+      const stored = await site.evaluate<string>(`localStorage.getItem(${js(KEYS.library)}) ?? ""`);
+      assert.ok(three.every((title) => stored.includes(title)), "the 3 songs are on the phone");
+      await signUpToAccount(existing ? "Lu Mover" : "Lee Mover");
+      assert.equal(await step(), "account", "the ask is on the account step");
+      const text = await sheetText();
+      assert.ok(text.includes(WORDS.ask(what)), `the ask names 3 songs and 1 setlist (${js(text)})`);
+      const sent = await backups();
+      assert.ok(sent.length > 0, "the sign-up's backup request went out");
+      for (const title of [...three, "Friday Set"]) assert.ok(!sent.includes(title), `no backup request carried ${title} before any tap`);
+      await closeSheet();
+      assert.deepEqual(await songTitles(), az(had), "after closing the sheet (Not now) My Songs does not list them");
+      await openAccount();
+      const reopened = await sheetText();
+      assert.ok(!reopened.includes(WORDS.ask(what)), "reopened, the ask is not shown again");
+      assert.ok(reopened.includes(WORDS.row(what)), `the row names the count (${js(reopened)})`);
+      await closeSheet();
+      await relaunch();
+      assert.deepEqual(await songTitles(), az(had), "after a relaunch they still do not list");
+      assert.ok(!(await backups()).includes("Lantern Road"), "and the relaunch's backup did not carry them");
+      await openAccount();
+      const after = await sheetText();
+      assert.ok(!after.includes(WORDS.ask(what)), "after a relaunch there is no ask");
+      assert.ok(after.includes(WORDS.row(what)), "and the row is still there");
+      await page.click(WORDS.move, SHEET);
+      await page.until(`!${SHEET}.innerText.includes(${js(WORDS.row(what))})`, "the row to go once they moved");
+      await closeSheet();
+      await page.until(`document.querySelectorAll(".song-list .song-title").length === ${had.length + 3}`, "the 3 songs to list");
+      assert.deepEqual(await songTitles(), az([...had, ...three]), "Move them lists them at once");
+      await page.until(`(window.__backups ?? []).join("").includes("Lantern Road")`, "a backup request carrying the moved songs", 8000);
+    });
+  }
 
   await check(NAMES.noAskScreen, async () => {
     await launch({ set: { [KEYS.required]: "0" } });
@@ -909,10 +981,11 @@ async function screenCases() {
     assert.ok(!/from this phone into your account\?/.test(text), `no ask (${js(text)})`);
     assert.ok(!/from before your account/.test(text), "no row");
     await closeSheet();
+    assert.deepEqual(await songTitles(), STARTERS, "a new account lists exactly the three starter songs");
   });
 
   await check(NAMES.refusedScreen, async () => {
-    await launch({ set: phoneLibrary(three, "Friday Set") });
+    await launch({ set: phoneLibrary(three, "Friday Set", true) });
     await signUpToAccount("Ned Refused");
     assert.ok((await sheetText()).includes(WORDS.ask(what)), "the ask is shown");
     await site.evaluate(`(() => { window.__setItem = Storage.prototype.setItem; Storage.prototype.setItem = function () { throw new DOMException("refused", "QuotaExceededError"); }; })()`);

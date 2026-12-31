@@ -30,7 +30,6 @@ const LIBRARY_KEY = "leadSheetsLibraryV2";
 const MENU = {
   link: ["Add to setlist", "Remove link"],
   own: ["Add to setlist", "Share to band", "Send to a friend", "Edit", "Delete"],
-  builtIn: ["Add to setlist", "Share to band", "Send to a friend"],
   band: ["Open", "Share in chat", "Add to a setlist"],
 };
 const WORDS = {

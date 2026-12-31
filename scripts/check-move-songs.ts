@@ -344,6 +344,9 @@ async function phoneCases() {
     assert.ok(askedPhone.sent.length > 0, "the sign-in sync sent its requests");
     none(askedPhone.carried(), askedKeys, "before any tap");
     assert.deepEqual(askedPhone.titles(), SAMPLES, "My Songs on a per-account server does not list them");
+    // The first sync makes the 15 the account's own; the next one backs them up.
+    assert.ok((await askedPhone.sync()).ok, "the next sync goes through");
+    none(askedPhone.carried(), askedKeys, "the sync that backs up the 15");
     assert.deepEqual(await backupRows(askedPhone.phone!), SHIPPED_ROWS, "the account's backup holds the 15 songs and 2 setlists it had, and none of them");
   });
 
@@ -454,6 +457,7 @@ async function phoneCases() {
     assert.equal(phone.askFor(), null, "no ask");
     assert.equal(Object.values(phone.leftBy()).filter((mark) => mark[0] === PHONE).length, 0, `nothing is held by ${PHONE}`);
     assert.deepEqual(phone.titles(), SAMPLES, "My Songs lists the built-ins");
+    assert.ok((await phone.sync()).ok, "the next sync goes through");
     assert.deepEqual(await backupRows(phone.phone!), SHIPPED_ROWS, "and they are the account's own, backed up");
     await phone.signOut();
     const fresh = new Device();
@@ -974,15 +978,17 @@ async function screenCases() {
     });
   }
 
-  await check(NAMES.noAskScreen, async () => {
-    await launch({ set: { [KEYS.required]: "0" } });
-    await signUpToAccount("Mo Plain");
-    const text = await sheetText();
-    assert.ok(!/from this phone into your account\?/.test(text), `no ask (${js(text)})`);
-    assert.ok(!/from before your account/.test(text), "no row");
-    await closeSheet();
-    assert.deepEqual(await songTitles(), STARTERS, "a new account lists exactly the three starter songs");
-  });
+  for (const existing of [true, false]) {
+    await check(`${NAMES.noAskScreen} (${existing ? "existing phone, 15 songs" : "new phone, 3 starter songs"})`, async () => {
+      await launch({ set: phoneLibrary([], null, existing) });
+      await signUpToAccount(existing ? "Mo Plain" : "May Plain");
+      const text = await sheetText();
+      assert.ok(!/from this phone into your account\?/.test(text), `no ask (${js(text)})`);
+      assert.ok(!/from before your account/.test(text), "no row");
+      await closeSheet();
+      assert.deepEqual(await songTitles(), existing ? az(SAMPLES) : STARTERS, existing ? "the 15 songs stay, and no starter song is added" : "a new account lists exactly the three starter songs");
+    });
+  }
 
   await check(NAMES.refusedScreen, async () => {
     await launch({ set: phoneLibrary(three, "Friday Set", true) });

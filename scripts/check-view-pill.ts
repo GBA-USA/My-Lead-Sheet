@@ -105,6 +105,8 @@ const STORED_SONGS = [
   ),
 ];
 
+/** A song a friend sent. The 15 the app used to ship are the player's own now, so a copy is what still opens with Edit and Delete off. */
+const FRIENDS_COPY = { ...storageMod.songToStored(madeUpSong(709, { title: "Gift from Dana" })), copy: { id: "copy-view-pill", canSendOn: true, from: { name: "Dana" } } };
 const STORED_SETLISTS = [
   { id: 71, name: "Empty Set", songIds: [] as number[] },
   { id: 72, name: "Friday Acoustic", songIds: [701] },
@@ -200,7 +202,7 @@ if (site) {
     // Seed made-up ChordPro songs and setlists into localStorage, then reload cleanly.
     await s.evaluate(`(() => {
       const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
-      const addSongs = ${js(STORED_SONGS)};
+      const addSongs = ${js([...STORED_SONGS, FRIENDS_COPY])};
       const ids = new Set(addSongs.map((each) => each.id));
       lib.songs = (lib.songs || []).filter((each) => !ids.has(each.id)).concat(addSongs);
       lib.lastSongId = Math.max(lib.lastSongId || 0, ...addSongs.map((each) => each.id));
@@ -618,10 +620,10 @@ if (site) {
       const stillNash = await s.evaluate<string>(`document.querySelector(".controls [role=radiogroup] [role=radio][aria-checked=true]")?.textContent?.trim() ?? ""`);
       assert.equal(stillNash, "Nashville", "closing More menu leaves chosen view unchanged");
 
-      // Built-in song: disabled Edit/Delete rows are still >= 44 px, and the note is not a button.
-      await openSong(1);
+      // A friend's copy, which the player can't edit: disabled Edit/Delete rows are still >= 44 px, and the note is not a button.
+      await openSong(FRIENDS_COPY.id);
       await s.evaluate(`document.querySelector(".shell-header [aria-label=More]").click()`);
-      await app.until(`!!document.querySelector("[role=menu]")`, "built-in More menu opens");
+      await app.until(`!!document.querySelector("[role=menu]")`, "the friend's copy's More menu opens");
       await painted();
       const lockedRows = await s.evaluate<{ rows: { text: string; h: number; disabled: boolean }[]; noteTag: string }>(`(() => ({
         rows: [...document.querySelectorAll("[role=menu] button")].map((b) => ({ text: b.textContent.trim(), h: b.getBoundingClientRect().height, disabled: b.disabled })),

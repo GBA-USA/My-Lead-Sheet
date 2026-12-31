@@ -957,10 +957,12 @@ async function run(site: Site, script: string, css: string) {
     await page(`(() => {
       const hub = window.__hub;
       hub.all = [];
+      // A clock ping is one to another phone, or one to the Room, which names nobody and holds nothing else.
+      const ping = (m) => (m.kind === "link" && m.body && m.body.k === "ping") || (m.kind === "time" && Object.keys(m).sort().join() === "kind,n,t0");
       for (const [who, room] of hub.rooms) {
         if (who !== "terry" || room.__seen) continue;
         const send = room.send.bind(room);
-        room.send = (m) => { hub.all.push(m.kind === "link" && m.body && m.body.k === "ping" ? "ping" : m.kind + (m.body && m.body.k ? ":" + m.body.k : "")); return send(m); };
+        room.send = (m) => { hub.all.push(ping(m) ? "ping" : m.kind + (m.body && m.body.k ? ":" + m.body.k : "")); return send(m); };
         room.__seen = true;
       }
       performance.clearResourceTimings();

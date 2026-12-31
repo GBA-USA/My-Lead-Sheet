@@ -1,0 +1,189 @@
+/* The leader's key button at the top of a live gig, in the first row beside the title. */
+.live-key-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: var(--control-border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.live-key-btn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.live-key-mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--accent);
+}
+
+.live-key-panel {
+  position: fixed;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: 0 12px 32px var(--shadow);
+}
+
+.live-key-panel .stage-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 17px;
+}
+
+.live-key-panel p {
+  grid-column: 1 / -1;
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+@media (max-width: 599px) {
+  /* The line that names the key is as tall as the song's longest key name makes it, so a key change never moves the chart. The padding covers names of one length that differ in width. */
+  .gig-stage .sheet > .meta {
+    display: grid;
+    justify-items: start;
+  }
+
+  .gig-stage .sheet > .meta > span,
+  .gig-stage .sheet > .meta::after {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  .gig-stage .sheet > .meta::after {
+    content: attr(data-longest);
+    padding-right: 0.2em;
+    visibility: hidden;
+  }
+
+  .live-key-short {
+    display: none;
+  }
+
+  /* The title gives up its tail for the button, since the line under it has the key and BPM. That line, the switch and the metronome icon stand where they do for the band. */
+  .app.gig-stage .song-chrome-bar:not([data-folded]):has(.live-key) {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto auto auto;
+    align-items: center;
+    column-gap: 4px;
+    padding: calc(var(--shell-pad-top) + env(safe-area-inset-top)) 12px 0;
+  }
+
+  .app.gig-stage .song-chrome-bar:not([data-folded]):has(.live-key) > .shell-header {
+    display: contents;
+  }
+
+  /* The header is a box of its own where the browser can share the columns with it. It lies over the button, so it lets taps through. */
+  @supports (grid-template-columns: subgrid) {
+    .app.gig-stage .song-chrome-bar:not([data-folded]):has(.live-key) > .shell-header {
+      display: grid;
+      grid-area: 1 / 1 / 2 / -1;
+      grid-template-columns: subgrid;
+      padding: 0;
+      pointer-events: none;
+    }
+
+    .gig-stage .song-chrome-bar:not([data-folded]):has(.live-key) > .shell-header > * {
+      pointer-events: auto;
+    }
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]) .live-key {
+    grid-area: 1 / 3;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]):has(.live-key) > .shell-header > .menu-anchor {
+    grid-area: 1 / 4;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]):has(.live-key) .settings-door {
+    grid-area: 1 / 5;
+  }
+
+  .gig-stage .song-chrome-bar:not([data-folded]) .live-key-btn {
+    gap: 3px;
+    padding: 0 6px;
+    font-size: 13px;
+  }
+
+  /* The mark's own margins are inside its drawing. The room goes to the title, which has at least what a member's has. */
+  .gig-stage .song-chrome-bar:not([data-folded]) .live-key-mark svg {
+    width: 12px;
+    height: 12px;
+    margin: 0 -2px;
+  }
+
+  /* A tap on the key's own name opens it too: this lies over the middle of the line under the row. */
+  .gig-stage .song-chrome-bar:not([data-folded]) .live-key-btn::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--shell-pad-top) + env(safe-area-inset-top) + 48px);
+    left: 25%;
+    right: 25%;
+    height: 16px;
+  }
+
+  .app.gig-stage .song-chrome-bar:not([data-folded]):has(.live-key) > .live-chord-mode {
+    grid-column: 1 / 5;
+    margin-right: 4px;
+    padding-left: 0;
+  }
+
+  .app.gig-stage .song-chrome-bar:not([data-folded]):has(.live-key) .metronome-pill {
+    grid-column: 5;
+    justify-self: end;
+    margin: 0;
+  }
+
+  /* Folded, the bar is one row with no room for it, and a tap on the bar opens it. */
+  .gig-stage .song-chrome-bar[data-folded] .live-key {
+    display: none;
+  }
+}
+
+@media (min-width: 600px) {
+  .gig-stage .song-chrome-bar:not([data-folded]) .live-key {
+    order: 1;
+  }
+
+  .app.gig-stage .song-chrome-bar[data-folded]:has(.live-key) {
+    grid-template-columns: 48px minmax(0, 1fr) auto auto auto auto;
+    grid-template-areas: "back title key metro more door";
+  }
+
+  .gig-stage .song-chrome-bar[data-folded] .live-key {
+    grid-area: key;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 699px) {
+  .live-key-long {
+    display: none;
+  }
+}
+
+@media (min-width: 700px) {
+  .live-key-short {
+    display: none;
+  }
+}

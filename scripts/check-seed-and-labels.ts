@@ -5,14 +5,15 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
 import { appPage, returningPhone, settle } from "./app-page.ts";
+import { SEEDED_ID } from "./seeded-keys.ts";
 import { builtSite } from "./build-cache.ts";
 import { openSite, type Site } from "./chrome.ts";
 
 /**
- * Shipped sample data (data/library.json) no longer names Brian Prewitt or "Brian's name", in the seed file,
- * in the built bundle, and on screen across 360/390/768/1024/1280 px in light (day) and dark (stage) themes.
- * Existing phones holding the old seed keep any edited sample song when the new seed loads, while unedited
- * copies receive the updated seed text.
+ * The 15 songs the app shipped until Dec 2026 (scripts/fixtures/seed-15.json) do not name Brian Prewitt or "Brian's name",
+ * nor does the built bundle, which no longer holds those songs, and on screen across 360/390/768/1024/1280 px in light (day) and dark (stage) themes.
+ * An existing phone keeps its songs as it holds them, edited or not: an update rewrites none. A new phone gets the three
+ * starter songs.
  */
 
 type StorageModule = typeof import("../src/storage.ts");
@@ -74,7 +75,8 @@ class FakeStorage {
   }
 }
 
-async function loadStorageWithSeed(seedFile: LibraryFile): Promise<StorageModule> {
+/** The app's own storage module. */
+async function loadStorage(): Promise<StorageModule> {
   const result = await build({
     entryPoints: [join(root, "src", "storage.ts")],
     bundle: true,
@@ -82,14 +84,6 @@ async function loadStorageWithSeed(seedFile: LibraryFile): Promise<StorageModule
     format: "esm",
     platform: "neutral",
     logLevel: "silent",
-    plugins: [
-      {
-        name: "seed",
-        setup(b) {
-          b.onLoad({ filter: /library\.json$/ }, () => ({ contents: JSON.stringify(seedFile), loader: "json" }));
-        },
-      },
-    ],
   });
   const code = Buffer.from(result.outputFiles[0].text).toString("base64");
   return (await import(`data:text/javascript;base64,${code}#${Math.random()}`)) as StorageModule;
@@ -113,19 +107,17 @@ const built = await builtSite(root, "check-seed-and-labels");
 try {
   // ------------------------------------------------------------------------- Case 1: seed names (file + built bundle)
   await check("seed names", () => {
-    assertCleanSeedText(seedRaw, "data/library.json");
+    assertCleanSeedText(seedRaw, "scripts/fixtures/seed-15.json");
     assert.equal(typeof seed.exportedFor, "string", "exportedFor stays a string");
     assert.ok(seed.exportedFor.trim().length > 0, "exportedFor is non-empty");
 
     const song9 = seed.songs.find((song) => song.id === SONG_ID);
-    assert.ok(song9, `song ${SONG_ID} exists in data/library.json`);
+    assert.ok(song9, `song ${SONG_ID} exists in scripts/fixtures/seed-15.json`);
     assert.ok(song9.sourceNote.includes("To The Table"), `song ${SONG_ID} sourceNote still names the published title`);
     assertCleanSeedText(song9.sourceNote, `song ${SONG_ID} sourceNote`);
 
     const files = listFiles(built.dir);
-    const bundledLibraryPath = join(built.dir, "data", "library.json");
-    const bundledLibrary = readFileSync(bundledLibraryPath, "utf8");
-    assertCleanSeedText(bundledLibrary, "built data/library.json");
+    assert.ok(!files.some((file) => file.endsWith("library.json")), "the build publishes no data/library.json");
 
     const jsBundles = files.filter((file) => file.endsWith(".js"));
     assert.ok(jsBundles.length > 0, "built bundle contains JS assets");
@@ -135,7 +127,7 @@ try {
       if (text.includes("To The Table")) sawSongInJs = true;
       assertCleanSeedText(text, `built ${rel}`);
     }
-    assert.ok(sawSongInJs, "built JS bundle embeds the seed library");
+    assert.ok(!sawSongInJs, "no built JS file holds the 15 old songs");
 
     // Check every text asset in the built bundle for Prewitt and "Brian's name".
     for (const rel of files.filter((file) => /\.(?:js|json|html|css|webmanifest)$/i.test(file))) {
@@ -205,13 +197,16 @@ try {
     const oldSeedSong9 = oldSeed.songs.find((song) => song.id === SONG_ID)!;
     oldSeedSong9.sourceNote = OLD_SOURCE_NOTE;
 
-    const oldApp = await loadStorageWithSeed(oldSeed);
-    const newApp = await loadStorageWithSeed(seed);
+    const oldApp = await loadStorage();
+    const newApp = await loadStorage();
+    /** An existing player's phone, holding the 15 songs with the old text. */
     const setStore = () => {
       const store = new FakeStorage();
+      store.setItem("leadSheetsLibraryV2", oldApp.withOwnLibraryItems(JSON.stringify(oldSeed), new Map()));
       (globalThis as { localStorage?: unknown }).localStorage = store;
       return store;
     };
+    const titles = (library: { songs: { title: string }[] }) => library.songs.map((song) => song.title);
 
     // Path A: old phone edited song 9 through replaceOwnSong (ChordPro stored song) + added an own song.
     const editedTitle = "Bring It All to the Table (Sunday)";
@@ -236,8 +231,9 @@ try {
       "Porch Light Waltz",
       "user-added song survives new seed load",
     );
-    const storedAfterA = JSON.parse(storeA.getItem("leadSheetsLibraryV2")!) as LibraryFile;
-    assertCleanSeedText(storedAfterA.exportedFor, "upgraded stored exportedFor");
+    // Rule flip (starter-songs-swap): nothing changes for an existing phone, so an update leaves its stored text alone.
+    assert.deepEqual(titles(upgradedA), [...seed.songs.map((song) => (song.id === SONG_ID ? editedTitle : song.title)), "Porch Light Waltz"], "the 15 songs and the added one, once each");
+    assert.equal(storeA.getItem("leadSheetsLibraryV2"), editedSnapshot, "the update rewrites nothing on the edited phone");
     const secondLoadA = newApp.loadLibrary().songs.find((song) => song.id === SONG_ID);
     assert.equal(secondLoadA?.title, editedTitle, "edited song 9 title survives a second load");
     assert.equal(secondLoadA?.sourceNote, editedNote, "edited song 9 sourceNote survives a second load");
@@ -262,7 +258,7 @@ try {
     const secondLoadB = newApp.loadLibrary().songs.find((song) => song.id === SONG_ID);
     assert.equal(secondLoadB?.sourceNote, "Kept from an older build", "legacy-edited song 9 survives a second load");
 
-    // Path C: old phone never edited song 9 — new seed replaces it with the cleaned note.
+    // Path C: old phone never edited song 9. Rule flip (starter-songs-swap): it keeps its own copy of the song, as it was.
     const storeC = setStore();
     oldApp.loadLibrary();
     const uneditedSnapshot = storeC.getItem("leadSheetsLibraryV2")!;
@@ -270,12 +266,9 @@ try {
     assert.match(uneditedSnapshot, /Prewitt/, "unedited old-seed snapshot starts with old exportedFor");
 
     const upgradedC = newApp.loadLibrary();
-    const refreshedC = upgradedC.songs.find((song) => song.id === SONG_ID);
-    const shippedSong9 = seed.songs.find((song) => song.id === SONG_ID)!;
-    assert.equal(refreshedC?.sourceNote, shippedSong9.sourceNote, "unedited old phone receives updated seed sourceNote");
-    assertCleanSeedText(refreshedC?.sourceNote ?? "", "unedited old phone upgraded song 9 sourceNote");
-    const storedAfterC = JSON.parse(storeC.getItem("leadSheetsLibraryV2")!) as LibraryFile;
-    assertCleanSeedText(storedAfterC.exportedFor, "unedited old phone upgraded exportedFor");
+    assert.deepEqual(titles(upgradedC), titles(seed), "unedited old phone keeps exactly its 15 songs");
+    assert.equal(upgradedC.songs.find((song) => song.id === SONG_ID)?.sourceNote, OLD_SOURCE_NOTE, "unedited old phone keeps song 9 as it was");
+    assert.equal(storeC.getItem("leadSheetsLibraryV2"), uneditedSnapshot, "the update rewrites nothing on the unedited phone");
 
     // Verify both phones in the real built app in headless Chrome.
     await openFreshAt(`#/song/${SONG_ID}`, { leadSheetsLibraryV2: editedSnapshot, leadSheetsTheme: "stage" });
@@ -307,27 +300,42 @@ try {
       "Chrome old edited phone keeps edited sourceNote after reload",
     );
 
-    // Chrome unedited old-seed phone upgrades smoothly to the cleaned sourceNote.
+    // Chrome unedited old-seed phone keeps its song.
     await openFreshAt(`#/song/${SONG_ID}`, { leadSheetsLibraryV2: uneditedSnapshot, leadSheetsTheme: "stage" });
     await openSongInfo();
     const upgradedVisibleNote = await s.evaluate<string>(
       `document.querySelector("#sheet-scroll .sheet .song-info-panel .source")?.textContent?.trim() ?? ""`,
     );
-    assert.equal(upgradedVisibleNote, shippedSong9.sourceNote, "Chrome unedited old phone shows the updated sourceNote");
-    assertCleanSeedText(upgradedVisibleNote, "Chrome unedited old phone visible sourceNote");
-    const chromeExportedFor = await s.evaluate<string>(
-      `JSON.parse(localStorage.getItem("leadSheetsLibraryV2") ?? "{}").exportedFor ?? ""`,
-    );
-    assertCleanSeedText(chromeExportedFor, "Chrome unedited old phone stored exportedFor");
+    assert.equal(upgradedVisibleNote, OLD_SOURCE_NOTE, "Chrome unedited old phone shows its own sourceNote");
+    assert.equal(await s.evaluate<string>(`localStorage.getItem("leadSheetsLibraryV2")`), uneditedSnapshot, "Chrome unedited old phone's library is not rewritten");
     assert.deepEqual(await app.errors(), [], "Chrome unedited old phone loads with zero errors");
+  });
+
+  await check("new phone", async () => {
+    const starters = ["Amazing Grace", "House of the Rising Sun", "Oh! Susanna"];
+    const store = new FakeStorage();
+    (globalThis as { localStorage?: unknown }).localStorage = store;
+    const fresh = await loadStorage();
+    const { songs } = fresh.loadLibrary();
+    assert.deepEqual(songs.map((song) => song.title), starters, "a new phone holds exactly the three starter songs");
+    // The page is signed in, so its account is given the starter songs, as src/account.tsx does for an account just made.
+    fresh.giveStarters(SEEDED_ID);
+    const phone = Object.fromEntries(["leadSheetsLibraryV2", "leadSheetsLeftBy"].map((key) => [key, store.getItem(key)!]));
+    assert.ok(Object.values(phone).every(Boolean), "the phone stored them for the new account");
+    for (const { id, title } of songs) {
+      await openFreshAt(`#/song/${id}`, phone);
+      assert.equal(await s.evaluate<string>(`document.querySelector("#sheet-scroll .sheet .sheet-name")?.textContent?.trim() ?? ""`), title, `Chrome new phone opens ${title}`);
+    }
+    assert.deepEqual(await app.errors(), [], "Chrome new phone loads with zero errors");
   });
 
   // ------------------------------------------------------------------------- Case 3: all screens light and dark
   await check("screens light and dark", async () => {
+    const existingText = (await loadStorage()).withOwnLibraryItems(seedRaw, new Map());
     const bodyBgByTheme: Record<string, string> = {};
 
     for (const theme of THEMES) {
-      await openFreshAt(`#/song/${SONG_ID}`, { leadSheetsTheme: theme.key });
+      await openFreshAt(`#/song/${SONG_ID}`, { leadSheetsLibraryV2: existingText, leadSheetsTheme: theme.key });
       const activeTheme = await s.evaluate<string>(`document.documentElement.dataset.theme ?? ""`);
       assert.equal(activeTheme, theme.key, `theme ${theme.name} sets data-theme=${theme.key}`);
       bodyBgByTheme[theme.key] = await s.evaluate<string>(`getComputedStyle(document.body).backgroundColor`);

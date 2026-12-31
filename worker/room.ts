@@ -25,12 +25,14 @@ type RelayKind = (typeof RELAYED)[number];
 
 /**
  * `gig-state` asks for the room's copy of the gig's state; `gig-op` and `gig-start` carry the leader's new state. Both
- * messages that attach a socket to a gig carry the version id its phone runs, null when it sent none or a bad one.
+ * messages that attach a socket to a gig carry the version id its phone runs, null when it sent none or a bad one, and
+ * whether that version runs the band on the Room's clock.
  */
+type OnPhone = { build: string | null; roomClock: boolean };
 type Inbound =
   | { kind: RelayKind; to: string; body: unknown }
-  | (JoinGig & { build: string | null })
-  | { kind: "gig-state"; gigId: string; build: string | null }
+  | (JoinGig & OnPhone)
+  | ({ kind: "gig-state"; gigId: string } & OnPhone)
   | GigSend
   | RosterAsk
   | UpdateNow;
@@ -60,12 +62,13 @@ type Outbound =
 /**
  * What a socket carries across hibernation: its session version, the gig it joined (and when its phone opened it) once
  * the lineup check passed, and a fingerprint of the last roster sent to it, so an unchanged roster is not sent again.
- * `build` is the version id its phone reported on attaching to the gig. `asked` marks a leader's socket that asked the
+ * `build` is the version id its phone reported on attaching to the gig, and `roomClock` whether that version runs the
+ * band on the Room's clock. `asked` marks a leader's socket that asked the
  * lineup to update, so a phone that joins later on another version is asked too; `told` marks a socket already sent that
  * ask, so the same socket joining again is not asked twice. Neither is ever stored in a table. `presenceKey` is the
  * leader's presence last sent to it, so it hears only a change.
  */
-type Attachment = { version: number; sid?: string; gigId?: string; openedAt?: number; joinedAt?: number; rosterKey?: string; presenceKey?: string; build?: string | null; asked?: boolean; told?: boolean };
+type Attachment = { version: number; sid?: string; gigId?: string; openedAt?: number; joinedAt?: number; rosterKey?: string; presenceKey?: string; build?: string | null; roomClock?: boolean; asked?: boolean; told?: boolean };
 
 function parseJson(message: string | ArrayBuffer): Record<string, unknown> | null {
   if (typeof message !== "string") return null;
@@ -107,11 +110,12 @@ function leaderStand(heard: readonly number[], now: number): LeaderStand & { cha
 
 function parseInbound(message: string | ArrayBuffer, value: Record<string, unknown> | null): Inbound | null {
   if (typeof message !== "string" || !value) return null;
-  const { kind, to, body, gigId, openedAt, build } = value;
-  if (kind === "gig-state") return typeof gigId === "string" ? { kind, gigId, build: asBuildId(build) } : null;
+  const { kind, to, body, gigId, openedAt } = value;
+  const onPhone = { build: asBuildId(value.build), roomClock: value.clock === "room" };
+  if (kind === "gig-state") return typeof gigId === "string" ? { kind, gigId, ...onPhone } : null;
   if (kind === "roster-ask" || kind === "update-now") return typeof gigId === "string" ? { kind, gigId } : null;
   if (kind === "gig-op" || kind === "gig-start") return message.length <= GIG_SEND_MAX_CHARS ? asGigSend(value) : null;
-  if (kind === "join-gig") return typeof gigId === "string" ? { kind, gigId, build: asBuildId(build), ...(Number.isFinite(openedAt) ? { openedAt: openedAt as number } : {}) } : null;
+  if (kind === "join-gig") return typeof gigId === "string" ? { kind, gigId, ...onPhone, ...(Number.isFinite(openedAt) ? { openedAt: openedAt as number } : {}) } : null;
   if (!RELAYED.includes(kind as RelayKind) || typeof to !== "string") return null;
   return { kind: kind as RelayKind, to, body };
 }
@@ -613,11 +617,11 @@ export class Room extends DurableObject<Env> {
    * moves nobody. A reconnecting phone sends back the `openedAt` it was given (only ever earlier than now), so a room
    * blip keeps its place.
    */
-  private joinGig(ws: WebSocket, { gigId, openedAt, build }: JoinGig & { build: string | null }) {
+  private joinGig(ws: WebSocket, { gigId, openedAt, build, roomClock }: JoinGig & OnPhone) {
     const leader = this.lineups(this.userOf(ws)).get(gigId);
     if (!leader) return ws.close(NOT_ON_LINEUP_CLOSE, "not-on-lineup");
     const now = Date.now();
-    ws.serializeAttachment({ ...this.inGig(ws, gigId), gigId, openedAt: Math.min(openedAt ?? now, now), joinedAt: now, build });
+    ws.serializeAttachment({ ...this.inGig(ws, gigId), gigId, openedAt: Math.min(openedAt ?? now, now), joinedAt: now, build, roomClock });
     const sockets = this.gigSockets(gigId);
     const opened = (socket: WebSocket) => attachment(socket).openedAt ?? now;
     const leaderSocket = sockets.filter((other) => this.userOf(other) === leader).sort((a, b) => opened(a) - opened(b))[0];
@@ -627,17 +631,19 @@ export class Room extends DurableObject<Env> {
     tell(ws);
     this.pushRoster(gigId, { joined: true });
     this.askedBefore(ws, gigId);
+    this.askOldClocks(gigId, [ws]);
   }
 
   /** A lineup player asks for the room's copy. That also joins the gig's socket list, so every later copy reaches it. */
-  private askGig(ws: WebSocket, gigId: string, build: string | null) {
+  private askGig(ws: WebSocket, { gigId, build, roomClock }: { gigId: string } & OnPhone) {
     if (!this.lineups(this.userOf(ws)).get(gigId)) return ws.close(NOT_ON_LINEUP_CLOSE, "not-on-lineup");
     const attaching = attachment(ws).gigId !== gigId;
-    if (attaching) ws.serializeAttachment({ ...this.inGig(ws, gigId), gigId, openedAt: Date.now(), build });
+    if (attaching) ws.serializeAttachment({ ...this.inGig(ws, gigId), gigId, openedAt: Date.now(), build, roomClock });
     send(ws, gigRelay.copy(this.ctx.storage.sql, gigId));
     if (!attaching) return;
     this.pushRoster(gigId);
     this.askedBefore(ws, gigId);
+    this.askOldClocks(gigId, [ws]);
   }
 
   /** A socket's attachment as it moves into `gigId`: what it was asked or told about another gig does not come along. */
@@ -666,8 +672,7 @@ export class Room extends DurableObject<Env> {
   private tellUpdate(ws: WebSocket, gigId: string, leaderBuild: string, lineup: readonly string[]) {
     const { build } = attachment(ws);
     if (typeof build !== "string" || build === leaderBuild || !lineup.includes(this.userOf(ws))) return;
-    ws.serializeAttachment({ ...attachment(ws), told: true });
-    send(ws, { kind: "update-now", gigId });
+    this.sendUpdate(ws, gigId);
   }
 
   /** A phone that joins after the player leading now asked, on another version, is asked as it joins, once per socket. */
@@ -678,6 +683,27 @@ export class Room extends DurableObject<Env> {
     const leaderBuild = asker ? attachment(asker).build : null;
     const source = typeof leaderBuild === "string" ? gigRoom.roster(this.band, gigId) : null;
     if (source && typeof leaderBuild === "string") this.tellUpdate(ws, gigId, leaderBuild, source.lineup);
+  }
+
+  /**
+   * In a gig on the Room's clock, a lineup phone on a version that runs the band on another clock is asked to update,
+   * once per socket, with no tap from the leader. The leader's own phone is asked too. A version reads the Room's clock
+   * if any phone on it in the gig says so.
+   */
+  private askOldClocks(gigId: string, sockets: WebSocket[]) {
+    const readers = new Set(this.gigSockets(gigId).map(attachment).filter((phone) => phone.roomClock).map((phone) => phone.build));
+    const behind = sockets.filter((ws) => {
+      const { build, roomClock, told } = attachment(ws);
+      return !told && !roomClock && typeof build === "string" && !readers.has(build);
+    });
+    if (!behind.length || gigRelay.copy(this.ctx.storage.sql, gigId).state?.clock !== "room") return;
+    const lineup = gigRoom.roster(this.band, gigId)?.lineup ?? [];
+    for (const ws of behind) if (lineup.includes(this.userOf(ws))) this.sendUpdate(ws, gigId);
+  }
+
+  private sendUpdate(ws: WebSocket, gigId: string) {
+    ws.serializeAttachment({ ...attachment(ws), told: true });
+    send(ws, { kind: "update-now", gigId });
   }
 
   /**
@@ -795,6 +821,7 @@ export class Room extends DurableObject<Env> {
     for (const other of this.gigSockets(taken.copy.state.gigId)) if (other !== ws || taken.copy.state !== sent.state) send(other, taken.copy);
     // A start makes the gig live and a hand-off moves who receives the roster.
     this.pushRoster(taken.copy.state.gigId);
+    if (sent.kind === "gig-start") this.askOldClocks(sent.state.gigId, this.gigSockets(sent.state.gigId));
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
@@ -822,7 +849,7 @@ export class Room extends DurableObject<Env> {
   private takeMessage(ws: WebSocket, inbound: Inbound | null, rx: number) {
     if (!inbound) return send(ws, { kind: "error", error: "bad-message" });
     if (inbound.kind === "join-gig") return this.joinGig(ws, inbound);
-    if (inbound.kind === "gig-state") return this.askGig(ws, inbound.gigId, inbound.build);
+    if (inbound.kind === "gig-state") return this.askGig(ws, inbound);
     if (inbound.kind === "update-now") return this.askUpdate(ws, inbound.gigId);
     if (inbound.kind === "gig-op" || inbound.kind === "gig-start") return this.takeGig(ws, inbound);
     // Answered only on a socket in that gig whose player the Room sends the roster to; anyone else hears nothing.

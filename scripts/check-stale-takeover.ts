@@ -644,6 +644,18 @@ check("a copy that adds nothing changes nothing: a current taker's take-over is 
   assert.equal(g.room().rev, sent.rev);
 });
 
+check("clock: a gig on the Room's clock stays on it through a take-over, a stale copy and a merge, and an older gig claims none", () => {
+  for (const clock of ["room", "phone"] as const) {
+    const first = G.startGig({ ...PLAN, leader: "lee", now: band(1000), clock } as never);
+    const said = clock === "room" ? "room" : undefined;
+    assert.equal(first.clock, said, `begun on ${clock}`);
+    const moved = G.reduce(first, { kind: "goTo", key: first.order[0].value[1], opId: "c1", epoch: 0 }, { by: "lee", now: band(2000), lead: LEAD });
+    const taken = G.reduce(first, { kind: "takeOver", opId: "c2", epoch: 0 }, { by: PLAN.admin, now: band(3000), lead: LEAD });
+    assert.ok(moved.ok && taken.ok, "both changes are allowed");
+    assert.equal(G.receive(moved.state, taken.state).state.clock, said, "after the take-over");
+    assert.equal(G.receive(taken.state, moved.state).state.clock, said, "after the old leader's late change");
+  }
+});
 check("guard: a state with broken versions is refused, one with none or sound ones passes, and 200 moved songs fit in one send", () => {
   const state = G.startGig({ ...PLAN, now: band(0) }) as GigState & { changed?: unknown };
   assert.ok(F.asGigState(clone(state)), "none");

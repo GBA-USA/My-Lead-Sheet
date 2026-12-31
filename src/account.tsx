@@ -34,7 +34,7 @@ import {
   type Proof,
   type SignedIn,
 } from "./sign-in-methods";
-import { dropPhoneAsk, forgetAccountHere, LIBRARY_KEY, OLD_LIBRARY_KEY, onStorageChange, phoneAskFor, SIGNED_IN_KEY, storageGeneration, waitingOnPhone } from "./storage";
+import { dropPhoneAsk, forgetAccountHere, giveStarters, LIBRARY_KEY, OLD_LIBRARY_KEY, onStorageChange, phoneAskFor, SIGNED_IN_KEY, storageGeneration, waitingOnPhone } from "./storage";
 import "./account.css";
 
 /** A change to the ways to sign in, waiting for the current password. */
@@ -225,7 +225,12 @@ export function useAccount(): {
   const decided = useRef(false);
   // The mark this tab last wrote or followed, so a storage change shows whether another tab moved it.
   const followed = useRef(mark);
+  // True while this page is a phone back from Google with an account just made there, until that account is known.
+  const madeByGoogle = useRef<boolean | null>(null);
+  madeByGoogle.current ??= googleReturn() === "new";
   const remember = useCallback((next: Account | null) => {
+    if (next && madeByGoogle.current) giveStarters(next.userId);
+    madeByGoogle.current = false;
     decided.current = true;
     followed.current = next?.userId ?? null;
     const kept = sessionEndedHere() ? signedInMark() : null;
@@ -382,7 +387,19 @@ export function usePreviewEntry(wants: boolean, owner: Owner, checking: boolean,
     setEntry("asking");
     api<AuthConfig>("/api/auth/config")
       .then(async (config) => {
-        if (config.previewOpen) onAccount((await enterPreview()).account);
+        if (config.previewOpen) {
+          // A phone whose account is still signed in on the server gets that one back, and only a new account gets starter songs.
+          const had = await api<SignedIn>("/api/me").then(
+            (reply) => reply.account,
+            (error) => {
+              if (error instanceof ApiError && error.status === 401) return null;
+              throw error;
+            },
+          );
+          const account = had ?? (await enterPreview()).account;
+          if (!had && account) giveStarters(account.userId);
+          onAccount(account);
+        }
         setEntry("done");
       })
       .catch((error) => setEntry(error instanceof ApiError && error.status > 0 && error.status < 500 ? "done" : "retry"))
@@ -781,6 +798,7 @@ export function AccountSheet({
 
   const signedIn = (reply: SignedIn, created = false) => {
     if (created) onCreated?.();
+    if (created && reply.account) giveStarters(reply.account.userId);
     dropSentCode();
     setAccount(reply.account);
     const next = created ? afterCreate(reply.account, config) : { name: "account" as const };

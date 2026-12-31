@@ -1,0 +1,28 @@
+CHECK=check:key-control-findable
+CLASS=bug
+WHY=On a phone the leader's Live top bar was 144 px and 3 rows, because the key button and the Chord view switch each had a row. The button now sits in row 1, so the bar is 116 px and 2 rows.
+
+Tests first: commit 89051664 adds the fit cases. Fix: 85b333ab, 50e30653, ddf25192.
+
+BEFORE (1ff8e37f with the new checks), REGRESSION-CHECK.sh exit 1, 4 of 10 passed
+  red: fit-360, fit-390, fit-768, fit-long-key, locked, and screens (check:live-chord-mode-switch)
+  green: fit-1024, fit-1280, member, guest
+  log: 20261230-192825-672-r1-before.log
+AFTER (ddf25192), REGRESSION-CHECK.sh exit 0, 10 of 10 passed in 68 s
+  log: 20261230-200636-207-last-r1.log
+AFTER, whole checks
+  check:key-control-findable exit 0, log 20261230-200744-292-last-key.log
+  check:live-chord-mode-switch exit 0, log 20261230-200851-322-last-chords.log
+
+MUTATIONS (mutate.mjs in a scratch worktree, each file restored), 7 of 7 red
+  over-budget: 160 px and 3 rows     fit-360, fit-390
+  overlap: button under End          fit-360, fit-390
+  clipped: button too narrow         fit-360, fit-390
+  small: button 36 px tall           fit-360, fit-768
+  panel: Down and Up over the bar    fit-360, fit-768
+  locked-tap: key name not guarded   locked
+  member: member's key line grows    member
+  log: 20261230-201836-502-last-mutate.log
+
+RERUN: bash reports/key-control-header-fit/REGRESSION-CHECK.sh <worktree>
+Logs: C:\Users\order\cooks\runs\my-lead-sheet_key-control-header-fit_20261230-191528\tool-logs\

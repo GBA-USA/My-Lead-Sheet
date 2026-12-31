@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-const library = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8"));
+const library = JSON.parse(readFileSync(new URL("./fixtures/seed-15.json", import.meta.url), "utf8"));
 const original = JSON.parse(
   readFileSync(new URL("../docs/handoff/lead-sheets-data-export.json", import.meta.url), "utf8"),
 );
@@ -126,4 +126,4 @@ for (const key of SONG_KEYS.filter((key) => !["officialRuntimeSec", "howToPlay",
   if (JSON.stringify(half[key]) !== corrected(halfExport[key])) fail(`No Half Steppin' ${key} changed`);
 }
 
-console.log("library.json ok: 15 songs, id 12 dropped, id 13 kept, Chain Breaker intact, official runtimes set, No Half Steppin' has 6 song sections with the 12-bar form in each");
+console.log("seed-15.json ok: 15 songs, id 12 dropped, id 13 kept, Chain Breaker intact, official runtimes set, No Half Steppin' has 6 song sections with the 12-bar form in each");

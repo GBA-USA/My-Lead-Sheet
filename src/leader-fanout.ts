@@ -40,11 +40,12 @@ const STATUSES: Record<GigState["status"], true> = { live: true, ended: true };
 /** A state from a link or the room, with every field `receive`, the room's rules and `position` read. */
 export function asGigState(value: unknown): GigState | null {
   if (!isObject(value)) return null;
-  const { gigId, rev, epoch, changedAt, status, claim, leader, admin, backup, lineup, recentOps, handoff, last, changed } = value;
+  const { gigId, rev, epoch, changedAt, status, claim, leader, admin, backup, lineup, recentOps, handoff, last, changed, clock } = value;
   const ok =
     isId(gigId) && isNumber(rev) && isNumber(epoch) && isNumber(changedAt) && isId(leader) && isId(admin) && (backup === null || isId(backup)) &&
     typeof status === "string" && Object.hasOwn(STATUSES, status) && typeof claim === "string" && Object.hasOwn(CLAIMS, claim) &&
     Array.isArray(lineup) && lineup.every(isId) && Array.isArray(recentOps) && recentOps.every(isId) &&
+    (clock === undefined || clock === "room") &&
     (handoff === null || (isObject(handoff) && isId(handoff.to) && isNumber(handoff.until))) &&
     (last === null || (isObject(last) && isId(last.opId) && isNumber(last.at))) &&
     (changed === undefined || (isObject(changed) && !Array.isArray(changed) && Object.values(changed).every(isVersion))) &&

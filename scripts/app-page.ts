@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import jsQR from "jsqr";
@@ -15,11 +15,11 @@ const js = (value: unknown) => JSON.stringify(value);
 export const settle = (ms = 250) => new Promise((done) => setTimeout(done, ms));
 
 /**
- * The storage keys and the exact text src/storage.ts stores on a phone's first launch, `seedPrints` included, with
- * scripts/fixtures/seed-15.json in place of the list the app bundles.
+ * The storage keys and the exact text an existing player's phone holds: the 15 songs of scripts/fixtures/seed-15.json as the
+ * app stored them while it shipped them, `seedPrints` included (src/storage.ts works those out for a library that has none).
  */
 async function firstLibrary() {
-  const seed = fileURLToPath(new URL("./fixtures/seed-15.json", import.meta.url));
+  const seed = readFileSync(new URL("./fixtures/seed-15.json", import.meta.url), "utf8");
   const out = await build({
     entryPoints: [fileURLToPath(new URL("../src/storage.ts", import.meta.url))],
     bundle: true,
@@ -27,12 +27,38 @@ async function firstLibrary() {
     format: "esm",
     platform: "neutral",
     logLevel: "silent",
-    plugins: [{ name: "seed-fixture", setup: (setup) => setup.onResolve({ filter: /\/library\.json$/ }, () => ({ path: seed })) }],
   });
   const storage = (await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`)) as typeof import("../src/storage.ts");
-  return { key: storage.LIBRARY_KEY, oldKey: storage.OLD_LIBRARY_KEY, text: storage.withOwnLibraryItems(null, new Map()) };
+  return { key: storage.LIBRARY_KEY, oldKey: storage.OLD_LIBRARY_KEY, text: storage.withOwnLibraryItems(seed, new Map()) };
 }
 let first: ReturnType<typeof firstLibrary> | undefined;
+
+/** The storage key and text of an existing player's library, for a check that fills its own store in Node. */
+export const existingLibrary = () => (first ??= firstLibrary());
+
+/** Page script that puts the 15 songs back on an existing player's phone, for a check that clears its storage while the app is open. */
+export async function existingPhoneScript(): Promise<string> {
+  const { key, text } = await existingLibrary();
+  return `localStorage.setItem(${js(key)}, ${js(text)})`;
+}
+
+/**
+ * Fails unless My Songs lists the existing player's 15 songs, each once. A check that waits for each song by its title calls
+ * it first: a lost, doubled or wrong song is named here, where the wait for it would never end.
+ */
+export async function assertExistingSongs(evaluate: <T>(expression: string) => Promise<T>) {
+  // From the fixture file, not from `existingLibrary`: the app's own code writes that one, so a break there would be expected too.
+  const { songs } = JSON.parse(readFileSync(new URL("./fixtures/seed-15.json", import.meta.url), "utf8")) as { songs: { title: string }[] };
+  const expected = songs.map((song) => song.title).sort();
+  const listed = `[...document.querySelectorAll(".song-list a.song-row .song-title")].map((title) => title.textContent)`;
+  await evaluate(`location.hash = "#/songs"`);
+  let found: string[] = [];
+  for (const end = Date.now() + 8000; Date.now() < end; await settle(50)) {
+    found = (await evaluate<string[]>(listed)).sort();
+    if (js(found) === js(expected)) return;
+  }
+  assert.deepEqual(found, expected, "My Songs lists the existing player's 15 songs, each once");
+}
 
 /**
  * Stores the 15 seed songs on a phone that holds no library, each time a page of the app is about to run. It waits until
@@ -41,11 +67,11 @@ let first: ReturnType<typeof firstLibrary> | undefined;
  * The app reads "no library" as a brand-new phone (src/account.tsx, `required`), so the answer it would store goes in too.
  */
 async function seedLibrary(site: Site) {
-  const { key, oldKey, text } = await (first ??= firstLibrary());
+  const { key, oldKey, text } = await existingLibrary();
   await site.send("Page.enable");
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `document.addEventListener("readystatechange", () => {
-      if (document.readyState !== "interactive" || !document.getElementById("root")) return;
+      if (window.__newPhone || document.readyState !== "interactive" || !document.getElementById("root")) return;
       try {
         if (localStorage.getItem(${js(key)}) !== null || localStorage.getItem(${js(oldKey)}) !== null) return;
         if (localStorage.getItem(${js(ACCOUNT_REQUIRED_KEY)}) === null) localStorage.setItem(${js(ACCOUNT_REQUIRED_KEY)}, "1");
@@ -53,6 +79,12 @@ async function seedLibrary(site: Site) {
       } catch {}
     });`,
   });
+}
+
+/** Leaves this tab's phones empty, as a brand-new player's are, for a check whose driver (scripts/headless.ts) opened the page as an existing player's. */
+export async function newPhones(site: Site) {
+  await site.send("Page.enable");
+  await site.send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__newPhone = true;" });
 }
 
 /**
@@ -74,10 +106,14 @@ export async function returningPhone(site: Site, userId = SEEDED_ID) {
   });
 }
 
-/** Drives the app in one Chrome tab the way a player taps it, at phone size, with a phone's Face ID authenticator. */
-export async function appPage(site: Site) {
+/**
+ * Drives the app in one Chrome tab the way a player taps it, at phone size, with a phone's Face ID authenticator.
+ * An empty phone gets the 15 seed songs, as an existing player's has. With `newPhone` it stays empty, as a brand-new one is.
+ */
+export async function appPage(site: Site, { newPhone = false } = {}) {
   await site.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: 844, deviceScaleFactor: 2, mobile: true });
-  await seedLibrary(site);
+  if (newPhone) await site.send("Page.enable");
+  else await seedLibrary(site);
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `window.__errors = []; addEventListener("error", (e) => __errors.push(String(e.message))); addEventListener("unhandledrejection", (e) => __errors.push(String(e.reason)));`,
   });

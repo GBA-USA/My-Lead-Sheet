@@ -8,6 +8,7 @@ import { passwordKey } from "../src/password.ts";
 import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { settle } from "./settle.ts";
 import { setMetronome } from "./metronome-page.ts";
 
 /**
@@ -1259,10 +1260,12 @@ try {
     await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
     await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Live")`, "Join gig on Sam's strip", 15000);
     await evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Live").click()`);
-    for (const end = Date.now() + 15000; Date.now() < end; await sleep(150)) {
+    // In the gig means this phone asked the Room to join it. "Getting the setlist" has no Live button and no question up yet either.
+    const joined = `(window.__sent ?? []).some((text) => text.includes('"join-gig"'))`;
+    for (const end = Date.now() + 15000; Date.now() < end && !(await evaluate<boolean>(joined)); await sleep(150)) {
       if (await evaluate<boolean>(`!!document.querySelector(".gig-question")`)) await evaluate(`document.querySelectorAll(".gig-question button")[1].click()`);
-      if (await evaluate<boolean>(`!!document.querySelector(".gig-strip") && ![...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Live") && !document.querySelector(".gig-question")`)) break;
     }
+    assert.ok(await evaluate<boolean>(joined), `Sam's phone never joined the gig (${await stripWords()})`);
     await go(`#/gig/${bandId}/${gigId}/0`, onSong(TITLES[0]), "the gig sheet at the first song");
     for (const end = Date.now() + 40000; /Syncing|answering/.test(await stripWords()) && Date.now() < end; ) await sleep(250);
     assert.ok(!/Syncing|answering/.test(await stripWords()), `Sam's phone never synced with Lee's (${await stripWords()})`);
@@ -1305,6 +1308,33 @@ try {
     const calls = (await evaluate<{ url: string; body: string }[]>(`__calls.slice(${callsFrom})`)).filter((c) => mine.test(c.body));
     assert.deepEqual([heard, sent, calls], [[], [], []], "the member's settings left the phone");
     assert.equal(await onLee<string | null>(`localStorage.getItem("leadSheetsMetronome")`), leeKept, "the leader's own metronome settings changed");
+  });
+
+  /** Lee moves the band with Next or Previous on the stage bar, and Lee's own sheet shows it. */
+  const leeMoves = async (label: "Next song" | "Previous song", title: string) => {
+    const button = `document.querySelector('[data-stage-bar] [aria-label="${label}"]')`;
+    await untilLee(`!!${button} && !${button}.disabled`, `${label} on the stage bar`);
+    await onLee(`${button}.click()`);
+    await untilLee(onSong(title), `${title} on the leader's sheet`, 5000);
+  };
+
+  await check("P8b with Settings closed the member follows the leader's songs, back and on again", async () => {
+    assert.ok(!(await panelOpen()), "Settings is open");
+    await leeMoves("Previous song", TITLES[0]);
+    await until(onSong(TITLES[0]), "the first song on the member's sheet", 10000);
+    await leeMoves("Next song", TITLES[1]);
+    await until(onSong(TITLES[1]), "the second song on the member's sheet", 10000);
+  });
+
+  await check("P8c a song change just as Settings opens reaches the member: Settings stays open and closing it shows the new song", async () => {
+    for (const [label, title] of [["Previous song", TITLES[0]], ["Next song", TITLES[1]]] as const) {
+      await Promise.all([leeMoves(label, title), openPanel("the gig sheet")]);
+      await until(onSong(title), `${title} under the panel`, 10000);
+      await settle(evaluate, ".settings-panel");
+      assert.ok(await panelOpen(), "the panel closed when the song under it changed");
+      await closeBy("Close");
+      assert.ok(await evaluate<boolean>(onSong(title)), `closing the panel does not show ${title}`);
+    }
   });
 
   await leeSite?.close().catch(() => null);

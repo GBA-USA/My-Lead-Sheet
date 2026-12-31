@@ -569,15 +569,28 @@ try {
   };
   const pickerChoices = () => site.evaluate<string[]>(`[...document.querySelectorAll(".setlist-picker-choice")].map((b) => b.textContent.trim())`);
 
-  await check("a phone with no setlists of its own lists the built-in setlists, and a built-in one takes the band song", async () => {
+  await check("a phone with no setlists has none in the picker, and says where to make one", async () => {
     await withSetlists([], async () => {
       await openBand(porch, "Porch Light");
+      assert.deepEqual(await storedSetlists(), [], "no setlist is on the phone");
+      await openMenu(songRow("Porch Light"), "Porch Light");
+      await pick("Add to a setlist");
+      await until(`!!document.querySelector(".setlist-picker-panel")`, "the setlist picker");
+      assert.equal(await site.evaluate<string>(`document.querySelector(".setlist-picker-none")?.textContent.trim() ?? ""`), WORDS.pickNone, "the empty words");
+      assert.deepEqual(await pickerChoices(), [], "no setlist choice");
+      await pick("Cancel");
+    });
+  });
+
+  await check("an existing phone's two setlists from before are both choices, and one takes the band song", async () => {
+    await withSetlists(seed.setlists, async () => {
+      await openBand(porch, "Porch Light");
       const stored = await storedSetlists();
-      assert.deepEqual(stored.map((s) => s.name), BUILT_IN_SETLISTS, "only the built-in setlists are on the phone");
+      assert.deepEqual(stored.map((s) => s.name), BUILT_IN_SETLISTS, "exactly the two setlists from before are on the phone");
       await openMenu(songRow("Porch Light"), "Porch Light");
       await pick("Add to a setlist");
       await until(`!!document.querySelector(".setlist-picker-choice")`, "the setlist picker");
-      assert.deepEqual(await pickerChoices(), BUILT_IN_SETLISTS, "every built-in setlist is a choice");
+      assert.deepEqual(await pickerChoices(), BUILT_IN_SETLISTS, "both are choices");
       const target = stored.at(-1)!;
       await pick(target.name);
       assert.equal(await menuCount(), 0, "the menu closed");
@@ -612,7 +625,7 @@ try {
 
   await check("a setlist that took the song after the picker opened says already in it and adds nothing", async () => {
     const ref = `${porch}/${samTune}`;
-    await withSetlists([], async () => {
+    await withSetlists(seed.setlists, async () => {
       await openBand(porch, "Sam Tune");
       const target = (await storedSetlists())[0];
       await openMenu(songRow("Sam Tune"), "Sam Tune");

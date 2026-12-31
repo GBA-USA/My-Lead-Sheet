@@ -1,0 +1,27 @@
+CHECK=check:live-chord-mode-switch
+CLASS=feature
+WHY=The Live screen had no Chord view switch, and a view set in a gig was kept only until the player left the song. src/App.tsx now mounts the existing switch under the key row of a running session, and src/song-version.ts keeps the view where the song's own page keeps it.
+  logs = C:/Users/order/cooks/runs/my-lead-sheet_live-chord-mode-switch_20261230-114754/tool-logs
+  BEFORE (base 86dc49e6, the final check script): exit=1. All 12 feature cases fail by name, "no page errors" is ok (20261230-124643-7265-base-final-check.log).
+  BEFORE (base 86dc49e6, the script as first committed in 6fab4545): exit=1, the same 12 (20261230-115957-1091-base-live-chord-mode-switch.log).
+  AFTER (bdfeabc4): exit=0, 13 ok (live-chord-mode-switch.log).
+  MUTATION (reports/live-chord-mode-switch/mutate.mjs on a scratch copy of bdfeabc4): exit=0, 9 of 9 red (*-mutants2.log).
+    not-mounted: leader, member, guest, screens red
+    not-kept: leader, inside-out red
+    one-choice-for-every-account: accounts red
+    asks-after-a-look: no-prompt red
+    unsaved-change-lost: unsaved red
+    saved-view-ignored: saved red
+    not-in-live-from-outside: outside-in red
+    short-buttons, over-the-metronome: screens red
+  RE-PINNED: none.
+  PAPERWORK: EC-296 and EC-299 in reports/live-chord-mode-switch/EDGE-CASES-row.md.
+  FIX ROUND 1 (PR #371, Deep verify 52815696395 shard 4). A gig's sheet outside its running session showed the player's own chord view.
+  logs = C:/Users/order/cooks/runs/my-lead-sheet_live-chord-mode-switch_20261230-141732/tool-logs
+  BEFORE (7e38cf19): check:band-song-open exit=1, only gig-as-planned red (20261230-141815-1826-repro-band-song-open-7e38cf19.log).
+  BEFORE (source of 7e38cf19, new case "planned"): check:live-chord-mode-switch exit=1 (20261230-142035-783-planned-before-fix.log).
+  AFTER (3560ddaa): check:band-song-open exit=0 (20261230-143813-952-fix2-band-song-open.log).
+  AFTER (3560ddaa): check:live-chord-mode-switch exit=0, 14 ok (20261230-143925-1065-fix2-live-chord-mode-switch.log).
+  MUTATION (3560ddaa): exit=0, 10 of 10 red (20261230-145032-1529-fix2-mutants.log).
+    planned-sheet-in-own-view, own-view-after-the-end, session-as-planned: planned red
+    flash-on-reload: planned, guest red

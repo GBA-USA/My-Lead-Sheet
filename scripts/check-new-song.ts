@@ -76,6 +76,13 @@ class FakeStorage {
   }
 }
 const useStorage = (store: FakeStorage) => Object.defineProperty(globalThis, "localStorage", { value: store, configurable: true });
+/** The phone of an existing player: it holds the 15 songs and 2 setlists the app shipped until Dec 2026. */
+function existingPhone(app: App) {
+  const store = new FakeStorage();
+  store.setItem(app.LIBRARY_KEY, app.withOwnLibraryItems(JSON.stringify(seed), new Map()));
+  useStorage(store);
+  return store;
+}
 
 let app: App | null = null;
 try {
@@ -247,12 +254,18 @@ await check("2a. an own song with odd lines opens in the editor as text that sav
   assert.deepEqual(changed.slice(0, 5), [], `${changed.length} of ${runs} made-up charts read back differently`);
 });
 
-await check("3. only a song the player made counts as made here", () => {
+// Rule flip (starter-songs-swap): the starter songs, and the 15 songs an existing player has, are the player's own.
+await check("3. every song but a friend's copy counts as the player's own", () => {
   const app = need();
   useStorage(new FakeStorage());
+  const starters = app.loadLibrary().songs;
+  assert.deepEqual(starters.map((song) => song.title), ["Amazing Grace", "House of the Rising Sun", "Oh! Susanna"], "a new phone holds exactly the three starter songs");
+  assert.ok(starters.every((song) => app.madeHere(song)), "a starter song is");
+  existingPhone(app);
   const library = app.loadLibrary();
+  assert.deepEqual(library.songs.map((song) => song.title), seed.songs.map((song) => song.title), "an existing phone holds its 15 songs");
   const builtIn = library.songs[0];
-  assert.equal(app.madeHere(builtIn), false, "a built-in song is not");
+  assert.equal(app.madeHere(builtIn), true, "a song the app shipped is");
   const id = app.addOwnSong(app.ownSong(META, app.parseSheet(TWO_SECTIONS).sections))!;
   assert.equal(app.madeHere(app.loadLibrary().songs.find((song) => song.id === id)!), true, "a song added here is");
   const copyId = app.addOwnSong({ ...app.ownSong(META, app.parseSheet(TWO_SECTIONS).sections), title: "Gift", copy: { id: "c1", canSendOn: true, from: { name: "Sam" } } })!;
@@ -262,14 +275,13 @@ await check("3. only a song the player made counts as made here", () => {
   localStorage.setItem(app.LIBRARY_KEY, JSON.stringify(stored));
   const edited = app.loadLibrary().songs.find((song) => song.id === builtIn.id)!;
   assert.equal(edited.title, "Renamed built-in", "a built-in song edited on this phone keeps the edit");
-  assert.equal(app.madeHere(edited), false, "and is still a built-in song");
+  assert.equal(app.madeHere(edited), true, "and is still the player's own");
 });
 
 await check("6. removeOwnSong removes the song from My Songs, from the player's own setlists and from its per-song settings", () => {
   const app = need();
-  const store = new FakeStorage();
-  useStorage(store);
-  const builtIn = app.loadLibrary().songs[0];
+  const store = existingPhone(app);
+  const [builtIn, shipped] = app.loadLibrary().songs;
   const id = app.addOwnSong(app.ownSong(META, app.parseSheet(TWO_SECTIONS).sections))!;
   const ref = app.localRef(id);
   const friday = app.addOwnSetlist({ name: "Friday", songIds: [builtIn.id, id, builtIn.id] })!;
@@ -282,8 +294,9 @@ await check("6. removeOwnSong removes the song from My Songs, from the player's 
   app.saveNotation(builtIn.ref, "nashville");
   assert.ok(app.SONG_SETTING_KEYS.every((key) => store.getItem(`${key}.${id}`) !== null), "every per-song setting was stored first");
 
-  assert.equal(app.removeOwnSong(builtIn.id), false, "a built-in song can't be removed");
-  assert.ok(app.loadLibrary().songs.some((song) => song.id === builtIn.id), "and stays");
+  const kept = app.loadLibrary().songs.map((song) => song.id).filter((songId) => songId !== shipped.id);
+  assert.equal(app.removeOwnSong(shipped.id), true, "a song the app shipped can be removed");
+  assert.deepEqual(app.loadLibrary().songs.map((song) => song.id), kept, "and only that song goes");
   assert.equal(app.removeOwnSong(id), true, "the own song is removed");
   const after = app.loadLibrary();
   assert.ok(!after.songs.some((song) => song.id === id), "it is gone from My Songs");
@@ -788,7 +801,7 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     assert.equal(await page.text(".sheet .sheet-name"), "Pasted One");
   });
 
-  await check("3. Edit and Delete stay disabled with 'Only songs you made can be edited.' on catalog and friend-copy songs", async () => {
+  await check("3. Edit and Delete are on for a song the app shipped, and stay disabled with 'Only songs you made can be edited.' on a friend's copy", async () => {
     const builtIn = seed.songs[0];
     await site.evaluate(`(() => {
       const library = JSON.parse(localStorage.getItem("leadSheetsLibraryV2"));
@@ -796,11 +809,11 @@ async function phoneChecks(site: Site, base: string, origin: string) {
       localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(library));
     })()`);
     await reload("#/songs");
-    for (const [what, songId] of [["a built-in song", builtIn.id], ["a friend's copy", 800]] as const) {
+    for (const [what, songId, off] of [["a song the app shipped", builtIn.id, false], ["a friend's copy", 800, true]] as const) {
       await openSong(songId);
       const items = await openMore();
-      assert.deepEqual(items.filter((item) => ["Edit", "Delete"].includes(item.text)), [{ text: "Edit", disabled: true }, { text: "Delete", disabled: true }], `${what}: Edit and Delete are off`);
-      assert.ok((await page.text("[role=menu]")).includes("Only songs you made can be edited."), `${what}: the menu says why`);
+      assert.deepEqual(items.filter((item) => ["Edit", "Delete"].includes(item.text)), [{ text: "Edit", disabled: off }, { text: "Delete", disabled: off }], `${what}: Edit and Delete are ${off ? "off" : "on"}`);
+      assert.equal((await page.text("[role=menu]")).includes("Only songs you made can be edited."), off, `${what}: the menu says why only when they are off`);
       await closeMore();
     }
   });
@@ -1107,7 +1120,7 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     assert.deepEqual((await stored()).find((song) => song.id === odd)?.body, typed, "Save with nothing touched keeps every line");
   });
 
-  await check("3. on a live setlist an own song's More menu has Edit and Delete on and Edit saves in place, and a built-in song there says why both are off", async () => {
+  await check("3. on a live setlist an own song's More menu has Edit and Delete on and Edit saves in place, a song the app shipped has both on, and a friend's copy there says why both are off", async () => {
     const builtIn = seed.songs[0];
     const editDelete = (items: { text: string; disabled: boolean }[]) => items.filter((item) => ["Edit", "Delete"].includes(item.text));
     await openNewSong();
@@ -1118,7 +1131,9 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     const own = (await hashId())!;
     await site.evaluate(`(() => {
       const library = JSON.parse(localStorage.getItem("leadSheetsLibraryV2"));
-      library.setlists.push({ id: 901, name: "Saturday", songIds: [${own}, ${builtIn.id}] });
+      library.songs = library.songs.filter((song) => song.id !== 801);
+      library.songs.push({ ...library.songs[1], id: 801, title: "Live Gift from Sam", copy: { id: "copy_2", canSendOn: true, from: { name: "Sam" } } });
+      library.setlists.push({ id: 901, name: "Saturday", songIds: [${own}, ${builtIn.id}, 801] });
       localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(library));
     })()`);
     await reload("#/setlists");
@@ -1138,7 +1153,13 @@ async function phoneChecks(site: Site, base: string, origin: string) {
 
     await site.evaluate(`location.hash = "#/live/901/1"`);
     await onLive(1, builtIn.title);
-    assert.deepEqual(editDelete(await openMore()), [{ text: "Edit", disabled: true }, { text: "Delete", disabled: true }], "the built-in song: Edit and Delete are off");
+    assert.deepEqual(editDelete(await openMore()), [{ text: "Edit", disabled: false }, { text: "Delete", disabled: false }], "the song the app shipped: Edit and Delete are on");
+    assert.ok(!(await page.text("[role=menu]")).includes("Only songs you made"), "with no locked note");
+    await closeMore();
+
+    await site.evaluate(`location.hash = "#/live/901/2"`);
+    await onLive(2, "Live Gift from Sam");
+    assert.deepEqual(editDelete(await openMore()), [{ text: "Edit", disabled: true }, { text: "Delete", disabled: true }], "the friend's copy: Edit and Delete are off");
     assert.ok((await page.text("[role=menu]")).includes("Only songs you made can be edited."), "the menu says why, which is true for it");
     await closeMore();
   });

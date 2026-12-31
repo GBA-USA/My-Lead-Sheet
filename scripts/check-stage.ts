@@ -18,6 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
+import { existingPhoneScript } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { loaded, settle } from "./settle.ts";
 
@@ -195,6 +196,8 @@ const HARNESS = `
     w.__wake = cfg.wake !== false;
     // A fresh phone each boot: the click question is asked once per account, and its answer lives in localStorage.
     localStorage.clear();
+    // An existing player's phone: the songs and setlists the app used to ship are on it.
+    w.__putFifteen();
     if (cfg.me) localStorage.setItem("leadSheetsSignedIn", cfg.me);
     // signin-wall setup flip: the mock hub is a server that does not require accounts ("0").
     localStorage.setItem("leadSheetsAccountRequired", "0");
@@ -281,6 +284,7 @@ async function run(site: Site, script: string, css: string) {
   await send("Runtime.evaluate", { expression: script });
 
   const page = <T>(expression: string) => evaluate<T>(expression);
+  await page(`window.__putFifteen = () => { ${await existingPhoneScript()}; }`);
   const until = async <T>(what: string, read: () => Promise<T>, ok: (value: T) => boolean, timeoutMs = 8000): Promise<T> => {
     const end = Date.now() + timeoutMs;
     let last = await read();

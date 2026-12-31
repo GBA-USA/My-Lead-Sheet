@@ -489,9 +489,13 @@ try {
     await two.on.evaluate(`void document.dispatchEvent(new Event("visibilitychange"))`);
     const rows = async () => (await ok(mona, "/api/backup", { since: 0, changes: [] })).rows as { key: string; value: string | null }[];
     const kept = `leadSheetsScrollVersions.${ref}`;
-    for (const end = Date.now() + 10000; !(await rows()).some((row) => row.key === kept && row.value?.includes('"metronomeBpm":96')); await settle(300)) assert.ok(Date.now() < end, "Mona's settings reach her own room");
-    assert.deepEqual((await rows()).filter((row) => row.value?.includes(lyric)).map((row) => row.key), []);
-    assert.deepEqual((await rows()).filter((row) => /^leadSheetsSong\./.test(row.key)).map((row) => row.key), []);
+    const songRows = async () => (await rows()).filter((row) => /^leadSheetsSong\./.test(row.key) && row.value !== null);
+    const arrived = async () => (await rows()).some((row) => row.key === kept && row.value?.includes('"metronomeBpm":96')) && (await songRows()).length >= seed.songs.length;
+    for (const end = Date.now() + 10000; !(await arrived()); await settle(300)) assert.ok(Date.now() < end, "Mona's settings and her own 15 songs reach her own room");
+    // Mona's phone is an existing player's, so her own 15 are backed up, song 8 among them. The band's chart started as Olive's song 8 and
+    // reads the same, so a copy of it shows as one more row: a second one with its words, or a song id that is not one of the 15.
+    assert.deepEqual((await rows()).filter((row) => row.value?.includes(lyric)).map((row) => row.key), ["leadSheetsSong.8"], "only her own song 8 holds the words");
+    assert.deepEqual((await songRows()).map((row) => row.key).sort(), seed.songs.map((song) => `leadSheetsSong.${song.id}`).sort(), "her room holds her own 15 songs and no other");
     assert.equal((await two.mine()).songs.length, seed.songs.length, "My Songs has the songs it started with");
     const olives = (await ok(olive, "/api/backup", { since: 0, changes: [] })).rows as { key: string }[];
     assert.deepEqual(olives.filter((row) => row.key.includes(porch)).map((row) => row.key), [], "nothing of Mona's is in Olive's room");

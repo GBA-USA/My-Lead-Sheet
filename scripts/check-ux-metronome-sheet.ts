@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
-import { appPage, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
+import { appPage, existingPhoneScript, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { iconState, openMetronomeSheet, setMetronome } from "./metronome-page.ts";
@@ -159,7 +159,7 @@ async function phoneOn(site: Site, origin: string) {
     const player = await passwordPlayer(apiBase, origin, `Pat Player ${freshCount}`, `patplayer${freshCount}`);
     const [cookieName, cookieValue] = player.cookie.split(/=(.*)/s);
     await site.send("Network.setCookie", { name: cookieName, value: cookieValue, url: origin, httpOnly: true, secure: true, sameSite: "Lax" });
-    await evaluate(`localStorage.clear(); sessionStorage.clear(); ${setup}; 0`);
+    await evaluate(`localStorage.clear(); sessionStorage.clear(); ${await existingPhoneScript()}; localStorage.setItem("leadSheetsSignedIn", ${js(player.userId)}); ${setup}; 0`);
     await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);
     await site.send("Page.navigate", { url: `${origin}/${hash}` });
     await until(`location.hash === ${js(hash)}`, `the address ${hash}`);
@@ -679,7 +679,7 @@ try {
     for (const [name, each, site] of phones) {
       await site.send("Page.navigate", { url: `${origin}/#/songs` });
       await each.until(`document.readyState === "complete"`, "the page");
-      await each.evaluate(`localStorage.clear(); sessionStorage.clear(); 0`);
+      await each.evaluate(`localStorage.clear(); sessionStorage.clear(); ${await existingPhoneScript()}; 0`);
       await site.send("Network.clearBrowserCookies"); // Re-pin (signin-wall-on): drop fresh()'s session, so this is a new phone on the wall.
       await site.send("Page.reload");
       const app = await appPage(site);
@@ -767,7 +767,7 @@ try {
     for (const [name, each, site] of phones) {
       await site.send("Page.navigate", { url: `${origin}/#/songs` });
       await each.until(`document.readyState === "complete"`, "the page");
-      await each.evaluate(`localStorage.clear(); sessionStorage.clear(); 0`);
+      await each.evaluate(`localStorage.clear(); sessionStorage.clear(); ${await existingPhoneScript()}; 0`);
       await site.send("Network.clearBrowserCookies"); // Re-pin (signin-wall-on): drop fresh()'s session, so this is a new phone on the wall.
       await site.send("Page.reload");
       const app = await appPage(site);

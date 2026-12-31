@@ -8,8 +8,8 @@ import { openSite } from "./chrome.ts";
 
 /**
  * check:hold-setlists — the hold menu on Setlists rows (src/hold-menu.tsx). A half-second hold, the menu key or a
- * right-click on a Mine row opens Edit, Live, Show code (not on a band's setlist) and Delete setlist (not
- * for a built-in one); a friend's saved link and every Shared with me row offer Live only. A swipe opens nothing and
+ * right-click on a Mine row opens Edit, Live, Show code (not on a band's setlist) and Delete setlist; a
+ * friend's saved link and every Shared with me row offer Live only. A swipe opens nothing and
  * the lift after a hold opens nothing. Delete works like the builder's: the row leaves this phone at once, offline
  * too. A band's setlist asks: Keep it in the band, or Delete for the band too, which says why when it does not land and
  * keeps both.
@@ -594,12 +594,11 @@ try {
     }
   });
 
-  await check("signed in, a built-in setlist has no Delete", async () => {
+  await check("signed in, a setlist the app shipped is the player's own: it has Delete", async () => {
     try {
       await openMenu(mineRow("Worship Set"), "Worship Set");
-      const items = await menuItems();
-      assert.ok(!items.includes("Delete setlist"), `no Delete on a built-in setlist (${js(items)})`);
-      assert.deepEqual(items.slice(0, 2), ["Edit", "Live"]);
+      // Rule flip (starter-songs-swap): an existing player's 2 shipped setlists are its own.
+      assert.deepEqual(await menuItems(), ["Edit", "Live", "Show code", "Delete setlist"], "a shipped setlist's menu is an own setlist's menu");
     } finally {
       await tidy();
     }

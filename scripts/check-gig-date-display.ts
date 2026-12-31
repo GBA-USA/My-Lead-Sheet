@@ -324,7 +324,8 @@ const origin = site.origin.replace("127.0.0.1", "localhost");
 const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
 apiBase = base;
 try {
-  const app = await appPage(site);
+  // A new player's phone, which holds no setlist of its own.
+  const app = await appPage(site, { newPhone: true });
   await site.send("Emulation.setTimezoneOverride", { timezoneId: PAGE_ZONE });
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `(() => {
@@ -543,7 +544,7 @@ try {
 
       await site.evaluate(`(() => {
       const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2"));
-      lib.setlists.push({ id: Math.max(900, ...lib.setlists.map((s) => s.id)) + 1, name: "Porch set", songIds: ${js(seed.songs.slice(0, 2).map((song) => song.id))} });
+      lib.setlists.push({ id: Math.max(900, ...lib.setlists.map((s) => s.id)) + 1, name: "Porch set", songIds: lib.songs.slice(0, 2).map((song) => song.id) });
       localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
     })()`);
       // A reload starts a new window.__errors, so keep what the band pages logged before it for "no page errors".

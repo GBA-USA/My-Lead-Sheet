@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { BPM, FORM, HEAD, blues, truthOf, type Take } from "./blues.ts";
 import { openSite } from "./chrome.ts";
-import { returningPhone } from "./app-page.ts";
+import { existingPhoneScript, returningPhone } from "./app-page.ts";
 import { HEAD as SCORE_HEAD, SAMPLE_RATE as SCORE_RATE, render, type Score } from "./learn-render.ts";
 import type { Heard, HeardChange } from "../src/learn-result.ts";
 
@@ -302,7 +302,7 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await send("Page.navigate", { url: `${site.origin}/#/songs` });
   await until(`document.readyState === "complete"`, "the app");
-  await evaluate(`localStorage.clear()`);
+  await evaluate(`localStorage.clear(); ${await existingPhoneScript()}`);
   await send("Page.navigate", { url: `${site.origin}/?fresh#/song/${NO_HALF_STEPPIN}` });
   await until(`!!document.querySelector(".chart-heading")`, "No Half Steppin'");
   await evaluate(`document.fonts.ready.then(() => true)`);

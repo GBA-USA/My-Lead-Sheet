@@ -1,9 +1,10 @@
-import { adoptLead, bandAt as onLine, beatTime, confidence, leadMs, snap, type BandMs, type Confidence, type Grid, type Line, type LinkRoute, type LocalMs } from "./band-time";
+import { adoptLead, bandAt as onLine, beatTime, confidence, leadMs, settled, snap, type BandMs, type Confidence, type Grid, type Line, type LinkRoute, type LocalMs } from "./band-time";
 import { isMuted, unread, type ChatEntry } from "./chat-model";
 import { latest, position, runningScroll, snapOn, startGig, type GigState, type Op, type Outcome, type RouteChoice, type Scroll, type SongKey, type SongKeys, type Timeline, type UserId } from "./gig-state";
 import { KEEPING_THE_BEAT, gigSync } from "./leader-fanout";
 import { LOST_AFTER_MS, linkToLeader, type GigLinks } from "./links/attempt";
 import { NOT_ON_LINEUP_CLOSE, type Link } from "./links/link";
+import { roomClock } from "./links/room-clock";
 import { WAITING_FOR_LEADER, type RoomLine } from "./links/server-link";
 import { localNow } from "./links/wire";
 import type { ClickPrefs } from "./metronome";
@@ -177,7 +178,7 @@ export function gridAt(click: Timeline<Grid | null>, t: number): Grid | null {
   return grid;
 }
 
-function keyOf({ me, phase, view }: StripInput): StripKey {
+function keyOf({ me, phase, view, bandNow }: StripInput): StripKey {
   const state = view?.state ?? null;
   if (phase === "invited") return "join";
   if (phase === "getting") return "getting";
@@ -185,7 +186,8 @@ function keyOf({ me, phase, view }: StripInput): StripKey {
   if (phase === "ended" || state?.status === "ended") return "ended";
   if (phase === "off-lineup" || view?.offLineup) return "off-lineup";
   if (!view) return "syncing";
-  if (state?.leader === me || (!state && view.leading)) return "leading";
+  // Until this phone has the gig and band time, a leader's tap moves no one, so the strip does not say Leading yet.
+  if (state ? state.leader === me : view.leading) return state && bandNow !== null ? "leading" : "syncing";
   if (state?.handoff?.to === me) return "offered";
   if (!state) return view.confidence === "synced" ? "waiting" : "syncing";
   if (!view.signal) return "no-signal";
@@ -282,7 +284,7 @@ export interface LiveGigOptions {
   room: RoomLine;
   stun?: readonly string[];
   rows?: readonly LinkRoute[];
-  /** The band clock while this phone is the planned leader: its own clock by default. */
+  /** The band clock while this phone is the planned leader. With one given, the Room's clock is not used. */
   clock?: () => number;
   onChange?: () => void;
 }
@@ -316,8 +318,9 @@ const EASE_MAX_MS = 50;
 
 /**
  * One phone's live gig (PLAN.md 7.9-7.13): its link to the leader and the gig state it follows or leads. It holds no
- * timer of its own; the links keep theirs. A phone that takes the lead keeps the band time it was following, so the
- * beat carries on with no step.
+ * timer of its own; the links and the Room clock keep theirs. Every phone, the leader's too, reads the Room's clock, so a
+ * change of leader changes no clock. Only with a Room that keeps no time, or a gig an older build began on its leader's
+ * clock, does the leader's own clock lead: then a phone that takes the lead keeps the band time it was following.
  */
 export function liveGig(options: LiveGigOptions): LiveGig {
   const { me, gigId, room } = options;
@@ -340,6 +343,9 @@ export function liveGig(options: LiveGigOptions): LiveGig {
   let lastMove: string | null = null;
   let offLineup = false;
   let ops = 0;
+  /** A start waiting for the Room's clock, so nothing in the gig is stamped with this phone's own. */
+  let toStart: StartPlan | null = null;
+  let resets = 0;
   const asks = new Set<UserId>();
   const hearing = new Map<Link, () => void>();
 
@@ -349,6 +355,15 @@ export function liveGig(options: LiveGigOptions): LiveGig {
   };
 
   const ownLine = (): Line => adopted ?? { at: localNow(), offset: own() - localNow(), skew: 0 };
+
+  // Before the links, so its first ping goes ahead of their first message.
+  const time = options.clock ? null : roomClock(room, gigId, () => refresh());
+  const onRoom = () => {
+    if (!time || time.keepsTime() === false) return false;
+    const state = sync?.state();
+    return !state || state.clock === "room";
+  };
+  const bandClock = () => (time && onRoom() ? time.clock() : links.clock());
 
   /** The band line this phone follows: the leader's clock as measured, or while that is still to come after this phone led, its own line carried on. */
   function followed(local: LocalMs): Line | null {
@@ -360,21 +375,42 @@ export function liveGig(options: LiveGigOptions): LiveGig {
     return { ...measured, offset: measured.offset - gap + Math.sign(gap) * room };
   }
 
+  /** The leader's taps move the band, so the leader's phone has band time from the Room's first answer, which comes ahead of the gig. A follower waits for the clock to settle. */
   function bandAt(local: LocalMs): BandMs | null {
-    const line = isLeader() ? ownLine() : followed(local);
+    const leads = isLeader();
+    const line = onRoom() ? (leads && time ? time.line(local) : adoptLead(bandClock(), local)) : leads ? ownLine() : followed(local);
     return line && onLine(line, local);
   }
 
   function bandNow(): BandMs | null {
     const t = bandAt(localNow());
+    if (time && t !== null && time.resets() !== resets) {
+      resets = time.resets();
+      shown = t;
+    }
     if (t !== null && t > shown) shown = t;
     return shown === -Infinity ? null : (shown as BandMs);
   }
 
-  const confidenceNow = (): Confidence => (isLeader() ? "synced" : confidence(links.clock(), localNow()));
+  /** While the Room is out of reach the band runs on the leader's line, so the leader can't be out of time with it. */
+  const setsTheTime = () => isLeader() && (!onRoom() || (room.state !== "open" && settled(bandClock())));
+  const confidenceNow = (): Confidence => (setsTheTime() ? "synced" : confidence(bandClock(), localNow()));
+
+  /** What the Room says of the player leading now, once it has said it. */
+  const byRoom = () => {
+    const said = onRoom() ? time!.leader() : null;
+    return said && said.id === sync?.state()?.leader ? said : null;
+  };
+  /** While the Room keeps the time and hears the leader, the leader is asked nothing. */
+  const asksLeader = () => !onRoom() || room.state !== "open" || byRoom()?.answering === false;
 
   const makeLinks = () =>
-    linkToLeader({ room, gigId, stun: options.stun ?? [], rows: options.rows, bandNow: () => bandAt(localNow()) ?? (own() as BandMs), onChange: onLinks });
+    linkToLeader({
+      room, gigId, stun: options.stun ?? [], rows: options.rows, asksLeader,
+      onPing: (ping) => time?.heardFromLeader(ping),
+      bandNow: () => bandAt(localNow()) ?? (own() as BandMs),
+      onChange: onLinks,
+    });
 
   const myLinks = (): readonly Link[] => {
     if (!links) return [];
@@ -400,6 +436,12 @@ export function liveGig(options: LiveGigOptions): LiveGig {
     }
   }
 
+  /** The last this phone knows of the leader, from the Room or from the leader's own answers and changes. */
+  function leaderHeardAt(): LocalMs {
+    const said = byRoom();
+    return said?.answering ? localNow() : (Math.max(heardAt, said?.at ?? 0) as LocalMs);
+  }
+
   function onLinks() {
     if (!links || !sync || closed) return;
     sync.relink();
@@ -410,6 +452,7 @@ export function liveGig(options: LiveGigOptions): LiveGig {
   /** Reads what changed on the links or the state. The 10 s and 30 s marks need no timer: `view` reads them off the clock, and the strip reads `view` every frame. */
   function refresh() {
     if (!links || !sync || closed) return;
+    links.askLeader();
     const state = sync.state();
     const points = links.clock().points;
     const last = points.length ? points[points.length - 1].at : null;
@@ -424,19 +467,22 @@ export function liveGig(options: LiveGigOptions): LiveGig {
       lastMove = move;
       const now = localNow();
       const t = bandAt(now);
-      if (now - heardAt > PING_OVERDUE_MS) heardAt = Math.max(heardAt, now - (t === null ? 0 : Math.max(0, t - state.changedAt))) as LocalMs;
+      if (now - leaderHeardAt() > PING_OVERDUE_MS) heardAt = Math.max(heardAt, now - (t === null ? 0 : Math.max(0, t - state.changedAt))) as LocalMs;
     }
     const leadingNow = isLeader();
     if (wasLeading && !leadingNow) {
       heardAt = localNow();
-      if (led) held = { line: ownLine(), since: null };
+      if (led && !onRoom()) held = { line: ownLine(), since: null };
     }
     if (leadingNow) held = null;
     else if (held && adoptLead(links.clock(), localNow())) held.since ??= localNow();
     wasLeading = leadingNow;
     if (state) {
       if (state.leader === me) led = true;
-      if (seenEpoch !== null && state.epoch > seenEpoch) handoffAt = state.changedAt;
+      if (seenEpoch !== null && state.epoch > seenEpoch) {
+        handoffAt = state.changedAt;
+        if (onRoom()) heardAt = localNow();
+      }
       seenEpoch = state.epoch;
       for (const id of asks) if (id === state.leader || id === state.handoff?.to) asks.delete(id);
     }
@@ -455,7 +501,14 @@ export function liveGig(options: LiveGigOptions): LiveGig {
       const grid = t === null ? null : gridAt(state.click, t);
       if (t !== null) joinFrom = grid ? snap("song", t, grid) : t;
     }
+    if (toStart) begin(toStart);
     options.onChange?.();
+  }
+
+  function begin(plan: StartPlan) {
+    const waits = onRoom() && bandNow() === null;
+    toStart = waits ? plan : null;
+    if (!waits) sync.start(startGig({ ...plan, gigId, leader: me, clock: onRoom() ? "room" : "phone", now: bandNow() ?? (own() as BandMs) }));
   }
 
   /** A new introduction through the room: after a take-over the room names this phone the leader, and after a lock the clock is measured afresh. */
@@ -478,16 +531,18 @@ export function liveGig(options: LiveGigOptions): LiveGig {
     if (message.kind === "hello") offLineup = !(Array.isArray(message.lineups) && message.lineups.includes(gigId));
     else if (message.kind === "on-lineup" && message.gigId === gigId) offLineup = false;
     else if (message.kind === "room-refused" && message.code === NOT_ON_LINEUP_CLOSE) offLineup = true;
-    else return;
+    else if (message.kind !== "room-down") return;
     refresh();
   });
 
   function wake() {
-    if (closed || isLeader()) return;
+    if (closed || (isLeader() && !onRoom())) return;
     heardAt = localNow();
     joinFrom = null;
     held = null;
-    relink();
+    time?.wake();
+    if (isLeader()) refresh();
+    else relink();
   }
 
   const doc = typeof document !== "undefined" && typeof document.addEventListener === "function" ? document : null;
@@ -512,10 +567,10 @@ export function liveGig(options: LiveGigOptions): LiveGig {
         state,
         leading,
         confidence: confidenceNow(),
-        spread: links.clock().spread,
+        spread: bandClock().spread,
         route: !leading && link?.state === "open" ? link.route : null,
-        heard: leading ? "answering" : leaderHeard(localNow() - heardAt),
-        heardAt: leading ? null : heardAt,
+        heard: leading ? "answering" : leaderHeard(localNow() - leaderHeardAt()),
+        heardAt: leading ? null : leaderHeardAt(),
         signal: room.state === "open" || link?.state === "open",
         offLineup,
         steppedDown: led && !!state && state.leader !== me,
@@ -529,16 +584,16 @@ export function liveGig(options: LiveGigOptions): LiveGig {
     click() {
       const state = sync.state();
       if (!state) return null;
-      if (isLeader()) return state.click;
+      if (isLeader() && !onRoom()) return state.click;
       return joinFrom === null ? null : clickFrom(state.click, joinFrom);
     },
     start(plan) {
-      sync.start(startGig({ ...plan, gigId, leader: me, now: bandNow() ?? (own() as BandMs) }));
+      begin(plan);
     },
     tap(body) {
       const before = sync.state();
       const wasLeader = before?.leader === me;
-      if (!wasLeader) {
+      if (!wasLeader && !onRoom()) {
         const line = followed(localNow());
         adopted = line ?? (Number.isFinite(shown) ? { at: localNow(), offset: shown - localNow(), skew: 0 } : null);
       }
@@ -559,6 +614,7 @@ export function liveGig(options: LiveGigOptions): LiveGig {
       hearing.clear();
       sync.close();
       links.close();
+      time?.close();
       doc?.removeEventListener("freeze", away);
       doc?.removeEventListener("resume", onResume);
       doc?.removeEventListener("visibilitychange", onVisibility);

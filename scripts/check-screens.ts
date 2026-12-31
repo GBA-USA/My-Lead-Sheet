@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile } from "../src/types.ts";
+import { existingLibrary } from "./app-page.ts";
 import { SEEDED_ID } from "./seeded-keys.ts";
 
 const seed = JSON.parse(readFileSync(new URL("../scripts/fixtures/seed-15.json", import.meta.url), "utf8")) as LibraryFile;
@@ -43,7 +44,8 @@ const bundle = join(mkdtempSync(join(tmpdir(), "check-screens-")), "ui.mjs");
 writeFileSync(bundle, result.outputFiles[0].text);
 const ui: { renderApp: () => string; renderOpenMenu: () => string; renderLockedMenu: () => string } = await import(pathToFileURL(bundle).href);
 
-const store = new Map<string, string>([["leadSheetsSignedIn", SEEDED_ID]]);
+const existing = await existingLibrary();
+const store = new Map<string, string>([["leadSheetsSignedIn", SEEDED_ID], [existing.key, existing.text]]);
 const page = { hash: "" };
 Object.assign(globalThis, {
   localStorage: {
@@ -83,6 +85,10 @@ for (const hash of routes) {
   const own = rows.filter((row) => attr(row, "aria-current") === "page").length;
   check(rows.length === 3 && own === (hash.startsWith("#/messages") ? 0 : 1), `${hash} the menu holds the three sections, ${hash.startsWith("#/messages") ? "none" : "one"} of them the screen's own (found ${rows.length}, ${own})`);
 }
+
+// The existing player's 15 songs, each in My Songs once: a lost, doubled or wrong one shows here.
+const listed = [...render("#/songs").matchAll(/<span class="song-title">([^<]*)<\/span>/g)].map((match) => match[1].replaceAll("&#x27;", "'").replaceAll("&amp;", "&")).sort();
+check(JSON.stringify(listed) === JSON.stringify(seed.songs.map((song) => song.title).sort()), `My Songs lists the player's ${seed.songs.length} songs, each once (found ${listed.join(", ")})`);
 
 const empty = render("#/live/77/0");
 check(empty.includes("This setlist is empty."), "an empty setlist says it is empty");

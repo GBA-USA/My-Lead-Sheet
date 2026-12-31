@@ -1142,14 +1142,14 @@ try {
 
   // ---------------------------------------------------------------------------------------------- B11 delete
   await check("B11 delete", async () => {
-    // 1. Built-in setlist has no Delete button and shows its line
+    // 1. Rule flip (starter-songs-swap): a setlist the app shipped is an existing player's own, so it has the Delete button
     await openBuilderFor("Worship Set");
     const builtInHasDelete = await s.evaluate<boolean>(
       `[...document.querySelectorAll(".setlist-builder button")].some((b) => b.textContent.trim() === "Delete setlist")`,
     );
-    assert.equal(builtInHasDelete, false, "built-in setlist offers no Delete setlist button");
+    assert.equal(builtInHasDelete, true, "a setlist the app shipped offers the Delete setlist button");
     const builtInText = await app.text(".setlist-builder");
-    assert.ok(builtInText.includes("Built-in setlists can't be deleted."), `built-in setlist shows its line (${js(builtInText)})`);
+    assert.ok(!builtInText.includes("can't be deleted"), `and no line that says it can't be deleted (${js(builtInText)})`);
     await closeBuilder();
 
     // 2. Own setlist: Keep leaves it

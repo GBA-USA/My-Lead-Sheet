@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
-import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
+import { existingLibrary, newPhones, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openHeadless, type Headless } from "./headless.ts";
 import { todayPlus } from "./gig-dates.ts";
 import { BAND_SECTION_NAMES, type BandSectionName, bandSectionNames, bandSectionSelected, openBandSection } from "./nav-band.ts";
@@ -84,6 +84,7 @@ let worker: Awaited<ReturnType<typeof startApi>>["worker"] | null = null;
 try {
   page = await openHeadless(root, { name: "check-e2e-walks", apiBase: () => apiBase, width: SIZES[0].width, height: SIZES[0].height, mobile: true });
   const p = page;
+  await newPhones(p.site);
   // The Worker's sign-in cookie and Origin check want the app on localhost, as every other sign-in check runs it.
   const origin = p.origin.replace("127.0.0.1", "localhost");
   const api = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
@@ -160,6 +161,10 @@ try {
     const tag = size.width <= 400 ? "fold" : "open";
     const handle = `walk${tag}${size.width}`;
     const player = await passwordPlayer(apiBase, origin, `Walk ${tag}`, handle);
+    // The player has one song on the server already, so what walk 1 lists on a new phone came with the account.
+    const own = { ...(JSON.parse((await existingLibrary()).text) as { songs: object[] }).songs[0], id: 501, title: `Walk Opener ${tag}` };
+    const kept = await player.call("/api/backup", { since: 0, changes: [{ key: "leadSheetsSong.501", kind: "song", value: js({ item: own }), base: 0 }] });
+    assert.equal(kept.status, 200, `the player's song is kept (${js(kept.body)})`);
     const songRefs: string[] = [];
     let setlistId = -1;
 
@@ -206,7 +211,9 @@ try {
       assert.deepEqual(await p.ui.alerts(), [], "the right password is not refused");
       await backToSongs();
       assert.equal(await signedInMark(), player.userId, "the phone is signed in as the player");
-      assert.ok((await songRows()) > 0, "the song list shows");
+      await p.ui.until(".song-list a.song-row[href]");
+      assert.deepEqual((await p.songs.list()).map((song) => song.title), [own.title], "the song list shows the player's own song and no other");
+      assert.equal(await songRows(), 1, "in one row on screen");
       await noErrors("start");
     });
 

@@ -106,12 +106,13 @@ await check("seeded 500+ loop: each setlist is listed once, in one group", async
     // The high bits: an LCG's low bits repeat with a short period, so `state % 2` and `state % 4` would move together.
     return (state >>> 16) % n;
   };
-  const builtIn = new Set(seed.setlists.map((item) => item.id));
+  // Rule flip (starter-songs-swap): the setlists the app shipped are the player's own, so the list treats them like any other.
+  const shipped = new Set(seed.setlists.map((item) => item.id));
   let runs = 0;
-  const sawEveryShape = { builtIn: 0, link: 0, foreign: 0, inBand: 0, landed: 0, duplicate: 0 };
+  const sawEveryShape = { shipped: 0, link: 0, foreign: 0, inBand: 0, landed: 0, duplicate: 0 };
   for (let run = 0; run < 600; run += 1) {
     const own: OwnSetlist[] = [];
-    for (const id of builtIn) if (next(2)) own.push({ id, name: `Built-in ${id}`, songRefs: [] });
+    for (const id of shipped) if (next(2)) own.push({ id, name: `Shipped ${id}`, songRefs: [] });
     const count = next(8);
     for (let i = 0; i < count; i += 1) {
       const id = 900 + next(12);
@@ -126,7 +127,7 @@ await check("seeded 500+ loop: each setlist is listed once, in one group", async
     }
     // A link goes on every entry with the id, since a phone holds one setlist per id.
     for (const id of new Set(own.map((item) => item.id))) {
-      if (builtIn.has(id) || next(2)) continue;
+      if (next(2)) continue;
       // The row it names is one of this band's below, or not read yet.
       const band = { bandId: "band_here", setlistId: `set_${run}_${next(7)}`, state: next(3) ? ("linked" as const) : ("adding" as const) };
       for (const item of own) if (item.id === id) item.band = band;
@@ -156,7 +157,7 @@ await check("seeded 500+ loop: each setlist is listed once, in one group", async
     const eligible = new Set(
       own
         .filter(
-          (item) => !builtIn.has(item.id) && !(item.copy?.link === true && item.copy?.from) && !foreign.includes(item.id) && !linkedHere.has(item.id),
+          (item) => !(item.copy?.link === true && item.copy?.from) && !foreign.includes(item.id) && !linkedHere.has(item.id),
         )
         .map((item) => item.id),
     );
@@ -165,7 +166,7 @@ await check("seeded 500+ loop: each setlist is listed once, in one group", async
     assert.deepEqual([...mineIds].sort(), [...eligible].sort(), `run ${run}: Mine lists each own setlist not yet in the band, once`);
     for (const id of mineIds) assert.ok(!linkedHere.has(id), `run ${run}: own setlist ${id} is in the band group, so not in Mine`);
 
-    if (own.some((item) => builtIn.has(item.id))) sawEveryShape.builtIn += 1;
+    if (own.some((item) => shipped.has(item.id))) sawEveryShape.shipped += 1;
     if (own.some((item) => item.copy?.link)) sawEveryShape.link += 1;
     if (foreign.length) sawEveryShape.foreign += 1;
     if (linkedHere.size) sawEveryShape.inBand += 1;

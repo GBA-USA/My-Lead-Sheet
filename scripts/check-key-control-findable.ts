@@ -626,6 +626,9 @@ try {
   });
 
   await check("no-blank-line: the line that names the key is one line where every key fits on one, and in no key does it move the chart", async () => {
+    // Written in C, whose name is one of the shorter ones, so the longer names have to count too.
+    const plain = songIds[1];
+    await toSong(1, PLAIN);
     for (const phone of [leePhone, moPhone]) {
       const line = `document.querySelector(".sheet > .meta")`;
       /** The line's height in lines, how wide its words are on one line, and how far under its top the chart starts. */
@@ -641,8 +644,8 @@ try {
       const inEveryKey = async () => {
         const seen = [];
         for (let semitones = 0; semitones < 12; semitones += 1) {
-          await lead({ kind: "key", song: porch, semitones });
-          await phone.until(`(${SESSION}.view().state.keys?.[${js(porch)}] ?? 0) === ${semitones}`, `the key ${semitones} up`, 1_000);
+          await lead({ kind: "key", song: plain, semitones });
+          await phone.until(`(${SESSION}.view().state.keys?.[${js(plain)}] ?? 0) === ${semitones}`, `the key ${semitones} up`, 1_000);
           await pause(100);
           seen.push(await look());
         }
@@ -660,8 +663,7 @@ try {
       } finally {
         await phone.evaluate(`void (${line}.style.maxWidth = "")`);
         await phone.size(390);
-        await lead({ kind: "key", song: porch, semitones: 0 });
-        await allShow(0);
+        await lead({ kind: "key", song: plain, semitones: 0 });
       }
     }
   });

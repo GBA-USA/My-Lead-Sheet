@@ -7,7 +7,7 @@ const CSS = "src/live-key-control.css";
 const MUTANTS = [
   ["blank-line-back", CSS, "    justify-items: start;\n", "    justify-items: start;\n    min-height: 2.8em;\n", ["H8", "no-blank-line"]],
   ["no-room-kept", CSS, "content: attr(data-longest);", 'content: "";', ["steady", "no-blank-line"]],
-  ["first-key-only", "src/sheet.tsx", "{ length: 12 }", "{ length: 2 }", ["no-blank-line"]],
+  ["first-key-only", "src/sheet.tsx", "{ length: 12 }", "{ length: 1 }", ["no-blank-line"]],
 ];
 const run = (script, env) => spawnSync(process.execPath, ["--experimental-strip-types", script], { env: { ...process.env, ...env }, encoding: "utf8" });
 let survived = 0;

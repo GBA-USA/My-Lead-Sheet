@@ -1,7 +1,7 @@
 # Band Live: the Room's clock, song following and Take it
 
 The goal was to put every phone of a Band Live gig on one clock, keep members on the leader's song, and make **Take it** tappable while the sheet scrolls.
-This pass is not finished. On the merged code two checks from #370 and #371 are red, see Open failures. The 30-minute run with a real band is not done.
+The base is merged, S2 and B1 are retired, and two faults found on the merged code are fixed. Eleven of the fifteen named checks pass outright and `check:mirror` passes on its one rerun. Three stay red: `check:key-control-findable`, `check:live-chord-mode-switch` and `check:gig-corners`. They need a decision on checks this cook may not edit. The 30-minute run with a real band and Deep verify on Linux are not done.
 
 The branch is `cook/sync-cook4a-room-clock`. It holds `mls-int-20261113` at ee22e66f, with #370 and #371. This cook pushed and deployed nothing.
 Log names in the HANDOFF table are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock-last_20261231-005858/tool-logs`, unless the row says **run 130112**. Those are in `cooks/runs/my-lead-sheet_sync-cook4a-room-clock_20261230-130112/tool-logs`, from before the merge.
@@ -24,7 +24,7 @@ Two limits remain.
 
 ## Open failures on the merged code
 
-Five cases are red in three checks. None of the checks is in this cook's files, so each needs a decision, not a retry.
+Six cases are red in three checks. Five need a re-pin, and this cook may not edit those checks. The sixth, `absent`, is red on the base too.
 
 REPIN-NEEDED check:key-control-findable:440 `asItWas`, used by `member`, `guest` and `locked`. It expects the chord views 72 px and the key line 56 px from the top of the screen. The strip now stands above the bar, so both are lower by exactly the strip's height: 38 px for a member and a guest, 36 px for the locked case. The bar's height, its rows and the overlap test pass in the same cases. Measuring from the top of the bar would keep the rule.
 
@@ -41,6 +41,8 @@ I repeated that step five times on each build.
 An auto gig on this branch always stays on the Room, so the step is now red each time. On the base it passes or fails by which route the phone happened to have. The app does the same thing on both builds once the route is the same.
 
 REPIN-NEEDED check:gig-corners `H6`. It allows the leader's phone to send the six speed changes and clock pings, and nothing else. It knows a clock ping only as a `link` message holding `ping`. A phone now asks the Room for the time with a message of kind `time`, so H6 counts that as something extra. Nothing else was sent: six `gig-op` and one `time`. Counting `time` as a clock ping would keep the rule.
+
+`check:live-chord-mode-switch` `absent` is red on the base as well. The case takes a song out of the band during a session and expects Mo's phone to show no chart. The phone sometimes shows the removed song's chart. The case ran alone three times on each build: red 3 of 3 on the base, and 2 of 3 on this branch. It passed in the first full run and failed in the second. I did not find the cause. My guess is a saved copy of the gig's songs. It deserves its own fix.
 
 ## Rule flips
 
@@ -113,25 +115,32 @@ I ran that case alone, on this branch and on the base ee22e66f, with a log of fr
 
 ## Edge cases
 
-EC-297, EC-303 and EC-304 are in `EDGE-CASES-row.md`. The last two were EC-295 and EC-296. #370 and #371 took those numbers. Branches not merged yet may still clash.
+EC-297, EC-303, EC-304 and EC-305 are in `EDGE-CASES-row.md`. EC-303 and EC-304 were EC-295 and EC-296. #370 and #371 took those numbers. Branches not merged yet may still clash.
 
 ## HANDOFF
 
-pstack skills loaded: poteto-mode with its bug-fix playbook, principle-fix-root-causes, principle-prove-it-works, unslop and technical-writing. The session before also read session-pickup and principle-test-behavior-not-implementation.
+pstack skills loaded: this session read poteto-mode and its Claude Code adapter. Earlier sessions of this cook also read principle-fix-root-causes, principle-prove-it-works, unslop, technical-writing, session-pickup and principle-test-behavior-not-implementation.
 
 Clock error is median / P95 / max in ms.
 
 | Objective | Proof | Result | Log |
 |---|---|---|---|
-| Room clock, 3 green runs in a row | `check:sync-cook4a-room-clock`, exit 0 three times, 21 cases each, 0 Out of sync, 0 s muted. lee 0.18/0.75/1.25, mo 0.20/0.81/2.62, sam 0.83/2.11/3.13, ana 0.26/0.67/1.69 | PASS | `sync-cook4a.log` |
-@SETTINGS@
-| Take it tappable while scrolling, five widths | `check:live-scroll-sync` take-it, and 20 screenshots in this folder | PASS | `*-end-live-b.log` |
-| Leader's first Scroll tap reaches the band | new start and reload cases, red before and green after, and a tap in the browser on the first Leading frame | PASS | `*-strip-case-red.log`, `*-reload-case-red.log`, `*-start-reload-400.log`, `*-trace-new2.log`, `*-gap-final.log` |
-| Live scroll, whole check in three parts | `check:live-scroll-sync`, exit 0 for each part | PASS | `*-end-live-a.log`, `*-end-live-b.log`, `*-end-live-walks.log` |
-| Gig mode sync fixes | `check:gig-mode-sync-fixes`, exit 1, 29 of 31 pass. Only S2 and B1 are red, see REPIN-NEEDED | FAIL, re-pin needed | `*-end-gig-mode.log` |
-@LANE2@
-| Build and the other named checks | see the list in `gates.log` | PASS | `gates.log` |
-| Red proofs | see `FIX-PROOF.txt` | PASS, except `softResync` | `mutants-*.log` |
+| Room clock, 3 green runs in a row | `check:sync-cook4a-room-clock`, exit 0 three times, 21 cases each, 0 Out of sync, 0 s muted. lee 0.18/0.75/1.25, mo 0.20/0.81/2.62, sam 0.83/2.11/3.13, ana 0.26/0.67/1.69 | PASS | run 130112, `sync-cook4a.log` |
+| Song following with Settings open and closed (P8, P8b, P8c) | `check:settings-panel`, exit 0, 31 ok | PASS | `20261231-025059-336046-settings-panel.log` |
+| Take it tappable while scrolling, five widths | `check:live-scroll-sync` take-it, and 20 screenshots in this folder | PASS | `20261231-024224-335473-live-scroll-sync.log` |
+| Leader's first Scroll tap reaches the band | new start and reload cases, red before and green after, and a tap in the browser on the first Leading frame | PASS | run 130112, `*-strip-case-red.log`, `*-reload-case-red.log`, `*-start-reload-400.log`, `*-trace-new2.log`, `*-gap-final.log` |
+| Live scroll, whole check in one run | `check:live-scroll-sync`, exit 0 | PASS | `20261231-024224-335473-live-scroll-sync.log` |
+| Base merged and re-pinned, S2r and B1r | merge 9d103c62, `check:gig-mode-sync-fixes`, exit 0, 29 of 29 | PASS | `20261231-024742-335765-gig-mode-sync-fixes.log` |
+| Leader's bar, stage controls at five widths | `check:live-stage-controls`, exit 0 | PASS | `20261231-023915-335309-live-stage-controls.log` |
+| Change key and the key line on the merged bar | `check:key-control-findable`, exit 1. 3 FAIL, all `asItWas`, see REPIN-NEEDED. `handed-over` passes | FAIL, re-pin needed | `20261231-023026-334895-key-control-findable.log` |
+| Chord views on the merged bar | `check:live-chord-mode-switch`, exit 1. `planned` needs a re-pin, `absent` is under Open failures. `guest`, `running` and `screens` pass | FAIL, re-pin needed | `20261231-023248-334996-live-chord-mode-switch.log` |
+| Corner controls | `check:gig-corners`, exit 1. Only H6 is red, see REPIN-NEEDED | FAIL, re-pin needed | `20261231-023510-335042-gig-corners.log` |
+| Mirror | `check:mirror`, red once, then exit 0 on the one rerun | PASS on the rerun | `20261231-011428-330797-mirror.log`, `20261231-015537-333030-mirror-rerun.log` |
+| Copied helpers | `check:one-copy` with no Worker running, exit 0. The run before it was red only on Worker temp folders left by this cook's own runs, `20261231-*-one-copy.log`. I cleared them | PASS | `20261231-030237-336963-one-copy.log` |
+| auto-dials-browser mutation | control: B1r and S2r pass. Mutant: B1r passes, S2r fails because the strip no longer says "Through the server" | PASS | `20261231-025347-336271-control-B1r-S2r.log`, `20261231-025532-336394-mutant-auto-dials-browser.log` |
+| Merged Live view, five widths, day and stage | 30 `live-*.png` (leader, member, guest) and 20 `take-it-*.png` in this folder | PASS | `shots/` in the run folder |
+| Build, fanout (old clock prompt), band-status, live-tempo-save, metronome-choice, update-now, sync-cook4a-room-clock (Wi-Fi fallback) | exit 0 each at 171bf502. Only `src/gig-live.css` changed after that | PASS | `gates.log` |
+| Red proofs | see `FIX-PROOF.txt` | PASS, except `softResync` | run 130112, `*mutants-*.log` |
 | 30-minute run with a real bot band | not run here. The Chief of Staff runs it later | UNPROVEN | none |
 | CI Deep verify on Linux | not run, the branch is not pushed | UNPROVEN | none |
 

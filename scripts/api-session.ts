@@ -6,9 +6,9 @@ export const TEST_SECRET = "check-only-session-secret-0123456789abcdef";
 
 type Json = Record<string, any>;
 
-/** The Worker's test vars. `ACCOUNT_REQUIRED` is "1" by default, as in the test and production configs; a check passes `ACCOUNT_REQUIRED: ""` for a Worker with the setting off. `extra` wins. */
+/** The Worker's test vars. `ACCOUNT_REQUIRED` is "1" by default, as in the test and production configs; a check passes `ACCOUNT_REQUIRED: ""` for a Worker with the setting off, and `SETLIST_GUESTS` works the same way. `extra` wins. */
 export function apiVars(extra: Record<string, string> = {}): Record<string, string> {
-  return { APP_ORIGIN: TEST_ORIGIN, RP_ID: TEST_RP_ID, RP_NAME: "Check", SESSION_SECRET: TEST_SECRET, ACCOUNT_REQUIRED: "1", ...extra };
+  return { APP_ORIGIN: TEST_ORIGIN, RP_ID: TEST_RP_ID, RP_NAME: "Check", SESSION_SECRET: TEST_SECRET, ACCOUNT_REQUIRED: "1", SETLIST_GUESTS: "1", ...extra };
 }
 
 /** Starts the mls-rooms Worker under Miniflare with test vars (accounts required unless `extra` says `ACCOUNT_REQUIRED: ""`), and no saved state unless `persist` names a folder for it. */
@@ -152,3 +152,118 @@ export class Phone {
     return new URL(`/api/rooms/${room}`, this.base).href.replace(/^http/, "ws");
   }
 }
+
+export type Reply = Awaited<ReturnType<Phone["call"]>>;
+
+/** The reply's body, or an error that names `what` and shows the refusal. */
+export function ok(reply: Reply, what: string): Json {
+  if (reply.status !== 200) throw new Error(`${what} (${reply.status} ${JSON.stringify(reply.body)})`);
+  return reply.body;
+}
+
+/** A random id in the shape the phone makes one: `gig_` or `pass_` and 16 random bytes. */
+export const newId = (kind: "gig" | "pass") => `${kind}_${b64(crypto.getRandomValues(new Uint8Array(16)))}`;
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** A dead socket is given up on after this long. Nothing waits it out when the Worker answers. */
+const SOCKET_WAIT_MS = 10_000;
+
+/** One phone's socket in a room, keeping every message it hears and how it closed. */
+export class Sock {
+  readonly heard: Json[] = [];
+  closed: { code: number; reason: string } | null = null;
+  readonly ws: WebSocket;
+  private pings = 0;
+
+  constructor(phone: Phone, room: string) {
+    this.ws = new WebSocket(phone.socketUrl(room), { headers: { origin: TEST_ORIGIN, cookie: phone.cookie } } as unknown as string[]);
+    this.ws.addEventListener("message", (event) => {
+      if (event.data !== "beat") this.heard.push(JSON.parse(String(event.data)) as Json);
+    });
+    this.ws.addEventListener("close", (event) => (this.closed = { code: event.code, reason: event.reason }));
+  }
+
+  send(message: object | string) {
+    this.ws.send(typeof message === "string" ? message : JSON.stringify(message));
+  }
+
+  async hear(match: (message: Json) => boolean, what: string, from = 0): Promise<Json> {
+    for (const end = Date.now() + SOCKET_WAIT_MS; Date.now() < end; await pause(5)) {
+      const found = this.heard.slice(from).find(match);
+      if (found) return found;
+      if (this.closed) break;
+    }
+    throw new Error(`never heard ${what} (heard ${JSON.stringify(this.heard.slice(from).map((message) => message.kind))}, closed ${JSON.stringify(this.closed)})`);
+  }
+
+  /** How the Room closed this socket. The local proxy waits for the phone's half of a close, so this answers it. */
+  async closing(what: string): Promise<{ code: number; reason: string }> {
+    for (const end = Date.now() + SOCKET_WAIT_MS; Date.now() < end; await pause(5)) {
+      if (this.closed) return this.closed;
+      if (this.ws.readyState >= WebSocket.CLOSING) this.ws.close();
+    }
+    throw new Error(`${what}: the socket is still open`);
+  }
+
+  /** Returns once the Room has handled everything sent before this, and everything it sent here first has arrived: the Room answers a clock ping in turn. */
+  async caughtUp(): Promise<void> {
+    const n = (this.pings += 1);
+    this.send({ kind: "time", n, t0: 0 });
+    await this.hear((message) => message.kind === "time" && message.n === n, "its clock ping answered");
+  }
+
+  /** Joins the gig the way the phone does, then asks for the room's copy of its state. */
+  async join(gigId: string): Promise<this> {
+    await this.hear((message) => message.kind === "hello", "the hello");
+    this.send({ kind: "join-gig", gigId });
+    await this.hear((message) => message.kind === "gig" && message.gigId === gigId, "the join answered");
+    this.send({ kind: "gig-state", gigId });
+    await this.hear((message) => message.kind === "gig-state", "the room's copy");
+    return this;
+  }
+
+  /** The gig's state this phone last heard. */
+  get state(): Json {
+    return this.heard.filter((message) => message.kind === "gig-state" && message.state).at(-1)?.state;
+  }
+}
+
+export type Player = Phone & { name: string; userId: string };
+
+/** A new account with a passkey, on a phone of its own. */
+export async function playerOn(base: string, name: string): Promise<Player> {
+  const phone = new Phone(base);
+  const made = ok(await phone.createAccount(name), `${name} signs up`);
+  return Object.assign(phone, { name, userId: made.account.userId as string });
+}
+
+const SONGS = ["Porch Light", "Cold Brew", "Harbor Bell"];
+
+/** A band on the Worker at `base`: Ada its admin, Mo and Kit plain members, three charts, and the calls a Live session takes. */
+export async function bandOn(base: string) {
+  const ada = await playerOn(base, "Ada Lowe");
+  const mo = await playerOn(base, "Mo Diaz");
+  const kit = await playerOn(base, "Kit Lark");
+  const bandId = ok(await ada.call("/api/bands/create", { name: "The Late Shift" }), "Ada makes the band").bandId as string;
+  const invite = ok(await ada.call("/api/codes", { kind: "band", bandId }), "Ada's invite").code as string;
+  const enter = async (who: Player) => ok(await who.call("/api/bands/join", { code: invite }), `${who.name} joins the band`);
+  for (const who of [mo, kit]) await enter(who);
+  const songIds: string[] = [];
+  for (const title of SONGS) {
+    const song = { chordpro: `{title: ${title}}\n{artist: The Late Shift}\n{key: G}\n{tempo: 100}\n[G]Play ${title}` };
+    songIds.push(ok(await ada.call("/api/bands/library/share-song", { bandId, song, choice: "public", localId: null }, { "X-Song-Shape": "chordpro" }), `Ada shares ${title}`).songId);
+  }
+  const newSet = async (name: string) =>
+    ok(await ada.call("/api/bands/library/share-setlist", { bandId, name, songIds, tags: [], choice: "public", localId: null }), `Ada shares ${name}`).setlistId as string;
+  const gigCall = (who: Phone, what: string, gigId: string, more: Json = {}) => who.call(`/api/bands/gig/${what}`, { bandId, gigId, ...more });
+  const goLive = async (who: Player, setlistId: string, lineup: Player[] = [who]) =>
+    ok(
+      await who.call("/api/bands/gig/go-live", { bandId, gigId: newId("gig"), setlistId, date: new Date().toISOString().slice(0, 10), lineup: lineup.map((one) => one.userId) }),
+      `${who.name} goes live`,
+    ).gig.gigId as string;
+  /** The code on `who`'s Show code screen for a setlist. */
+  const setCode = async (who: Player, setlistId: string) => ok(await who.call("/api/codes", { kind: "band-setlist", bandId, setlistId }), `${who.name}'s setlist code`).code as string;
+  return { ada, mo, kit, bandId, songIds, enter, newSet, gigCall, goLive, setCode };
+}
+
+export type Band = Awaited<ReturnType<typeof bandOn>>;

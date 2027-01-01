@@ -1,0 +1,17 @@
+FIX-PROOF guest-after-set-p8
+CHECK=check:setlist-guest-phone
+Fix commit: b6508b95. Base: 4d194065.
+
+BEFORE: the new check file on the untouched base app (tool-logs/*proof-base.log), exit 1
+  FAIL P8b timed out waiting for the set is over at ?later#/songs at #/songs Sign in Sign in with Face ID or fingerprint ...
+  ok   P8e
+  FAIL P8c timed out waiting for the same words at the next open at #/songs Sign in ...
+  ok   P8d
+  P8d and P8e guard behavior the base already had, so they pass there.
+
+AFTER: b6508b95 (tool-logs/*fix2-*.log), exit 0
+  ok   P8, P8b, P8c, P8d, P8e
+
+MUTANTS of the fix, each exit 1
+  sign-in no longer clears the message      -> P8e fails (tool-logs/*mutant-signin-clear.log)
+  gig address left out of the guest home    -> P8b fails at ?gig#/gig/... (tool-logs/*mutant-gig-address.log)

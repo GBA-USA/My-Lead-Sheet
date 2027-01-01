@@ -8,15 +8,20 @@ const MINUTE_MS = 60 * 1000;
 /** At most `most` uses of one counter in a window that starts at its first use and lasts `minutes`. */
 type Limit = { most: number; minutes: number };
 
-/** Room for a whole band, or a class, signing up and in on one Wi-Fi. */
+/** Room for a whole band, or a class, signing up and in on one Wi-Fi, and for a full venue scanning the setlist code and waiting for the start. */
 const NETWORK_LIMITS = {
   "new-account": { most: 40, minutes: 60 },
   "sign-in-start": { most: 120, minutes: 10 },
   "password-salt": { most: 60, minutes: 10 },
+  "setlist-join": { most: 120, minutes: 10 },
+  "setlist-look": { most: 2400, minutes: 10 },
 } as const satisfies Record<string, Limit>;
 
 /** Wrong passwords one typed name takes in a day from phones it has not signed in on, and one known phone takes by itself. */
 const DAILY_MISSES: Limit = { most: 100, minutes: 24 * 60 };
+
+/** Joins through one setlist code, from every network together. */
+const SETLIST_CODE_JOINS: Limit = { most: 240, minutes: 10 };
 
 /** One row per counter, cleared once its window ends. */
 const SCHEMA = [
@@ -75,6 +80,8 @@ export async function networkCounter(c: Context, kind: keyof typeof NETWORK_LIMI
 
 /** The day's wrong passwords for `who`: a typed name, or one phone the account has signed in on. */
 export const dailyMisses = (c: Context, who: string) => counter(c, `daily-misses:${who}`, DAILY_MISSES);
+
+export const setlistCodeJoins = (c: Context, codeId: string) => counter(c, `setlist-code:${codeId}`, SETLIST_CODE_JOINS);
 
 /** How long until a full counter opens again. 0 while it has room. */
 export function fullFor(c: Context, { key, most }: RequestCounter): number {

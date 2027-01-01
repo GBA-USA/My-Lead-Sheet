@@ -12,11 +12,12 @@ import { createGuestIdentity, createGuestIndex, GUEST_ROUTES } from "./room-gues
 import { LIBRARY_ROUTES } from "./room-library";
 import { BAND_ROUTES, createBandIndex } from "./room-members";
 import { NOTE_ROUTES } from "./room-notes";
+import { SETLIST_GUEST_ROUTES } from "./setlist-guest";
 import { SHARE_ROUTES } from "./shares";
 import { accountScope, addDay, bump, capsFor, countOf, decide, GLOBAL_SCOPE, minuteBucket, oldestKeptDay, type TrafficKind } from "./usage-limits";
 
 /** Every API route the Directory serves. Exported so check:guest-identity can sweep each one with a guest cookie. */
-export const ROUTES = { ...ACCOUNT_ROUTES, ...EMAIL_ROUTES, ...CODE_ROUTES, ...FRIEND_ROUTES, ...BAND_ROUTES, ...LIBRARY_ROUTES, ...GIG_ROUTES, ...CHAT_ROUTES, ...EXPORT_ROUTES, ...NOTE_ROUTES, ...GUEST_ROUTES, ...SHARE_ROUTES };
+export const ROUTES = { ...ACCOUNT_ROUTES, ...EMAIL_ROUTES, ...CODE_ROUTES, ...FRIEND_ROUTES, ...BAND_ROUTES, ...LIBRARY_ROUTES, ...GIG_ROUTES, ...CHAT_ROUTES, ...EXPORT_ROUTES, ...NOTE_ROUTES, ...GUEST_ROUTES, ...SETLIST_GUEST_ROUTES, ...SHARE_ROUTES };
 
 type DayRow = { day: string; connects: number; messages: number; backups: number; bytes: number; busy: number };
 type Gate = { status: "ok" } | { status: "paused" } | { status: "busy"; retryAfter: number };

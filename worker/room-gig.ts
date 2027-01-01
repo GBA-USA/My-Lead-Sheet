@@ -9,7 +9,7 @@ import { caller, signedIn, wantsChordPro, who, type Context, type Person, type R
 import { deliver } from "./directory-inbox";
 import { fromRoom, Refused, roomRefused as refused } from "./refused";
 import { addColumns, chatRoom, type Posted } from "./room-chat";
-import { firstName, guestGigsOf, guestOpens, liveGuestGigs, type GuestOpens } from "./room-guest";
+import { firstName, guestGigsOf, guestOpens, isWalkIn, liveGuestGigs, type GuestMe, type GuestOpens } from "./room-guest";
 import { bandLibrary, bandSongsOnly, collapsedSongIds, isText, MAX_SETLIST_SONGS, songForCaller, storedSong } from "./room-library";
 import { bandIdIn, bandIdsOf, inRoom, roomOf, type RoomStore } from "./room-members";
 import { gigRelay } from "./room-relay";
@@ -119,7 +119,7 @@ function settled(sql: SqlStorage, row: GigRow, now = Date.now()): GigRow {
   return { ...row, status: "live", started_at: now };
 }
 
-const gigRow = (sql: SqlStorage, gigId: string) => settled(sql, sql.exec<GigRow>(`SELECT * FROM gigs WHERE gig_id = ?`, gigId).toArray()[0]);
+export const gigRow = (sql: SqlStorage, gigId: string) => settled(sql, sql.exec<GigRow>(`SELECT * FROM gigs WHERE gig_id = ?`, gigId).toArray()[0]);
 const settleLive = (sql: SqlStorage) => sql.exec<GigRow>(`SELECT * FROM gigs WHERE state IS NOT NULL AND status != 'ended'`).toArray().forEach((row) => settled(sql, row));
 const lineupOf = (row: GigRow): string[] => JSON.parse(row.lineup);
 const songsOf = (row: GigRow): string[] => JSON.parse(row.song_order);
@@ -169,6 +169,9 @@ const planOf = (row: GigRow, bandId: string): GigPlan => ({
   address: row.address ?? null,
   notes: row.notes ?? null,
 });
+
+/** The plan as this caller is shown it. A walk-in follows along and has no use for where the gig is or what its notes say. */
+const planFor = (plan: GigPlan, me: { role: string } | GuestMe): GigPlan => ("pass" in me && isWalkIn(me.pass) ? { ...plan, venue: null, address: null, notes: null } : plan);
 
 /**
  * The songs a phone should play, and the pack rev it should hold. The row stores that rev (`pack_rev`) and the played
@@ -408,7 +411,8 @@ export const gigRoom = {
     const { me } = inRoom(band.sql, userId, { gigId });
     const row = gigRow(band.sql, gigId);
     if (!row) throw refused("not-found");
-    return me.role === "guest" ? { ...viewOf(band, row), names: firstNames(band.sql, row), guest: guestOpens(band.sql, me, Date.now()) } : withAsks(viewOf(band, row), asksFor(band.sql, row, userId));
+    const view = viewOf(band, row);
+    return me.role === "guest" ? { ...view, gig: planFor(view.gig, me), names: firstNames(band.sql, row), guest: guestOpens(band.sql, me, Date.now()) } : withAsks(view, asksFor(band.sql, row, userId));
   },
 
   setLineup(band: RoomStore, userId: string, gigId: string, lineup: string[]): GigView {
@@ -493,7 +497,7 @@ export const gigRoom = {
 
   /**
    * The pack for a lineup player, with the secret and a receipt for this pack rev. An admin who isn't playing may read it,
-   * with no secret and no receipt. A song no longer in the band is left out. The reads and the receipt happen before the
+   * with no secret and no receipt, and so may a walk-in, without the gig's details. A song no longer in the band is left out. The reads and the receipt happen before the
    * first await, so the pack, its rev and its secret all come from one moment.
    */
   async pack(band: RoomStore, sessionSecret: string | undefined, userId: string, gigId: string, now: number): Promise<Pack> {
@@ -520,8 +524,8 @@ export const gigRoom = {
     }
     const state = liveOf(row);
     const keys = state ? (state.keys ?? {}) : setlistKeys(band, row.setlist_id, songIds);
-    const secret = playing || guest ? await gigSecret(sessionSecret, band.bandId, gigId, row.secret_rev) : null;
-    return { gig: planOf(row, band.bandId), songIds, keys, songs, scrollWithLeader: meta.scroll_with_leader === 1, secret, packRev, expiresAt: guest?.expires_at ?? null };
+    const secret = playing || (guest && !isWalkIn(guest)) ? await gigSecret(sessionSecret, band.bandId, gigId, row.secret_rev) : null;
+    return { gig: planFor(planOf(row, band.bandId), me), songIds, keys, songs, scrollWithLeader: meta.scroll_with_leader === 1, secret, packRev, expiresAt: guest?.expires_at ?? null };
   },
 
   /** A gig link opens the gig for its lineup and the band's admins. Anyone else hears only that it is for the lineup. */

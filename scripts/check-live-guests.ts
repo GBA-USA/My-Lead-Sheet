@@ -294,6 +294,15 @@ try {
     await leePhone.tap(`${guestRow("Ana")}?.querySelector("button:not([disabled])")`, "Remove for Ana");
     await leePhone.until(`${SHEET}.querySelector("[role=alert]")?.textContent.trim() === "Only the leader, the backup or a band admin can do that."`, "the words for a refused Remove");
     assert.deepEqual([await leePhone.names(), await leePhone.has(says(REMOVED, SHEET))], [["Ana", "Cy"], false], "the row stays and nothing says Removed");
+
+    // The server took Cy out and only its answer was lost: the words stand while Cy is listed, and go once Cy has.
+    await leePhone.evaluate(`(window.__answer[${js(path)}] = { status: 503, body: {} }, true)`);
+    await leePhone.tap(`${guestRow("Cy")}?.querySelector("button:not([disabled])")`, "Remove for Cy");
+    await leePhone.until(`${guestRow("Cy")} && ${SHEET}.querySelector("[role=alert]")?.textContent.trim() === "No answer yet. Check your signal and tap Remove again."`, "the words for a Remove with no answer");
+    const cy = ((await ada.post("/api/bands/gig/guests", gig)).guests as Guest[]).find((guest) => guest.name === "Cy")!;
+    await ada.post(path, { ...gig, passId: cy.passId });
+    await leePhone.until(`!(${guestRow("Cy")})`, "the sheet to find Cy gone by itself", 14_000);
+    assert.equal(await leePhone.has(`${SHEET}.querySelector("[role=alert]")`), false, "the words go with the guest they were about");
     await leePhone.evaluate(`(delete window.__answer[${js(path)}], true)`);
 
     await leePhone.escape();
@@ -338,6 +347,7 @@ try {
       const now = await leePhone.link();
       return now && now !== second;
     });
+    await leePhone.until(says("Code reset. The code above is the new one.", CODE), "the words on the code sheet");
     assert.notEqual((await scan(second.split("/c/")[1], "Eve")).reply.status, 200, "the code that was on screen lets nobody in");
     ok((await scan((await leePhone.link()).split("/c/")[1], "Fay")).reply, "the code on screen now lets a guest in");
     assert.deepEqual(await onServer(gig), ["Ana", "Fay"], "the guests after both resets");

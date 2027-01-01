@@ -98,7 +98,7 @@ export function GuestsRow({ live, sure, close }: { live: StageLive; sure: boolea
 function GuestsSheet({ live, list, onClose }: { live: StageLive; list: ReturnType<typeof useGuests>; onClose: () => void }) {
   const titleId = useId();
   const sheet = useRef<HTMLElement>(null);
-  const [note, setNote] = useState<{ removed: true } | { problem: unknown } | null>(null);
+  const [note, setNote] = useState<{ removed: true } | { problem: unknown; passId: string } | null>(null);
   useEscape(onClose);
   useEffect(() => sheet.current?.focus(), []);
   const { guests, problem } = list;
@@ -107,10 +107,12 @@ function GuestsSheet({ live, list, onClose }: { live: StageLive; list: ReturnTyp
     setNote(null);
     list.remove(passId).then(
       () => setNote({ removed: true }),
-      (caught: unknown) => setNote({ problem: caught }),
+      (caught: unknown) => setNote({ problem: caught, passId }),
     );
   };
-  const wrong = problem ? words(problem, WORDS.noList) : note && "problem" in note ? words(note.problem, WORDS.noRemove) : "";
+  // A Remove whose answer was lost may have landed, so its words go once the list no longer has that guest.
+  const failed = note && "problem" in note && guests?.some((guest) => guest.passId === note.passId) ? note.problem : null;
+  const wrong = problem ? words(problem, WORDS.noList) : failed ? words(failed, WORDS.noRemove) : "";
   // Outside the bar, which hears a tap that reaches it.
   return createPortal(
     <div

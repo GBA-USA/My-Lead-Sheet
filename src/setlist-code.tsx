@@ -56,6 +56,7 @@ const RESET_WORDS = {
   keep: "Keep code",
   busy: "Resetting…",
   done: "Code reset. Show code gives the new one.",
+  doneHere: "Code reset. The code above is the new one.",
   noAnswer: "No answer yet. Check your signal and try again.",
   refused: "Only the leader, the backup or a band admin can reset the code.",
 };
@@ -65,7 +66,7 @@ const resetProblem = (error: unknown) => {
   return reason === "offline" || reason === "timed-out" ? RESET_WORDS.noAnswer : reason === "not-allowed" ? RESET_WORDS.refused : setlistCodeMessage(error);
 };
 
-/** Stops every copy of a band setlist's code, after one question. A try whose answer was lost is safe to make again. */
+/** Stops every copy of a band setlist's code, after one question. A try whose answer was lost is safe to make again. `onReset` is for a screen that shows the code, to show the new one. */
 export function ResetCode({ bandId, setlistId, onReset }: { bandId: string; setlistId: string; onReset?: () => void }) {
   const [step, setStep] = useState<"idle" | "asking" | "busy" | "done">("idle");
   const [problem, setProblem] = useState("");
@@ -88,7 +89,7 @@ export function ResetCode({ bandId, setlistId, onReset }: { bandId: string; setl
       <>
         {step === "done" ? (
           <p className="account-note" role="status">
-            {RESET_WORDS.done}
+            {onReset ? RESET_WORDS.doneHere : RESET_WORDS.done}
           </p>
         ) : null}
         <button type="button" className="account-secondary" onClick={() => setStep("asking")}>

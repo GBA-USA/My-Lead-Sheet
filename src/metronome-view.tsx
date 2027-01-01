@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import type { Grid } from "./band-time";
 import type { Battery } from "./battery";
 import {
@@ -360,21 +360,35 @@ export function BeatDot({ metronome, battery, band = null }: { metronome: Metron
   );
 }
 
-/** Each frame reads the audio clock, or band time for the shared click, so the dot never re-renders React. */
-function Flash({ offsetMs, battery, band }: { offsetMs: number; battery: Battery; band: BandClick | null }) {
-  const ref = useRef<HTMLSpanElement>(null);
-
+/** Keeps `data-beat` on or off on the element while `runs`. Each frame reads the audio clock, or band time for the shared click, so a beat never re-renders React. */
+function useBeatLight(ref: RefObject<HTMLElement | null>, runs: boolean, offsetMs: number, band: BandClick | null) {
   useEffect(() => {
+    const el = ref.current;
+    if (!runs || !el) return;
     let frame = 0;
     const draw = () => {
-      const el = ref.current;
       const state = beatDotState(band ? secondsSinceBandBeat(band, offsetMs) : secondsSinceHeardClick(offsetMs / 1000));
-      if (el && el.dataset.beat !== state) el.dataset.beat = state;
+      if (el.dataset.beat !== state) el.dataset.beat = state;
       frame = requestAnimationFrame(draw);
     };
-    frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
-  }, [offsetMs, band]);
+    draw();
+    return () => {
+      cancelAnimationFrame(frame);
+      delete el.dataset.beat;
+    };
+  }, [ref, runs, offsetMs, band]);
+}
+
+/** The metronome icon's pulse: lit with the beat dot, so only while this phone's Beat dot is on and its own click or the band's runs. */
+export function useIconPulse(ref: RefObject<HTMLElement | null>, metronome: MetronomeState | undefined) {
+  const band = useSyncExternalStore(onBandClick, bandClickNow, bandClickNow);
+  const runs = !!metronome && (metronome.click ?? metronome.prefs).indicator && (band !== null || metronome.playing);
+  useBeatLight(ref, runs, metronome?.prefs.syncOffsetMs ?? 0, band);
+}
+
+function Flash({ offsetMs, battery, band }: { offsetMs: number; battery: Battery; band: BandClick | null }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useBeatLight(ref, true, offsetMs, band);
 
   return (
     <>

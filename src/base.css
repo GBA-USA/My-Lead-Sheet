@@ -4,11 +4,11 @@
   box-sizing: border-box;
 }
 
-html[data-theme="contrast"] :is(button, input, select, textarea):not([hidden], .beat-pill) {
+html[data-theme="contrast"] :is(button, input, select, textarea):not([hidden], .beat-pill, .settings-switch) {
   border: var(--control-border);
 }
 
-html[data-theme="contrast"] input:is([type="checkbox"], [type="radio"]):not([hidden]) {
+html[data-theme="contrast"] input:is([type="checkbox"], [type="radio"]):not([hidden], .settings-switch) {
   appearance: none;
   flex: none;
   width: 24px;
@@ -22,7 +22,7 @@ html[data-theme="contrast"] input[type="radio"]:not([hidden]) {
   border-radius: 50%;
 }
 
-html[data-theme="contrast"] input:is([type="checkbox"], [type="radio"]):checked:not([hidden]) {
+html[data-theme="contrast"] input:is([type="checkbox"], [type="radio"]):checked:not([hidden], .settings-switch) {
   background: var(--accent);
   box-shadow: inset 0 0 0 4px var(--bg);
 }

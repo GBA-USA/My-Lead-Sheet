@@ -1,0 +1,23 @@
+CHECK=check:signin-wall
+CLASS=fix
+WHY=The password nudge's "Not now" in src/account.tsx went to the sheet's account screen, so a new player was left on Sign out and Delete account. It now runs the sheet's own close, as the X does.
+  logs = C:/Users/order/cooks/runs/my-lead-sheet_persona-stage-polish_20270101-011332/tool-logs
+  BEFORE (unfixed source, new cases): N1 and N3 fail by name, N2 ok (20270101-011514-704-signin-wall-red.log).
+  AFTER: 26 of 26 (20270101-012717-1989-signin-wall.log).
+Other fixes on this branch, each red before and green after (logs in REPORT.md):
+  check:settings-panel H1, H2: red 20270101-011717-1335-settings-panel-red2.log
+  check:metronome-icon B1 to B5: red *-metronome-icon-red-b12.log, -red-b35.log, -red-b4.log
+Red after this branch: check:ux-theme-sweep:149, REPIN-NEEDED, see REPORT.md.
+
+Fix round, PR #379 (Deep verify 53129126220)
+CHECK=check:signin-wall
+CLASS=fix
+WHY=Once "Not now" closed the sheet, Account opened a new one that showed no ways to sign in until /api/auth/config answered again. src/account.tsx now starts a sheet from the last offers the server sent.
+  logs = C:/Users/order/cooks/runs/my-lead-sheet_persona-stage-polish-fix_20270101-064247/tool-logs
+  BEFORE: check:google exit 1 at :254 (20270101-064359-212-google-before.log). N4 red, 26 of 27 (20270101-064513-309-signin-n4-red.log).
+  AFTER: check:google exit 0 (20270101-064925-1998-google-dev.log). Final runs are in FIX-379.md.
+CHECK=check:metronome-icon
+CLASS=fix
+WHY=The pulse painted the lamp in the page's background color. src/song-controls.css now keeps it red, with a ring.
+  BEFORE: B6 red (20270101-064502-278-icon-b6-red.log). check:beat-red fails only when its one read meets a pulse, so it passed here (20270101-064350-183-beat-red-before.log) and failed in CI.
+  AFTER: B5 and B6 ok (20270101-064857-1969-icon-b56.log). Final runs are in FIX-379.md.

@@ -246,12 +246,18 @@ try {
   const openSet = async (phone: Phone, from: "band" | "shared" = "band", name: (typeof SETS)[number] = friday) => {
     await phone.go(from === "band" ? `#/band/${bandId}` : "#/setlists");
     if (from === "band") await phone.until(bandPageReady(bandId), "the band page", 15_000);
+    // The banner comes with the page's gig list and moves the rows down, so a tap before it would miss.
+    if (from === "band" && running.length > 0) await phone.until(`${SHOWN}(${BANNER}) || ${IS_IN}`, "the session on the band page", SOON);
     await phone.tap(`${from === "band" ? ".band-page .band-setlist-row" : ".shared-setlist-row"}[data-name=${js(name)}]`, `the ${name} row`, 15_000);
     await phone.until(`document.querySelector(".band-setlist-view .band-setlist-songs")`, `the ${name} setlist`, 15_000);
   };
   const onSetPage = (phone: Phone) => phone.until(`document.querySelector(".band-setlist-view .band-setlist-songs")`, "still on the setlist");
   /** The setlist's page on Mo's phone, which the band page takes into the session by itself once the question is answered. */
   const moAtSet = async (from: "band" | "shared" = "band") => {
+    if (from === "band") {
+      await moPhone.go(`#/band/${bandId}`);
+      await moPhone.until(IS_IN, "taken in on the band page", SOON);
+    }
     await openSet(moPhone, from);
     await moPhone.until(IS_IN, "taken in on the setlist's page", SOON);
   };

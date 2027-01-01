@@ -360,6 +360,14 @@ export function useLiveGig({ me, poll = true, stage = null, metronome, personal,
   useEffect(() => {
     if (letGo && joined) void closeWalk(joined.gig, false);
   }, [letGo]);
+  // A set that ended while this phone was on its way in has the room refuse the socket, and the line stops there.
+  useEffect(() => {
+    if (!joined || !isWalkInPack(joined.pack)) return;
+    const { gig, room } = joined;
+    return room.listen(() => {
+      if (room.state === "refused") void closeWalk(gig, false);
+    });
+  }, [joined]);
 
   // The planned leader starts the gig once the room has named this phone the leader.
   useEffect(() => {

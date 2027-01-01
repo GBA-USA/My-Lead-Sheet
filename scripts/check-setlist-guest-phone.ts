@@ -381,6 +381,23 @@ try {
     await noSales();
   });
 
+  await check("P3c a set that ends while the phone is on its way in says so, and the phone is not left on a chart", async () => {
+    const set = await makeSet("Late set");
+    const { gigId } = await goLive(set);
+    await fresh();
+    await go(set.link);
+    await typeName("Wren");
+    await quiet();
+    // The phone has the charts, and the set is over before it reaches the room.
+    await site.evaluate(`(() => { const send = window.fetch; window.fetch = async (input, init) => { const reply = await send(input, init); if (String(input).includes("/gig/pack")) await new Promise((go) => { window.__letGo = go; }); return reply; }; })()`);
+    await press("Join");
+    await until("!!window.__letGo", "the charts on their way");
+    await end(gigId);
+    await site.evaluate("window.__letGo()");
+    await until(says(WORDS.over), "the set is over");
+    await cleanSoon("after a set that ended on the way in");
+  });
+
   await check("P3b after 6 hours the phone is clean, with a signal or without one", async () => {
     for (const online of [true, false]) {
       const set = await makeSet(`Long set ${online}`);
@@ -613,7 +630,8 @@ try {
     const pick = <T>(list: readonly T[]) => list[Math.floor(random() * list.length)];
     const noise = () => Array.from({ length: 1 + Math.floor(random() * 12) }, () => pick([..."abcXYZ019-_.~%&="])).join("").replaceAll("%", "%25");
     const extra = () => pick([() => "", () => `?${noise()}`, () => `#${noise()}`, () => `?utm_source=${noise()}&open=bands&code=${noise()}`, () => `?${noise()}#/songs`, () => `#/${noise()}`])();
-    assert.deepEqual(await failedLinks(LINKS), [], `seed ${seed} (SETLIST_PHONE_SEED=${seed})`);
+    const wrong = await failedLinks(LINKS);
+    assert.equal(wrong.length, 0, `${wrong.length} of ${LINKS} links fail, seed ${seed} (SETLIST_PHONE_SEED=${seed}): ${wrong.slice(0, 3).join(", ")}`);
     // A slash after the code is tried on a pasted link only. The Worker's landing answers it 404 (`LANDING_PATH`, worker/codes.ts).
     async function failedLinks(count: number) {
       const bad: string[] = [];

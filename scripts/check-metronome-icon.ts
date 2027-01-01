@@ -652,6 +652,32 @@ try {
     assert.deepEqual(weak, [], `under 3 to 1: ${weak.join("; ")}`);
   });
 
+  // PR #379, check:beat-red reads the lamp at any moment, so a lamp that changes colour for the pulse failed it only when the read met one.
+  await check("B6 the lamp keeps its colour through a pulse: in all five themes the lit icon's lamp is the unlit one's, red in the light and dark themes, and its ring stands 3 to 1 off the lamp and the lit icon", async () => {
+    await phone.fresh(`#/song/${TEMPO_SONG}`, BOTH_PREFS);
+    await phone.iconTo("both", "the icon on");
+    const lamp = () => phone.evaluate<{ fill: string; ring: string }>(`(() => { const { fill, stroke } = getComputedStyle(document.querySelector(${js(`${METRONOME_ICON} .metronome-lamp`)})); return { fill, ring: stroke }; })()`);
+    const wrong: string[] = [];
+    try {
+      for (const theme of ["stage", "day", "cb-rg", "cb-by", "contrast"]) {
+        await phone.evaluate(`(document.documentElement.dataset.theme = ${js(theme)}, 0)`);
+        await settle(phone.evaluate, METRONOME_ICON);
+        const [lit, icon] = await phone.onLitFrame(async () => [await lamp(), await iconColours()] as const);
+        await phone.until(`document.querySelector(${js(METRONOME_ICON)}).dataset.beat !== "on"`, `${theme}: the pulse to end`);
+        const unlit = await lamp();
+        if (lit.fill !== unlit.fill) wrong.push(`${theme}: the lamp is ${lit.fill} lit and ${unlit.fill} unlit`);
+        const [r, g, b] = parseColor(lit.fill)!;
+        if ((theme === "stage" || theme === "day") && !(r >= 180 && g <= 80 && b <= 100)) wrong.push(`${theme}: the lit lamp is not red (${lit.fill})`);
+        const ring = parseColor(lit.ring)?.slice(0, 3) as Rgb | undefined;
+        if (!ring) wrong.push(`${theme}: no ring round the lit lamp`);
+        else if (contrastRatio(ring, [r, g, b]) < 3 || contrastRatio(ring, icon.fill) < 3) wrong.push(`${theme}: the ring is ${contrastRatio(ring, [r, g, b]).toFixed(2)} off the lamp and ${contrastRatio(ring, icon.fill).toFixed(2)} off the lit icon`);
+      }
+    } finally {
+      await phone.evaluate("(document.documentElement.removeAttribute('data-theme'), 0)");
+    }
+    assert.deepEqual(wrong, [], wrong.join("; "));
+  });
+
   if (SHOTS) {
     for (const pixels of [360, 390, 768, 1024, 1280]) {
       await phone.width(pixels);

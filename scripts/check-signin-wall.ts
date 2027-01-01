@@ -67,6 +67,7 @@ export const NAMES = {
   notNowCloses: "N1 Not now closes: after Create account on the wall, Not now on \"Your account is ready\" leaves My Songs with the starter songs, no sheet, no Sign out and no Delete account, and the header shows the account's initial (390 and 768 px); the account screen still holds + Add a password",
   addPassword: "N2 Add a password: from the same step it still opens the password step, and the account was made once",
   notNowInvite: "N3 Not now from a band invite: the band opens with You joined, and the account screen never shows on the way",
+  notNowAccount: "N4 Account after Not now: with every reply held open, the account screen opens with + Add a password already on it",
   config: "config: the test and production configs declare ACCOUNT_REQUIRED 1 and the top-level config does not; a config with production 1 and test empty is caught by name; a Worker with the test block's vars answers accountRequired true",
   defaults: "defaults: startApi() with no argument starts a Worker that answers accountRequired true, and startApi({ ACCOUNT_REQUIRED: \"\" }) one that answers false",
   screens: "screens: the sign-in screen at 360, 390, 768, 1024 and 1280 px, light and dark: no sideways scroll, every control 44 px, one line per button at 360 px",
@@ -517,6 +518,21 @@ try {
     await settle(600);
     same(await sheetSteps(), ["nudge", "no sheet"], "what the sheet showed from the tap on");
     same((await world.members()).filter((name) => name === "Ida Invite").length, 1, "Ida Invite's rows in the band");
+  });
+
+  // PR #379, check:google: Not now closes the sheet, so Account opens a new one, which must not wait for GET /api/auth/config to offer a password.
+  await check(NAMES.notNowAccount, async () => {
+    await launch({ worker: "required", fresh: true });
+    await createFromWall("Wes Waiting");
+    await atStep("nudge");
+    await tap("Not now");
+    await waitFor(`!!document.querySelector(".shell-header") && !${sheetQ}`, "the app after Not now");
+    await site.evaluate(`(window.__net = "stall", 0)`);
+    await app.openMenu();
+    await app.pick("Account");
+    await atStep("account");
+    await waitFor(`window.__calls.some((c) => c.path === "/api/auth/config" && c.end === null)`, "the new sheet's own config request, still waiting");
+    assert.ok(await site.evaluate<boolean>(`[...${sheetQ}.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ Add a password" && !b.disabled)`), "+ Add a password before the config reply");
   });
 
   await check(NAMES.guestInvite, async () => {

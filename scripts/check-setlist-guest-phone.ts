@@ -212,9 +212,9 @@ try {
   };
   const song = (title: string) => `document.querySelector(".sheet-name")?.textContent === ${js(title)}`;
   const inLive = (gigId: string, title = SONGS[0]) => `location.hash.startsWith(${js(`#/gig/${bandId}/${gigId}/`)}) && ${song(title)} && !!document.querySelector(".live-exit")`;
-  const size = async (width: number, theme = "light", motion = "no-preference") => {
+  const size = async (width: number, motion = "no-preference") => {
     await site.send("Emulation.setDeviceMetricsOverride", { width, height: width < 700 ? 844 : 900, deviceScaleFactor: 1, mobile: width < 1100 });
-    await site.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: motion }] });
+    await site.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: motion }] });
   };
   const signal = (on: boolean) => site.send("Network.emulateNetworkConditions", { offline: !on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   const block = (urls: string[]) => site.send("Network.setBlockedURLs", { urls });
@@ -289,12 +289,16 @@ try {
   const SIZES = [360, 390, 768, 1024, 1280].flatMap((width) => ["light", "dark"].map((theme) => ({ width, theme })));
   const everySize = async (screenName: string, scope: string) => {
     for (const { width, theme } of SIZES) {
-      await size(width, theme, "reduce");
+      await size(width, "reduce");
+      // The app has its own theme setting, Stage or Day, and does not follow the phone's.
+      await site.evaluate(`document.documentElement.dataset.theme = ${js(theme === "light" ? "day" : "stage")}`);
+      assert.equal(await site.evaluate("getComputedStyle(document.documentElement).colorScheme"), theme, `${screenName} is ${theme}`);
       await site.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
       await fits(scope, `${screenName} at ${width} ${theme}`);
       if (SHOTS) await app.shot(join(SHOTS, `${screenName}-${width}-${theme}.png`));
     }
     await size(390);
+    await site.evaluate(`document.documentElement.dataset.theme = "stage"`);
   };
 
   await check("P1 a signed-out phone scans the code while the band is Live, types a name and is on the leader's song", async () => {
@@ -330,8 +334,7 @@ try {
     await typeName("Wren");
     await press("Join");
     await until(inSheet(WORDS.waiting), "the waiting words");
-    if (SHOTS) await app.shot(join(SHOTS, "waiting-390-light.png"));
-    await fits(SHEET, "the waiting sheet");
+    await everySize("waiting", SHEET);
     const looks = () => site.evaluate<number>(`window.__asked.filter((path) => path === "/api/guest/setlist/open").length`);
     await quiet();
     const before = await looks();

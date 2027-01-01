@@ -722,7 +722,8 @@ try {
       await quiet();
       const [[key, pack]] = Object.entries(await packRows());
       assert.equal(pack.expiresAt, null, `${who.name}'s charts have no end`);
-      const { expiresAt: _, ...older } = pack;
+      const older = { ...pack };
+      delete older.expiresAt;
       await putPack(`${key}-older`, { ...older, gig: { ...pack.gig, gigId: `${gigId}-older` } });
       const before = await packRows();
       assert.equal(Object.keys(before).length, 2, "tonight's charts, and some an older build kept with no end named");

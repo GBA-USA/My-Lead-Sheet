@@ -507,6 +507,7 @@ export function MetronomeButton() {
       <button
         type="button"
         className="metronome-pill"
+        data-stage="metronome"
         data-state={mode}
         aria-pressed={mode !== "off"}
         aria-label={bpm == null ? MODE_NAMES[mode] : `${MODE_NAMES[mode]}, ${bpm} bpm`}

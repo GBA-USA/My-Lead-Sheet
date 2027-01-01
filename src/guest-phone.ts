@@ -1,10 +1,14 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { APP_NAME } from "./data-kinds";
-import { atPassEnd, dropEndedPacks } from "./gig-pack";
+import { atPassEnd, dropEndedPacks, type GigPack } from "./gig-pack";
+import type { GigPlan } from "./gig-plan-model";
 import { words } from "./guest-pass";
 import { toBase64Url } from "./password";
 import { dropGigPacks } from "./phone-db";
+import { gigHref } from "./route";
 import { api, ApiError } from "./sign-in-methods";
+import { readRaw, saveBandOff, SIGNED_IN_KEY } from "./storage";
+import { within } from "./within";
 
 /**
  * A phone with no account that holds a guest pass (docs/PLAN-signin-guest.md 4.4, 4.5). The `mls_guest` cookie is the
@@ -45,6 +49,15 @@ export const REMINDER_MESSAGES = {
 /** Whether the guest home's `over` words are the 7-days-up line rather than a pass the server called over. */
 export const isTimeUp = (over: string | null) => over?.startsWith(TIME_UP) ?? false;
 
+/** What the phone of someone who scanned a setlist's code says once they are out of the set. */
+export const WALK_IN_WORDS = {
+  over: "The set is over. Thanks for playing along.",
+  removed: "The band removed you from this set.",
+  left: "You left the set. Scan the code to come back in.",
+} as const;
+export type WalkInEnd = keyof typeof WALK_IN_WORDS;
+export const isWalkInEnd = (over: string | null) => Object.values<string | null>(WALK_IN_WORDS).includes(over);
+
 /** One pass this phone accepted. `dismissed` is the reminders the guest closed ("1d", "1h"). */
 export type HeldPass = {
   bandId: string;
@@ -54,11 +67,13 @@ export type HeldPass = {
   acceptedAt: number;
   expiresAt: number;
   dismissed: string[];
+  /** A pass from a setlist's code: it follows one Live set and ends with it. */
+  walkIn?: boolean;
 };
 /** `guestId` labels this phone's band data (`leadSheetsPhoneOwner`); it is never sent as proof. `claimKey` is sent with a Join, the same one again on a retry. */
 export type GuestPhone = { guestId: string; claimKey: string; passes: HeldPass[] };
 /** What `POST /api/guest/claim` answers, the shape `PassOpening` in src/guest-pass.tsx. */
-export type Opening = { bandId: string; gigId: string; gigName: string; bandName: string; expiresAt: number };
+export type Opening = { bandId: string; gigId: string; gigName: string; bandName: string; expiresAt: number; walkIn?: boolean };
 
 const randomId = () => toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
 const isPass = (value: any): value is HeldPass =>
@@ -90,7 +105,7 @@ function readStored(): GuestPhone | null {
 
 /** The reminder due for `pass` at `now`, or null if none is due, it was dismissed, or the end is invalid. */
 export function reminderFor(pass: HeldPass | null | undefined, now = Date.now()): PassReminder | null {
-  if (!pass || typeof pass.expiresAt !== "number" || !Number.isFinite(pass.expiresAt)) return null;
+  if (!pass || pass.walkIn || typeof pass.expiresAt !== "number" || !Number.isFinite(pass.expiresAt)) return null;
   const left = pass.expiresAt - now;
   if (left <= 0 || left > ONE_DAY_MS) return null;
   const stage: ReminderStage = left <= ONE_HOUR_MS ? "1h" : "1d";
@@ -161,7 +176,7 @@ export function keepPass(opening: Opening, now = Date.now()) {
   overWords = null;
   const phone = guestPhone();
   const old = phone.passes.find((pass) => pass.bandId === opening.bandId && pass.gigId === opening.gigId);
-  const pass: HeldPass = { bandId: opening.bandId, gigId: opening.gigId, bandName: opening.bandName, gigName: opening.gigName, acceptedAt: old?.acceptedAt ?? now, expiresAt: opening.expiresAt, dismissed: old?.dismissed ?? [] };
+  const pass: HeldPass = { bandId: opening.bandId, gigId: opening.gigId, bandName: opening.bandName, gigName: opening.gigName, acceptedAt: old?.acceptedAt ?? now, expiresAt: opening.expiresAt, dismissed: old?.dismissed ?? [], ...(opening.walkIn ? { walkIn: true } : {}) };
   write({ ...phone, passes: [...phone.passes.filter((held) => held !== old), pass] });
 }
 
@@ -240,10 +255,69 @@ const roundNow = () => round;
 
 /** Words for a pass the server called over, or whose 7 days ran out, kept for this launch so the guest home can say why. */
 let overWords: string | null = null;
-export const passOver = (words: string) => {
+export const passOver = (words: string | null) => {
   overWords = words;
   changed();
 };
+
+/** The set a phone walked into by a setlist's code. */
+export type WalkIn = { bandId: string; gigId: string };
+/**
+ * What the page's history entry keeps of a walk-in, so a reload still counts as one after the pass has gone. `quieted`
+ * is whether the band's click was turned off here on the way in, and is unset until that is settled.
+ */
+type WalkInMark = { gigId: string; quieted?: boolean };
+
+/** Whether a pack is a walk-in's: it ends, and holds no gig secret, which a 7-day guest's pack does. */
+export const isWalkInPack = (pack: Pick<GigPack, "expiresAt" | "secret"> | null | undefined) => !!pack && pack.expiresAt !== null && pack.secret === null;
+
+export function walkInMark(gigId: string): WalkInMark | null {
+  const mark = (window.history?.state as { walkIn?: WalkInMark } | null)?.walkIn;
+  return mark?.gigId === gigId ? mark : null;
+}
+
+export function markWalkIn(mark: WalkInMark) {
+  window.history?.replaceState({ ...window.history.state, walkIn: mark }, "");
+}
+
+/** Puts the page on the set's Live screen as a walk-in's. */
+export function enterWalkIn({ bandId, gigId }: WalkIn, replace = false) {
+  const href = gigHref(bandId, gigId, 0);
+  if (replace) window.location.replace(href);
+  else window.location.hash = href;
+  if (!walkInMark(gigId)) markWalkIn({ gigId });
+}
+
+const ASK_TIMEOUT_MS = 4_000;
+
+/**
+ * Where a walk-in stands with the set: the gig's plan while they may follow it, why not once they may not, or null with
+ * no answer to go by. The socket that lets a phone go does not say why, so this does.
+ */
+export async function askPass(me: string, { bandId, gigId }: WalkIn): Promise<GigPlan | Exclude<WalkInEnd, "left"> | null> {
+  const held = readStored()?.passes.some((pass) => pass.bandId === bandId && pass.gigId === gigId) ?? false;
+  if (isGuestId(me) && !held) return "over";
+  try {
+    const { gig } = await within(api<{ gig: GigPlan }>("/api/bands/gig/open", { bandId, gigId }), ASK_TIMEOUT_MS);
+    return gig.status === "ended" ? "over" : gig;
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status < 400 || error.status >= 500 || error.status === 429) return null;
+    // An account's pass is still this phone's guest's until the keep step lands, and a lapsed sign-in says nothing of the pass.
+    if (!isGuestId(me) && (held || error.status === 401)) return null;
+    return error.reason === "pass-revoked" ? "removed" : "over";
+  }
+}
+
+/** Ends a walk-in on this phone: the words, the pass and the charts, and the click as it was, then off the stage. */
+export function walkOut({ bandId, gigId }: WalkIn, why: WalkInEnd) {
+  if (walkInMark(gigId)?.quieted) saveBandOff(readRaw(SIGNED_IN_KEY) ?? "", false);
+  passOver(WALK_IN_WORDS[why]);
+  dropPass(bandId, gigId).catch(() => {});
+  // An account's pass is the server's to keep, so only its charts are here.
+  dropGigPacks((pack) => pack.gig.bandId === bandId && pack.gig.gigId === gigId).catch(() => {});
+  // After Leave's own way off the stage, which is the gig page or the band's.
+  queueMicrotask(() => window.location.replace("#/songs"));
+}
 
 /** The due reminder for `(bandId, gigId)` on a guest phone, refreshed whenever `leadSheetsGuest` or the threshold timer ticks. */
 export function usePassReminder(bandId: string, gigId: string): PassReminder | null {
@@ -257,15 +331,15 @@ export function usePassReminder(bandId: string, gigId: string): PassReminder | n
 function timeUpWords(held: GuestPhone | null, now: number): string | null {
   if (!held || held.passes.length === 0 || held.passes.some((pass) => pass.expiresAt > now)) return null;
   const last = held.passes.reduce((latest, pass) => (pass.expiresAt > latest.expiresAt ? pass : latest));
-  return REMINDER_MESSAGES.ended(last.bandName);
+  return last.walkIn ? WALK_IN_WORDS.over : REMINDER_MESSAGES.ended(last.bandName);
 }
 
 /**
  * The live passes on this phone, read again whenever they change or cross a reminder or end mark. `active` is false
- * for a phone with an account, which never shows the guest home. This hook owns the app's one reminder timer and its
+ * for a phone with an account, which shows the guest home only for a set it walked into and is out of. This hook owns the app's one reminder timer and its
  * `visibilitychange` re-check; each pass leaves, record and pack, the moment it ends, with or without a signal.
  */
-export function useGuestPhone(active: boolean): { me: string | null; passes: HeldPass[]; over: string | null } {
+export function useGuestPhone(active: boolean): { me: string | null; passes: HeldPass[]; over: string | null; walkIn: HeldPass | null } {
   useSyncExternalStore(subscribe, roundNow, roundNow);
   const now = Date.now();
   const held = readStored();
@@ -302,7 +376,14 @@ export function useGuestPhone(active: boolean): { me: string | null; passes: Hel
   useEffect(() => {
     if (!active && (held?.passes.length ?? 0) > 0) keepGuestPasses().catch(() => {});
   }, [active, held?.passes.length]);
-  if (!active) return { me: null, passes: [], over: null };
+  // The end of a set is for whoever was on the phone then.
+  useEffect(
+    () => () => {
+      if (isWalkInEnd(overWords)) passOver(null);
+    },
+    [active],
+  );
+  if (!active) return { me: null, passes: [], over: isWalkInEnd(overWords) ? overWords : null, walkIn: null };
   const over = overWords ?? timeUp;
-  return { me: passes.length > 0 || over ? (held?.guestId ?? null) : null, passes, over };
+  return { me: passes.length > 0 || over ? (held?.guestId ?? null) : null, passes, over, walkIn: passes.filter((pass) => pass.walkIn).at(-1) ?? null };
 }

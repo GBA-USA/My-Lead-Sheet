@@ -105,7 +105,9 @@ export type StripKey =
   | "no-signal"
   | "stepped-down"
   | "ended"
-  | "off-lineup";
+  | "off-lineup"
+  | "checking"
+  | "no-answer";
 
 export const STRIP_WORDS: Record<StripKey, (facts: StripFacts) => string> = {
   join: (f) => `${f.gig} is live`,
@@ -123,6 +125,8 @@ export const STRIP_WORDS: Record<StripKey, (facts: StripFacts) => string> = {
   "stepped-down": (f) => `${f.leader} is leading`,
   ended: () => "That's the gig. Nice playing.",
   "off-lineup": () => "This gig is for tonight's lineup",
+  checking: () => "Checking with the band…",
+  "no-answer": () => "No signal. Trying again…",
 };
 
 /** Gold while the planned leader leads, blue once someone else has taken over; these keys have their own color. */
@@ -131,6 +135,8 @@ const TONES: Partial<Record<StripKey, Tone>> = {
   syncing: "grey",
   "no-signal": "grey",
   "off-lineup": "grey",
+  checking: "grey",
+  "no-answer": "grey",
   "out-of-sync": "amber",
   quiet: "amber",
   dropped: "amber",
@@ -149,6 +155,8 @@ export type StripInput = {
   phase: StripPhase;
   view: LiveView | null;
   bandNow: BandMs | null;
+  /** Someone who scanned a setlist's code. They are on no lineup, and the phone finds out why it was let go before it says so. */
+  walkIn?: boolean;
 };
 
 export type Strip = {
@@ -178,7 +186,12 @@ export function gridAt(click: Timeline<Grid | null>, t: number): Grid | null {
   return grid;
 }
 
-function keyOf({ me, phase, view, bandNow }: StripInput): StripKey {
+function keyOf(input: StripInput): StripKey {
+  const key = keyFor(input);
+  return input.walkIn && (key === "join" || key === "ended" || key === "off-lineup") ? "checking" : key;
+}
+
+function keyFor({ me, phase, view, bandNow }: StripInput): StripKey {
   const state = view?.state ?? null;
   if (phase === "invited") return "join";
   if (phase === "getting") return "getting";
@@ -246,6 +259,12 @@ export function stripOf(input: StripInput): Strip {
     start: key === "start",
   };
 }
+
+/** The strip of a walk-in who is not in the set yet, and has nothing to tap. */
+export const walkInStrip = (answered: boolean): Strip => {
+  const key = answered ? "checking" : "no-answer";
+  return { key, words: STRIP_WORDS[key]({ gig: "", leader: "", route: "", backup: null, songNumber: 1 }), tone: "grey", flash: false, bars: null, quiet: false, takeOver: false, askToLead: false, accept: false, waiting: null, join: false, start: false };
+};
 
 /** The click from `from` on: silent before it, so a phone that just synced comes in on the bar line it picked. */
 export function clickFrom(click: Timeline<Grid | null>, from: BandMs): Timeline<Grid | null> {

@@ -1,6 +1,6 @@
 import { useEffect, useId } from "react";
 import { endLine, words } from "./guest-pass";
-import { dismissReminder, dropPass, isTimeUp, passOver, REMINDER_MESSAGES, remindersFor, type HeldPass } from "./guest-phone";
+import { dismissReminder, dropPass, isTimeUp, isWalkInEnd, passOver, REMINDER_MESSAGES, remindersFor, type HeldPass } from "./guest-phone";
 import { gigHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
 import "./account.css";
@@ -10,6 +10,8 @@ const OVER: readonly string[] = ["pass-revoked", "pass-ended", "code-stopped", "
 
 const MESSAGES = {
   title: "Guest pass",
+  walkIn: "Guest",
+  done: "Done",
   none: "You have no guest pass on this phone right now.",
   open: "Open gig",
   create: "Create account",
@@ -22,8 +24,9 @@ const MESSAGES = {
  * state when no pass is live, and Create account. No tabs, no My Songs, no built-in songs, no Bands, no Messages.
  * With a signal it asks the server about each pass once, so one the band ended while the app was closed says so.
  */
-export function GuestHome({ passes, over, onCreate }: { passes: HeldPass[]; over: string | null; onCreate: () => void }) {
+export function GuestHome({ passes: held, over, account, onCreate }: { passes: HeldPass[]; over: string | null; account: boolean; onCreate: () => void }) {
   const titleId = useId();
+  const passes = held.filter((pass) => !pass.walkIn);
   const reminders = remindersFor(passes);
   const asked = passes.map((pass) => `${pass.bandId}/${pass.gigId}`).join(" ");
   useEffect(() => {
@@ -42,6 +45,9 @@ export function GuestHome({ passes, over, onCreate }: { passes: HeldPass[]; over
     };
   }, [asked]);
 
+  if (isWalkInEnd(over)) return <WalkInOver words={over} onDone={account || passes.length > 0 ? () => passOver(null) : undefined} />;
+  // A walk-in still in the set is on their way to the Live screen (`useGigStage`).
+  if (held.length > passes.length) return null;
   const timeUp = passes.length === 0 && isTimeUp(over);
 
   return (
@@ -97,6 +103,34 @@ export function GuestHome({ passes, over, onCreate }: { passes: HeldPass[]; over
       <button type="button" className="account-secondary" onClick={onCreate}>
         {MESSAGES.create}
       </button>
+    </section>
+  );
+}
+
+/** The end of a set for someone who scanned its code. Done is there when the phone has something of theirs to go back to. */
+function WalkInOver({ words, onDone }: { words: string | null; onDone?: () => void }) {
+  const titleId = useId();
+  // Going to another page is Done too.
+  useEffect(() => {
+    if (!onDone) return;
+    const here = window.location.hash;
+    const moved = () => window.location.hash !== here && passOver(null);
+    window.addEventListener("hashchange", moved);
+    return () => window.removeEventListener("hashchange", moved);
+  }, [!onDone]);
+  return (
+    <section className="guest-home" aria-labelledby={titleId}>
+      <h2 id={titleId} data-row>
+        {MESSAGES.walkIn}
+      </h2>
+      <p className="guest-home-ended" role="status">
+        {words}
+      </p>
+      {onDone ? (
+        <button type="button" className="account-primary" onClick={onDone}>
+          {MESSAGES.done}
+        </button>
+      ) : null}
     </section>
   );
 }

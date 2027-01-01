@@ -63,7 +63,7 @@ The last one is not in the plan. Joining a session ends the one this phone leads
 
 S2 at 390 failed once, before its own assertion. Mo's tap on the setlist row did nothing.
 The live banner arrives with the band page's gig list and moves the rows down. With the list held back and then let go, the 63 px
-row moved 112 px, and the spot it had been in held no button. 19 logged rounds without the hold never missed.
+row moved 112 px, and the spot it had been in held no button. 24 logged rounds without the hold never missed.
 That this shift caused the one miss is inferred, because that touch was not recorded. The check now waits for the session to show
 on the band page before it taps. No retry was added and no time limit was raised. Three runs of all 24 cases passed after that.
 A player can hit the same shift. It was there before this branch, and it was left alone.

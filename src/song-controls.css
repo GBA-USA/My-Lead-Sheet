@@ -349,8 +349,11 @@
   color: var(--bg);
 }
 
+/* The lamp stays red. Its ring, painted under it, keeps it apart from the lit fill, which is red too in the light theme. */
 .metronome-pill[data-beat="on"] .metronome-lamp {
-  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  paint-order: stroke;
 }
 
 @media (prefers-reduced-motion: reduce) {

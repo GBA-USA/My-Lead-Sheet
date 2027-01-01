@@ -123,3 +123,43 @@ I opened eight of these at full size. I saw the other 24 only on a small contact
 | Beat pulse | check:metronome-icon, tool-logs/metronome-icon.log | Proven |
 | Part 4 or why skipped | `Q3-ANSWER.txt` is missing, recorded under Part 4 | Skipped as the brief directs |
 | Five screen sizes, light and dark | reports/persona-stage-polish/pulse-lit-*.png, 20 files | Saved |
+
+## Fix round for PR #379
+
+Goal: fix the two regressions Deep verify 53129126220 found on this branch. The metronome's lamp is red again while it plays, and the account screen offers a password again after "Not now".
+
+Model: claude-opus-5-6. pstack skills loaded: poteto-mode with its Claude Code adapter and Bug fix playbook, principle-fix-root-causes, principle-laziness-protocol, principle-test-behavior-not-implementation, principle-prove-it-works, unslop.
+
+### What was wrong
+
+- **check:beat-red.** The pulse painted the lamp `currentColor`, which is the page background while the icon is lit. The check reads the lamp once, at any moment. It fails only when that read lands in a 100 ms pulse, so it passed here before the fix and failed in CI.
+- **check:google.** On the base, "Not now" showed the account screen in the same sheet, which already held the reply of `/api/auth/config`. On this branch "Not now" closes the sheet, so Account opens a new one. The new sheet knew the account at once but started with no ways to sign in, so "+ Add a password" was missing until the server answered again. This failed here on the first run, at the same line as CI.
+
+### What changed
+
+- `src/song-controls.css`: the lit lamp keeps its own red. It gains a ring in the icon's drawing color, painted under it, because the lit icon is also red in the light theme. The ring is drawn inside the SVG, so nothing moves.
+- `src/account.tsx`: the page remembers the last offers the server sent, and a sheet opened again starts from them while it asks again. The offers describe the server, not a player, so nothing passes between accounts.
+
+"Not now" still closes the sheet, and the High contrast switches and the pulse's timing did not change. No existing check line changed.
+
+### New cases
+
+| Case | Before the fix | After |
+|---|---|---|
+| check:metronome-icon B6, the lamp on a lit frame in all five themes | red, 20270101-064502-278-icon-b6-red.log | ok, 20270101-064857-1969-icon-b56.log |
+| check:signin-wall N4, Account after "Not now" with every reply held open | red, 20270101-064513-309-signin-n4-red.log | see FIX-379.md |
+
+Logs are in `C:/Users/order/cooks/runs/my-lead-sheet_persona-stage-polish-fix_20270101-064247/tool-logs/`.
+
+### Also run, after the fix
+
+email-screens, account, one-copy and song-import (the size limit) exit 0, and so does the type check. ESLint reports 8 errors in the two edited check files, the same 8 as at 9cc93359, and none in `src/account.tsx`.
+
+I retook the 20 `pulse-lit-*.png` shots and looked at a zoomed crop of the song icon at 360, 390, 768, 1024 and 1280 px, light and dark. I did not open the 10 Live shots one by one.
+
+### Left alone
+
+- The first time Account opens after a launch, "+ Add a password" still appears only when the server answers. The base does the same.
+- Part 4 is still held for Terry. `band-song-open` was not touched.
+
+The result of the required checks is in FIX-379.md.

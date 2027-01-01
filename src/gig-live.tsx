@@ -179,6 +179,14 @@ let takeIn: ((gig: GigPlan) => void) | null = null;
  */
 export const requestLive = (gig: GigPlan) => takeIn?.(gig);
 
+let mayOpen: ((gig: GigPlan) => boolean) | null = null;
+/**
+ * A song tapped in a band setlist. `gig` is the live session on that setlist that this player is on the lineup of, or null.
+ * It opens there on the band's song, and never moves the band. With none, no signal, or one this phone left, closed or
+ * could not get into, and while it is in another session, `solo` runs instead.
+ */
+export const openLive = (gig: GigPlan | null, solo: () => void) => (gig && mayOpen?.(gig) ? requestLive(gig) : solo());
+
 /** The live gig on this phone's stage, as the stage menu reads it. App hands the bar only an account's session, so a guest's comes from here. */
 export type StageLive = { gig: GigPlan; session: LiveGig; me: string; names: Record<string, string>; asks: LineupAsk[]; leave(): void };
 const stageLive = shared<StageLive | null>(null);
@@ -446,8 +454,13 @@ export function useLiveGig({ me, poll = true, stage = null, metronome, personal,
       leave();
       void begin(gig, null, false);
     };
+    mayOpen = ({ gigId }) => {
+      if (!navigator.onLine) return false;
+      if (joined) return joined.gig.gigId === gigId && !over && !session?.view().offLineup;
+      return !(joining?.step === "failed" && joining.gig.gigId === gigId) && ![...dismissed, ...left, ...overs].includes(gigId);
+    };
     return () => {
-      takeIn = null;
+      takeIn = mayOpen = null;
     };
   });
 
@@ -998,6 +1011,9 @@ export function GigStrip({ strip, sleepy, error = null, on }: { strip: Strip; sl
   );
 }
 
+/** Puts the focus on a question as it appears, and on neither answer, so a screen reader says it and no key press answers it. */
+const takeFocus = (question: HTMLElement | null) => question?.focus();
+
 /** The strip as App mounts it, with the click question under it the first time and the leader's hand-off for anyone who asked. */
 export function LiveGigStrip({ live }: { live: Live }) {
   const { strip, joined } = live;
@@ -1028,7 +1044,7 @@ export function LiveGigStrip({ live }: { live: Live }) {
       {joined && live.update ? <UpdatePrompt state={live.update} onUpdate={live.updateNow} onLater={live.notNow} /> : null}
       {joined && screens ? <screens.LineupAsks bandId={joined.gig.bandId} gigId={joined.gig.gigId} asks={asks} style={{ ...STRIP_STYLE, ...TONE_STYLE.grey, borderRadius: 0 }} button={BUTTON_STYLE} /> : null}
       {live.asking ? (
-        <div className="gig-question" role="group" aria-label={CLICK_QUESTION} style={{ ...STRIP_STYLE, ...TONE_STYLE.grey }}>
+        <div ref={takeFocus} tabIndex={-1} className="gig-question" role="group" aria-label={CLICK_QUESTION} style={{ ...STRIP_STYLE, ...TONE_STYLE.grey }}>
           <span>{CLICK_QUESTION}</span>
           <button type="button" style={BUTTON_STYLE} onClick={() => live.answer("loud")}>
             {CLICK_ANSWERS.loud.label}

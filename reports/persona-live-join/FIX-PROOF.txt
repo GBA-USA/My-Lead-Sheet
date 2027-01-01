@@ -1,0 +1,4 @@
+Red before the change: tool-logs/20270101-081225-572-red-s1-s2-s8.log. S1 and S2 fail at 390 and 1280, S8 passes.
+Green after: tool-logs/20270101-084738-512-live-song-open.log exit=0, tool-logs/20270101-085059-544-live-song-open-question.log exit=0.
+Red again with the guards removed: tool-logs/*-mutant-a.log, *-mutant-b.log, *-mutant-offline.log.
+Still red, also on base 4d194065: check:song-import perf 2 (timing on this laptop).

@@ -65,7 +65,7 @@ export function unreadOnStage(chats: readonly ChatEntry[], now: number, liveGigB
 
 // ---------------------------------------------------------------- the click question
 
-export const CLICK_QUESTION = "Click out loud on this phone, or dot only?";
+export const CLICK_QUESTION = "Last step: click out loud, or silent (dot only)?";
 export type ClickAnswer = "loud" | "dot";
 /** The answer is the metronome's own Sound and Dot, the two the beat pill cycles, so there is one place it lives. */
 export const CLICK_ANSWERS: Record<ClickAnswer, { label: string; prefs: Partial<ClickPrefs> }> = {

@@ -7,7 +7,7 @@
  * never waited on: `advance` runs the timers that came due, once no request is out.
  *
  * SETLIST_PHONE_ONLY=P3,P5 runs those cases alone and says so. SETLIST_PHONE_SEED=<n> replays P9's links.
- * SETLIST_PHONE_SHOTS=<folder> saves P1's screens.
+ * SETLIST_PHONE_SHOTS=<folder> saves P1's and P2's screens.
  */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -613,9 +613,8 @@ try {
     const pick = <T>(list: readonly T[]) => list[Math.floor(random() * list.length)];
     const noise = () => Array.from({ length: 1 + Math.floor(random() * 12) }, () => pick([..."abcXYZ019-_.~%&="])).join("").replaceAll("%", "%25");
     const extra = () => pick([() => "", () => `?${noise()}`, () => `#${noise()}`, () => `?utm_source=${noise()}&open=bands&code=${noise()}`, () => `?${noise()}#/songs`, () => `#/${noise()}`])();
-    const before = failedLinks(LINKS);
-    const wrong = await before;
-    assert.deepEqual(wrong, [], `seed ${seed} (SETLIST_PHONE_SEED=${seed})`);
+    assert.deepEqual(await failedLinks(LINKS), [], `seed ${seed} (SETLIST_PHONE_SEED=${seed})`);
+    // A slash after the code is tried on a pasted link only. The Worker's landing answers it 404 (`LANDING_PATH`, worker/codes.ts).
     async function failedLinks(count: number) {
       const bad: string[] = [];
       for (let done = 0; done < count; done += 20) {

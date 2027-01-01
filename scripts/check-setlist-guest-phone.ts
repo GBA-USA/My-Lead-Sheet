@@ -635,7 +635,6 @@ try {
     const extra = () => pick([() => "", () => `?${noise()}`, () => `#${noise()}`, () => `?utm_source=${noise()}&open=bands&code=${noise()}`, () => `?${noise()}#/songs`, () => `#/${noise()}`])();
     const wrong = await failedLinks(LINKS);
     assert.equal(wrong.length, 0, `${wrong.length} of ${LINKS} links fail, seed ${seed} (SETLIST_PHONE_SEED=${seed}): ${wrong.slice(0, 3).join(", ")}`);
-    // A slash after the code is tried on a pasted link only. The Worker's landing answers it 404 (`LANDING_PATH`, worker/codes.ts).
     async function failedLinks(count: number) {
       const bad: string[] = [];
       for (let done = 0; done < count; done += 20) {
@@ -656,6 +655,29 @@ try {
       await until(inSheet(`Link set · ${BAND}`), `the sheet from ${tail}`);
       assert.equal(await site.evaluate("window.__signInSeen"), false, `no sign-in from ${tail}`);
     }
+  });
+
+  await check("P9b a code link with a slash at the end opens the same sheet as the link without it", async () => {
+    const set = await makeSet("Slash set");
+    const landing = async (path: string) => {
+      const reply = await fetch(new URL(path, started.base), { redirect: "manual" });
+      return [reply.status, reply.headers.get("location")];
+    };
+    const plain = await landing(`/c/${set.code}`);
+    assert.deepEqual(plain, [302, `${origin}/?open=setlists&code=${set.code}`], "the link as printed lands on the sheet");
+    for (const tail of ["/", "/?utm_source=poster", "/#set"]) assert.deepEqual(await landing(`/c/${set.code}${tail}`), plain, `${tail} lands on the same sheet`);
+    for (const path of [`/c/${set.code}//`, `/c/${set.code}/more`, "/c/", "/c//"]) assert.notEqual((await landing(path))[0], 302, `${path.replace(set.code, "<code>")} is not a code link`);
+    const title = `document.querySelector(${js(`${SHEET} h2`)})?.textContent`;
+    const shown: string[] = [];
+    for (const tail of ["", "/", "/?utm_source=poster"]) {
+      await fresh();
+      await go(`${set.link}${tail}`);
+      await until(inSheet(`Slash set · ${BAND}`), `the sheet from ${js(tail)}`);
+      await until(`!!document.querySelector(${js(`${SHEET} input`)})`, `the name field from ${js(tail)}`);
+      shown.push(await site.evaluate<string>(title));
+      assert.equal(await site.evaluate("window.__signInSeen"), false, `no sign-in from ${js(tail)}`);
+    }
+    assert.deepEqual(shown, [shown[0], shown[0], shown[0]], "the same sheet each time");
   });
 
   await check("P10 a guest the admin invited for 7 days keeps the gig page and their week", async () => {

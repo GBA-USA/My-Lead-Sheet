@@ -15,7 +15,7 @@ import { build } from "esbuild";
 import type { SongContent } from "../src/band-library-model.ts";
 import type { BandMs } from "../src/band-time.ts";
 import type { GigState, Op } from "../src/gig-state.ts";
-import { startApi } from "./api-session.ts";
+import { ok, Phone, startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { todayPlus } from "./gig-dates.ts";
@@ -809,6 +809,16 @@ window.harness = {
   },
   switchToInternet() { window.__blockLocal = true; for (const dc of window.__dcs) dc.close(); },
   delay(ms) { window.__delayMs = ms; },
+  /** How far this page's band clock is from Date.now(), read just as Date.now() ticks over, or null while it has no band clock. */
+  clockOffsets(count) {
+    return Array.from({ length: count }, () => {
+      const t = Date.now();
+      while (Date.now() === t);
+      const local = localNow();
+      const band = links.leading() ? local : bandNow(links.clock(), local);
+      return band === null ? null : band - (t + 1);
+    });
+  },
   view() {
     const state = sync ? sync.state() : null;
     const chosen = links ? links.attempt().chosen : null;
@@ -888,7 +898,7 @@ type Player = Awaited<ReturnType<typeof passwordPlayer>>;
 type Opened = { ws: WebSocket; hello: Record<string, unknown> | null; received: Record<string, any>[]; closed: Promise<number> };
 
 /** A phone's room socket from Node, sending the app's Origin and the player's cookie. */
-function socket(player: Player, bandId: string): Promise<Opened> {
+function socket(player: Pick<Player, "cookie" | "socketUrl">, bandId: string): Promise<Opened> {
   const ws = new WebSocket(player.socketUrl(bandId), { headers: { origin, cookie: player.cookie } } as unknown as string[]);
   sockets.push(ws);
   const received: Record<string, any>[] = [];
@@ -1057,6 +1067,53 @@ try {
     for (const i of [0, 1]) assert.ok(after[i].heard.slice(before[i].heard.length).every((h) => h.result === "duplicate"), `${names[i + 1]} dropped the link copy`);
     const roomAfter = (await roomCopy())!;
     assert.deepEqual([roomAfter.rev, roomAfter.recentOps], [room.rev, room.recentOps], "the room's copy is unchanged");
+  });
+
+  await check("walk-ins: 12 guests from the setlist code follow the gig, and every player stays in sync", async () => {
+    const WALK_INS = 12;
+    const CHANGES = 20;
+    const setlistCode = ok(await lee.call("/api/codes", { kind: "band-setlist", bandId, setlistId: setlist.body.setlistId }), "the setlist's code").code as string;
+    const walkIns = await Promise.all(
+      Array.from({ length: WALK_INS }, async (_, i) => {
+        const phone = new Phone(base);
+        const claimKey = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
+        const joined = ok(await phone.call("/api/guest/setlist/join", { code: setlistCode, name: `Guest ${i + 1}`, claimKey }, { origin }), `guest ${i + 1} joins`);
+        assert.equal(joined.gigId, gigId, "the setlist's live gig");
+        const opened = await socket(phone, bandId);
+        opened.ws.send(js({ kind: "join-gig", gigId }));
+        await message(opened, `guest ${i + 1} in the gig`, (m) => m.kind === "gig" && m.gigId === gigId);
+        return opened;
+      }),
+    );
+
+    const offsets: number[][] = sites.map(() => []);
+    let outOfSync = 0;
+    for (let change = 0; change < CHANGES; change += 1) {
+      const done = await tap({ kind: "goTo", key: order[change % 4] });
+      assert.ok(done.ok, `change ${change + 1} goes through (${js(done)})`);
+      const views = await allAt(done.rev!);
+      const leader = await leaderState();
+      outOfSync += views.filter(({ state }) => state!.rev !== leader.rev || state!.lastAt !== leader.lastAt || state!.key !== leader.key).length;
+      for (const [i, guest] of walkIns.entries()) await message(guest, `change ${change + 1} at guest ${i + 1}`, (m) => m.state?.rev === done.rev && m.state.last.at === done.at);
+      for (const [i, site] of sites.entries()) {
+        const read = await call<(number | null)[]>(site, "clockOffsets(5)");
+        assert.ok(read.every((offset) => offset !== null), `${names[i]} has a band clock`);
+        offsets[i].push(...(read as number[]));
+      }
+    }
+    for (const guest of walkIns) guest.ws.close();
+
+    const at = (sorted: number[], share: number) => sorted[Math.ceil(sorted.length * share) - 1];
+    const leaderOffset = at([...offsets[0]].sort((a, b) => a - b), 0.5);
+    assert.equal(outOfSync, 0, "no player is out of sync");
+    for (const [i, read] of offsets.entries()) {
+      if (i === 0) continue;
+      const off = read.map((offset) => Math.abs(offset - leaderOffset)).sort((a, b) => a - b);
+      const [median, p95, max] = [at(off, 0.5), at(off, 0.95), at(off, 1)];
+      const said = `${names[i]} with ${WALK_INS} walk-ins: ${off.length} readings, median ${median.toFixed(2)}, P95 ${p95.toFixed(2)}, max ${max.toFixed(2)} ms off the leader, ${outOfSync} out of sync`;
+      console.log(`     ${said}`);
+      assert.ok(median <= 2 && p95 <= 5 && max <= 10, said);
+    }
   });
 
   await check("8. a non-leader's op is refused by the room and never forwarded", async () => {

@@ -266,17 +266,17 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "guest_passes",
     place: "server",
-    what: "For each band: every guest pass the admin made for a gig, with the name the admin gave it, who made it, when it ends, whether it was revoked, which code opens it, the account or guest phone that first opened it, or the account the guest made while it was live, when it was accepted (the guest gets 7 days from then), a scrambled copy (a SHA-256 hash) of the one-time key a phone with no account accepted it with, so a retry after a lost answer finds the same guest, and whether the guest may see the band chat and the other setlists.",
+    what: "For each band: every guest pass for a gig, made by the admin or by someone outside the band scanning a setlist code during its Live session, with the name the admin gave it or the guest typed, who made the pass or the code, when it ends, whether it was revoked, which code opens it, the account or guest phone that first opened it, or the account the guest made while it was live, when it was accepted (the guest gets 7 days from then, or after a setlist code only until the session ends, 6 hours at most), a scrambled copy (a SHA-256 hash) of the one-time key a phone with no account accepted it with, so a retry after a lost answer finds the same guest, and whether the guest may see the band chat and the other setlists. A setlist code pass of a phone with no account is deleted the next time someone joins that band by a setlist code, once it ended over 8 days ago.",
   },
   {
     key: "guest_gigs",
     place: "server",
-    what: "Which gigs the account or guest phone holds a guest pass for, so the phone can offer Join gig for them, and so the songs of that band are never passed on from your account.",
+    what: "Which gigs the account or guest phone holds a guest pass for, so the phone can offer Join gig for them, and so the songs of a band that invited you as a guest are never passed on from your account. Following a Live session by its setlist code does not count as an invitation. For a guest phone this is deleted with its guest id.",
   },
   {
     key: "guests",
     place: "server",
-    what: "For each phone that accepted a guest pass without an account: a random guest id, never an account, a number the guest cookie must match, when the first pass was accepted, and when the last pass it accepted ends. The phone keeps the id in the mls_guest cookie, signed by the server so it cannot be changed or made up, for 8 days. It holds no name, email or password. Chat messages from a guest phone carry the name the admin gave the pass, or Guest.",
+    what: "For each phone that accepted a guest pass without an account: a random guest id, never an account, a number the guest cookie must match, when the first pass was accepted, and when the last pass it accepted ends. It is deleted the next time anyone joins a Live session by a setlist code, once that last pass ended over 8 days ago. The phone keeps the id in the mls_guest cookie, signed by the server so it cannot be changed or made up, for 8 days. It holds no name, email or password. Chat messages from a guest phone carry the name the admin gave the pass, or Guest. A name typed after scanning a setlist code is kept with the pass, for the people who can end the session to see.",
   },
   { key: "pack_receipts", place: "server", what: "For each gig: who on the lineup downloaded the gig to their phone, which version of it, and when, so the gig card can show Downloaded." },
   { key: "gig_ops", place: "server", what: "For each live gig: the id of each change the leader makes and when, so a change sent twice counts once. Nothing is written here until live gigs are built." },

@@ -62,7 +62,7 @@ const refusedBare = (reply: Reply, what: string) => {
   assert.deepEqual(Object.keys(reply.body), ["error"], `${what} says only why`);
 };
 const newClaimKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
-const guestIdOf = (phone: Phone) => /guest_[A-Za-z0-9_-]{22}/.exec(Buffer.from(decodeURIComponent(phone.cookie.split("=")[1] ?? "").split(".")[0], "base64url").toString())?.[0] ?? phone.cookie;
+const guestIdOf = (phone: Phone) => phone.cookie.split("=")[1].split(".")[0];
 
 const look = (phone: Phone, code: unknown, headers?: Record<string, string>) => phone.call("/api/guest/setlist/open", { code }, headers);
 /** Join as the phone sends it: a phone with no cookie sends a claim key. */

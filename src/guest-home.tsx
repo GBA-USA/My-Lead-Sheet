@@ -45,7 +45,7 @@ export function GuestHome({ passes: held, over, account, onCreate }: { passes: H
     };
   }, [asked]);
 
-  if (isWalkInEnd(over)) return <WalkInOver words={over} onDone={account || passes.length > 0 ? () => passOver(null) : undefined} />;
+  if (isWalkInEnd(over)) return <WalkInOver words={over} elsewhere={account || passes.length > 0} />;
   // A walk-in still in the set is on their way to the Live screen (`useGigStage`).
   if (held.length > passes.length) return null;
   const timeUp = passes.length === 0 && isTimeUp(over);
@@ -107,17 +107,17 @@ export function GuestHome({ passes: held, over, account, onCreate }: { passes: H
   );
 }
 
-/** The end of a set for someone who scanned its code. Done is there when the phone has something of theirs to go back to. */
-function WalkInOver({ words, onDone }: { words: string | null; onDone?: () => void }) {
+/** The end of a set for someone who scanned its code, at every open until Done. `elsewhere` is when the phone has something of theirs to go back to. */
+function WalkInOver({ words, elsewhere }: { words: string | null; elsewhere: boolean }) {
   const titleId = useId();
-  // Going to another page is Done too.
+  // Going to another page is Done too, for a phone that has one.
   useEffect(() => {
-    if (!onDone) return;
+    if (!elsewhere) return;
     const here = window.location.hash;
     const moved = () => window.location.hash !== here && passOver(null);
     window.addEventListener("hashchange", moved);
     return () => window.removeEventListener("hashchange", moved);
-  }, [!onDone]);
+  }, [elsewhere]);
   return (
     <section className="guest-home" aria-labelledby={titleId}>
       <h2 id={titleId} data-row>
@@ -126,11 +126,9 @@ function WalkInOver({ words, onDone }: { words: string | null; onDone?: () => vo
       <p className="guest-home-ended" role="status">
         {words}
       </p>
-      {onDone ? (
-        <button type="button" className="account-primary" onClick={onDone}>
-          {MESSAGES.done}
-        </button>
-      ) : null}
+      <button type="button" className="account-primary" onClick={() => passOver(null)}>
+        {MESSAGES.done}
+      </button>
     </section>
   );
 }

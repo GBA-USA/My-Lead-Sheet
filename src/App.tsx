@@ -12,7 +12,7 @@ import { APP_NAME } from "./data-kinds";
 import { LiveGigStrip, useBandFollow, useGigStage } from "./gig-live";
 import { GigSongMissing, GigViewScreen } from "./gig-view";
 import { GuestHome } from "./guest-home"; import { GuestPassSheet } from "./guest-pass";
-import { SetlistGuestSheet } from "./setlist-guest"; import { useGuestPhone } from "./guest-phone";
+import { SetlistGuestSheet } from "./setlist-guest"; import { isWalkInEnd, useGuestPhone } from "./guest-phone";
 import { LiveButton, liveOffers } from "./live-return"; import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
 import { LearnSong } from "./learn-sheet"; import { LiveExit } from "./live-exit";
 import { SetlistList, SongBody, SongList } from "./library-lists";
@@ -130,7 +130,7 @@ export function App() {
   }, []);
 
   const under = screenHash(hash);
-  const parsed = parseHash(under), guestHome = (guest.me !== null || guest.over !== null) && parsed.name !== "gig", route: Route = guestHome ? { name: "missing", from: "songs", link: false } : parsed;
+  const parsed = parseHash(under), guestHome = (guest.me !== null || guest.over !== null) && (parsed.name !== "gig" || (guest.me !== null && guest.passes.length === 0 && isWalkInEnd(guest.over))), route: Route = guestHome ? { name: "missing", from: "songs", link: false } : parsed;
   const inbox = useInbox(me, route.name, endSession);
   const gigRoute = route.name === "gig" ? route : null;
   const onStage = gigRoute !== null;

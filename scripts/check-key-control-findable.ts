@@ -477,108 +477,6 @@ try {
     }
   });
 
-  /** The leader and the member each at `px`, with what stops either from reading the key their top bar is in. */
-  const readKey = async (key: string[], at: string) =>
-    (await Promise.all(phones.map(async (phone) => unread(await phone.evaluate<KeyText[]>(KEY_TEXTS), key).map((bad) => `${at}, ${phone.name}: ${bad}`)))).flat();
-  const inKey = async (index: number, semitones: number, [full]: string[]) => {
-    await lead({ kind: "key", song: songIds[index], semitones });
-    for (const phone of phones) await phone.until(`document.querySelector(".gig-key-line")?.textContent.startsWith(${js(`${full} `)})`, full);
-  };
-  const bars = async (px: number, folded = false) => {
-    for (const phone of phones) {
-      const { height, bad } = await phone.header(px, folded);
-      assert.deepEqual(bad, [], `${phone.name}'s top bar at ${px} px${folded ? ", folded" : ""}`);
-      assert.ok(height <= (folded ? FOLDED_PX : barPx(px)), `${phone.name}'s top bar is ${height} px tall at ${px} px`);
-    }
-  };
-  const inTheme = (theme: string) => Promise.all(phones.map((phone) => phone.evaluate(`void (document.documentElement.dataset.theme = ${js(theme)})`)));
-
-  for (const px of [360, 390, 393, 430, 600, 700, 768, 1024, 1280]) {
-    await check(`key-whole-${px}: at ${px} px the leader and a member can read every key in the top bar, whole, on song 12 of 12`, async () => {
-      const wrong: string[] = [];
-      try {
-        for (const [index, title, keys] of [[10, MAJORS, MAJOR], [11, MINORS, MINOR]] as const) {
-          await toSong(index, title);
-          await bars(px);
-          // Every key once in each form its name takes: on a phone, short beside the BPM, and in full.
-          for (const [semitones, key] of [...keys.entries()].filter(([at]) => [393, 600, 1280].includes(px) || at === 1 || at === 8)) {
-            await inKey(index, semitones, key);
-            wrong.push(...(await readKey(key, "open")));
-          }
-        }
-        // The widest names, as the bar stands and folded, in both themes.
-        for (const theme of THEMES) {
-          await inTheme(theme);
-          for (const semitones of [6, 8, 10]) {
-            const key = MINOR[semitones];
-            await inKey(11, semitones, key);
-            for (const folded of [false, true]) {
-              await bars(px, folded);
-              wrong.push(...(await readKey(key, `${theme}, ${folded ? "folded" : "open"}`)));
-              if (semitones === 10) for (const phone of phones) await phone.shot(`key-${phone === leePhone ? "leader" : "member"}-${px}-${theme}${folded ? "-folded" : ""}.png`);
-            }
-          }
-        }
-      } finally {
-        await lead({ kind: "key", song: songIds[10], semitones: 0 });
-        await lead({ kind: "key", song: songIds[11], semitones: 0 });
-        await moPhone.size(390);
-      }
-      assert.deepEqual([...new Set(wrong)], []);
-    });
-  }
-
-  await check("key-whole-caveat: a key with a long caveat is named whole, and nothing in it ends in dots", async () => {
-    const wrong: string[] = [];
-    await toSong(3, CAPO);
-    for (const px of [360, 393, 768, 1280]) {
-      for (const folded of [false, true]) {
-        await bars(px, folded);
-        wrong.push(...(await readKey(["F# minor", "F#m"], `${px} px, ${folded ? "folded" : "open"}`)));
-      }
-    }
-    await moPhone.size(390);
-    assert.deepEqual(wrong, []);
-  });
-
-  await check("key-whole-caught: a key line too narrow for its key is caught at 360 and 393 px", async () => {
-    await toSong(11, MINORS);
-    await inKey(11, 10, MINOR[10]);
-    for (const px of [360, 393]) {
-      for (const phone of phones) {
-        await phone.header(px);
-        // A title with no room for the key beside the place leaves it to the line below, whole, and shows no part of it.
-        await phone.evaluate(`void (document.querySelector(".shell-title").style.maxWidth = "72px")`);
-        assert.deepEqual(unread(await phone.evaluate<KeyText[]>(KEY_TEXTS), MINOR[10]), [], `${phone.name}'s key beside a tight title at ${px} px`);
-        await phone.evaluate(`void (document.querySelector(".shell-title").style.maxWidth = "")`);
-        const line = async () => (await phone.evaluate<KeyText[]>(KEY_TEXTS)).filter(({ part }) => part === "key line");
-        assert.deepEqual(unread(await line(), MINOR[10]), [], `${phone.name}'s key line is whole at ${px} px`);
-        await phone.evaluate(`void (document.querySelector(".gig-key-line").style.cssText = "width: 40px; overflow: hidden; text-overflow: ellipsis")`);
-        const caught = unread(await line(), MINOR[10]);
-        await phone.evaluate(`void (document.querySelector(".gig-key-line").style.cssText = "")`);
-        assert.ok(caught.some((bad) => bad.endsWith("is cut")), `${phone.name}'s cut key line is caught at ${px} px (${js(caught)})`);
-      }
-    }
-    await lead({ kind: "key", song: songIds[11], semitones: 0 });
-    await moPhone.size(390);
-  });
-
-  await check("key-whole-none: a song with no key has its BPM and place, no key and no key button, in the same bar", async () => {
-    await toSong(2, NO_KEY);
-    for (const px of [360, 393, 768, 1280]) {
-      await bars(px);
-      for (const phone of phones) {
-        const texts = await phone.evaluate<KeyText[]>(KEY_TEXTS);
-        const all = texts.map(({ words }) => words).join(" ");
-        assert.match(all, px < 390 ? /^3\/12 / : /^3 of 12\b/, `${phone.name}'s place at ${px} px`);
-        assert.ok(all.includes("~120 bpm") && !/[A-G][#b]?( major| minor|m\b)|undefined|null/.test(all), `${phone.name} sees the BPM and no key at ${px} px (${js(all)})`);
-        assert.ok(texts.some(({ words, cut }) => words.includes("~120 bpm") && !cut), `${phone.name}'s BPM is whole at ${px} px`);
-        assert.ok(!(await phone.has(KEY)), `no key button at ${px} px`);
-      }
-    }
-    await moPhone.size(390);
-  });
-
   /** Who does not lead has the bar they had before the leader's button moved: the same rows at the same heights, lower by the strip above the bar and no more, and nothing wrong in it. */
   const asItWas = async (phone: Phone, px: number) => {
     const { height, rows, bad, strip, boxes } = await phone.header(px);
@@ -928,6 +826,108 @@ try {
     await leePhone.tap(METRONOME, "the metronome button");
     await waitFor("the band's click off", 3_000, async () => (await bpm()) === 0);
     await allShow(2);
+  });
+
+  /** The leader and the member each at `px`, with what stops either from reading the key their top bar is in. */
+  const readKey = async (key: string[], at: string) =>
+    (await Promise.all(phones.map(async (phone) => unread(await phone.evaluate<KeyText[]>(KEY_TEXTS), key).map((bad) => `${at}, ${phone.name}: ${bad}`)))).flat();
+  const inKey = async (index: number, semitones: number, [full]: string[]) => {
+    await lead({ kind: "key", song: songIds[index], semitones });
+    for (const phone of phones) await phone.until(`document.querySelector(".gig-key-line")?.textContent.startsWith(${js(`${full} `)})`, full);
+  };
+  const bars = async (px: number, folded = false) => {
+    for (const phone of phones) {
+      const { height, bad } = await phone.header(px, folded);
+      assert.deepEqual(bad, [], `${phone.name}'s top bar at ${px} px${folded ? ", folded" : ""}`);
+      assert.ok(height <= (folded ? FOLDED_PX : barPx(px)), `${phone.name}'s top bar is ${height} px tall at ${px} px`);
+    }
+  };
+  const inTheme = (theme: string) => Promise.all(phones.map((phone) => phone.evaluate(`void (document.documentElement.dataset.theme = ${js(theme)})`)));
+
+  for (const px of [360, 390, 393, 430, 600, 700, 768, 1024, 1280]) {
+    await check(`key-whole-${px}: at ${px} px the leader and a member can read every key in the top bar, whole, on song 12 of 12`, async () => {
+      const wrong: string[] = [];
+      try {
+        for (const [index, title, keys] of [[10, MAJORS, MAJOR], [11, MINORS, MINOR]] as const) {
+          await toSong(index, title);
+          await bars(px);
+          // Every key once in each form its name takes: on a phone, short beside the BPM, and in full.
+          for (const [semitones, key] of [...keys.entries()].filter(([at]) => [393, 600, 1280].includes(px) || at === 1 || at === 8)) {
+            await inKey(index, semitones, key);
+            wrong.push(...(await readKey(key, "open")));
+          }
+        }
+        // The widest names, as the bar stands and folded, in both themes.
+        for (const theme of THEMES) {
+          await inTheme(theme);
+          for (const semitones of [6, 8, 10]) {
+            const key = MINOR[semitones];
+            await inKey(11, semitones, key);
+            for (const folded of [false, true]) {
+              await bars(px, folded);
+              wrong.push(...(await readKey(key, `${theme}, ${folded ? "folded" : "open"}`)));
+              if (semitones === 10) for (const phone of phones) await phone.shot(`key-${phone === leePhone ? "leader" : "member"}-${px}-${theme}${folded ? "-folded" : ""}.png`);
+            }
+          }
+        }
+      } finally {
+        await lead({ kind: "key", song: songIds[10], semitones: 0 });
+        await lead({ kind: "key", song: songIds[11], semitones: 0 });
+        await moPhone.size(390);
+      }
+      assert.deepEqual([...new Set(wrong)], []);
+    });
+  }
+
+  await check("key-whole-caveat: a key with a long caveat is named whole, and nothing in it ends in dots", async () => {
+    const wrong: string[] = [];
+    await toSong(3, CAPO);
+    for (const px of [360, 393, 768, 1280]) {
+      for (const folded of [false, true]) {
+        await bars(px, folded);
+        wrong.push(...(await readKey(["F# minor", "F#m"], `${px} px, ${folded ? "folded" : "open"}`)));
+      }
+    }
+    await moPhone.size(390);
+    assert.deepEqual(wrong, []);
+  });
+
+  await check("key-whole-caught: a key line too narrow for its key is caught at 360 and 393 px", async () => {
+    await toSong(11, MINORS);
+    await inKey(11, 10, MINOR[10]);
+    for (const px of [360, 393]) {
+      for (const phone of phones) {
+        await phone.header(px);
+        // A title with no room for the key beside the place leaves it to the line below, whole, and shows no part of it.
+        await phone.evaluate(`void (document.querySelector(".shell-title").style.maxWidth = "72px")`);
+        assert.deepEqual(unread(await phone.evaluate<KeyText[]>(KEY_TEXTS), MINOR[10]), [], `${phone.name}'s key beside a tight title at ${px} px`);
+        await phone.evaluate(`void (document.querySelector(".shell-title").style.maxWidth = "")`);
+        const line = async () => (await phone.evaluate<KeyText[]>(KEY_TEXTS)).filter(({ part }) => part === "key line");
+        assert.deepEqual(unread(await line(), MINOR[10]), [], `${phone.name}'s key line is whole at ${px} px`);
+        await phone.evaluate(`void (document.querySelector(".gig-key-line").style.cssText = "width: 40px; overflow: hidden; text-overflow: ellipsis")`);
+        const caught = unread(await line(), MINOR[10]);
+        await phone.evaluate(`void (document.querySelector(".gig-key-line").style.cssText = "")`);
+        assert.ok(caught.some((bad) => bad.endsWith("is cut")), `${phone.name}'s cut key line is caught at ${px} px (${js(caught)})`);
+      }
+    }
+    await lead({ kind: "key", song: songIds[11], semitones: 0 });
+    await moPhone.size(390);
+  });
+
+  await check("key-whole-none: a song with no key has its BPM and place, no key and no key button, in the same bar", async () => {
+    await toSong(2, NO_KEY);
+    for (const px of [360, 393, 768, 1280]) {
+      await bars(px);
+      for (const phone of phones) {
+        const texts = await phone.evaluate<KeyText[]>(KEY_TEXTS);
+        const all = texts.map(({ words }) => words).join(" ");
+        assert.match(all, px < 390 ? /^3\/12 / : /^3 of 12\b/, `${phone.name}'s place at ${px} px`);
+        assert.ok(all.includes("~120 bpm") && !/[A-G][#b]?( major| minor|m\b)|undefined|null/.test(all), `${phone.name} sees the BPM and no key at ${px} px (${js(all)})`);
+        assert.ok(texts.some(({ words, cut }) => words.includes("~120 bpm") && !cut), `${phone.name}'s BPM is whole at ${px} px`);
+        assert.ok(!(await phone.has(KEY)), `no key button at ${px} px`);
+      }
+    }
+    await moPhone.size(390);
   });
 
   await check("handed-over: Take it is clear on the next leader's phone, and the key button goes with the lead", async () => {

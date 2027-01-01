@@ -126,6 +126,7 @@
                     "check:live-session-server":  "tsc -p worker && node --experimental-strip-types scripts/check-live-session-server.ts",
                     "check:key-control-findable":  "tsc -p worker && node --experimental-strip-types scripts/check-key-control-findable.ts",
                     "check:live-key-lock":  "tsc -p worker && node --experimental-strip-types scripts/check-live-key-lock.ts",
+                    "check:live-song-open":  "tsc -p worker && node --experimental-strip-types scripts/check-live-song-open.ts",
                     "check:live-return":  "tsc -p worker && node --experimental-strip-types scripts/check-live-return.ts",
                     "check:message-alerts":  "tsc -p worker && node --experimental-strip-types scripts/check-message-alerts.ts",
                     "check:live-scroll-sync":  "tsc -p worker && node --experimental-strip-types scripts/check-live-scroll-sync.ts",

@@ -17,6 +17,7 @@ import { bandRoom, createMemberTables, hasMeta, readsChat, shutOut } from "./roo
 import { createNoteTables, noteRoom, type NoteFields } from "./room-notes";
 import { Refused } from "./refused";
 import type { RouteChoice } from "../src/routes";
+import { tooLongForWalkIn, walkInRoom, type Scan } from "./setlist-guest";
 import type { StoredShare } from "./share-guard";
 
 /** `link` carries the server route (src/links/server-link.ts); `intro` carries the introductions that make a data channel. */
@@ -68,7 +69,7 @@ type Outbound =
  * ask, so the same socket joining again is not asked twice. Neither is ever stored in a table. `presenceKey` is the
  * leader's presence last sent to it, so it hears only a change.
  */
-type Attachment = { version: number; sid?: string; gigId?: string; openedAt?: number; joinedAt?: number; rosterKey?: string; presenceKey?: string; build?: string | null; roomClock?: boolean; asked?: boolean; told?: boolean };
+type Attachment = { version: number; sid?: string; gigId?: string; openedAt?: number; joinedAt?: number; rosterKey?: string; presenceKey?: string; build?: string | null; roomClock?: boolean; walkIn?: boolean; asked?: boolean; told?: boolean };
 
 function parseJson(message: string | ArrayBuffer): Record<string, unknown> | null {
   if (typeof message !== "string") return null;
@@ -345,7 +346,7 @@ export class Room extends DurableObject<Env> {
   /** A session the start ended for being idle ends on its phones too. */
   gigGoLive(userId: string, fields: LiveFields, now: number) {
     const started = gigRoom.goLive(this.band, userId, fields, now);
-    if ("ended" in started) for (const gigId of started.ended) this.endLive(gigId);
+    if ("ended" in started) for (const gigId of started.ended) this.endLive(gigId, this.gigSockets(gigId));
     return started;
   }
 
@@ -362,7 +363,7 @@ export class Room extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       const joined = attachment(ws).gigId === gigId;
       const onLineup = view.gig.lineup.includes(this.userOf(ws));
-      if (joined && !onLineup) ws.close(NOT_ON_LINEUP_CLOSE, "not-on-lineup");
+      if (joined && !onLineup && !this.followsAsGuest(this.userOf(ws), gigId)) ws.close(NOT_ON_LINEUP_CLOSE, "not-on-lineup");
       if (!joined && onLineup) send(ws, { kind: "on-lineup", gigId });
     }
     this.pushRoster(gigId);
@@ -409,13 +410,22 @@ export class Room extends DurableObject<Env> {
 
   /** Ending is checked first; only then does the live state end too, and every phone in the gig, the leader's included, is told at once. */
   gigEnd(userId: string, gigId: string, now: number) {
+    const inIt = this.gigSockets(gigId);
     const view = gigRoom.end(this.band, userId, gigId, now);
-    this.endLive(gigId);
+    this.endLive(gigId, inIt);
     return view;
   }
 
-  private endLive(gigId: string) {
-    this.tellGig(gigId, gigRelay.end(this.ctx.storage.sql, gigId));
+  /** `inIt` is the gig's sockets from before it ended, since a walk-in's pass ends with it: they hear the end like everyone, then are let go. */
+  private endLive(gigId: string, inIt: WebSocket[]) {
+    const copy = gigRelay.end(this.ctx.storage.sql, gigId);
+    if (copy) for (const ws of inIt) send(ws, copy);
+    this.letEndedGuestsGo(gigId);
+  }
+
+  /** `gigSockets` closes the socket of a guest whose pass is over. */
+  private letEndedGuestsGo(gigId: string) {
+    this.gigSockets(gigId);
   }
 
   /** A state the Room itself wrote, to every phone in the gig, or nothing when it wrote none. */
@@ -458,6 +468,31 @@ export class Room extends DurableObject<Env> {
       else if (joined) send(ws, { kind: "on-lineup", gigId });
     }
     return revoked;
+  }
+
+  /** `userId` is null for a phone with no identity yet. */
+  setlistLook(maker: string, setlistId: string, userId: string | null) {
+    return walkInRoom.look(this.band, maker, setlistId, userId);
+  }
+
+  setlistJoin(scan: Scan, now: number) {
+    return this.ctx.storage.transactionSync(() => walkInRoom.join(this.band, scan, guestDayMs(this.env.GUEST_DAY_MS), now));
+  }
+
+  walkIns(userId: string, gigId: string) {
+    return walkInRoom.list(this.band, userId, gigId, new Set(this.openIn(gigId).map(this.userOf)), Date.now());
+  }
+
+  /** Lets the removed walk-in's phones go at once, and answers with who is left. */
+  walkInRemove(userId: string, gigId: string, passId: string) {
+    const removed = walkInRoom.remove(this.band, userId, gigId, passId);
+    for (const ws of this.ctx.getWebSockets(userTag(removed)))
+      if (attachment(ws).gigId === gigId && shutOut(this.ctx.storage.sql, removed) && !this.followsAsGuest(removed, gigId)) ws.close(NOT_ON_LINEUP_CLOSE, "pass-revoked");
+    return this.walkIns(userId, gigId);
+  }
+
+  requireCodeReset(userId: string, setlistId: string) {
+    walkInRoom.requireReset(this.band, userId, setlistId);
   }
 
   /** `userId` is null for a phone with no account and no guest cookie yet. */
@@ -585,10 +620,15 @@ export class Room extends DurableObject<Env> {
   private userOf = (ws: WebSocket) => this.ctx.getTags(ws)[1].slice("user:".length);
   private gigSockets = (gigId: string, except: WebSocket | null = null) => this.ctx.getWebSockets().filter((ws) => ws !== except && attachment(ws).gigId === gigId && this.stillIn(ws, gigId));
 
+  private openIn = (gigId: string, gone: WebSocket | null = null) => this.gigSockets(gigId, gone).filter((ws) => ws.readyState === WebSocket.READY_STATE_OPEN);
+
+  /** Whether `userId` is outside the band and holds a live pass for the gig. */
+  private followsAsGuest = (userId: string, gigId: string) => shutOut(this.ctx.storage.sql, userId) && liveGuestGigs(this.ctx.storage.sql, userId).has(gigId);
+
   /** A guest's socket stays in the gig only while the pass lasts. One that ended is closed here, as revoke closes it, so no later move reaches it. */
   private stillIn(ws: WebSocket, gigId: string) {
     const userId = this.userOf(ws);
-    if (!shutOut(this.ctx.storage.sql, userId) || liveGuestGigs(this.ctx.storage.sql, userId).has(gigId)) return true;
+    if (!shutOut(this.ctx.storage.sql, userId) || this.followsAsGuest(userId, gigId)) return true;
     ws.close(NOT_ON_LINEUP_CLOSE, "pass-ended");
     return false;
   }
@@ -622,6 +662,7 @@ export class Room extends DurableObject<Env> {
     if (!leader) return ws.close(NOT_ON_LINEUP_CLOSE, "not-on-lineup");
     const now = Date.now();
     ws.serializeAttachment({ ...this.inGig(ws, gigId), gigId, openedAt: Math.min(openedAt ?? now, now), joinedAt: now, build, roomClock });
+    this.closeExtra(ws, gigId);
     const sockets = this.gigSockets(gigId);
     const opened = (socket: WebSocket) => attachment(socket).openedAt ?? now;
     const leaderSocket = sockets.filter((other) => this.userOf(other) === leader).sort((a, b) => opened(a) - opened(b))[0];
@@ -639,6 +680,7 @@ export class Room extends DurableObject<Env> {
     if (!this.lineups(this.userOf(ws)).get(gigId)) return ws.close(NOT_ON_LINEUP_CLOSE, "not-on-lineup");
     const attaching = attachment(ws).gigId !== gigId;
     if (attaching) ws.serializeAttachment({ ...this.inGig(ws, gigId), gigId, openedAt: Date.now(), build, roomClock });
+    if (attaching) this.closeExtra(ws, gigId);
     send(ws, gigRelay.copy(this.ctx.storage.sql, gigId));
     if (!attaching) return;
     this.pushRoster(gigId);
@@ -646,10 +688,18 @@ export class Room extends DurableObject<Env> {
     this.askOldClocks(gigId, [ws]);
   }
 
-  /** A socket's attachment as it moves into `gigId`: what it was asked or told about another gig does not come along. */
+  /** A walk-in who opens the gig once too often loses the socket that has been in it longest. */
+  private closeExtra(ws: WebSocket, gigId: string) {
+    const since = (socket: WebSocket) => (socket === ws ? Infinity : (attachment(socket).joinedAt ?? attachment(socket).openedAt ?? 0));
+    const own = this.openIn(gigId).filter((other) => this.userOf(other) === this.userOf(ws)).sort((a, b) => since(a) - since(b));
+    for (const extra of walkInRoom.tooMany(this.ctx.storage.sql, this.userOf(ws), own)) extra.close(NOT_ON_LINEUP_CLOSE, "opened-elsewhere");
+  }
+
+  /** A socket's attachment as it moves into `gigId`: what it was asked or told about another gig does not come along. `walkIn` saves a clock ping a table read. */
   private inGig(ws: WebSocket, gigId: string): Attachment {
     const now = attachment(ws);
-    return now.gigId === gigId ? now : { ...now, asked: undefined, told: undefined };
+    const walkIn = walkInRoom.walksIn(this.ctx.storage.sql, this.userOf(ws), Date.now());
+    return now.gigId === gigId ? { ...now, walkIn } : { ...now, walkIn, asked: undefined, told: undefined };
   }
 
   /**
@@ -721,7 +771,7 @@ export class Room extends DurableObject<Env> {
   ): number | null {
     const source = gigRoom.roster(this.band, gigId);
     if (!source) return null;
-    const open = this.gigSockets(gigId, gone).filter((ws) => ws.readyState === WebSocket.READY_STATE_OPEN);
+    const open = this.openIn(gigId, gone);
     const now = Date.now();
     const sockets = open.map((ws) => ({
       userId: this.userOf(ws),
@@ -816,11 +866,13 @@ export class Room extends DurableObject<Env> {
    */
   private takeGig(ws: WebSocket, sent: GigSend) {
     if (shutOut(this.ctx.storage.sql, this.userOf(ws))) return send(ws, { kind: "gig-refused", opId: sent.kind === "gig-op" ? sent.op.opId : null, refused: "not-allowed" });
+    const inIt = this.gigSockets(sent.state.gigId);
     const taken = gigRelay.take(this.ctx.storage.sql, attachment(ws).gigId ?? null, this.userOf(ws), sent, Date.now());
     if (!taken.stored) return send(ws, { kind: "gig-refused", opId: sent.kind === "gig-op" ? sent.op.opId : null, refused: taken.refused });
-    for (const other of this.gigSockets(taken.copy.state.gigId)) if (other !== ws || taken.copy.state !== sent.state) send(other, taken.copy);
+    for (const other of inIt) if (other !== ws || taken.copy.state !== sent.state) send(other, taken.copy);
     // A start makes the gig live and a hand-off moves who receives the roster.
     this.pushRoster(taken.copy.state.gigId);
+    if (taken.copy.state.status === "ended") this.letEndedGuestsGo(taken.copy.state.gigId);
     if (sent.kind === "gig-start") this.askOldClocks(sent.state.gigId, this.gigSockets(sent.state.gigId));
   }
 
@@ -830,10 +882,12 @@ export class Room extends DurableObject<Env> {
     const value = parseJson(message);
     // A clock ping is answered before anything else: no storage, no Directory call and no usage count, so nothing delays its stamp.
     if (isTime(message, value)) {
+      if (tooLongForWalkIn(message) && attachment(ws).walkIn) return;
       const ping = asTimePing(message, value);
       // Date.now() is whole ms, so the middle of that ms is the closest guess.
       return send(ws, ping ? { kind: "time", ...ping, at: rx + 0.5 } : { kind: "error", error: "bad-message" });
     }
+    if (walkInRoom.drops(this.ctx.storage.sql, this.userOf(ws), message, value?.kind)) return;
     const bytes = typeof message === "string" ? new TextEncoder().encode(message).byteLength : message.byteLength;
     try {
       this.takeMessage(ws, parseInbound(message, value), rx);

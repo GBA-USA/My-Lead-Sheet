@@ -162,7 +162,7 @@ export function BandSetlistView({
           </div>
         ) : null}
         <div className="account-row">
-          <button type="button" className="account-primary" disabled={count === 0} onClick={({ currentTarget }) => openLive(live.current, () => onLive(currentTarget))}>
+          <button type="button" className="account-primary" disabled={count === 0} onClick={(event) => onLive(event.currentTarget)}>
             Live
           </button>
           {editing?.on ? (

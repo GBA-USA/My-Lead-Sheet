@@ -54,7 +54,7 @@ const watchStrip = (listener: () => void) => {
 type Who = { me: string; bandId: string };
 /** The gig list a screen already holds, null until it is read, and how to read it again. `reload` rejects when it can't. */
 type Held = { gigs: GigView[] | null; reload: () => Promise<void> };
-/** A band setlist to show the sessions of. `live` is kept at the one this player is on the lineup of, for the setlist's own taps. */
+/** A band setlist to show the sessions of. `live` is kept at the one this player is on the lineup of, for a tap on one of its songs. */
 type OnSetlist = { setlistId: string; live: RefObject<GigPlan | null> };
 /** On the band page, the page's own list. On a band setlist, the setlist. */
 export type LiveBannerProps = Who & (Held | OnSetlist);

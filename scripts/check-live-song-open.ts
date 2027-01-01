@@ -419,13 +419,13 @@ try {
     await moPhone.signIn(mo);
   });
 
-  await check("S12 the leader in the session taps the setlist's Live and is on the live sheet, with no start choice", async () => {
+  await check("S12 the leader in the session taps the setlist's Live and gets its own sheet, as before, and the session goes on", async () => {
     const gig = await leeLeads();
     await openSet(leePhone);
-    await leePhone.evaluate(`(window.__sheets = 0, new MutationObserver(() => { if (document.querySelector(".account-sheet")) window.__sheets += 1; }).observe(document.body, { childList: true, subtree: true }))`);
     await leePhone.tap(SET_LIVE, "the setlist's Live");
-    await leePhone.onStage(gig, "the live sheet");
-    assert.equal(await leePhone.evaluate<number>("window.__sheets"), 0, "no start choice showed");
+    await leePhone.until(`!!document.querySelector(".live-choice-sheet")`, "the Live sheet");
+    assert.ok(await leePhone.has(`${STRIP}?.dataset.strip === "leading"`), "he still leads it");
+    assert.equal(((await ada.post("/api/bands/gig/open", gig)).gig as { status: string }).status, "live", "and it goes on");
   });
 
   await check("S13 a leader who taps a song of another live setlist keeps his own session, and gets the solo sheet", async () => {

@@ -181,7 +181,7 @@ export const requestLive = (gig: GigPlan) => takeIn?.(gig);
 
 let mayOpen: ((gig: GigPlan) => boolean) | null = null;
 /**
- * A song, or Live, tapped in a band setlist. `gig` is the live session on that setlist that this player is on the lineup of, or null.
+ * A song tapped in a band setlist. `gig` is the live session on that setlist that this player is on the lineup of, or null.
  * It opens there on the band's song, and never moves the band. With none, no signal, or one this phone left, closed or
  * could not get into, and while it is in another session, `solo` runs instead.
  */

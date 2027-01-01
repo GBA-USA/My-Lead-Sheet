@@ -73,10 +73,18 @@ P8 itself is unchanged. Nothing on the server changed.
 
 ## Evidence
 
-Proof runs follow this commit.
+The app code is 3f6d0ef2 in every run. The last full setlist-guest-phone run used 9be787a5, which only removed an unused name from P8g. Up to four checks ran at a time.
+
+Two related checks failed in the first pass and passed on the one rerun:
+
+- `check:guest` failed its Zoe Finch band chat case (a revoked pass, words on the Messages screen). The rerun passed, and so did a run on the app without this fix. The case reads no charts. My notes already list it as failing now and then on other branches.
+- `check:one-copy` counted temporary Worker bundles that other running checks had put in `worker/.wrangler/tmp`. It passed when run alone.
 
 | Objective | One proof | Result |
 |---|---|---|
-| P8f red before, green after | P8f log in `FIX-PROOF.txt` | red on 08ba6e28, green on 3f6d0ef2 |
-| Member pack preserved | P8g log in `FIX-PROOF.txt` | green on both |
-| Existing checks green | `tool-logs/*final-*.log` | pending |
+| P8f red before, green after | P8f log in `FIX-PROOF.txt` | exit 1 on 08ba6e28 (`1 !== 0` packs), exit 0 on 3f6d0ef2 |
+| Member pack preserved | P8g log in `FIX-PROOF.txt` | exit 0 before and after. Two mutants that delete such packs exit 1. |
+| Live and account guest packs preserved (P8h) | P8h log in `FIX-PROOF.txt` | exit 1 before, exit 0 after. Two mutants exit 1. |
+| P8 through P8e and the whole guest phone check green | `tool-logs/*final2-setlist-guest-phone.log` | exit 0 |
+| Existing named checks green | `tool-logs/*final-*.log` | exit 0: setlist-code, guest-no-account, live-banner, band-song-open |
+| Related checks | `tool-logs/*final-*.log`, `*rerun-guest.log`, `*base-guest.log`, `*rerun-one-copy.log` | exit 0: setlist-guest, guest-keep, guest-reminders, signin-wall, gig-pack-band, ux-gig-view, session-end, song-import. exit 0 on the rerun: guest, one-copy. |

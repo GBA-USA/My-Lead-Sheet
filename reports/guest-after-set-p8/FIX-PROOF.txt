@@ -14,7 +14,14 @@ AFTER 3f6d0ef2 (tool-logs/*fix-P8f.log, *fix-P8g.log, *fix-P8h.log)
   ok   P8g   exit 0
   ok   P8h   exit 0
 
-MUTANTS: pending
+FULL CHECK on 9be787a5 (tool-logs/*final2-setlist-guest-phone.log), exit 0
+  ok   P8, P8b, P8c, P8d, P8e, P8f, P8g, P8h
+
+MUTANTS of the fix, each exit 1
+  a pack with no end counts as a guest's       -> P8g fails, signed in (tool-logs/*mutant-member.log)
+  only an explicit null end counts as a member's -> P8g fails on the older pack (tool-logs/*mutant-oldpack.log)
+  the pass is not looked up                    -> P8h fails, the live pass's charts go (tool-logs/*mutant-nomatch.log)
+  an account is swept like a guest             -> P8h fails, the account's charts go (tool-logs/*mutant-account.log)
 
 ROUND 1, the message. Fix commit: b6508b95. Base: 4d194065.
 

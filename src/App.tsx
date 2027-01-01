@@ -125,7 +125,7 @@ export function App() {
   useEffect(() => {
     if (!window.location.hash) history.replaceState(null, "", "#/songs");
     const onHash = () => setHash(window.location.hash);
-    window.addEventListener("hashchange", onHash);
+    window.addEventListener("hashchange", onHash); onHash();
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 

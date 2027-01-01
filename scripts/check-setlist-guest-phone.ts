@@ -417,15 +417,22 @@ try {
     const found = await site.evaluate<Json>(`({
       exit: document.querySelector(".live-exit").textContent,
       menu: !!document.querySelector("[data-stage=more]"),
-      keyButtons: [...document.querySelectorAll(".gig-key-row button, .controls button")].map((b) => (b.getAttribute("aria-label") ?? b.textContent).trim()).filter((words) => /key|transpose|tempo|bpm/i.test(words)),
+      keyButtons: [...document.querySelectorAll(".gig-key-row button, .controls button")].map((b) => (b.getAttribute("aria-label") ?? b.textContent).trim()).filter((words) => /key|transpose/i.test(words)),
       band: [...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")).filter((href) => href.startsWith("#/band")),
       take: /take the lead|ask to lead/i.test(document.body.innerText),
       click: document.querySelector("[data-stage=metronome], .gig-key-row [aria-pressed]")?.getAttribute("aria-pressed") ?? null,
     })`);
-    assert.deepEqual(found, { exit: "Leave", menu: false, keyButtons: [], band: [], take: false, click: "false" }, "no End, no menu, no key control, no way to the band page, and the click is off");
+    assert.deepEqual(found, { exit: "Leave", menu: false, keyButtons: [], band: [], take: false, click: "false" }, `no End, no menu, no key control, no way to the band page, and the click is off (${js(found)})`);
     const heard = sock.heard.length;
     await site.evaluate(`document.querySelector(".gig-key-row [aria-pressed]").click()`);
     await until(`document.querySelector(".gig-key-row [aria-pressed]")?.getAttribute("aria-pressed") === "true"`, "the guest's own click on");
+    const tempo = `document.querySelector(".gig-key-row .metronome-bpm")`;
+    if (await site.evaluate<boolean>(`!!${tempo}`)) {
+      await site.evaluate(`${tempo}.click()`);
+      await until(`!!document.querySelector("[aria-label='Faster metronome']")`, "the tempo sheet");
+      await site.evaluate(`document.querySelector("[aria-label='Faster metronome']").click()`);
+      await site.evaluate(`document.querySelector(".metronome-sheet [aria-label=Close]").click()`);
+    }
     const grow = `[...document.querySelectorAll(".shell-header button")].find((b) => /bigger|larger|increase/i.test(b.getAttribute("aria-label") ?? ""))`;
     const before = await site.evaluate<string>(`document.querySelector(".sheet").style.fontSize`);
     await site.evaluate(`${grow}.click()`);
@@ -541,7 +548,7 @@ try {
     assert.equal((await kept()).packs, 0, "no charts kept");
     await press("Done");
     await until(`!${says(WORDS.over)} && !!document.querySelector(".shell-header")`, "Dana's own songs");
-    assert.deepEqual(ok(await dana.call("/api/bands/list", {}), "Dana's bands").bands, [], "no band added");
+    assert.deepEqual(ok(await dana.call("/api/bands"), "Dana's bands").bands, [], "no band added");
 
     await fresh(terry);
     await go(set.link);

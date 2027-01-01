@@ -1,11 +1,11 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
 import { message, unreachable } from "./bands-sheet";
 import { requestLive } from "./gig-live";
 import type { StripKey } from "./gig-live-model";
 import type { GigList, GigPlan, GigView } from "./gig-plan-model";
-import { useGigScreens, type LineupAsk } from "./gig-view";
+import { letIn, useGigScreens, type LineupAsk } from "./gig-view";
 import { isGuestId } from "./guest-phone";
-import { useGigRefresh } from "./hooks";
+import { shared, useGigRefresh } from "./hooks";
 import { parseHash } from "./route";
 import { ApiError } from "./sign-in-methods";
 import { read } from "./within";
@@ -54,22 +54,45 @@ const watchStrip = (listener: () => void) => {
 type Who = { me: string; bandId: string };
 /** The gig list a screen already holds, null until it is read, and how to read it again. `reload` rejects when it can't. */
 type Held = { gigs: GigView[] | null; reload: () => Promise<void> };
-/** On the band page, the page's own list. On a band setlist, the setlist to show the sessions of. */
-export type LiveBannerProps = Who & (Held | { setlistId: string });
+/** A band setlist to show the sessions of. `live` is kept at the one this player is on the lineup of, for a tap on one of its songs. */
+type OnSetlist = { setlistId: string; live: RefObject<GigPlan | null> };
+/** On the band page, the page's own list. On a band setlist, the setlist. */
+export type LiveBannerProps = Who & (Held | OnSetlist);
+
+/** The list the band page holds while it is on screen, so a setlist open inside it reads that one and asks for none. */
+const pageList = shared<(Who & Pick<Held, "gigs">) | null>(null);
+
+/** The strip and the header's Live find a session as soon as a list here shows this player in it, not at their next look. */
+function useLetIn(sessions: LiveSession[]) {
+  const mine = sessions.flatMap(({ gig, playing }) => (playing ? [gig.gigId] : [])).join();
+  useEffect(() => {
+    if (mine) letIn();
+  }, [mine]);
+}
 
 /** Live, the way in for a player on a live session's lineup, and the ask for a member who isn't. Nothing once this phone is in a session. */
 export default function LiveBanner(props: LiveBannerProps) {
   if ("setlistId" in props) return <SetlistBanner key={`${props.me}/${props.bandId}/${props.setlistId}`} {...props} />;
-  const sessions = liveSessions(props.gigs, props.me);
-  return sessions.length > 0 ? <Sessions {...props} sessions={sessions} /> : null;
+  return <PageBanner {...props} />;
+}
+
+function PageBanner({ me, bandId, gigs, reload }: Who & Held) {
+  const sessions = liveSessions(gigs, me);
+  useLetIn(sessions);
+  useLayoutEffect(() => {
+    pageList.set({ me, bandId, gigs });
+    return () => pageList.set(null);
+  }, [me, bandId, gigs]);
+  return sessions.length > 0 ? <Sessions me={me} bandId={bandId} gigs={gigs} sessions={sessions} reload={reload} /> : null;
 }
 
 /**
  * A band setlist's own sessions. Inside the band page it draws nothing, since the page's banner is right above it.
  * Under Shared with me no screen holds the band's gigs, so it reads them itself.
  */
-function SetlistBanner({ me, bandId, setlistId }: Who & { setlistId: string }) {
-  const [gigs, setGigs] = useState<GigView[] | null>(null);
+function SetlistBanner({ me, bandId, setlistId, live }: Who & OnSetlist) {
+  const [own, setGigs] = useState<GigView[] | null>(null);
+  const page = pageList.use();
   const covered = parseHash(window.location.hash).name === "band";
   const load = async () => setGigs((await read<GigList>("/api/bands/gig/list", { bandId })).gigs);
   useGigRefresh(
@@ -82,7 +105,14 @@ function SetlistBanner({ me, bandId, setlistId }: Who & { setlistId: string }) {
           }),
     [covered],
   );
+  const gigs = covered ? (page?.me === me && page.bandId === bandId ? page.gigs : null) : own;
   const sessions = liveSessions(gigs, me, setlistId);
+  const mine = sessions.find(({ playing }) => playing)?.gig ?? null;
+  useLetIn(covered ? [] : sessions);
+  useLayoutEffect(() => {
+    live.current = mine;
+    return () => void (live.current = null);
+  }, [live, mine]);
   return !covered && sessions.length > 0 ? <Sessions me={me} bandId={bandId} gigs={gigs} sessions={sessions} reload={load} /> : null;
 }
 

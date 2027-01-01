@@ -1021,7 +1021,7 @@ async function fakeClock() {
 
   await check("7. the click question stores into MetronomePrefs sound and indicator, and asks once per account", () => {
     const fresh = { chordStyle: "notes", transpose: 0, clickAsked: false };
-    assert.equal(L.CLICK_QUESTION, "Click out loud on this phone, or dot only?");
+    assert.equal(L.CLICK_QUESTION, "Last step: click out loud, or silent (dot only)?");
     assert.equal(L.asksClick(fresh), true);
     const dot = L.answerClick(fresh, "dot");
     assert.deepEqual(dot.prefs, { sound: false, indicator: true });
@@ -1195,8 +1195,8 @@ async function fakeScreens() {
     await settle(30);
   });
 
-  await check("7. the first join asks once 'Click out loud on this phone, or dot only?' and never again", async () => {
-    assert.ok(text().includes("Click out loud on this phone, or dot only?"), text());
+  await check("7. the first join asks once 'Last step: click out loud, or silent (dot only)?' and never again", async () => {
+    assert.ok(text().includes("Last step: click out loud, or silent (dot only)?"), text());
     await tap("Dot only");
     const prefs = JSON.parse(store.get(ui.storage.METRONOME_PREFS_KEY) ?? "{}");
     assert.equal(prefs.sound, false, "Dot only turns the sound off");
@@ -1213,7 +1213,7 @@ async function fakeScreens() {
     await open("mike");
     await tapStripLive();
     await settle(30);
-    assert.ok(text().includes("Click out loud on this phone, or dot only?"), text());
+    assert.ok(text().includes("Last step: click out loud, or silent (dot only)?"), text());
     await tap("Click out loud");
   });
 

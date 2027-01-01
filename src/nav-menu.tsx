@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Inbox } from "./chat";
 import { APP_NAME } from "./data-kinds";
 import { focusable, trapTab, useEscape } from "./hooks";
@@ -77,7 +77,7 @@ function rowsOf(route: Route, guest: boolean, band: string): Row[] {
  * Back shuts the menu and stays; a pick replaces that entry, so Back after it returns to the screen the menu was opened on.
  * `live` is the live sessions to offer, each a row above the rest. `me` and `kept` are the Bands rows' account, for the band list under Bands.
  */
-export function NavMenu({ route, me, kept, inbox, guest, song, live }: { route: Route; me: string | null; kept: boolean; inbox: Inbox; guest: boolean; song: string | null; live: GigPlan[] }) {
+export function NavMenu({ route, me, kept, inbox, guest, song, live }: { route: Route; me: string | null; kept: boolean; inbox: Inbox; guest: boolean; song: ReactNode; live: GigPlan[] }) {
   const [open, setOpen] = useState(false);
   const entry = useRef<Entry>("none"), wasOpen = useRef(false);
   /** The session a Live row was tapped for. It is entered once the menu's own history entry is gone, so Back from the stage returns to this screen. */

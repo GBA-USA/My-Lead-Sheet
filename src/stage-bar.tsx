@@ -56,26 +56,35 @@ const watchNarrow = (changed: () => void) => {
 };
 const isNarrow = () => narrowQuery()?.matches ?? false;
 
-/** A key label with a long caveat is cut here, so a gig sheet's top bar keeps room for the BPM after it. */
-const TITLE_KEY_CHARS = 18;
-const titleKey = (label: string) => (label.length > TITLE_KEY_CHARS ? `${label.slice(0, TITLE_KEY_CHARS - 1).trimEnd()}…` : label);
+/** The key's whole name without the caveat its label may go on to, which the sheet has: "F# minor (capo 2)" is F# minor here. Empty for a song with no key. */
+const titleKey = (song: Song, semitones: number) => {
+  const label = displayKeyLabel(song, semitones);
+  return label && (label.match(/^[A-G][#b]? (?:major|minor|[a-z]{1,10}(?= \(|$))/i)?.[0] ?? `${song.keyRoot} ${song.keyMode}`);
+};
+
+/** The key in the title. A narrower title leaves out what is in `title-wide`, so Bb minor is Bbm there and Bb major is Bb. */
+function TitleKey({ name }: { name: string }) {
+  const [root, mode] = name.split(" ");
+  const wide = (words: string) => <span className="title-wide">{words}</span>;
+  return <span className="title-key">{mode === "minor" ? <>{root}{wide(" ")}m{wide("inor")}</> : mode === "major" ? <>{root}{wide(" major")}</> : name}</span>;
+}
 
 /**
  * A gig sheet's top bar: the title, which is the place in the set with the key and BPM, or the count alone below 390 px,
- * and the key and BPM again on a line of their own, for a phone too narrow to hold them beside the buttons. In a live gig
+ * and the key and BPM again on a line of their own, for a phone too narrow to hold them in full beside the buttons. In a live gig
  * the metronome icon and the leader's key button come with it. Null with no gig song up.
  */
-export function useGigTitle(set: StageSet | null, song: Song | null | undefined, semitones: number | undefined): { title: string; keyLine: ReactNode } | null {
+export function useGigTitle(set: StageSet | null, song: Song | null | undefined, semitones: number | undefined): { title: ReactNode; keyLine: ReactNode } | null {
   const narrow = useSyncExternalStore(watchNarrow, isNarrow, () => false);
   const locked = keyStep.use() === "locked";
   if (!set || !song || semitones === undefined) return null;
-  const keyAndBpm = `${titleKey(displayKeyLabel(song, semitones))} · ${tempoText(song.tempo)}`;
+  const key = titleKey(song, semitones), bpm = tempoText(song.tempo);
   return {
-    title: narrow ? `${set.index + 1}/${set.count}` : `${set.index + 1} of ${set.count} · ${keyAndBpm}`,
+    title: narrow ? `${set.index + 1}/${set.count}` : <>{`${set.index + 1} of ${set.count}${key && " · "}`}{key && <TitleKey name={key} />}<span className="title-bpm"> · {bpm}</span></>,
     keyLine: (
       <div className="gig-key-row">
         <GigKey key={song.id} label={song.keyLabel && displayKeyLabel(song, semitones)} />
-        <p className="gig-key-line" aria-hidden={!narrow} onClick={locked ? ignore : undefined}>{keyAndBpm}</p>
+        <p className="gig-key-line" onClick={locked ? ignore : undefined}>{`${key} · ${bpm}`}</p>
         <GigIcon song={song} />
       </div>
     ),
@@ -547,7 +556,7 @@ function InGig({ gig, live, set, canMove, scroll, bpm, song, text }: BarProps & 
         <span className="drawer-tempo" role="group" aria-label="Key">
           <button {...hold("key-down", () => rekey(playing, -1), { "data-stage": "key-down", "aria-label": "Key down" })}>−</button>
           <span data-stage-key="">
-            {titleKey(displayKeyLabel(song, semitonesOf(state, playing)))}
+            {titleKey(song, semitonesOf(state, playing))}
           </span>
           <button {...hold("key-up", () => rekey(playing, 1), { "data-stage": "key-up", "aria-label": "Key up" })}>+</button>
         </span>

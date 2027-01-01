@@ -150,6 +150,10 @@
   white-space: nowrap;
 }
 
+.gig-stage .title-key {
+  white-space: nowrap;
+}
+
 /* The key and BPM, and in a live gig the metronome icon. The band's tempo is the leader's, set in the drawer, so the icon's own bpm button is not here. */
 .gig-key-row,
 .gig-stage .song-chrome-bar[data-folded] > .gig-key-row {
@@ -167,8 +171,27 @@
   white-space: nowrap;
 }
 
-/* Beside the buttons a phone has 86 px or less for the title, which cut the key and BPM off it, so they have a line of their own below. */
+/* A title that can't hold the key's whole name has its short one. */
+@media (max-width: 699px) {
+  .gig-stage .song-chrome-bar:not([data-folded]) .title-wide {
+    display: none;
+  }
+}
+
+/* Beside the buttons a phone has about 100 px for the title, so the key's whole name and the BPM have a line of their own below. */
 @media (max-width: 599px) {
+  .gig-stage .song-chrome-bar:not([data-folded]) .title-bpm {
+    display: none;
+  }
+
+  /* One line. A key with no room beside the place wraps out of sight whole, so no part of its name is ever cut off. */
+  .gig-stage .song-chrome-bar:not([data-folded]) .shell-title {
+    height: 20px;
+    font-size: 14px;
+    line-height: 20px;
+    white-space: normal;
+  }
+
   /* Closer together, so "10 of 12" is whole beside A− A+ and Leave, and "10/12" is below 390 px. */
   .gig-stage .song-header:has(.live-exit),
   .gig-stage .song-header:has(.live-exit) .text-size {

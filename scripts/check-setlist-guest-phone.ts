@@ -782,13 +782,18 @@ try {
     assert.equal(await site.evaluate(says(WORDS.over)), false, "and the guest's set is not back");
   });
 
+  /** Holds the server's word on a set back from every page opened after this. */
+  const holdAnswer = () => onEveryPage(`(() => { const send = window.fetch; window.fetch = async (input, init) => { const reply = await send(input, init); if (String(input).includes("/gig/open")) await new Promise((go) => { window.__letAnswer = go; }); return reply; }; })()`);
+
   await check("P8c a phone opened after the end waits for a slow answer with no sign-in screen, then says the set is over", async () => {
     const set = await makeSet("Slow set");
     const { gigId } = await goLive(set);
     await joinAs(set, "Wren", gigId);
     await close();
+    // `close` comes back while the old page still runs. Left open, it hears the end itself, which is P8i's case and leaves nothing to ask.
+    await until(`location.href === "about:blank"`, "the closed page gone");
     await end(gigId);
-    const slow = await onEveryPage(`(() => { const send = window.fetch; window.fetch = async (input, init) => { const reply = await send(input, init); if (String(input).includes("/gig/open")) await new Promise((go) => { window.__letAnswer = go; }); return reply; }; })()`);
+    const slow = await holdAnswer();
     try {
       await go(`${origin}/?slow#/songs`);
       await until("!!window.__letAnswer", "the server's word on the set, held");
@@ -806,6 +811,25 @@ try {
     await reload();
     await until(says(WORDS.over), "the same words at the next open");
     await noWall("at the next open");
+  });
+
+  await check("P8i a phone whose closing page heard the end says the set is over at the next open with no word from the server", async () => {
+    const set = await makeSet("Heard set");
+    const { gigId } = await goLive(set);
+    await joinAs(set, "Wren", gigId);
+    await end(gigId);
+    await until(says(WORDS.over), "the end, heard by the open page");
+    await cleanSoon("the end was heard");
+    await close();
+    const slow = await holdAnswer();
+    try {
+      await go(`${origin}/?heard#/songs`);
+      await until(says(WORDS.over), "the set is over with the server's word held");
+      await noWall("with the server's word held");
+      assert.equal(await site.evaluate("window.__asked.includes('/api/bands/gig/open')"), false, "the phone has no pass left to ask about");
+    } finally {
+      await site.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: slow });
+    }
   });
 
   await check("P8d after the end a new guest's scan opens the name sheet, and a visitor with no pass gets the sign-in screen", async () => {

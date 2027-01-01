@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, ty
 import { createPortal } from "react-dom";
 import { useEscape, useHold, useScrollSpeed } from "./hooks";
 import { MetronomeSheet } from "./metronome-sheet";
-import { MODE_NAMES, MetronomeIcon, useSharedMetronome } from "./metronome-view";
+import { MODE_NAMES, MetronomeIcon, useIconPulse, useSharedMetronome } from "./metronome-view";
 import type { Notation } from "./music";
 import { lazyPart } from "./lazy-sheet";
 import { SPEED_MAX, SPEED_MIN, stepSpeed } from "./scroll-timing";
@@ -491,7 +491,7 @@ export function SongControls({
  * beat dot when both are off); from any running state a tap turns it off. The beat pill in the card's corner steps the
  * four states, and the icon draws whichever is running. On a song with no tempo a tap opens the Tempo sheet at the
  * speed field instead. A hold, or the menu key, opens Settings at its Metronome group and changes nothing. Beside the
- * icon, the speed opens the Tempo sheet's − bpm +.
+ * icon, the speed opens the Tempo sheet's − bpm +. While the beat dot is on, the icon pulses with it on every beat.
  */
 export function MetronomeButton() {
   const shared = useSharedMetronome();
@@ -502,9 +502,12 @@ export function MetronomeButton() {
   const mode = metronome?.mode ?? "off";
   const speed = metronome?.bpm ?? null;
   const bpm = metronome?.playing ? speed : null;
+  const icon = useRef<HTMLButtonElement>(null);
+  useIconPulse(icon, metronome);
   return (
     <>
       <button
+        ref={icon}
         type="button"
         className="metronome-pill"
         data-state={mode}

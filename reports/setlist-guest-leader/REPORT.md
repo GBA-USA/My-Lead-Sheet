@@ -36,4 +36,67 @@
 ## Rule flips
 - `scripts/check-join-links.ts:456`, the one string the brief names. Old: "Only members of The Low Tides can open this code." New: "Bandmates open this setlist. Anyone else can follow along while you play it Live." The assertion is as exact as before.
 
-RESULTS_GO_HERE
+## Results
+All on commit 4a1c349f, which has origin/mls-int-20261113 at 87f9bcf7 (PR #376) merged in. Later commits change only this folder.
+
+- `check:live-guests` L1 to L6: green 3 rounds in a row, all six cases in each. Seeds 628527, 22157, 229113.
+- Red before the code: L1 to L6 all failed first. Logs `20261231-214728-1365-live-guests-red-a.log` and `20261231-214729-1387-live-guests-red-b.log`.
+- L1 uses 34 guests, then 520 made-up names, and prints its seed. Every one is listed and can be scrolled to.
+- Named checks: build, `check:portable`, `check:live-session-menu`, `check:setlist-code`, `check:band-invite-sheet`, `check:sync-cook4a-room-clock` and `check:join-links` each ran once and exited 0.
+- `check:one-copy` was red in this worktree and green in a clean tree at the same commit. The one FAIL was `worker/.wrangler/tmp/bundle-*/middleware-loader.entry.ts`, a generated, gitignored file that a local Worker run leaves behind. No code was changed for it.
+- Live header: `check:key-control-findable` holds it to 116 px on phones after the merge. Those cases (`fit-360`, `fit-390`) passed, but the check as a whole is red. See REPIN-NEEDED below.
+- Main script: 271.98 KB gzipped with this work, 271.33 KB without it. The `check:song-import` limit is 287.20 KB. I measured the size the way that check does, and did not run the rest of `check:song-import`.
+- Screenshots: 30, retaken on 4a1c349f: the menu, the Guests sheet and the code sheet at 5 widths, dark (stage) and light (day). I looked at all 30 on contact sheets, and at a few full size. The code sheet pictures are scrolled to its buttons, so some do not show the note. L5 checks the note.
+
+### REPIN-NEEDED: `check:key-control-findable` is red
+This check is not on the brief's list. I ran it to measure the header after the merge. I changed nothing in it, and no sync code. What it needs is a look at the sync, not a looser check.
+
+| Run | Code | Result |
+|---|---|---|
+| 1 | this branch, 4a1c349f | 3 failed: `steady`, `no-blank-line`, `drawer` |
+| 2, the one rerun | this branch, 4a1c349f | 3 failed: `runs-on`, `steady`, `no-blank-line` |
+| 3 | the base alone, 87f9bcf7 | 2 failed: `steady`, `no-blank-line` |
+
+Every failure is the same: the member's phone does not show the leader's key change within 1 second. The base does it without this work, and the report for PR #376 records it too, with no cause found. So it was there before this branch. One run on the base is too few to say whether this branch makes it more or less frequent. `drawer` and `runs-on` each failed once here and passed on the base. I did not look for the cause. Linux CI will show whether it happens off this laptop.
+
+### Bite proof
+Each row breaks one thing in the code. The case must then fail. The last two rows were missed at first and were run again at 4a1c349f. The others ran at 085f5da3, and neither the product code they break nor their cases have changed since, except the new line in L2.
+
+| Case | What was broken | Result |
+|---|---|---|
+| L1 | no count on the row | red |
+| L1 | list cut at 30 guests | red |
+| L2 | an older list applied after a Remove | red |
+| L2 | no Retry | red |
+| L2 | the words for a lost answer never go | red |
+| L3 | reset with no question | red |
+| L3 | the old code stays on screen | red |
+| L4 | the row for everyone | red |
+| L4 | Reset code for every member | red |
+| L4 | names stay after a refusal | red |
+| L5 | the old note | red |
+| L6 | a small Remove button | red |
+| L6 | long names cannot shrink | red |
+| L1 | no refresh while the sheet is open | red on the rerun. The first run crashed in sign-in setup and showed nothing. |
+| L2 | a refused Remove drops the row | red after a fix to the check. The next list put the row back before the check looked, so L2 now records whether the row was ever missing. |
+
+### Not proved
+- Scans with a real iPhone or Android phone: UNPROVEN.
+- The removed guest's own phone showing that they were removed: UNPROVEN here. L2 checks the leader's list and the server's list. The guest's screen belongs to setlist-guest-phone.
+- CI Deep verify on Linux has not run on this branch at the time of writing. The full `npm run verify` was not run on this laptop, as CLAUDE.md says.
+
+## pstack skills loaded
+poteto-mode with the feature and opening-a-pr playbooks, principle-prove-it-works, principle-test-behavior-not-implementation, principle-laziness-protocol, and part of unslop. `/deslop` and `control-ui` from cursor-team-kit are not installed here. The screens were checked through `check:live-guests` in headless Chrome.
+
+## Evidence
+Logs are in `cooks/runs/my-lead-sheet_setlist-guest-leader_20261231-214104/tool-logs/`.
+
+| Objective | Proof | Result | Log path |
+|---|---|---|---|
+| Guests list, Remove, Reset | check:live-guests L1 to L6, 3 rounds in a row | PASS | tool-logs/live-guests.log |
+| Readable at 360/390/768/1024/1280, light and dark | L6 and 30 screenshots | PASS | reports/setlist-guest-leader/*.png |
+| Invite and Live sync untouched | named checks | PASS | tool-logs/gates.log |
+| Live header still 2 rows and 116 px at 360 and 390 px | `fit-360` and `fit-390` in check:key-control-findable | PASS | tool-logs/gates.log |
+| The leader's key change reaches the member within 1 s (not in the brief) | the rest of check:key-control-findable | FAIL, and FAIL on the base too | tool-logs/gates.log |
+| Every case can fail | 15 broken versions, 15 red | PASS | tool-logs/*bite-a.log, *bite-b.log, *bite-two.log |
+| Real iPhone and Android scans | none | UNPROVEN | none |

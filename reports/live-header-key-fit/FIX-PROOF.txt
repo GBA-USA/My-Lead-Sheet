@@ -1,0 +1,34 @@
+LIVE HEADER KEY FIT, proof
+Logs: C:\Users\guard\cooks\runs\my-lead-sheet_live-header-key-fit_20261231-201453\tool-logs\
+
+BEFORE THE FIX (final cases on the old src/, ONLY=key-whole-39,key-whole-6,key-whole-ca)
+  20261231-202903-877-live-header-key-before-final.log   exit=1, 5 failed
+  FAIL key-whole-390     the title "11 of 12 · C major · ~120 bpm" is cut
+  FAIL key-whole-393     same
+  FAIL key-whole-600     Mo's (member) title is cut
+  FAIL key-whole-caveat  360 px folded, the key line is cut and overlaps the metronome button
+  FAIL key-whole-caught  393 px, the title "12 of 12 · Bb minor · ~120 bpm" is cut
+  At 360 px the open bar was whole before the fix. key-whole-caught narrows the key line there on
+  purpose and asserts that the cut is reported.
+
+AFTER THE FIX, new cases, 3 runs in a row, 12 of 12 passed each time
+  20261231-203149-1187-gate-key-control-findable.log     key-whole cases 12 ok (see below for the rest)
+  20261231-203446-1536-live-header-key-run2.log          exit=0
+  20261231-203629-1714-live-header-key-run3.log          exit=0
+
+NAMED CHECKS
+  build                          exit=0  20261231-203031-993-build.log
+  check:portable                 exit=0  20261231-203116-1041-portable.log
+  check:one-copy                 exit=0  20261231-203125-1109-one-copy.log
+  check:live-chord-mode-switch   exit=0  20261231-203843-1965-gate-live-chord-mode-switch.log
+  check:gig-corners              exit=1, then exit=0 on the one rerun
+      first  20261231-203756-1929  could not run: the test page took over its 1500 ms load cap
+      rerun  20261231-204253-2209  passed
+  check:key-control-findable     final order 2 passed
+      20261231-210410-1912 (final), then -gate-key-control-findable-final2.log
+      Earlier order, new cases before the older ones:
+      20261231-203149-1187  exit=1, 10 failed, "Mo's phone: the scroll stopped: not within 5 s"
+      20261231-204708-2526  exit=0
+      20261231-205058-2934  exit=1, 3 failed, Mo's phone missed a key change
+      Control, 5 cases around "steady": old code 2 of 3 passed (control-base-1..3),
+      this branch 3 of 3 passed (control-head-1..3). Cause of the misses not found.

@@ -5,6 +5,8 @@ import type { BandSetlist, BandSong } from "./band-library-model";
 import { LiveBanner, bandSong, useBandPlay } from "./band-play";
 import { MAX_KEY, withKeyStep, withMove, withoutSong, type SetlistFields } from "./band-setlist-saver";
 import { StepButton } from "./controls";
+import { openLive } from "./gig-live";
+import type { GigPlan } from "./gig-plan-model";
 import { useEscape } from "./hooks";
 import { displayKeyLabel } from "./music";
 import { bandLiveHref } from "./route";
@@ -88,6 +90,8 @@ export function BandSetlistView({
   onCodeError: (error: unknown) => void;
 }) {
   const [showing, setShowing] = useState(false);
+  /** The session this player is on the lineup of, live on this setlist now. The banner keeps it, from the list it shows. */
+  const live = useRef<GigPlan | null>(null);
   /** Puts back a row that is being dragged. False when none is. */
   const dropDrag = useRef<() => boolean>(() => false);
   const onDragRows = useCallback((drop: () => boolean) => void (dropDrag.current = drop), []);
@@ -110,7 +114,7 @@ export function BandSetlistView({
   const code = showing && codeOffer(count, setlist.canSendOn) === "show";
   return (
     <div className="band-setlist-view">
-      <LiveBanner me={me} bandId={bandId} setlistId={setlist.setlistId} />
+      <LiveBanner me={me} bandId={bandId} setlistId={setlist.setlistId} live={live} />
       {editing?.on ? (
         <NameField name={setlist.name} onSave={(name) => editing.change((fields) => ({ ...fields, name }))} />
       ) : (
@@ -141,7 +145,7 @@ export function BandSetlistView({
           {setlist.songIds.map((songId, index) => (
             <li key={songId}>
               <SetlistSongLine song={listed(songId)} />
-              <button type="button" className="band-setlist-song" aria-label={`Open ${byId.get(songId)?.song.title ?? "this song"}`} onClick={() => (window.location.hash = bandLiveHref(bandId, setlist.setlistId, index))} />
+              <button type="button" className="band-setlist-song" aria-label={`Open ${byId.get(songId)?.song.title ?? "this song"}`} onClick={() => openLive(live.current, () => void (window.location.hash = bandLiveHref(bandId, setlist.setlistId, index)))} />
             </li>
           ))}
         </ol>
@@ -158,7 +162,7 @@ export function BandSetlistView({
           </div>
         ) : null}
         <div className="account-row">
-          <button type="button" className="account-primary" disabled={count === 0} onClick={(event) => onLive(event.currentTarget)}>
+          <button type="button" className="account-primary" disabled={count === 0} onClick={({ currentTarget }) => openLive(live.current, () => onLive(currentTarget))}>
             Live
           </button>
           {editing?.on ? (

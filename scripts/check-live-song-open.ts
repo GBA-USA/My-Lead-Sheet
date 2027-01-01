@@ -393,15 +393,15 @@ try {
   await check("S10b when the way in fails the strip says so, and the next tap opens the solo sheet", async () => {
     await leeLeads();
     await moPhone.unasked();
+    // The band page gets the gig's setlist ahead of time, so it has to fail from before the page opens.
+    await moPhone.evaluate(`window.__fail = "/api/bands/gig/pack"`);
     await openSet(moPhone);
     await offered(moPhone);
-    await moPhone.evaluate(`window.__fail = "/api/bands/gig/pack"`);
     await moPhone.tap(songRow(2), "song 2");
     await moPhone.until(`${STRIP}?.querySelector("[role=alert]")?.textContent.includes("Can't get the setlist now")`, "why it can't", 15_000);
     await onSetPage(moPhone);
     await moPhone.tap(songRow(2), "song 2 again");
     await moPhone.solo(setlists[friday], 2, "after a failed join");
-    await moPhone.evaluate(`localStorage.removeItem("leadSheetsPersonal")`);
     await moPhone.signIn(mo);
   });
 
@@ -410,7 +410,8 @@ try {
     // A fresh page, so the app's own 30 s look is far from due when the band page's 15 s read shows the change.
     await moPhone.unasked();
     await moPhone.go(`#/band/${bandId}`);
-    await moPhone.until(`${BANNER}?.querySelector('[data-live="ask"]')`, "the ask on the band page", SOON);
+    await moPhone.tap('.live-banner [data-live="ask"] button', "the ask on the band page", SOON);
+    await moPhone.until(`${BANNER}?.textContent.includes("Asked.")`, "the ask sent");
     await ada.post("/api/bands/gig/admit", { ...gig, userId: mo.userId });
     await offered(moPhone);
     await moPhone.go("#/songs");
@@ -447,7 +448,6 @@ try {
     phones.push(gus);
     const pass = await ada.post("/api/bands/guests/create", { ...gig, passId: newId("pass"), name: "Gus", canSeeChat: false, canSeeSetlists: true });
     await gus.load(pass.link);
-    await gus.evaluate(`void ([...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Join as a guest"))`);
     await gus.until(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Join as a guest" && !b.disabled)`, "Join as a guest", 15_000);
     await gus.evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Join as a guest").click()`);
     await gus.until(`location.hash.startsWith("#/gig/")`, "the gig", 15_000);

@@ -359,16 +359,18 @@ function phoneOn(site: Site) {
   };
   /**
    * Over `ms`, every frame's read of the metronome icon `selector` and the card's beat dot: when each pulse of the icon
-   * began and how long it stayed lit, how many times the dot flashed, and the sizes the icon was drawn at.
+   * began and how long it stayed lit, how many times the dot flashed, and the sizes the icon was drawn at. `fromDark`
+   * starts the clock on a dark frame, so a pulse already lit is not timed from its middle.
    */
-  const pulses = async (ms: number, selector = METRONOME_ICON) => {
+  const pulses = async (ms: number, selector = METRONOME_ICON, fromDark = false) => {
     const before = await evaluate<number>("window.__clicks");
     const seen = await evaluate<{ starts: number[]; lit: number[]; dots: number; sizes: string[]; cut: boolean }>(`new Promise((done) => {
       const starts = [], lit = [], sizes = new Set();
-      let dots = 0, dot = "off", icon = "off";
-      const first = performance.now();
+      let dots = 0, dot = "off", icon = "off", first = performance.now(), waits = ${fromDark};
       const tick = () => {
         const now = performance.now(), el = document.querySelector(${js(selector)});
+        if (waits && el?.dataset.beat === "on" && now - first < 1000) return requestAnimationFrame(tick);
+        if (waits) [waits, first] = [false, now];
         const nextIcon = el?.dataset.beat ?? "off", nextDot = document.querySelector("article.sheet .beat-dot")?.dataset.beat ?? "off";
         const r = el?.getBoundingClientRect();
         sizes.add(r ? [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(" ") : "gone");
@@ -585,7 +587,7 @@ try {
         assert.equal(await phone.evaluate<number>(`document.querySelectorAll('${METRONOME_ICON}[data-beat="on"]').length`), 0, `${pixels} px: not lit before the metronome runs`);
         await phone.iconTo("both", `${pixels} px: the icon on`);
         await phone.until(`document.querySelector("article.sheet .beat-dot")?.dataset.beat === "on"`, `${pixels} px: the first beat`);
-        const seen = await phone.pulses(8 * (60_000 / TEMPO));
+        const seen = await phone.pulses(8 * (60_000 / TEMPO), METRONOME_ICON, true);
         onTheBeat(seen, 8, TEMPO, `${pixels} px`);
         assert.ok(Math.abs(seen.dots - seen.starts.length) <= 1, `${pixels} px: ${seen.starts.length} pulses beside ${seen.dots} flashes of the dot`);
         assert.ok(seen.clicks >= 7, `${pixels} px: the click still sounds (${seen.clicks})`);
@@ -1613,7 +1615,7 @@ try {
     await member.evaluate(`window.__leader.tap({ kind: "countIn", bpm: 120, beatsPerBar: 4, bars: 1, version: null, rate: 1 })`);
     await member.until(`document.querySelector(${js(STAGE_ICON)})?.dataset.beat === "on"`, "the follower's icon to light on the band's first beat", 12000);
     const grid = (await member.grid())!;
-    const seen = await member.pulses(4000, STAGE_ICON);
+    const seen = await member.pulses(4000, STAGE_ICON, true);
     onTheBeat(seen, 8, grid.bpm, "the follower's icon");
     assert.equal(seen.clicks, 0, "clicks on a phone at beat dot only");
     const beat = 60_000 / grid.bpm, origin = await member.evaluate<number>("performance.timeOrigin");

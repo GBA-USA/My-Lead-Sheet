@@ -189,12 +189,12 @@ try {
     await waitFor(`(${passSheet}?.textContent ?? "").includes("Join Friday at the Elks as a guest") || /isn't working|isn't there|Something went wrong/.test(document.body.textContent)`, "the ?query link's answer");
     await noSignIn("the ?query link");
     assert.ok((await bodyText()).trim().length > 0, "the ?query link is no blank page");
+    await site.evaluate("window.__beforeTrailingSlash = true");
     await site.send("Page.navigate", { url: `${queried.link}/` });
-    // A trailing slash is not a code link to the Worker (worker/codes.ts LANDING_PATH), so it never reaches the app: the Worker answers it, not this screen.
-    await waitFor(`document.readyState === "complete" && document.body.textContent.trim().length > 0`, "the trailing-slash link's answer");
+    await waitFor(`!window.__beforeTrailingSlash && ((${passSheet}?.textContent ?? "").includes("Join Friday at the Elks as a guest") || /isn't working|isn't there|Something went wrong/.test(document.body.textContent))`, "the trailing-slash link's answer");
     await noSignIn("the trailing-slash link");
     assert.ok((await bodyText()).trim().length > 0, "the trailing-slash link is no blank page");
-    assert.ok(!(await bodyText()).includes("Friday at the Elks"), "and shows nothing of the gig");
+    assert.ok((await bodyText()).includes("Join Friday at the Elks as a guest"), "and shows the same invite sheet");
     await joinFresh(queried.link, "opened once");
     await site.send("Page.navigate", { url: queried.link });
     await waitFor(`(${passSheet}?.textContent ?? "").includes("Join Friday at the Elks as a guest")`, "the pass sheet, opened twice");

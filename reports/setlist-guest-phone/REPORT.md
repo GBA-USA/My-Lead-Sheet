@@ -9,17 +9,15 @@
 - NEEDS TERRY: none.
 
 ## Fix round, 2027-01-01
-The goal was a green Deep verify on PR #378 without weakening a check. The four items are done. Deep verify will still be red on one check, `check:guest-no-account`, until its line 197 is re-pinned.
+The goal was a green Deep verify on PR #378 without weakening a check. The four items are done. Chief of Staff then re-pinned `check:guest-no-account`, the remaining failure caused by the slash fix.
 
 - The 3 `check:setlist-code` cases now expect the guest sheet. See Rule flips.
 - A code link with a slash at the end now opens the same sheet as the link without it. The fix is one optional slash in `LANDING_PATH` in `worker/codes.ts`. The new case is P9b.
 - The metronome button P4 reads now carries `data-stage="metronome"`. It is `MetronomeButton` in `src/controls.tsx`, which the Live key row draws. P4's selector is unchanged. With the button removed, P4 fails with `click: null`.
 - All 250 checks ran. The results are under Full suite.
 
-### REPIN-NEEDED: check:guest-no-account
-- REPIN-NEEDED `scripts/check-guest-no-account.ts:197`: the check opens a guest invite link with a slash at the end and wants a page that does not name the gig. `LANDING_PATH` serves every kind of code link, so that link now opens the invite sheet, which names the gig. The same link without the slash already does that.
-
-The check passes on the commit before the slash fix and fails after it. This brief allows re-pins only in `scripts/check-setlist-code.ts`, so I left it. The likely re-pin is to wait for "Join Friday at the Elks as a guest" on the slash link, as line 189 does for the `?query` link, and to delete the comment on line 193. Limiting the slash to setlist codes would keep the check green, but a retyped guest invite would still get a 404.
+### Chief of Staff follow-up, 2027-01-01
+Chief of Staff re-pinned `scripts/check-guest-no-account.ts:197`. The trailing-slash guest invite link now opens the same invite sheet as the link without the slash. The check waits for the new page to show that sheet and keeps its no-sign-in and nonblank-page assertions. See Rule flips.
 
 ## What changes for people
 - A signed-out phone that opens a setlist code sees the setlist, the band, a name field and **Join**. No sign-in screen shows. "In this band? Sign in" is there for members.
@@ -57,6 +55,7 @@ The check passes on the commit before the slash fix and fails after it. This bri
 | `check-setlist-code.ts`, a tampered, expired or stopped code | The app says "This code was stopped. Ask for a fresh one." in `.bands-sheet` | The app says "This code was reset. Ask the band for a new one." in `.setlist-guest-sheet`. It still must not name the setlist. Every tampered, expired and stopped refusal is unchanged. | The guest sheet opens the code now |
 | `check-setlist-code.ts`, a signed-out visitor | The sign-in wall with no close button, and no band or setlist name | The name sheet, titled "Friday set · The Blue Notes", with a name field and "In this band? Sign in". No sign-in wall, no app behind it and no song titles. That link opens the sign-in, and signing up lands on "Join as Pat Lee". | The plan asks for no sign-in |
 | `check-setlist-code.ts`, a signed-in player outside the band | The phone says the setlist belongs to a band you're not in, and names neither | The button reads "Join as Pat Lee" under the setlist and band names, with no song titles. The four server refusals are unchanged. | The plan lets them join |
+| `check-guest-no-account.ts:197` | A trailing-slash guest invite link shows nothing of the gig. | The new page shows "Join Friday at the Elks as a guest", the same invite sheet as the link without the slash. No-sign-in and nonblank-page assertions remain. | The Worker now accepts one trailing slash for every code link. Chief of Staff, 2027-01-01. |
 
 The second and third cases have new names, because the old names described the old screens. In the new check, P9b is added and a comment that said the slash gets a 404 is gone.
 
@@ -69,7 +68,7 @@ In the first round, two things changed in the new check after its first red run.
 
 | Check | First run | After |
 |---|---|---|
-| guest-no-account | FAIL, line 197 | Caused by the slash fix, REPIN-NEEDED above |
+| guest-no-account | FAIL, line 197 | Caused by the slash fix; Chief of Staff re-pinned it on 2027-01-01 |
 | song-import | FAIL, perf 2, 14.3 s against a 5 s limit | FAIL again at 14.6 s. It also fails on 9d6fdc28, before this round, at 22.9 s. |
 | plan-docs | FAIL, Git Bash's `tar` cannot read a `C:` path | PASS with Windows' own `tar` |
 | ux-sheet-controls-save | FAIL, Windows cannot start `node_modules/.bin/tsc` | PASS in a scratch copy that starts `tsc` through node |
@@ -126,4 +125,4 @@ First-round logs are in the run folder `my-lead-sheet_setlist-guest-phone_202612
 | 2. Three setlist-code cases match the new behavior | check:setlist-code, red before, green after, and each re-pinned case broken once | PASS | tool-logs/setlist-code.log |
 | 2. A slash after the code opens the sheet | P9b, 404 before the fix and the same sheet after | PASS | tool-logs/slash.log |
 | 2. stage-selectors is green and P4 still bites | check:stage-selectors, and P4 with the button removed | PASS | tool-logs/stage-selectors.log |
-| 2. Full suite | scripts/verify.sh, 250 checks: 239 pass, 11 fail. 9 of the 11 pass on a follow-up run. | FAIL on guest-no-account (REPIN-NEEDED) and song-import (slow on this laptop before this round too) | tool-logs/full-suite.log |
+| 2. Full suite | scripts/verify.sh, 250 checks: 239 pass, 11 fail. 9 of the 11 pass on a follow-up run. | FAIL on guest-no-account (re-pinned afterward by Chief of Staff) and song-import (slow on this laptop before this round too) | tool-logs/full-suite.log |

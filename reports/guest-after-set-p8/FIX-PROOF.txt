@@ -1,6 +1,22 @@
 FIX-PROOF guest-after-set-p8
 CHECK=check:setlist-guest-phone
-Fix commit: b6508b95. Base: 4d194065.
+
+ROUND 2, charts left behind. Fix commit: 3f6d0ef2. Base: 08ba6e28, the new cases on the app of 14cec3ff.
+
+BEFORE (tool-logs/*base2-P8f.log, *base2-P8g.log, *base2-P8h.log)
+  FAIL P8f ... no charts are on the phone once the message shows, 1 !== 0        exit 1
+  ok   P8g the owner's and a member's own charts, with no guest pass, survive an open   exit 0
+  FAIL P8h ... the charts the pass covers stay, the others go                   exit 1
+  P8g guards behavior the base already had, so it passes there.
+
+AFTER 3f6d0ef2 (tool-logs/*fix-P8f.log, *fix-P8g.log, *fix-P8h.log)
+  ok   P8f   exit 0
+  ok   P8g   exit 0
+  ok   P8h   exit 0
+
+MUTANTS: pending
+
+ROUND 1, the message. Fix commit: b6508b95. Base: 4d194065.
 
 BEFORE: the new check file on the untouched base app (tool-logs/*proof-base.log), exit 1
   FAIL P8b timed out waiting for the set is over at ?later#/songs at #/songs Sign in Sign in with Face ID or fingerprint ...

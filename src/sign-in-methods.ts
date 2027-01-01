@@ -78,6 +78,9 @@ export type FormStep = "password" | "make-password" | "set-password";
 
 export type Action<Args extends unknown[]> = ((...args: Args) => Promise<SignedIn>) | FormStep;
 
+/** What the server asks for before a way to sign in is added or removed: the `currentKey` of an account with a password, else nothing (it checks how recent the sign-in is). */
+export type Proof = { currentKey?: string };
+
 /**
  * One way to sign in. The sign-in and create screens show a button per entry, and Ways to sign in
  * lists the account's ways by `kind`.
@@ -97,8 +100,8 @@ export interface SignInMethod {
   create: Action<[displayName: string]>;
   /** The account screen's button for this way, or null when there is nothing to add. */
   addLabel(ways: Way[]): string | null;
-  add: Action<[]>;
-  remove(id: string): Promise<Account>;
+  add: Action<[proof: Proof]>;
+  remove(id: string, proof: Proof): Promise<Account>;
 }
 
 /** The server's creation options: the same fields, with base64url text where WebAuthn wants bytes. */
@@ -159,15 +162,15 @@ const passkey: SignInMethod = {
     });
   },
   addLabel: () => "+ Add another phone",
-  add: () => makePasskey("/api/auth/passkey/add", {}),
-  remove: async (id) => (await api<SignedIn>("/api/me/remove-passkey", { id })).account,
+  add: (proof) => makePasskey("/api/auth/passkey/add", proof),
+  remove: async (id, proof) => (await api<SignedIn>("/api/me/remove-passkey", { id, ...proof })).account,
 };
 
 /** Google refuses sign-in inside apps' built-in browsers (its "disallowed_useragent" error), so those are sent to Safari or Chrome. */
 const IN_APP_BROWSER = /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|Snapchat|TikTok|musical_ly|Twitter|LinkedInApp|; wv\)/;
 
 /** Goes to Google. The Worker sends the phone back to the app with `?google=` and the outcome, so this never resolves. */
-async function goToGoogle(body: { intent: "sign-in" | "link"; name?: string }): Promise<SignedIn> {
+async function goToGoogle(body: { intent: "sign-in" | "link"; name?: string } & Proof): Promise<SignedIn> {
   const { url } = await api<{ url: string }>("/api/auth/google/start", body);
   location.assign(url);
   return new Promise(() => {});
@@ -183,8 +186,8 @@ const google: SignInMethod = {
   signIn: () => goToGoogle({ intent: "sign-in" }),
   create: (name) => goToGoogle({ intent: "sign-in", name }),
   addLabel: (ways) => (ways.some((way) => way.kind === "google") ? null : "+ Connect Google"),
-  add: () => goToGoogle({ intent: "link" }),
-  remove: async (id) => (await api<SignedIn>("/api/me/remove-google", { id })).account,
+  add: (proof) => goToGoogle({ intent: "link", ...proof }),
+  remove: async (id, proof) => (await api<SignedIn>("/api/me/remove-google", { id, ...proof })).account,
 };
 
 const password: SignInMethod = {
@@ -198,7 +201,7 @@ const password: SignInMethod = {
   create: "make-password",
   addLabel: (ways) => (ways.some((way) => way.kind === "password") ? "Change password" : "+ Add a password"),
   add: "set-password",
-  remove: async (id) => (await api<SignedIn>("/api/me/remove-password", { id })).account,
+  remove: async (id, proof) => (await api<SignedIn>("/api/me/remove-password", { id, ...proof })).account,
 };
 
 export const SIGN_IN_METHODS: readonly SignInMethod[] = [passkey, google, password];
@@ -215,7 +218,7 @@ export async function createWithPassword(name: string, handle: string, typed: st
 
 /**
  * The phone's key for the account's current password, made with the salt the stored password uses (the same
- * `POST /api/auth/password/salt` answer sign-in reads). The server checks it before a password change or account delete.
+ * `POST /api/auth/password/salt` answer sign-in reads). The server checks it before a password change, a change to the ways to sign in, or account delete.
  */
 export async function currentKey(handle: string, typed: string): Promise<string> {
   const { salt } = await api<{ salt: string }>("/api/auth/password/salt", { handle: normalizeHandle(handle) });

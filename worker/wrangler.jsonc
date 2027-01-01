@@ -3,6 +3,8 @@
   "name": "mls-rooms",
   "main": "index.ts",
   "compatibility_date": "2026-11-01",
+  // The site reaches this Worker only through its API service binding (functions/). Both envs below inherit this.
+  "workers_dev": false,
   "durable_objects": {
     "bindings": [
       { "name": "DIRECTORY", "class_name": "Directory" },

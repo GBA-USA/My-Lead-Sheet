@@ -211,7 +211,8 @@ async function apiChecks() {
 
     const lastWay = await keeper.call("/api/me/remove-password", { id: "password" });
     assert.deepEqual([lastWay.status, lastWay.body.error], [409, "last-way"], "removing the only password is refused");
-    const kimRemoved = await passkeyOnly.call("/api/me/remove-password", { id: "password" });
+    // Re-pin (auth-hardening): removing a way takes the current password.
+    const kimRemoved = await passkeyOnly.call("/api/me/remove-password", { id: "password", currentKey: await phoneKey("kim's long passphrase", kimSalt) });
     assert.deepEqual(kimRemoved.body.account?.ways.map((way: { kind: string }) => way.kind), ["passkey"], "Remove takes the password off while Face ID is left");
   } finally {
     await worker.dispose();

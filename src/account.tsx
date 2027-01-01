@@ -31,10 +31,14 @@ import {
   type Account,
   type Action,
   type AuthConfig,
+  type Proof,
   type SignedIn,
 } from "./sign-in-methods";
 import { dropPhoneAsk, forgetAccountHere, giveStarters, LIBRARY_KEY, OLD_LIBRARY_KEY, onStorageChange, phoneAskFor, SIGNED_IN_KEY, storageGeneration, waitingOnPhone } from "./storage";
 import "./account.css";
+
+/** A change to the ways to sign in, waiting for the current password. */
+type Change = (proof: Proof) => Promise<void>;
 
 export type Step =
   | { name: "loading" }
@@ -48,6 +52,7 @@ export type Step =
   | { name: "set-password" }
   | { name: "add-email"; userId: string | null }
   | CodeStep<Step>
+  | { name: "confirm"; userId: string; title: string; change: Change }
   | { name: "sign-out"; path: string }
   | { name: "delete" };
 
@@ -432,6 +437,7 @@ const MESSAGES: Record<string, string> = {
   "wrong-current": "That current password isn't right. Try again.",
   "reauth-needed": "For your safety, sign out, sign back in, then try again.",
   "limit-reached": "Limit reached",
+  "too-many": "Lots of people are signing in on this Wi-Fi right now.",
 };
 
 /** From 80% of a field's maxLength, its count, and "Limit reached" once full. `max` is the field's own maxLength. */
@@ -486,7 +492,7 @@ const waitingWords = ({ songs, setlists }: { songs: number; setlists: number }) 
 export const reworded = (from: string, to: string) => (error: unknown) =>
   Promise.reject(error instanceof ApiError && error.reason === from ? new ApiError(to, error.status, error.waitMs) : error);
 
-/** On Change password and Delete account a `wrong-password` refusal is about the current password. */
+/** On Change password, Delete account and a change to the ways to sign in, a `wrong-password` refusal is about the current password. */
 const aboutCurrent = reworded("wrong-password", "wrong-current");
 
 /** The @name the make-password box offers: from the name, past a reserved one the way Face ID and Google sign-up go ("Admin" offers admin2). */
@@ -499,6 +505,8 @@ export const minutes = (ms: number) => {
   const count = Math.max(1, Math.ceil(ms / 60000));
   return `${count} minute${count === 1 ? "" : "s"}`;
 };
+
+const HOUR_MS = 60 * 60 * 1000;
 
 const message = (error: unknown): ReactNode => {
   if (error instanceof WrongAddress) {
@@ -513,6 +521,10 @@ const message = (error: unknown): ReactNode => {
       </>
     );
   }
+  // Only the day's limit waits longer than an hour.
+  if (error instanceof ApiError && error.reason === "wait" && error.waitMs > HOUR_MS)
+    return `Too many wrong tries today. Try again in ${counted(Math.ceil(error.waitMs / HOUR_MS), "hour")}, or sign in another way.`;
+  if (error instanceof ApiError && error.reason === "too-many") return `${MESSAGES["too-many"]} Try again in ${error.waitMs > 0 ? minutes(error.waitMs) : "a few minutes"}.`;
   if (error instanceof ApiError && error.reason === "wait") return `Too many wrong tries. Try again in ${minutes(error.waitMs)}.`;
   const key = error instanceof ApiError ? (error.status >= 500 && error.reason !== "not-configured" ? "offline" : error.reason) : error instanceof DOMException ? error.name : "";
   const text = MESSAGES[key] ?? "Something went wrong. Try again.";
@@ -741,6 +753,7 @@ export function AccountSheet({
     setError("");
     setSecret("");
     setCurrent("");
+    provenKey.current = null;
     if (next.name === "make-password") setHandle((current) => current || suggestedHandle(name));
     if (next.name !== "nudge") holdNudge(null);
     setStep(next);
@@ -830,8 +843,14 @@ export function AccountSheet({
       signedOutHere();
     }, signedOutHere);
 
-  const act = <Args extends unknown[]>(action: Action<Args>, ...args: Args) =>
-    typeof action === "string" ? go({ name: action }) : run(async () => signedIn(await action(...args)));
+  const act = (action: Action<[]>) => (typeof action === "string" ? go({ name: action }) : run(async () => signedIn(await action())));
+
+  /** `currentKey` is slow to work out, and some browsers open a passkey prompt only soon after a tap. When the prompt doesn't finish, the next tap with the same password reuses the key. */
+  const provenKey = useRef<{ typed: string; key: string } | null>(null);
+
+  /** Asks for the current password before `change`. An account with none goes straight on, and the server wants a recent sign-in instead. */
+  const confirmFirst = (title: string, change: Change) =>
+    hasPassword && account ? go({ name: "confirm", userId: account.userId, title, change }) : run(() => change({}));
 
   const offered = SIGN_IN_METHODS.filter((method) => method.offered(config));
   const usable = offered.filter((method) => method.works());
@@ -1026,6 +1045,36 @@ export function AccountSheet({
       };
     },
 
+    confirm: () => {
+      if (!account || step.name !== "confirm") return screens.loading();
+      const submit = (event: FormEvent) => {
+        event.preventDefault();
+        run(async () => {
+          if (provenKey.current?.typed !== current) provenKey.current = { typed: current, key: await currentKey(account.handle, current) };
+          await step.change({ currentKey: provenKey.current.key }).catch((caught) => {
+            if (caught instanceof ApiError) provenKey.current = null;
+            return aboutCurrent(caught);
+          });
+        });
+      };
+      return {
+        title: step.title,
+        body: (
+          <form className="account-form" onSubmit={submit}>
+            <p className="account-handle">@{account.handle}</p>
+            <p className="account-note">Type your password so we know it's you.</p>
+            {currentField()}
+            <button type="submit" className="account-primary" disabled={busy || !current}>
+              Continue
+            </button>
+            <button type="button" className="account-link" onClick={() => go({ name: "account" })}>
+              Back
+            </button>
+          </form>
+        ),
+      };
+    },
+
     account: () => {
       if (!account) return screens.loading();
       if (asking)
@@ -1078,7 +1127,10 @@ export function AccountSheet({
                       className="account-secondary"
                       disabled={busy || onlyOne || !method}
                       title={onlyOne ? "Add another way before you remove this one" : undefined}
-                      onClick={() => method && run(async () => setAccount(await method.remove(way.id)))}
+                      onClick={() => method && confirmFirst(`Remove ${method.wayLabel}?`, async (proof) => {
+                        setAccount(await method.remove(way.id, proof));
+                        go({ name: "account" });
+                      })}
                     >
                       Remove
                     </button>
@@ -1089,8 +1141,15 @@ export function AccountSheet({
             {browserNote}
             {usable.map((method) => {
               const label = method.addLabel(account.ways);
+              const { add } = method;
               return label ? (
-                <button key={method.kind} type="button" className="account-secondary" disabled={busy} onClick={() => act(method.add)}>
+                <button
+                  key={method.kind}
+                  type="button"
+                  className="account-secondary"
+                  disabled={busy}
+                  onClick={() => (typeof add === "string" ? go({ name: add }) : confirmFirst(label.replace("+ ", ""), async (proof) => signedIn(await add(proof))))}
+                >
                   {label}
                 </button>
               ) : null;

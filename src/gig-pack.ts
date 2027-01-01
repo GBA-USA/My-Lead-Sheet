@@ -69,8 +69,8 @@ export async function passGone(gigId: string, error: unknown): Promise<boolean> 
 const ASK_PASS_MS = 4000;
 
 /**
- * Deletes every pack whose guest pass has ended. The end is in the pack, so this needs no signal. `src/main.tsx` awaits
- * it before the first render, so an ended pass's charts never show, not even for one frame (PLAN.md 7.14).
+ * Deletes every pack whose guest pass has ended. The end is in the pack, so this needs no signal. At open,
+ * `sweepGuestPacks` does this before the first render, so an ended pass's charts never show, not even for one frame (PLAN.md 7.14).
  */
 export const dropEndedPacks = (now = Date.now()) => dropGigPacks((pack) => packEnded(pack, now));
 

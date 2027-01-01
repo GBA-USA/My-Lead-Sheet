@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { APP_NAME } from "./data-kinds";
-import { atPassEnd, dropEndedPacks, type GigPack } from "./gig-pack";
+import { atPassEnd, dropEndedPacks, packEnded, type GigPack } from "./gig-pack";
 import type { GigPlan } from "./gig-plan-model";
 import { words } from "./guest-pass";
 import { toBase64Url } from "./password";
@@ -208,6 +208,18 @@ export async function dropPasses(gone: (pass: HeldPass) => boolean = (pass) => p
 
 /** Takes one gig's pass off the phone, when the server says it is over. */
 export const dropPass = (bandId: string, gigId: string) => dropPasses((pass) => pass.bandId === bandId && pass.gigId === gigId);
+
+/**
+ * Deletes every guest pack that has ended or that no pass on this phone covers, whatever a page that closed part way
+ * through `dropPasses` left. `src/main.tsx` awaits it before the first render. Only a guest's pack carries an end, so a
+ * band player's is never picked. An account's guest pass is the server's to keep, so its packs wait for their own end.
+ */
+export const sweepGuestPacks = () =>
+  dropGigPacks((pack) => {
+    if (typeof pack.expiresAt !== "number") return false;
+    if (packEnded(pack)) return true;
+    return readRaw(SIGNED_IN_KEY) === null && !readStored()?.passes.some((pass) => pass.bandId === pack.gig?.bandId && pass.gigId === pack.gig.gigId);
+  });
 
 /** How many times one launch asks the Worker to keep this phone's passes: the cap `useAccount`'s retries use. */
 const KEEP_TRIES = 3;

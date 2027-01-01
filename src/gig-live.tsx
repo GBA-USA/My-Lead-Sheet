@@ -23,6 +23,7 @@ import {
   moveScroll,
   stripOf,
   unreadOnStage,
+  walkInStrip,
   type ClickAnswer,
   type LiveGig,
   type OpBody,
@@ -30,7 +31,7 @@ import {
   type StripPhase,
 } from "./gig-live-model";
 import { bandSongRef } from "./band-library-model";
-import { isGuestId } from "./guest-phone";
+import { askPass, enterWalkIn, isGuestId, isWalkInPack, markWalkIn, walkInMark, walkOut, type WalkIn } from "./guest-phone";
 import { roomLine, type RoomLine } from "./links/server-link";
 import { initialMetronomeBpm, type MetronomePrefs } from "./metronome";
 import { followBand, stopMetronome } from "./metronome-audio";
@@ -53,6 +54,8 @@ import { read } from "./within";
 const LIVE_POLL_MS = 30_000;
 /** A change that moves the band needs a half-second hold (PLAN.md 8.3 rule 1). */
 const HOLD_MS = 500;
+/** How often a walk-in's phone that is not in the set asks again. */
+const WALK_IN_ASK_MS = 5_000;
 const PACK_FAILED = "Can't get the setlist now · try again on Wi-Fi";
 const SCREEN_MAY_SLEEP = "Your screen may sleep";
 
@@ -164,6 +167,8 @@ type Args = {
   onPersonal(next: PersonalDefaults): void;
   /** Opens the gig's sheet once this phone has joined. */
   onOpen?(gig: GigPlan): void;
+  /** The set this phone walked into by a setlist's code. It goes in by itself, and only this set. */
+  walkIn?: WalkIn | null;
   deps?: Partial<LiveDeps>;
 };
 
@@ -186,7 +191,7 @@ const NO_ASKS: LineupAsk[] = [];
  * and the session that follows the leader. Screen on is held while joined. App reads the session for the sheet, the
  * click and the scroll; the strip reads it every frame for its words and its hand-off flash.
  */
-export function useLiveGig({ me, poll = true, stage = null, metronome, personal, onPersonal, onOpen, deps }: Args): Live {
+export function useLiveGig({ me, poll = true, stage = null, metronome, personal, onPersonal, onOpen, walkIn = null, deps }: Args): Live {
   const use = useMemo(() => ({ ...APP_DEPS, ...deps }), [deps]);
   const [gigs, setGigs] = useState<GigPlan[] | null>(null);
   const [joining, setJoining] = useState<Joining | null>(null);
@@ -284,13 +289,77 @@ export function useLiveGig({ me, poll = true, stage = null, metronome, personal,
 
   useEffect(() => {
     if (!over || !joined) return;
+    if (isWalkInPack(joined.pack)) return void closeWalk(joined.gig, true);
     setEnded(joined.gig);
     setOvers((ids) => [...ids, joined.gig.gigId]);
     leave();
   }, [over]);
 
   // A guest pass's gig is left the moment the pass ends, so its charts, its screen-on and its room go with it.
-  useEffect(() => atPassEnd(joined?.pack, leave), [joined]);
+  useEffect(() => atPassEnd(joined?.pack, () => (joined && isWalkInPack(joined.pack) ? void closeWalk(joined.gig, true) : leave())), [joined]);
+
+  // A walk-in has one way in, after the join and after a reload: ask the server for the gig, then follow it.
+  const inside = !!joined || (!!joining && joining.step !== "failed");
+  const walkKey = walkIn ? `${walkIn.bandId}/${walkIn.gigId}` : "";
+  /** The set is being closed on this phone, so nothing may go back into it meanwhile. */
+  const closing = useRef(false);
+  /** The next ask goes at once. One after a failed or closed session waits its turn, so a phone let go at each try does not loop. */
+  const atOnce = useRef(true);
+  const [answered, setAnswered] = useState(true);
+  useEffect(() => {
+    closing.current = false;
+    atOnce.current = true;
+    setAnswered(true);
+  }, [walkKey, me]);
+  useEffect(() => {
+    if (!walkIn || !me || inside) return;
+    let live = true;
+    let asking = false;
+    const ask = async () => {
+      if (asking || closing.current || document.visibilityState !== "visible") return;
+      asking = true;
+      const found = await askPass(me, walkIn);
+      asking = false;
+      if (!live || closing.current) return;
+      if (typeof found === "string") return leaveSet(walkIn, found);
+      setAnswered(found !== null);
+      if (found) void begin(found, null, false);
+    };
+    if (atOnce.current) void ask();
+    atOnce.current = false;
+    const timer = setInterval(ask, WALK_IN_ASK_MS);
+    window.addEventListener("online", ask);
+    document.addEventListener("visibilitychange", ask);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener("online", ask);
+      document.removeEventListener("visibilitychange", ask);
+    };
+  }, [walkKey, me, inside]);
+
+  function leaveSet(set: WalkIn, why: Parameters<typeof walkOut>[1]) {
+    closing.current = true;
+    leave();
+    walkOut(set, why);
+  }
+
+  /** The set let this phone go. `over` is when that alone says the set is over for it; otherwise the phone goes back in if the server still takes it. */
+  async function closeWalk(set: WalkIn, over: boolean) {
+    if (!me || closing.current) return;
+    closing.current = true;
+    const turn = ++taking.current;
+    leave();
+    const found = await askPass(me, set);
+    if (taking.current !== turn) return;
+    if (found === "removed" || found === "over" || over) return leaveSet(set, found === "removed" ? "removed" : "over");
+    closing.current = false;
+  }
+
+  const letGo = !!joined && isWalkInPack(joined.pack) && !!session?.view().offLineup;
+  useEffect(() => {
+    if (letGo && joined) void closeWalk(joined.gig, false);
+  }, [letGo]);
 
   // The planned leader starts the gig once the room has named this phone the leader.
   useEffect(() => {
@@ -342,7 +411,7 @@ export function useLiveGig({ me, poll = true, stage = null, metronome, personal,
     try {
       const pack = held ?? (await use.pack(me, gig));
       if (taking.current !== turn) return watched?.close();
-      if (asksClick(personal)) {
+      if (asksClick(personal) && !isWalkInPack(pack)) {
         watched?.close();
         setJoining({ gig, step: "asking", pack, starting });
       } else follow(gig, pack, starting, watched);
@@ -382,7 +451,7 @@ export function useLiveGig({ me, poll = true, stage = null, metronome, personal,
     window.addEventListener("hashchange", moved);
     return () => window.removeEventListener("hashchange", moved);
   }, []);
-  const onScreen = me && !joined && !joining && !asksClick(personal) ? bandOnScreen(hash) : null;
+  const onScreen = me && !walkIn && !joined && !joining && !asksClick(personal) ? bandOnScreen(hash) : null;
   const watchKey = onScreen ? `${onScreen.bandId}/${onScreen.gigId ?? ""}` : "";
   const dismissedNow = useRef(dismissed);
   dismissedNow.current = [...dismissed, ...left];
@@ -516,9 +585,10 @@ export function useLiveGig({ me, poll = true, stage = null, metronome, personal,
             ? "invited"
             : null;
 
-  const strip =
+  const walking = walkIn !== null || isWalkInPack(joined?.pack);
+  const strip = walkIn && !inside ? walkInStrip(answered) :
     gig && phase && me
-      ? stripOf({ me, gigName: gig.name, plannedLeader: gig.leader, names, phase, view: session?.view() ?? null, bandNow: session?.bandNow() ?? null })
+      ? stripOf({ me, gigName: gig.name, plannedLeader: gig.leader, names, phase, view: session?.view() ?? null, bandNow: session?.bandNow() ?? null, walkIn: walking })
       : null;
   const shown = strip && joining?.step === "asking" ? { ...strip, join: false, start: false } : strip;
 
@@ -530,7 +600,7 @@ export function useLiveGig({ me, poll = true, stage = null, metronome, personal,
       raf = requestAnimationFrame(draw);
       const t = session.bandNow();
       const view = session.view();
-      const now = stripOf({ me, gigName: joined.gig.name, plannedLeader: joined.gig.leader, names, phase: "joined", view, bandNow: t });
+      const now = stripOf({ me, gigName: joined.gig.name, plannedLeader: joined.gig.leader, names, phase: "joined", view, bandNow: t, walkIn: walking });
       const where = view.state && t !== null ? positionAt(view.state, t) : null;
       const next = `${now.key}|${now.words}|${now.flash}|${now.takeOver}|${where?.song.key}|${where?.section}|${where?.scroll ? 1 : 0}|${view.asks.length}`;
       setFrame((last) => (last === next ? last : next));
@@ -569,7 +639,8 @@ export function useLiveGig({ me, poll = true, stage = null, metronome, personal,
     },
     leave() {
       if (!joined) return;
-      const { gig } = joined;
+      const { gig, pack } = joined;
+      if (isWalkInPack(pack)) return leaveSet(gig, "left");
       setLeft((ids) => [...ids, gig.gigId]);
       // The last list may be older than the gig, and Join is offered from it.
       setGigs((list) => [{ ...gig, status: "live" }, ...(list ?? []).filter((each) => each.gigId !== gig.gigId)]);
@@ -603,6 +674,7 @@ export function useLiveGig({ me, poll = true, stage = null, metronome, personal,
     lineupAsks,
     waitingFor(gigId) {
       if (joined) return joined.gig.gigId === gigId && !joined.began && !state && !session?.view().offLineup ? "song" : null;
+      if (walkIn) return "song";
       if (!me || asksClick(personal) || !navigator.onLine || dismissedNow.current.includes(gigId) || ended?.gigId === gigId) return null;
       if (joining) return joining.gig.gigId === gigId && joining.step === "getting" && !joining.starting ? "song" : null;
       if (gigs?.some((gig) => gig.gigId === gigId && gig.status === "live")) return "song";
@@ -669,9 +741,15 @@ const keptSong = (me: string | null, gigId: string): KeptSong | null => {
  * session while this phone follows that gig and from the phone's own index otherwise. The metronome comes later in
  * App's render, so the click question reaches it through `sink`, which `useBandFollow` fills.
  */
-export function useGigStage({ me, route, personal, setPersonal, deps }: { me: string | null; route: GigRoute | null; personal: PersonalDefaults; setPersonal(next: PersonalDefaults): void; deps?: Partial<LiveDeps> }) {
+export function useGigStage({ me, route, guest = null, personal, setPersonal, deps }: { me: string | null; route: GigRoute | null; guest?: WalkIn | null; personal: PersonalDefaults; setPersonal(next: PersonalDefaults): void; deps?: Partial<LiveDeps> }) {
   const heldPack = useGigPack(me, route?.bandId ?? "", route?.gigId ?? "");
   const sink = useRef<PrefsSink["current"]>(() => {});
+  // A guest phone holding a walk-in's pass is in that set on every address. Anyone else is while this gig's page is a walk-in's.
+  const walkIn: WalkIn | null = guest ?? (route && (walkInMark(route.gigId) || isWalkInPack(heldPack)) ? route : null);
+  const astray = walkIn !== null && (route?.bandId !== walkIn.bandId || route.gigId !== walkIn.gigId || route.index === null);
+  useLayoutEffect(() => {
+    if (walkIn && astray) enterWalkIn(walkIn, true);
+  }, [walkIn?.gigId, astray]);
   const live = useLiveGig({
     me,
     // A guest stays in the session on every screen, but only the gig's own ask the server.
@@ -684,7 +762,8 @@ export function useGigStage({ me, route, personal, setPersonal, deps }: { me: st
       setPersonal(next);
       savePersonal(me, next);
     },
-    onOpen: (gig) => (window.location.hash = gigHref(gig.bandId, gig.gigId, 0)),
+    onOpen: (gig) => (walkIn ? enterWalkIn(gig) : void (window.location.hash = gigHref(gig.bandId, gig.gigId, 0))),
+    walkIn,
   });
   const following = live.joined && route?.gigId === live.joined.gig.gigId ? live.joined : null;
   const followed = following?.pack;
@@ -707,7 +786,7 @@ export function useGigStage({ me, route, personal, setPersonal, deps }: { me: st
   const hold = useHold(waiting && kept < 0 ? `${gigId}/${waiting}` : null, HOLD_SONG_MS[waiting ?? "song"]);
   const place = playing ?? (kept >= 0 ? { index: kept, canMove: false, goTo: () => {} } : own);
   // A page reloaded in the session is still in it, a guest's too, who has to tap Join, so the player's own chord view holds from the first frame.
-  const gigSheet: GigSheet | null = route && (following || (keptSong(me, route.gigId) && !live.isOver(route.gigId)) ? "live" : "planned");
+  const gigSheet: GigSheet | null = route && (following || walkIn || (keptSong(me, route.gigId) && !live.isOver(route.gigId)) ? "live" : "planned");
   // The sheet is in the band's key from its first frame. Until the session's state is here that is the key a reload kept, or the pack's.
   // A gig that hasn't started has no session, so its songs are as written.
   const songId = pack?.songs[place.index]?.songId;
@@ -727,7 +806,7 @@ export function useGigStage({ me, route, personal, setPersonal, deps }: { me: st
     stageLive.set(following && me ? { gig: following.gig, session: following.session, me, names, asks, leave: live.leave } : null);
   }, [following?.session, me, names, asks]);
   const unread = (chats: readonly ChatEntry[] | null | undefined, offStage: number) => (live.joined ? unreadOnStage(chats ?? [], Date.now(), live.joined.gig.bandId) : offStage);
-  return { live, pack: hold ? undefined : pack, position: place, following, gigSheet, sink, unread };
+  return { live, pack: hold || (walkIn && !following) ? undefined : pack, position: place, following, gigSheet, sink, unread };
 }
 
 /** The leader's count-in: one bar at `bpm`, and the speed the scroll goes at when the band's setting starts it too. */
@@ -743,6 +822,14 @@ export const countInAt = (song: Song | null, bpm: number): OpBody => ({ kind: "c
 export function useBandFollow(following: Following | null, sink: PrefsSink, metronome: MetronomeState, song: Song | null, scroll: { setScrolling(on: boolean): void }) {
   sink.current = metronome.setPrefs;
   const session = following?.session ?? null;
+  // A walk-in's phone starts with the click off. It is turned off once, so a reload keeps what they chose since.
+  const quiets = isWalkInPack(following?.pack) ? following!.pack.gig.gigId : null;
+  useLayoutEffect(() => {
+    if (quiets === null || walkInMark(quiets)?.quieted !== undefined) return;
+    const on = metronome.mode !== "off";
+    if (on) metronome.toggleBand();
+    markWalkIn({ gigId: quiets, quieted: on });
+  }, [quiets]);
   const view = session?.view();
   const state = view?.state ?? null;
   const t = session?.bandNow() ?? null;

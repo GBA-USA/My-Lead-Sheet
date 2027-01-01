@@ -11,11 +11,13 @@
  */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
 import { codeInText } from "../src/code-link.ts";
-import { reduce, type GigState, type Op } from "../src/gig-state.ts";
+import type { GigState, Op } from "../src/gig-state.ts";
 import { chartOf, newId, ok, Phone, Sock, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
@@ -33,6 +35,10 @@ const BAND = "The Nightcaps";
 const SONGS = ["Porch Light", "Cold Brew", "Harbor Bell"];
 const SHOTS = process.env.SETLIST_PHONE_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+const scratch = mkdtempSync(join(tmpdir(), "check-setlist-guest-phone-"));
+await build({ entryPoints: [join(root, "src/gig-state.ts")], outfile: join(scratch, "gig-state.mjs"), bundle: true, format: "esm", platform: "node", logLevel: "silent" });
+const { reduce } = (await import(pathToFileURL(join(scratch, "gig-state.mjs")).href)) as Pick<typeof import("../src/gig-state.ts"), "reduce">;
 
 const WORDS = {
   over: "The set is over. Thanks for playing along.",

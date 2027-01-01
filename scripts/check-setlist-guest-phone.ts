@@ -250,7 +250,10 @@ try {
     await site.send("Network.clearBrowserCookies");
     await setShift(0);
     await size(390);
-    if (!who) return;
+    if (who) await signInAs(who);
+  };
+  /** Puts `who`'s session on the phone as it is, with whatever it already holds. */
+  const signInAs = async (who: Phone & { userId: string }) => {
     const [name, ...value] = who.cookie.split("=");
     await site.send("Network.setCookie", { name, value: value.join("="), url: origin });
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
@@ -618,6 +621,113 @@ try {
     await go(`${origin}/?later#/songs`);
     await until(says(WORDS.over), "a phone opened after the end says so");
     await cleanSoon("opened after the end");
+  });
+
+  /** The page's own sign-in screen, which a guest whose set ended never gets. */
+  const WALL = `!!document.querySelector(".account-sheet[data-step]")`;
+  const close = () => site.send("Page.navigate", { url: "about:blank" });
+  const noWall = async (when: string) => assert.equal(await site.evaluate("window.__signInSeen"), false, `no sign-in screen ${when}`);
+
+  await check("P8b a set whose end the phone heard just before it closed still says so at every later open, until Done", async () => {
+    const set = await makeSet("Closing set");
+    const { gigId } = await goLive(set);
+    await joinAs(set, "Wren", gigId);
+    await end(gigId);
+    // The order P8 meets only by chance: the open page takes the pass off the phone, then goes.
+    await until(says(WORDS.over), "the end, heard by the open page");
+    await cleanSoon("the end was heard");
+    for (const address of ["?later#/songs", "?again#/songs", `?gig#/gig/${bandId}/${gigId}/0`]) {
+      await close();
+      await go(`${origin}/${address}`);
+      await until(says(WORDS.over), `the set is over at ${address}`);
+      await noWall(`at ${address}`);
+    }
+    await everySize("over", ".guest-home");
+    await noSales();
+    await press("Done");
+    await until(WALL, "the sign-in screen once the guest is done");
+    await close();
+    await go(`${origin}/?done#/songs`);
+    await until(WALL, "and the message does not come back");
+    assert.equal(await site.evaluate(says(WORDS.over)), false, "no old set after Done");
+
+    const next = await makeSet("Encore set");
+    const { gigId: nextId } = await goLive(next);
+    await joinAs(next, "Wren", nextId);
+    await end(nextId);
+    await until(says(WORDS.over), "the encore's end");
+    const third = await goLive(next);
+    await close();
+    await go(next.link);
+    await typeName("Wren");
+    await press("Join");
+    await until(inLive(third.gigId), "a guest whose last set ended is in the next one");
+    await reload();
+    await until(inLive(third.gigId), "and back in Live after a reload");
+    await noWall("on the way back to Live");
+    await end(third.gigId);
+  });
+
+  await check("P8e an account that signs in on the phone ends the old set's message for good", async () => {
+    const set = await makeSet("Shared set");
+    const { gigId } = await goLive(set);
+    await joinAs(set, "Wren", gigId);
+    await end(gigId);
+    await until(says(WORDS.over), "the end");
+    await cleanSoon("the end was heard");
+    await signInAs(dana);
+    await go(`${origin}/?dana#/songs`);
+    await until(`window.__asked.includes("/api/me") && window.__out === 0 && !!document.querySelector(".shell-header")`, "Dana's own app");
+    assert.equal(await site.evaluate(says(WORDS.over)), false, "Dana reads nothing of the guest's set");
+    await site.send("Network.clearBrowserCookies");
+    await site.evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
+    await go(`${origin}/?nobody#/songs`);
+    await until(WALL, "the sign-in screen once Dana is off the phone");
+    assert.equal(await site.evaluate(says(WORDS.over)), false, "and the guest's set is not back");
+  });
+
+  await check("P8c a phone opened after the end waits for a slow answer with no sign-in screen, then says the set is over", async () => {
+    const set = await makeSet("Slow set");
+    const { gigId } = await goLive(set);
+    await joinAs(set, "Wren", gigId);
+    await close();
+    await end(gigId);
+    const slow = await onEveryPage(`(() => { const send = window.fetch; window.fetch = async (input, init) => { const reply = await send(input, init); if (String(input).includes("/gig/open")) await new Promise((go) => { window.__letAnswer = go; }); return reply; }; })()`);
+    try {
+      await go(`${origin}/?slow#/songs`);
+      await until("!!window.__letAnswer", "the server's word on the set, held");
+      // Past the app's own 4 second limit on this ask, the phone still has no answer and must not fall back to sign-in.
+      await settle(5_000);
+      await noWall("while the answer is out");
+      assert.equal((await kept()).passes.length, 1, "the pass stays until the server has spoken");
+    } finally {
+      await site.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: slow });
+    }
+    await reload();
+    await until(says(WORDS.over), "the set is over once the answer lands");
+    await noWall("once the answer lands");
+    await cleanSoon("a slow end");
+    await reload();
+    await until(says(WORDS.over), "the same words at the next open");
+    await noWall("at the next open");
+  });
+
+  await check("P8d after the end a new guest's scan opens the name sheet, and a visitor with no pass gets the sign-in screen", async () => {
+    const set = await makeSet("Past set");
+    const { gigId } = await goLive(set);
+    await end(gigId);
+    await fresh();
+    await go(set.link);
+    await until(inSheet(WORDS.note), "the name sheet");
+    await noWall("for a new guest's scan");
+    await typeName("Wren");
+    await press("Join");
+    await until(inSheet(WORDS.waiting), "the wait for the band's next start");
+    await noWall("while a new guest waits");
+    await fresh();
+    await go(`${origin}/#/songs`);
+    await until(WALL, "the sign-in screen for a visitor with no pass");
+    assert.equal(await site.evaluate(says(WORDS.over)), false, "who reads nothing of a set");
   });
 
   await check("P9 a code link with something added still opens the same sheet", async () => {

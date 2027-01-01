@@ -70,8 +70,8 @@ export type HeldPass = {
   /** A pass from a setlist's code: it follows one Live set and ends with it. */
   walkIn?: boolean;
 };
-/** `guestId` labels this phone's band data (`leadSheetsPhoneOwner`); it is never sent as proof. `claimKey` is sent with a Join, the same one again on a retry. */
-export type GuestPhone = { guestId: string; claimKey: string; passes: HeldPass[] };
+/** `guestId` labels this phone's band data (`leadSheetsPhoneOwner`); it is never sent as proof. `claimKey` is sent with a Join, the same one again on a retry. `setOver` is set while this phone still has to say that the set it walked into is over. */
+export type GuestPhone = { guestId: string; claimKey: string; passes: HeldPass[]; setOver?: boolean };
 /** What `POST /api/guest/claim` answers, the shape `PassOpening` in src/guest-pass.tsx. */
 export type Opening = { bandId: string; gigId: string; gigName: string; bandName: string; expiresAt: number; walkIn?: boolean };
 
@@ -97,7 +97,7 @@ function readStored(): GuestPhone | null {
           dismissed: Array.isArray(pass.dismissed) ? pass.dismissed.filter((item: unknown): item is string => typeof item === "string") : [],
         }))
       : [];
-    return { guestId: value.guestId, claimKey: value.claimKey, passes };
+    return { guestId: value.guestId, claimKey: value.claimKey, passes, ...(value.setOver === true ? { setOver: true } : {}) };
   } catch {
     return null;
   }
@@ -177,7 +177,7 @@ export function keepPass(opening: Opening, now = Date.now()) {
   const phone = guestPhone();
   const old = phone.passes.find((pass) => pass.bandId === opening.bandId && pass.gigId === opening.gigId);
   const pass: HeldPass = { bandId: opening.bandId, gigId: opening.gigId, bandName: opening.bandName, gigName: opening.gigName, acceptedAt: old?.acceptedAt ?? now, expiresAt: opening.expiresAt, dismissed: old?.dismissed ?? [], ...(opening.walkIn ? { walkIn: true } : {}) };
-  write({ ...phone, passes: [...phone.passes.filter((held) => held !== old), pass] });
+  write({ ...phone, setOver: undefined, passes: [...phone.passes.filter((held) => held !== old), pass] });
 }
 
 /** Marks a reminder stage dismissed for one pass in `leadSheetsGuest` and notifies open screens. */
@@ -193,11 +193,15 @@ export function dismissReminder(bandId: string, gigId: string, stage: ReminderSt
   if (updated) write({ ...phone, passes });
 }
 
-/** Takes passes off the phone, record and pack together. With no `gone`, every pass that has ended by `now`. */
+/**
+ * Takes passes off the phone, record and pack together. With no `gone`, every pass that has ended by `now`. A walk-in's
+ * pass that goes because the set is over leaves `setOver` in the same write, so a page closed right then loses neither.
+ */
 export async function dropPasses(gone: (pass: HeldPass) => boolean = (pass) => pass.expiresAt <= Date.now()) {
   const phone = readStored();
   const leaving = phone?.passes.filter(gone) ?? [];
-  if (phone && leaving.length > 0) write({ ...phone, passes: phone.passes.filter((pass) => !leaving.includes(pass)) });
+  const setOver = overWords === WALK_IN_WORDS.over && leaving.some((pass) => pass.walkIn);
+  if (phone && leaving.length > 0) write({ ...phone, ...(setOver ? { setOver } : {}), passes: phone.passes.filter((pass) => !leaving.includes(pass)) });
   await dropEndedPacks();
   if (leaving.length > 0) await dropGigPacks((pack) => leaving.some((pass) => pass.bandId === pack.gig.bandId && pass.gigId === pack.gig.gigId));
 }
@@ -257,8 +261,14 @@ const roundNow = () => round;
 let overWords: string | null = null;
 export const passOver = (words: string | null) => {
   overWords = words;
+  if (words === null) forgetSetOver();
   changed();
 };
+
+function forgetSetOver() {
+  const phone = readStored();
+  if (phone?.setOver) write({ ...phone, setOver: undefined });
+}
 
 /** The set a phone walked into by a setlist's code. */
 export type WalkIn = { bandId: string; gigId: string };
@@ -377,6 +387,9 @@ export function useGuestPhone(active: boolean): { me: string | null; passes: Hel
     if (!active && (held?.passes.length ?? 0) > 0) keepGuestPasses().catch(() => {});
   }, [active, held?.passes.length]);
   // The end of a set is for whoever was on the phone then.
+  useEffect(() => {
+    if (!active && held?.setOver) forgetSetOver();
+  }, [active, held?.setOver]);
   useEffect(
     () => () => {
       if (isWalkInEnd(overWords)) passOver(null);
@@ -384,6 +397,6 @@ export function useGuestPhone(active: boolean): { me: string | null; passes: Hel
     [active],
   );
   if (!active) return { me: null, passes: [], over: isWalkInEnd(overWords) ? overWords : null, walkIn: null };
-  const over = overWords ?? timeUp;
+  const over = overWords ?? timeUp ?? (held?.setOver && passes.length === 0 ? WALK_IN_WORDS.over : null);
   return { me: passes.length > 0 || over ? (held?.guestId ?? null) : null, passes, over, walkIn: passes.filter((pass) => pass.walkIn).at(-1) ?? null };
 }

@@ -1,0 +1,10 @@
+CHECK=check:signin-wall
+CLASS=fix
+WHY=The password nudge's "Not now" in src/account.tsx went to the sheet's account screen, so a new player was left on Sign out and Delete account. It now runs the sheet's own close, as the X does.
+  logs = C:/Users/order/cooks/runs/my-lead-sheet_persona-stage-polish_20270101-011332/tool-logs
+  BEFORE (unfixed source, new cases): N1 and N3 fail by name, N2 ok (20270101-011514-704-signin-wall-red.log).
+  AFTER: 26 of 26 (20270101-012717-1989-signin-wall.log).
+Other fixes on this branch, each red before and green after (logs in REPORT.md):
+  check:settings-panel H1, H2: red 20270101-011717-1335-settings-panel-red2.log
+  check:metronome-icon B1 to B5: red *-metronome-icon-red-b12.log, -red-b35.log, -red-b4.log
+Red after this branch: check:ux-theme-sweep:149, REPIN-NEEDED, see REPORT.md.

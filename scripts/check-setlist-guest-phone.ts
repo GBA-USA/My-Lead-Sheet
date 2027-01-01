@@ -232,6 +232,24 @@ try {
       const songs = Object.keys(localStorage).filter((key) => /song|librar|setlist/i.test(key)).sort().map((key) => key + "=" + localStorage.getItem(key)).join("\\n");
       return { passes: record?.passes ?? [], packs, songs, guestId: record?.guestId ?? null };
     })()`);
+  /** The charts this phone holds, by the key each is kept under, and a way to put one there with no app code running on it. */
+  const packRows = () =>
+    site.evaluate<Record<string, Json>>(`(async () => {
+      const db = await new Promise((done, fail) => { const r = indexedDB.open("mls-phone"); r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
+      const store = db.transaction("gigPacks").objectStore("gigPacks");
+      const all = (ask) => new Promise((done, fail) => { ask.onsuccess = () => done(ask.result); ask.onerror = () => fail(ask.error); });
+      const [keys, packs] = await Promise.all([all(store.getAllKeys()), all(store.getAll())]);
+      db.close();
+      return Object.fromEntries(keys.map((key, i) => [key, packs[i]]));
+    })()`);
+  const putPack = (key: string, pack: Json) =>
+    site.evaluate(`(async () => {
+      const db = await new Promise((done, fail) => { const r = indexedDB.open("mls-phone"); r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
+      const writing = db.transaction("gigPacks", "readwrite");
+      writing.objectStore("gigPacks").put(${js(pack)}, ${js(key)});
+      await new Promise((done, fail) => { writing.oncomplete = done; writing.onabort = () => fail(writing.error); });
+      db.close();
+    })()`);
   const cleanSoon = async (what: string) => {
     for (const stopAt = Date.now() + 10_000; Date.now() < stopAt; await settle(50)) {
       const now = await kept();
@@ -666,6 +684,83 @@ try {
     await until(inLive(third.gigId), "and back in Live after a reload");
     await noWall("on the way back to Live");
     await end(third.gigId);
+  });
+
+  await check("P8f a phone that kept the set-over message but not its pass opens with the message and no charts", async () => {
+    const set = await makeSet("Cut-off set");
+    const { gigId } = await goLive(set);
+    await joinAs(set, "Wren", gigId);
+    const [[key, pack]] = Object.entries(await packRows());
+    assert.ok(pack.expiresAt > Date.now() + HOUR, "the charts' own end is hours off, so it is not what takes them");
+    await end(gigId);
+    await until(says(WORDS.over), "the end, heard by the open page");
+    await cleanSoon("the end was heard");
+    await quiet();
+    // What a page leaves when it closes after the pass goes and before the charts do.
+    await putPack(key, pack);
+    assert.equal(await site.evaluate(`JSON.parse(localStorage.getItem("leadSheetsGuest")).setOver`), true, "the message is saved");
+    const left = await kept();
+    assert.deepEqual([left.passes.length, left.packs], [0, 1], "no pass and one set of charts to start from");
+    await close();
+    await go(`${origin}/?orphan#/songs`);
+    await until(says(WORDS.over), "the set is over");
+    await noWall("with charts left behind");
+    assert.equal((await kept()).packs, 0, "no charts are on the phone once the message shows");
+  });
+
+  await check("P8g the owner's and a member's own charts, with no guest pass, survive an open", async () => {
+    const mo = await passwordPlayer(started.base, origin, "Mo Keys", `mo${suffix}`);
+    ok(await mo.call("/api/bands/join", { code: ok(await terry.call("/api/codes", { kind: "band", bandId }), "the band's invite").code }), "Mo joins the band");
+    const set = await makeSet("Members set");
+    const gigId = newId("gig");
+    ok(await gigCall("plan", gigId, { setlistId: set.setlistId, name: "Members night", date: new Date().toISOString().slice(0, 10), lineup: [terry.userId, mo.userId], leader: terry.userId }), "Terry plans a night with Mo");
+    for (const who of [terry, mo]) {
+      await fresh(who);
+      await go(`${origin}/?mine#/band/${bandId}`);
+      // The band's page downloads a lineup player's charts by itself.
+      for (const stopAt = Date.now() + 20_000; Date.now() < stopAt && (await kept()).packs === 0; ) await settle(50);
+      await quiet();
+      const [[key, pack]] = Object.entries(await packRows());
+      assert.equal(pack.expiresAt, null, `${who.name}'s charts have no end`);
+      const { expiresAt: _, ...older } = pack;
+      await putPack(`${key}-older`, { ...older, gig: { ...pack.gig, gigId: `${gigId}-older` } });
+      const before = await packRows();
+      assert.equal(Object.keys(before).length, 2, "tonight's charts, and some an older build kept with no end named");
+      // With no server to ask, nothing can put back charts that an open took.
+      await close();
+      await block(["*/api/*"]);
+      for (const mark of ["signed in", "with no sign-in mark"]) {
+        await go(`${origin}/?${mark.length}#/songs`);
+        await until(`document.readyState === "complete" && document.querySelector("#root")?.childElementCount > 0`, `the app, ${mark}`);
+        assert.deepEqual(await packRows(), before, `${who.name}'s charts, ${mark}`);
+        await site.evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
+        await close();
+      }
+    }
+  });
+
+  await check("P8h an open takes only the charts no pass covers, and leaves an account's guest charts to the server", async () => {
+    const set = await makeSet("Two sets");
+    const { gigId } = await goLive(set);
+    await joinAs(set, "Wren", gigId);
+    await quiet();
+    const held = await packRows();
+    const [[key, pack]] = Object.entries(held);
+    await putPack(`${key}-gone`, { ...pack, gig: { ...pack.gig, gigId: `${gigId}-gone` } });
+    await putPack(`band_other/${gigId}`, { ...pack, gig: { ...pack.gig, bandId: "band_other" } });
+    await close();
+    await block(["*/api/*"]);
+    await go(`${origin}/?held#/songs`);
+    await until(says("No signal. Trying again"), "a guest still in the set, with no server");
+    assert.deepEqual(await packRows(), held, "the charts the pass covers stay, the others go");
+    // The Worker keeps an account's guest pass, so this phone has no record of it to match.
+    await site.evaluate(`localStorage.removeItem("leadSheetsGuest"); localStorage.setItem("leadSheetsSignedIn", ${js(dana.userId)})`);
+    await close();
+    await go(`${origin}/?account#/songs`);
+    await until(`!!document.querySelector(".shell-header")`, "Dana's own app");
+    assert.deepEqual(await packRows(), held, "an account's guest charts stay");
+    await block([]);
+    await end(gigId);
   });
 
   await check("P8e an account that signs in on the phone ends the old set's message for good", async () => {

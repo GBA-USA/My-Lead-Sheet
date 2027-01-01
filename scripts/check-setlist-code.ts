@@ -45,7 +45,7 @@ const shots = process.env.SHOTS;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const js = (value: unknown) => JSON.stringify(value);
 const refusal = (reply: Reply) => [reply.status, reply.body.error];
-const NOT_IN_BAND = "This setlist belongs to a band you're not in";
+const GUEST_SHEET = ".setlist-guest-sheet";
 const API_MINUTE_MS = 1;
 
 const seed = JSON.parse(readFileSync(`${root}scripts/fixtures/seed-15.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
@@ -503,27 +503,32 @@ try {
     const pStopped = ok(await pTerry.call("/api/codes", { kind: "band-setlist", bandId: pBand, setlistId: pFriday }), "Terry's code on the phone's server").link as string;
     ok(await pTerry.call("/api/codes/stop", { code: pStopped.split("/c/")[1] }), "Terry stops it");
     await site.send("Page.navigate", { url: `${origin}/?open=setlists&code=${pStopped.split("/c/")[1]}` });
-    await app.until(`document.querySelector(".bands-sheet")?.textContent.includes("This code was stopped. Ask for a fresh one.")`, "the stopped words in the app");
-    assert.ok(!(await sheetText(".bands-sheet")).includes("Friday set"), "the refusal names no setlist");
+    await app.until(`document.querySelector(${js(GUEST_SHEET)})?.textContent.includes("This code was reset. Ask the band for a new one.")`, "the reset words in the app");
+    assert.ok(!(await sheetText(GUEST_SHEET)).includes("Friday set"), "the refusal names no setlist");
     await closeSheets();
   });
 
-  await check("a signed-out visitor who opens a setlist link sees the sign-in wall with no close button, and lands on the link after signing in", async () => {
+  await check("a signed-out visitor who opens a setlist link sees the name sheet with a way to sign in, and lands on the link after signing in", async () => {
     const link = ok(await pMike.call("/api/codes", { kind: "band-setlist", bandId: pBand, setlistId: pFriday }), "Mike's Friday set link").link as string;
     await site.evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
     await site.send("Network.clearBrowserCookies");
     await site.send("Page.navigate", { url: link });
-    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".shell-header")`, "the sign-in wall", 15000);
-    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, "the sign-in wall has no close button");
-    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .bands-sheet")`), false, "nothing of the app or setlist shows behind the wall");
-    const wallText = await site.evaluate<string>(`document.body.innerText ?? ""`);
-    assert.ok(!wallText.includes("Friday set") && !wallText.includes("The Blue Notes"), "nothing of the band or setlist shows before sign-in");
+    await app.until(`document.querySelector(${js(GUEST_SHEET)})?.textContent.includes("Your name") && !!document.querySelector(${js(`${GUEST_SHEET} input`)})`, "the name sheet", 15000);
+    assert.equal(await sheetText(`${GUEST_SHEET} h2`), "Friday set · The Blue Notes", "the name sheet says which setlist and band");
+    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step]")`), false, "no sign-in wall");
+    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .bands-sheet")`), false, "nothing of the app or setlist shows behind the name sheet");
+    const pageText = await site.evaluate<string>(`document.body.innerText ?? ""`);
+    for (const { title } of BAND_SONGS) assert.ok(!pageText.includes(title), `the name sheet shows no ${title}`);
+    const signIn = `[...document.querySelectorAll(${js(`${GUEST_SHEET} button`)})].find((b) => b.textContent.trim() === "In this band? Sign in")`;
+    assert.ok(await site.evaluate<boolean>(`!!${signIn}`), "the name sheet has In this band? Sign in");
+    await site.evaluate(`${signIn}.click()`);
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in", 15000);
     await finishSignUp("Pat Lee");
-    await app.until(`document.querySelector(".bands-sheet")?.textContent.includes(${js(NOT_IN_BAND)})`, "the landing after signing in", 15000);
+    await app.until(`document.querySelector(${js(GUEST_SHEET)})?.textContent.includes("Join as Pat Lee")`, "the landing after signing in", 15000);
     await closeSheets();
   });
 
-  await check("a non-member gets 'This setlist belongs to a band you're not in' and the response holds no name or song", async () => {
+  await check("a non-member is refused the band's setlist with no name or song in the response, and the link offers to join as their name", async () => {
     const code = ok(await bandCode(mike, friday), "Mike's code").code as string;
     for (const who of [dana, rita]) {
       const reply = await openBandCode(who, code);
@@ -535,9 +540,10 @@ try {
 
     const link = ok(await pMike.call("/api/codes", { kind: "band-setlist", bandId: pBand, setlistId: pFriday }), "Mike's link").link as string;
     await site.send("Page.navigate", { url: link });
-    await app.until(`document.querySelector(".bands-sheet")?.textContent.includes(${js(NOT_IN_BAND)})`, "the not-in-band words for Pat", 15000);
-    const text = await sheetText(".bands-sheet");
-    for (const secret of ["Friday set", "The Blue Notes", ...BAND_SONGS.map((song) => song.title)]) assert.ok(!text.includes(secret), `the phone shows no ${secret}`);
+    await app.until(`document.querySelector(${js(`${GUEST_SHEET} .account-primary`)})?.textContent === "Join as Pat Lee"`, "Join as Pat Lee", 15000);
+    assert.equal(await sheetText(`${GUEST_SHEET} h2`), "Friday set · The Blue Notes", "the sheet says which setlist and band");
+    const text = await sheetText(GUEST_SHEET);
+    for (const { title } of BAND_SONGS) assert.ok(!text.includes(title), `the phone shows no ${title}`);
     await app.shot(shots && `${shots}/setlist-not-in-band.png`);
     await closeSheets();
   });

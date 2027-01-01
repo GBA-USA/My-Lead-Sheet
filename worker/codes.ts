@@ -16,7 +16,7 @@ const NEVER_MINUTES = 10 * 365 * DAY_MINUTES;
 /** A copy code carries up to 40 charts of 12,000 characters each. */
 const MAX_CODE_BODY = 512 * 1024;
 
-export const LANDING_PATH = /^\/c\/([^/]+)$/;
+export const LANDING_PATH = /^\/c\/([^/]+)\/?$/;
 
 export function createCodeTables(sql: SqlStorage) {
   sql.exec(`CREATE TABLE IF NOT EXISTS codes (

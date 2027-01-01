@@ -11,22 +11,20 @@ import { LearnedCues } from "./cues";
 import { APP_NAME } from "./data-kinds";
 import { LiveGigStrip, useBandFollow, useGigStage } from "./gig-live";
 import { GigSongMissing, GigViewScreen } from "./gig-view";
-import { GuestHome } from "./guest-home"; import { GuestPassSheet } from "./guest-pass"; import { useGuestPhone } from "./guest-phone";
+import { GuestHome } from "./guest-home"; import { GuestPassSheet } from "./guest-pass";
+import { SetlistGuestSheet } from "./setlist-guest"; import { useGuestPhone } from "./guest-phone";
 import { LiveButton, liveOffers } from "./live-return"; import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
 import { LearnSong } from "./learn-sheet"; import { LiveExit } from "./live-exit";
 import { SetlistList, SongBody, SongList } from "./library-lists";
 import { useSendSong } from "./send-song";
 import { LiveChordModeSwitch } from "./live-chord-mode-switch"; import { initialMetronomeBpm } from "./metronome";
 import { MessagesScreen } from "./messages";
-import { MissingPage } from "./missing-page";
-import { NavMenu, screenLabel } from "./nav-menu";
+import { MissingPage } from "./missing-page"; import { NavMenu, screenLabel } from "./nav-menu";
 import { useInvite } from "./pending-invite";
-import { useMetronome } from "./metronome-view";
-import { clampScrollPercent, displayKeyLabel } from "./music";
+import { useMetronome } from "./metronome-view"; import { clampScrollPercent, displayKeyLabel } from "./music";
 import type { PersonalDefaults } from "./personal-settings-model";
 import { backHref, bandHref, messagesHref, navSection, parseHash, roomHref, screenHash, type Route } from "./route";
-import { Room } from "./room";
-import { READING_LINE, changeTempo, evenPlan, scrollMotion, toggleHold, type ScrollVersion, type Take } from "./scroll-timing";
+import { Room } from "./room"; import { READING_LINE, changeTempo, evenPlan, scrollMotion, toggleHold, type ScrollVersion, type Take } from "./scroll-timing";
 import { ScrollSheet } from "./scroll-sheet";
 import { FriendsSheet } from "./friends";
 import { MySetlistCodeSheet, SetlistCopySheet } from "./setlist-code";
@@ -78,7 +76,7 @@ export function App() {
   const [setlistCode, setSetlistCode] = useState<Setlist | null>(null);
   const [setlistCopy, setSetlistCopy] = useState<{ code: string } | null>(null);
   const [guestPass, setGuestPass] = useState<string | null>(null);
-  const { invite, dropInvite } = useInvite(), guest = useGuestPhone(owner === null), gigMe = owner ?? guest.me;
+  const { invite, dropInvite } = useInvite(), setlistInvite = readPayload(invite?.code ?? "")?.kind === "band-setlist" ? invite!.code : null, guest = useGuestPhone(owner === null), gigMe = owner ?? guest.me;
 
   useEffect(() => queueOwner(account?.userId ?? null), [account?.userId]);
 
@@ -127,12 +125,12 @@ export function App() {
   useEffect(() => {
     if (!window.location.hash) history.replaceState(null, "", "#/songs");
     const onHash = () => setHash(window.location.hash);
-    window.addEventListener("hashchange", onHash);
+    window.addEventListener("hashchange", onHash); onHash();
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
   const under = screenHash(hash);
-  const parsed = parseHash(under), guestHome = guest.me !== null && parsed.name !== "gig", route: Route = guestHome ? { name: "missing", from: "songs", link: false } : parsed;
+  const parsed = parseHash(under), guestHome = (guest.me !== null || guest.over !== null) && parsed.name !== "gig", route: Route = guestHome ? { name: "missing", from: "songs", link: false } : parsed;
   const inbox = useInbox(me, route.name, endSession);
   const gigRoute = route.name === "gig" ? route : null;
   const onStage = gigRoute !== null;
@@ -141,11 +139,11 @@ export function App() {
   // The wall (docs/PLAN-signin-guest.md 4.1): no account mark, no live guest pass, no guest invite waiting, and the server requires an account. Held on Checking… while the launch's answer is out.
   const walled = owner === null && required && guest.me === null && guestPass === null && readPayload(invite?.code ?? "")?.kind !== "guest";
   const bandsTab = navSection(route) === "bands" && !liveRoute;
-  const entering = usePreviewEntry(bandsTab || invite !== null, owner, checking, onAccount);
+  const entering = usePreviewEntry(bandsTab || (invite !== null && !setlistInvite), owner, checking, onAccount);
   const holding = entering && bandsTab;
 
   useEffect(() => {
-    if (!invite || checking || entering) return;
+    if (!invite || setlistInvite || checking || entering) return;
     if (!account && readPayload(invite.code)?.kind !== "guest") return setAccountOpen(true);
     if (accountOpen || holdSheet) return;
     dropInvite();
@@ -154,7 +152,7 @@ export function App() {
 
   const back = backHref(route);
   const play = useBandPlay(route, owner, { mine: library.setlists, signal, ended, onEnded: endSession }), source = liveSource(library, useHeldBandSongs(owner ?? null), route, play);
-  const { live, pack, position, following, gigSheet, sink, unread } = useGigStage({ me: onStage ? gigMe : (me ?? (guest.passes.length > 0 ? guest.me : null)), route: gigRoute, personal, setPersonal }), offers = liveOffers(live.sessions, route);
+  const { live, pack, position, following, gigSheet, sink, unread } = useGigStage({ me: onStage ? gigMe : (me ?? (guest.passes.length > 0 ? guest.me : null)), route: gigRoute, guest: guest.walkIn, personal, setPersonal }), offers = liveOffers(live.sessions, route);
   const stage = onStage || liveRoute ? stageSetOf(route, source.library, play, pack, position, source.held) : null;
   const stageCanMove = !gigRoute || position.canMove;
   const { song: activeSong, originals } = useMemberSong(route.name === "song" ? songByRef(library.songs, localRef(route.id)) : route.name === "band-song" ? play.song : stage?.song, owner, onStage, library.songs, songData);
@@ -250,12 +248,14 @@ export function App() {
     return savePersonal(owner ?? null, next);
   };
 
-  const sheet = accountOpen || forced || walled || holdSheet ? (
-    <AccountSheet key="account-sheet" account={account} backup={backup} invite={invite?.line} locked={forced || (walled && "wall")} onAccount={onAccount} onEnded={endSession} onCreated={walled ? () => setHoldSheet(true) : undefined}
-      onClose={() => { if (forced || walled) return; setAccountOpen(false); setHoldSheet(false); if (!account) dropInvite(); }} />
-  ) : null;
+  // A setlist's code opens its own sheet, signed in or not. Sign in, opened from it, closes back to it.
+  const guestSheet = setlistInvite && !checking && !accountOpen && !forced && !holdSheet ? <SetlistGuestSheet key={owner} code={setlistInvite} account={account} onMember={() => { dropInvite(); setBands({ code: setlistInvite }); }} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} onClose={dropInvite} /> : null, walling = walled && !setlistInvite;
+  const sheet = guestSheet ?? (accountOpen || forced || walling || holdSheet ? (
+    <AccountSheet key="account-sheet" account={account} backup={backup} invite={invite?.line} locked={forced || (walling && "wall")} onAccount={onAccount} onEnded={endSession} onCreated={walled ? () => setHoldSheet(true) : undefined}
+      onClose={() => { if (forced || walling) return; setAccountOpen(false); setHoldSheet(false); if (!account && !setlistInvite) dropInvite(); }} />
+  ) : null);
   // Walled, nothing of the app is on the page behind the sheet: no tab key or tap reaches it, and no data leaves the phone. A new account made on the wall holds the sheet open (holdSheet) for Create's last step, the nudge; its key keeps the same sheet when the wall gives way to the app.
-  if (walled) return <div className="app" role="main">{waiting ? <div className="bands-tab"><p className="bands-tab-note">Checking…</p></div> : sheet}</div>;
+  if (walled) return <div className="app" role="main">{waiting || !sheet ? <div className="bands-tab"><p className="bands-tab-note">Checking…</p></div> : sheet}</div>;
   return (
     <div className={onStage ? "app gig-stage" : "app"} role="main">
       <SongChromeSlot chrome={chrome} list={fold === "list"}>
@@ -359,7 +359,7 @@ export function App() {
           <LearnedCues learned={learned} clock={clock} rate={motion.rate} metronomeOn={metronome.playing} />
         ) : null}
         {route.name === "songs" ? <SongScales scaleOf={text.scaleOf}><SongList songs={library.songs} userId={account?.userId ?? null} onEdit={setEditing} onSend={sendSong.onSend} onImport={account ? (f) => { if (editing && editing !== "import") return; setDropped(f); setEditing("import"); } : undefined} onSignIn={offerSignIn} /></SongScales> : null}
-        {route.name === "missing" ? (guestHome ? <GuestHome passes={guest.passes} over={guest.over} onCreate={() => setAccountOpen(true)} /> : <MissingPage route={route} />) : null}
+        {route.name === "missing" ? (guestHome ? <GuestHome passes={guest.passes} over={guest.over} account={owner !== null} onCreate={() => setAccountOpen(true)} /> : <MissingPage route={route} />) : null}
         {route.name === "setlists" ? <SetlistList setlists={library.setlists} songs={library.songs} onShowCode={account ? setSetlistCode : undefined} onSignIn={() => setAccountOpen(true)} userId={owner ?? null} mark={route.mark} /> : null}
         {holding ? <div className="bands-tab"><p className="bands-tab-note">Checking…</p></div> : null}
         {route.name === "bands" && !holding ? <BandsTab me={me} kept={kept} notice={notice} onNew={() => setBands({})} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} /> : null}

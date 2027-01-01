@@ -146,7 +146,7 @@ const BORDERS = `(() => {
     if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const box = el.getBoundingClientRect();
     if (box.width <= 1 || box.height <= 1) continue;
-    const style = getComputedStyle(el);
+    const style = getComputedStyle(el, el.matches(".settings-switch") ? "::before" : null);
     const sides = ["Top", "Right", "Bottom", "Left"].filter((side) => parseFloat(style["border" + side + "Width"]) < 2 || style["border" + side + "Style"] === "none");
     if (sides.length) thin.push((el.getAttribute("aria-label") || el.textContent.trim() || el.tagName.toLowerCase()).slice(0, 30) + " (" + el.className + ")");
   }

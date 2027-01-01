@@ -8,6 +8,7 @@ import { passwordKey } from "../src/password.ts";
 import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { contrastRatio, parseColor, type Rgb } from "./contrast.ts";
 import { settle } from "./settle.ts";
 import { setMetronome } from "./metronome-page.ts";
 
@@ -37,8 +38,12 @@ const PASSWORD = "violet tram 42 lantern";
 const BASE_APP_LINES = 488;
 const BASE_COMMIT = "c37ec28";
 
+/** SETTINGS_PANEL_CASE="H1 |H2 " runs only the cases whose names hold one of the parts. */
+const ONLY = process.env.SETTINGS_PANEL_CASE?.split("|");
+
 let failed = 0;
 async function check(name: string, run: () => Promise<void> | void) {
+  if (ONLY && !ONLY.some((part) => name.includes(part))) return;
   try {
     await run();
     console.log(`ok   ${name}`);
@@ -611,6 +616,94 @@ try {
     }
     await closeBy("Escape");
     assert.ok(await evaluate<boolean>(`document.activeElement === ${DOOR}`), `closing left focus on ${await evaluate<string>("document.activeElement?.outerHTML.slice(0, 80)")}, not the door`);
+  });
+
+  type Drawn = { left: number; top: number; right: number; bottom: number; color: string; border: string };
+  type SwitchLook = { name: string; on: boolean; width: number; height: number; frame: string; fill: string; shadow: string; track: Drawn; knob: Drawn };
+  /** Every switch on the panel as drawn: the input's own box, and its track and knob placed inside it. */
+  const switchLooks = () =>
+    evaluate<SwitchLook[]>(`[...${PANEL}.querySelectorAll(".settings-switch")].map((el) => {
+      const box = el.getBoundingClientRect(), own = getComputedStyle(el);
+      const drawn = (part) => {
+        const css = getComputedStyle(el, part), move = new DOMMatrix(css.transform === "none" ? "" : css.transform);
+        const left = el.clientLeft + parseFloat(css.left) + move.m41, top = el.clientTop + parseFloat(css.top) + move.m42;
+        return { left, top, right: left + parseFloat(css.width), bottom: top + parseFloat(css.height), color: css.backgroundColor, border: css.borderTopWidth + " " + css.borderTopStyle };
+      };
+      return { name: document.getElementById(el.getAttribute("aria-labelledby")).textContent, on: el.checked, width: box.width, height: box.height,
+        frame: own.borderTopWidth, fill: own.backgroundColor, shadow: own.boxShadow, track: drawn("::before"), knob: drawn("::after") };
+    })`);
+  /** Puts every switch on the panel at `on` with real taps, and waits until no knob is still sliding. */
+  const setSwitches = async (on: boolean) => {
+    for (const { name } of (await switchLooks()).filter((each) => each.on !== on)) await tap(`__p5.switchNamed(${js(name)})`, `the ${name} switch`);
+    await settle(evaluate, ".settings-panel");
+  };
+  const pickTheme = async (theme: string) => {
+    await tap(`__p5.button(${PANEL}, ${js(theme)})`, `the ${theme} chip`);
+    await settle(evaluate, ".settings-panel");
+  };
+  const ratio = (a: string, b: string) => contrastRatio(parseColor(a)!.slice(0, 3) as Rgb, parseColor(b)!.slice(0, 3) as Rgb);
+
+  await check("H1 every switch is a 56 by 48 switch with its knob inside its track, on and off, in all five themes at 360 and 1024 px; a plain checkbox and radio keep their High contrast box", async () => {
+    const wrong: string[] = [];
+    await fresh("#/songs");
+    await openPanel("Songs");
+    for (const width of [360, 1024]) {
+      await viewport(width);
+      for (const theme of THEMES) {
+        await pickTheme(theme);
+        for (const on of [true, false]) {
+          await setSwitches(on);
+          const looks = await switchLooks();
+          assert.ok(looks.length >= 2 && looks.every((each) => each.on === on), `${theme} at ${width} px: the switches after tapping them ${on ? "on" : "off"}: ${js(looks.map((each) => [each.name, each.on]))}`);
+          for (const { name, width: wide, height, frame, track, knob } of looks) {
+            const what = `${theme} ${width} px ${name} ${on ? "on" : "off"}`;
+            if (wide !== 56 || height !== 48) wrong.push(`${what}: ${wide} by ${height}`);
+            if (frame !== "0px") wrong.push(`${what}: a square ${frame} frame around the switch`);
+            if (knob.left < track.left || knob.right > track.right || knob.top < track.top || knob.bottom > track.bottom) wrong.push(`${what}: knob ${js(knob)} outside track ${js(track)}`);
+            if (track.left < 0 || track.right > wide) wrong.push(`${what}: track ${js(track)} outside the switch`);
+          }
+          if (SHOTS && theme === "High contrast") {
+            mkdirSync(SHOTS, { recursive: true });
+            await evaluate(`__p5.switchNamed("Beat dot").scrollIntoView({ block: "center" })`);
+            writeFileSync(join(SHOTS, `switches-contrast-${width}-${on ? "on" : "off"}.png`), Buffer.from((await site.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+          }
+        }
+      }
+    }
+    assert.deepEqual(wrong, [], `${wrong.length} wrong: ${wrong.slice(0, 3).join("; ")}`);
+    await pickTheme("High contrast");
+    const plain = await evaluate<[number, number, string][]>(`["checkbox", "radio"].map((type) => {
+      const el = Object.assign(document.createElement("input"), { type });
+      ${PANEL}.append(el);
+      const r = el.getBoundingClientRect(), look = [r.width, r.height, getComputedStyle(el).borderTopWidth];
+      el.remove();
+      return look;
+    })`);
+    assert.deepEqual(plain, [[24, 24, "2px"], [24, 24, "2px"]], `a plain checkbox and radio in High contrast: ${js(plain)}`);
+  });
+
+  await check("H2 in High contrast an on track and an off track differ by 3 to 1, each knob stands 3 to 1 off its track, and the track keeps its outline", async () => {
+    await fresh("#/songs");
+    await openPanel("Songs");
+    for (const width of [360, 1024]) {
+      await viewport(width);
+      await pickTheme("High contrast");
+      await setSwitches(true);
+      const on = await switchLooks();
+      await setSwitches(false);
+      const off = await switchLooks();
+      on.forEach((lit, index) => {
+        const what = `${lit.name} at ${width} px`;
+        const tracks = ratio(lit.track.color, off[index].track.color);
+        assert.ok(tracks >= 3, `${what}: on ${lit.track.color} against off ${off[index].track.color} is ${tracks.toFixed(2)} to 1`);
+        for (const each of [lit, off[index]]) {
+          const knob = ratio(each.knob.color, each.track.color);
+          assert.ok(knob >= 3, `${what} ${each.on ? "on" : "off"}: knob ${each.knob.color} on ${each.track.color} is ${knob.toFixed(2)} to 1`);
+          assert.equal(each.track.border, "2px solid", `${what} ${each.on ? "on" : "off"}: the track's outline`);
+          assert.deepEqual([each.fill, each.shadow], ["rgba(0, 0, 0, 0)", "none"], `${what} ${each.on ? "on" : "off"}: nothing is painted behind the track`);
+        }
+      });
+    }
   });
 
   await check("P7 the pill", async () => {

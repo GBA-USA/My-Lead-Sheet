@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { openSite, type Site } from "./chrome.ts";
+import { contrastRatio, parseColor, type Rgb } from "./contrast.ts";
+import { settle } from "./settle.ts";
 import { HOLD_MS, holdIcon, iconState, METRONOME_ICON, METRONOME_PILL, METRONOME_SHEET, openMetronomeSheet, SETTINGS_AT_METRONOME, setMetronome, stepMetronome, tapIcon } from "./metronome-page.ts";
 
 /**
@@ -59,9 +61,9 @@ const PAIR_PREFS: [string, string | null, State][] = [
 ];
 
 let failed = 0;
-/** `CASE=<words>` runs only the cases whose name holds them. */
+/** `CASE=<words>` runs only the cases whose name holds them; `|` parts more than one. */
 async function check(name: string, run: () => Promise<void> | void) {
-  if (process.env.CASE && !name.includes(process.env.CASE)) return;
+  if (process.env.CASE && !process.env.CASE.split("|").some((part) => name.includes(part))) return;
   try {
     await run();
     console.log(`ok   ${name}`);
@@ -224,6 +226,13 @@ const FAST_SONG = 803;
 const FAST_TEMPO = 149;
 const FAST = storage.songToStored(madeSong(FAST_SONG, "Lantern Hum", FAST_TEMPO));
 
+/** Settings' pair at sound and beat dot, so the icon's tap from off lights the dot. */
+const BOTH_PREFS = '{"indicator":true,"sound":true,"syncMode":"auto","syncOffsetMs":0,"speakerDelayMs":0}';
+/** `SHOTS=<folder>` also saves the icon on a lit frame at the five widths, light and dark. */
+const SHOTS = process.env.SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const shot = async (site: Site, name: string) => writeFileSync(join(SHOTS!, `${name}.png`), Buffer.from((await site.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+
 /** Counts every click the page starts. */
 const PAGE_SETUP = `(() => {
   window.__clicks = 0;
@@ -234,6 +243,15 @@ const PAGE_SETUP = `(() => {
 const WIDTHS = [360, 390, 768, 1024, 1280, 1440];
 const flags = ["--autoplay-policy=no-user-gesture-required"];
 const sites: Site[] = [];
+
+/** One pulse a beat: `count` of them, a beat apart at `bpm`, each gone again well before the next. */
+const onTheBeat = (seen: { starts: number[]; lit: number[] }, count: number, bpm: number, what: string) => {
+  const beat = 60_000 / bpm;
+  const gaps = seen.starts.slice(1).map((at, index) => at - seen.starts[index]);
+  assert.ok(seen.starts.length >= count && seen.starts.length <= count + 1, `${what}: ${seen.starts.length} pulses in ${count} beats`);
+  assert.ok(gaps.every((gap) => Math.abs(gap - beat) < 70), `${what}: pulses ${js(gaps.map(Math.round))} ms apart, want ${Math.round(beat)}`);
+  assert.ok(seen.lit.every((ms) => ms > 30 && ms < 180), `${what}: lit for ${js(seen.lit.map(Math.round))} ms, want about 100`);
+};
 
 function phoneOn(site: Site) {
   const evaluate = <T>(expression: string) => site.evaluate<T>(expression);
@@ -339,6 +357,63 @@ function phoneOn(site: Site) {
     })`);
     return { clicks: (await evaluate<number>("window.__clicks")) - before, ...seen };
   };
+  /**
+   * Over `ms`, every frame's read of the metronome icon `selector` and the card's beat dot: when each pulse of the icon
+   * began and how long it stayed lit, how many times the dot flashed, and the sizes the icon was drawn at. `fromDark`
+   * starts the clock on a dark frame, so a pulse already lit is not timed from its middle.
+   */
+  const pulses = async (ms: number, selector = METRONOME_ICON, fromDark = false) => {
+    const before = await evaluate<number>("window.__clicks");
+    const seen = await evaluate<{ starts: number[]; lit: number[]; dots: number; sizes: string[]; cut: boolean }>(`new Promise((done) => {
+      const starts = [], lit = [], sizes = new Set();
+      let dots = 0, dot = "off", icon = "off", first = performance.now(), waits = ${fromDark};
+      const tick = () => {
+        const now = performance.now(), el = document.querySelector(${js(selector)});
+        if (waits && el?.dataset.beat === "on" && now - first < 1000) return requestAnimationFrame(tick);
+        if (waits) [waits, first] = [false, now];
+        const nextIcon = el?.dataset.beat ?? "off", nextDot = document.querySelector("article.sheet .beat-dot")?.dataset.beat ?? "off";
+        const r = el?.getBoundingClientRect();
+        sizes.add(r ? [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(" ") : "gone");
+        if (nextIcon === "on" && icon !== "on") starts.push(now);
+        if (nextIcon !== "on" && icon === "on") lit.push(now - starts.at(-1));
+        if (nextDot === "on" && dot !== "on") dots += 1;
+        icon = nextIcon;
+        dot = nextDot;
+        if (now - first < ${ms}) requestAnimationFrame(tick);
+        else done({ starts, lit, dots, sizes: [...sizes], cut: icon === "on" });
+      };
+      requestAnimationFrame(tick);
+    })`);
+    return { clicks: (await evaluate<number>("window.__clicks")) - before, ...seen };
+  };
+  /**
+   * Waits for the icon to light and keeps the page on that frame while `look` reads or photographs it: the page's own
+   * frame callbacks wait in a queue and run again after. A lit frame lasts 100 ms, too short to catch from out here.
+   */
+  const onLitFrame = async <T>(look: () => Promise<T>, selector = METRONOME_ICON) => {
+    const lit = await evaluate<boolean>(`new Promise((done) => {
+      const real = window.requestAnimationFrame.bind(window), queue = [], end = performance.now() + 4000;
+      let dark = false;
+      const wait = () => {
+        const on = document.querySelector(${js(selector)})?.dataset.beat === "on";
+        dark ||= !on;
+        if (dark && on) {
+          window.requestAnimationFrame = (run) => queue.push(run);
+          window.__thaw = () => { window.requestAnimationFrame = real; queue.splice(0).forEach((run) => real(run)); };
+          return setTimeout(() => done(document.querySelector(${js(selector)})?.dataset.beat === "on"), 40);
+        }
+        if (performance.now() > end) done(false);
+        else real(wait);
+      };
+      real(wait);
+    })`);
+    try {
+      assert.ok(lit, "the icon lights on a beat");
+      return await look();
+    } finally {
+      await evaluate("(window.__thaw?.(), window.__thaw = undefined, 0)");
+    }
+  };
   const width = (pixels: number) => site.send("Emulation.setDeviceMetricsOverride", { width: pixels, height: 740, deviceScaleFactor: 2, mobile: true });
   /** Checks the icon reads `state`, by `data-state`, the name's literal and `aria-pressed`. */
   const reads = async (read: string, state: State, what: string) => {
@@ -357,7 +432,7 @@ function phoneOn(site: Site) {
   };
   /** One tap on the icon itself, then checks it reads `state`. */
   const iconTo = async (state: State, what: string) => reads(await tapIcon(site), state, what);
-  return { site, evaluate, until, seedLibrary, fresh, go, toSong, toSettings, label, text, has, sheetCount, panelCount, atMetronome, touch, closeSheet, closePanel, switchFor, switchOn, storedRaw, stored, watch, width, stepTo, iconTo, reads };
+  return { site, evaluate, until, seedLibrary, fresh, go, toSong, toSettings, label, text, has, sheetCount, panelCount, atMetronome, touch, closeSheet, closePanel, switchFor, switchOn, storedRaw, stored, watch, pulses, onLitFrame, width, stepTo, iconTo, reads };
 }
 type Phone = ReturnType<typeof phoneOn>;
 
@@ -491,6 +566,132 @@ try {
   });
 
   // metronome-toggle (Dec 10) re-pins M5's stored-bytes asserts: the pill's taps now save their mode as Settings' pair.
+  /** The colours the icon is drawn in now, over whatever is behind it. */
+  const iconColours = async () => {
+    const read = await phone.evaluate<{ layers: string[]; ink: string }>(`(() => {
+      const icon = document.querySelector(${js(METRONOME_ICON)}), layers = [];
+      for (let el = icon; el; el = el.parentElement) layers.push(getComputedStyle(el).backgroundColor);
+      return { layers, ink: getComputedStyle(icon.querySelector("svg path")).stroke };
+    })()`);
+    const over = read.layers.map((each) => parseColor(each)!);
+    const solid = over.findIndex((each) => each[3] === 1);
+    assert.ok(solid >= 0, `a solid colour behind the icon (${js(read.layers)})`);
+    const fill = over.slice(0, solid).reverse().reduce<Rgb>((under, [r, g, b, a]) => [r, g, b].map((c, i) => c * a + under[i] * (1 - a)) as Rgb, over[solid].slice(0, 3) as Rgb);
+    return { fill, ink: parseColor(read.ink)!.slice(0, 3) as Rgb };
+  };
+  await check("B1 the icon pulses on the beat: with the click and Beat dot on, 8 beats give 8 pulses of about 100 ms, in step with the card's dot, and the icon never moves or changes size, at 360, 390 and 1024 px", async () => {
+    try {
+      for (const pixels of [360, 390, 1024]) {
+        await phone.width(pixels);
+        await phone.fresh(`#/song/${TEMPO_SONG}`, BOTH_PREFS);
+        assert.equal(await phone.evaluate<number>(`document.querySelectorAll('${METRONOME_ICON}[data-beat="on"]').length`), 0, `${pixels} px: not lit before the metronome runs`);
+        await phone.iconTo("both", `${pixels} px: the icon on`);
+        await phone.until(`document.querySelector("article.sheet .beat-dot")?.dataset.beat === "on"`, `${pixels} px: the first beat`);
+        const seen = await phone.pulses(8 * (60_000 / TEMPO), METRONOME_ICON, true);
+        onTheBeat(seen, 8, TEMPO, `${pixels} px`);
+        assert.ok(Math.abs(seen.dots - seen.starts.length) <= 1, `${pixels} px: ${seen.starts.length} pulses beside ${seen.dots} flashes of the dot`);
+        assert.ok(seen.clicks >= 7, `${pixels} px: the click still sounds (${seen.clicks})`);
+        assert.equal(seen.sizes.length, 1, `${pixels} px: the icon stays put while it pulses (${js(seen.sizes)})`);
+      }
+    } finally {
+      await phone.width(390);
+    }
+  });
+
+  await check("B2 Beat dot off, sound on: the click sounds and the icon never pulses, and the pill's step to sound and beat dot starts the pulse", async () => {
+    await phone.fresh();
+    await phone.iconTo("sound", "the icon on");
+    const silent = await phone.pulses(3000);
+    assert.ok(silent.clicks >= 3, `the click sounds (${silent.clicks})`);
+    assert.deepEqual(silent.starts, [], "pulses with Beat dot off");
+    assert.ok(await setMetronome(site, "both"), "the pill steps to sound and beat dot");
+    const lit = await phone.pulses(3000);
+    assert.ok(lit.starts.length >= 4, `with Beat dot on the icon pulses (${lit.starts.length})`);
+  });
+
+  await check("B3 metronome off: the icon never pulses, and turned off in the middle of a pulse it goes dark at once and stays dark", async () => {
+    await phone.fresh(`#/song/${TEMPO_SONG}`, BOTH_PREFS);
+    assert.deepEqual((await phone.pulses(2000)).starts, [], "pulses before the metronome runs");
+    await phone.iconTo("both", "the icon on");
+    const dark = await phone.evaluate<{ lit: boolean; after: string }>(`new Promise((done) => {
+      const icon = document.querySelector(${js(METRONOME_ICON)}), end = performance.now() + 4000;
+      const wait = () => {
+        if (icon.dataset.beat === "on") {
+          icon.click();
+          return requestAnimationFrame(() => requestAnimationFrame(() => done({ lit: true, after: icon.dataset.beat ?? "off" })));
+        }
+        if (performance.now() > end) done({ lit: false, after: "off" });
+        else requestAnimationFrame(wait);
+      };
+      wait();
+    })`);
+    assert.deepEqual(dark, { lit: true, after: "off" }, "two frames after a tap in the middle of a pulse");
+    await phone.reads(await iconState(site), "off", "the icon after that tap");
+    assert.deepEqual((await phone.pulses(2000)).starts, [], "pulses after the metronome is off");
+  });
+
+  await check("B5 a pulse can be seen: in all five themes the lit icon and the unlit icon differ by 3 to 1, and the metronome drawn on it stays 3 to 1 against the lit icon", async () => {
+    await phone.fresh(`#/song/${TEMPO_SONG}`, BOTH_PREFS);
+    await phone.iconTo("both", "the icon on");
+    const weak: string[] = [];
+    try {
+      for (const theme of ["stage", "day", "cb-rg", "cb-by", "contrast"]) {
+        await phone.evaluate(`(document.documentElement.dataset.theme = ${js(theme)}, 0)`);
+        await settle(phone.evaluate, METRONOME_ICON);
+        const lit = await phone.onLitFrame(iconColours);
+        // Read as soon as the pulse ends, so the next beat is still most of a beat away.
+        await phone.until(`document.querySelector(${js(METRONOME_ICON)}).dataset.beat !== "on"`, `${theme}: the pulse to end`);
+        const unlit = await iconColours();
+        const pulse = contrastRatio(lit.fill, unlit.fill), drawn = contrastRatio(lit.ink, lit.fill);
+        if (pulse < 3) weak.push(`${theme}: lit against unlit ${pulse.toFixed(2)}`);
+        if (drawn < 3) weak.push(`${theme}: the metronome on the lit icon ${drawn.toFixed(2)}`);
+      }
+    } finally {
+      await phone.evaluate("(document.documentElement.removeAttribute('data-theme'), 0)");
+    }
+    assert.deepEqual(weak, [], `under 3 to 1: ${weak.join("; ")}`);
+  });
+
+  // PR #379, check:beat-red reads the lamp at any moment, so a lamp that changes colour for the pulse failed it only when the read met one.
+  await check("B6 the lamp keeps its colour through a pulse: in all five themes the lit icon's lamp is the unlit one's, red in the light and dark themes, and its ring stands 3 to 1 off the lamp and the lit icon", async () => {
+    await phone.fresh(`#/song/${TEMPO_SONG}`, BOTH_PREFS);
+    await phone.iconTo("both", "the icon on");
+    const lamp = () => phone.evaluate<{ fill: string; ring: string }>(`(() => { const { fill, stroke } = getComputedStyle(document.querySelector(${js(`${METRONOME_ICON} .metronome-lamp`)})); return { fill, ring: stroke }; })()`);
+    const wrong: string[] = [];
+    try {
+      for (const theme of ["stage", "day", "cb-rg", "cb-by", "contrast"]) {
+        await phone.evaluate(`(document.documentElement.dataset.theme = ${js(theme)}, 0)`);
+        await settle(phone.evaluate, METRONOME_ICON);
+        const [lit, icon] = await phone.onLitFrame(async () => [await lamp(), await iconColours()] as const);
+        await phone.until(`document.querySelector(${js(METRONOME_ICON)}).dataset.beat !== "on"`, `${theme}: the pulse to end`);
+        const unlit = await lamp();
+        if (lit.fill !== unlit.fill) wrong.push(`${theme}: the lamp is ${lit.fill} lit and ${unlit.fill} unlit`);
+        const [r, g, b] = parseColor(lit.fill)!;
+        if ((theme === "stage" || theme === "day") && !(r >= 180 && g <= 80 && b <= 100)) wrong.push(`${theme}: the lit lamp is not red (${lit.fill})`);
+        const ring = parseColor(lit.ring)?.slice(0, 3) as Rgb | undefined;
+        if (!ring) wrong.push(`${theme}: no ring round the lit lamp`);
+        else if (contrastRatio(ring, [r, g, b]) < 3 || contrastRatio(ring, icon.fill) < 3) wrong.push(`${theme}: the ring is ${contrastRatio(ring, [r, g, b]).toFixed(2)} off the lamp and ${contrastRatio(ring, icon.fill).toFixed(2)} off the lit icon`);
+      }
+    } finally {
+      await phone.evaluate("(document.documentElement.removeAttribute('data-theme'), 0)");
+    }
+    assert.deepEqual(wrong, [], wrong.join("; "));
+  });
+
+  if (SHOTS) {
+    for (const pixels of [360, 390, 768, 1024, 1280]) {
+      await phone.width(pixels);
+      await phone.fresh(`#/song/${TEMPO_SONG}`, BOTH_PREFS);
+      await phone.iconTo("both", "the icon on for a screenshot");
+      for (const [theme, name] of [["day", "light"], ["stage", "dark"]]) {
+        await phone.evaluate(`(document.documentElement.dataset.theme = ${js(theme)}, 0)`);
+        await settle(phone.evaluate, METRONOME_ICON);
+        await phone.onLitFrame(() => shot(site, `pulse-lit-${pixels}-${name}`));
+      }
+    }
+    await phone.width(390);
+  }
+
   await check("M5 for this sheet only: the icon's on and off are never stored, the pill's mode is saved as Settings' pair, and another song, or this one again, opens at off", async () => {
     await phone.fresh(`#/song/${TEMPO_SONG}`, SEEDED_PREFS);
     await phone.stepTo("sound", "tap 1, the icon on");
@@ -1419,6 +1620,48 @@ try {
     }
     assert.deepEqual(await leader.grid(), leaderGrid, "the band's click on the leader's phone never restarted");
     assert.deepEqual(await member.grid(), memberGrid, "and the member's click never restarted");
+  });
+
+  await check("B4 in a live gig: with beat dot only a follower's icon pulses on the band's beat and makes no click, as the leader's does, and it stops when the leader stops the click", async () => {
+    const STAGE_ICON = ".gig-key-row .metronome-pill";
+    const member = await stagePhone("check-metronome-icon-follower", "mike");
+    const leader = await stagePhone("check-metronome-icon-pulse-leader", "terry");
+    await leader.until("!!window.__session()?.view().leading", "the leader leading on the stage", 10000);
+    assert.deepEqual((await leader.pulses(1000, STAGE_ICON)).starts, [], "pulses on the leader's icon before the count-in");
+    await tapIcon(leader.site, STAGE_ICON);
+    await leader.until(`document.querySelector(${js(STAGE_ICON)})?.dataset.beat === "on"`, "the leader's icon to light after the count-in tap", 12000);
+    assert.ok((await leader.pulses(3000, STAGE_ICON)).starts.length >= 2, "the leader's icon pulses on the band's beat");
+    await member.evaluate("window.__lead()");
+    await member.until(`!!window.__leader.view().state && window.__leader.view().leading`, "the band's leader in the follower's room", 10000);
+    for (const state of ["off", "sound", "dot"] as State[]) {
+      await member.pillTap();
+      assert.ok((await member.label(member.PILL)).startsWith(NAMES[state]), `the stage pill steps to ${state}`);
+    }
+    assert.deepEqual((await member.pulses(2000, STAGE_ICON)).starts, [], "pulses while the icon waits for the count-in");
+    await member.evaluate(`window.__leader.tap({ kind: "countIn", bpm: 120, beatsPerBar: 4, bars: 1, version: null, rate: 1 })`);
+    await member.until(`document.querySelector(${js(STAGE_ICON)})?.dataset.beat === "on"`, "the follower's icon to light on the band's first beat", 12000);
+    const grid = (await member.grid())!;
+    const seen = await member.pulses(4000, STAGE_ICON, true);
+    onTheBeat(seen, 8, grid.bpm, "the follower's icon");
+    assert.equal(seen.clicks, 0, "clicks on a phone at beat dot only");
+    const beat = 60_000 / grid.bpm, origin = await member.evaluate<number>("performance.timeOrigin");
+    const late = seen.starts.map((at) => (((origin + at - grid.startAt) % beat) + beat) % beat);
+    assert.ok(late.every((ms) => ms < 80 || ms > beat - 25), `each pulse starts on the band's beat (${js(late.map(Math.round))} ms after it)`);
+    if (SHOTS) {
+      for (const pixels of [360, 390, 768, 1024, 1280]) {
+        await member.width(pixels);
+        for (const [theme, name] of [["day", "light"], ["stage", "dark"]]) {
+          await member.evaluate(`(document.documentElement.dataset.theme = ${js(theme)}, 0)`);
+          await settle(member.evaluate, STAGE_ICON);
+          await member.onLitFrame(() => shot(member.site, `pulse-lit-live-${pixels}-${name}`), STAGE_ICON);
+        }
+      }
+    }
+    await member.evaluate(`window.__leader.tap({ kind: "stop" })`);
+    await member.until("!window.__grid()", "the band's click to stop", 8000);
+    await sleep(300);
+    assert.deepEqual((await member.pulses(2500, STAGE_ICON)).starts, [], "pulses after the leader stops the click");
+    assert.ok((await member.label(STAGE_ICON)).startsWith(NAMES.dot), "the follower's icon still waits at beat dot only");
   });
 } finally {
   for (const each of sites) await each.close();

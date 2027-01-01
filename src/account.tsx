@@ -67,6 +67,9 @@ const SIGNED_OUT_STEPS: ReadonlySet<Step["name"]> = new Set<Step["name"]>(["star
 /** What this server offers, with the code of the email screens when it sends mail. One value, so no screen sees the one without the other. */
 type Offers = AuthConfig & { mail?: typeof import("./account-email") };
 
+/** What the server last said it offers, so a sheet opened again shows its ways to sign in at once while it asks again. */
+let lastOffers: Offers = { google: false, password: false };
+
 /**
  * The email screens are their own script, so the main script keeps its size and a phone on a server that sends no mail
  * never fetches them. As in `lazySheet`, a load that fails because a deploy replaced this page's files reloads onto the
@@ -627,7 +630,7 @@ export function AccountSheet({
   const [mail, setMail] = useState<MailState | null>(null);
   const [secret, setSecret] = useState("");
   const [current, setCurrent] = useState("");
-  const [config, setConfig] = useState<Offers>({ google: false, password: false });
+  const [config, setConfig] = useState(lastOffers);
   // Whether the last GET /api/auth/config got no answer: the wall's can't-reach words and Try again.
   const [unreached, setUnreached] = useState(false);
   /** Aborted when the sheet closes. */
@@ -637,6 +640,7 @@ export function AccountSheet({
       .then(async (reply) => {
         keepAnswer(reply.accountRequired);
         const offers = await withMail(reply, closed.signal);
+        lastOffers = offers;
         setUnreached(false);
         return offers;
       })
@@ -959,7 +963,7 @@ export function AccountSheet({
           <button type="button" className="account-primary" onClick={() => go({ name: "set-password" })}>
             Add a password
           </button>
-          <button type="button" className="account-link" onClick={() => go({ name: "account" })}>
+          <button type="button" className="account-link" onClick={close}>
             Not now
           </button>
         </>

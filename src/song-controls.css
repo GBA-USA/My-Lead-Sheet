@@ -339,6 +339,23 @@
   background: var(--accent-wash);
 }
 
+/* The pulse lasts 100 ms, so it starts and ends at once. The dot's --danger-solid is under 3:1 against the unlit icon in Stage, so the icon takes the brighter --danger. */
+.metronome-pill[data-beat] {
+  transition: none;
+}
+
+.metronome-pill[data-beat="on"] {
+  background: var(--danger);
+  color: var(--bg);
+}
+
+/* The lamp stays red. Its ring, painted under it, keeps it apart from the lit fill, which is red too in the light theme. */
+.metronome-pill[data-beat="on"] .metronome-lamp {
+  stroke: currentColor;
+  stroke-width: 2.4;
+  paint-order: stroke;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .metronome-pill,
   .metronome-pill * {

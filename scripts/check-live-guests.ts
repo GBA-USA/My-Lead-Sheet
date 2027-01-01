@@ -291,9 +291,12 @@ try {
 
     const path = "/api/bands/gig/guests/remove";
     await leePhone.evaluate(`(window.__answer[${js(path)}] = { status: 403, body: { error: "not-allowed" } }, true)`);
+    // Written down as it happens: the next list would bring a dropped row back before the names are read.
+    await leePhone.evaluate(`(window.__anaWent = false, new MutationObserver(() => { if (!(${guestRow("Ana")})) window.__anaWent = true; }).observe(document.body, { childList: true, subtree: true, characterData: true }), true)`);
     await leePhone.tap(`${guestRow("Ana")}?.querySelector("button:not([disabled])")`, "Remove for Ana");
     await leePhone.until(`${SHEET}.querySelector("[role=alert]")?.textContent.trim() === "Only the leader, the backup or a band admin can do that."`, "the words for a refused Remove");
     assert.deepEqual([await leePhone.names(), await leePhone.has(says(REMOVED, SHEET))], [["Ana", "Cy"], false], "the row stays and nothing says Removed");
+    assert.equal(await leePhone.has("window.__anaWent"), false, "the row never left the list, not even until the next one came");
 
     // The server took Cy out and only its answer was lost: the words stand while Cy is listed, and go once Cy has.
     await leePhone.evaluate(`(window.__answer[${js(path)}] = { status: 503, body: {} }, true)`);

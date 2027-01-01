@@ -1,7 +1,7 @@
 /**
- * Runs the check's own P8c six times (TIMES=<n> for another count) with the server's word reaching the closing page at once, where CI had it win that
- * race by chance. The word is the true one, "ended", and the page asks for it only if it hears the set end, so a phone
- * that is really closed never does. Nothing else in the case changes.
+ * Runs the check's own P8c six times (TIMES=<n> for another count) with the server's word reaching the closing page at
+ * once, where CI had it win that race by chance. The word is the true one, "ended", and the page asks for it only if it
+ * hears the set end, so a phone that is really closed never does. Nothing else in the case changes.
  *   node reports/p8c-int-fix/proof/quick-answer.mjs <scratch tree>   then, there: SETLIST_PHONE_ONLY=P8c npm run check:setlist-guest-phone
  */
 import { readFileSync, writeFileSync } from "node:fs";

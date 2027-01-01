@@ -69,7 +69,7 @@ type Outbound =
  * ask, so the same socket joining again is not asked twice. Neither is ever stored in a table. `presenceKey` is the
  * leader's presence last sent to it, so it hears only a change.
  */
-type Attachment = { version: number; sid?: string; gigId?: string; openedAt?: number; joinedAt?: number; rosterKey?: string; presenceKey?: string; build?: string | null; roomClock?: boolean; asked?: boolean; told?: boolean };
+type Attachment = { version: number; sid?: string; gigId?: string; openedAt?: number; joinedAt?: number; rosterKey?: string; presenceKey?: string; build?: string | null; roomClock?: boolean; walkIn?: boolean; asked?: boolean; told?: boolean };
 
 function parseJson(message: string | ArrayBuffer): Record<string, unknown> | null {
   if (typeof message !== "string") return null;
@@ -695,10 +695,11 @@ export class Room extends DurableObject<Env> {
     for (const extra of walkInRoom.tooMany(this.ctx.storage.sql, this.userOf(ws), own)) extra.close(NOT_ON_LINEUP_CLOSE, "opened-elsewhere");
   }
 
-  /** A socket's attachment as it moves into `gigId`: what it was asked or told about another gig does not come along. */
+  /** A socket's attachment as it moves into `gigId`: what it was asked or told about another gig does not come along. `walkIn` saves a clock ping a table read. */
   private inGig(ws: WebSocket, gigId: string): Attachment {
     const now = attachment(ws);
-    return now.gigId === gigId ? now : { ...now, asked: undefined, told: undefined };
+    const walkIn = walkInRoom.walksIn(this.ctx.storage.sql, this.userOf(ws), Date.now());
+    return now.gigId === gigId ? { ...now, walkIn } : { ...now, walkIn, asked: undefined, told: undefined };
   }
 
   /**
@@ -879,15 +880,14 @@ export class Room extends DurableObject<Env> {
     const rx = Date.now();
     if (message === BEAT) return;
     const value = parseJson(message);
-    const dropped = () => walkInRoom.drops(this.ctx.storage.sql, this.userOf(ws), message, value?.kind);
-    if (tooLongForWalkIn(message) && dropped()) return;
     // A clock ping is answered before anything else: no storage, no Directory call and no usage count, so nothing delays its stamp.
     if (isTime(message, value)) {
+      if (tooLongForWalkIn(message) && attachment(ws).walkIn) return;
       const ping = asTimePing(message, value);
       // Date.now() is whole ms, so the middle of that ms is the closest guess.
       return send(ws, ping ? { kind: "time", ...ping, at: rx + 0.5 } : { kind: "error", error: "bad-message" });
     }
-    if (dropped()) return;
+    if (walkInRoom.drops(this.ctx.storage.sql, this.userOf(ws), message, value?.kind)) return;
     const bytes = typeof message === "string" ? new TextEncoder().encode(message).byteLength : message.byteLength;
     try {
       this.takeMessage(ws, parseInbound(message, value), rx);

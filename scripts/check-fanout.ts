@@ -737,11 +737,12 @@ function harnessEntry(dir: string) {
 import { linkToLeader } from ${js(from("src/links/attempt.ts"))};
 import { roomLine } from ${js(from("src/links/server-link.ts"))};
 import { gigSync } from ${js(from("src/leader-fanout.ts"))};
+import { roomClock } from ${js(from("src/links/room-clock.ts"))};
 import { startGig, reduce, position } from ${js(from("src/gig-state.ts"))};
 import { bandNow, beatTime } from ${js(from("src/band-time.ts"))};
 
 const LEAD = ${LEAD};
-let room = null, links = null, sync = null, me = null, gigId = null, taps = 0, frame = 0, raf = 0;
+let room = null, links = null, sync = null, me = null, gigId = null, taps = 0, frame = 0, raf = 0, roomTime = null;
 let applied = [], shown = [], clicks = [], lastTap = null, saved = null, shownKey = null, lastBeat = null, appliedRev = -1;
 const localNow = () => performance.timeOrigin + performance.now();
 const now = () => (!links || links.leading() ? localNow() : bandNow(links.clock(), localNow()) ?? localNow());
@@ -809,13 +810,15 @@ window.harness = {
   },
   switchToInternet() { window.__blockLocal = true; for (const dc of window.__dcs) dc.close(); },
   delay(ms) { window.__delayMs = ms; },
-  /** How far this page's band clock is from Date.now(), read just as Date.now() ticks over, or null while it has no band clock. */
+  /** The Room's clock, which every phone in a gig reads, kept the way src/gig-live-model.ts keeps it. */
+  keepRoomTime() { roomTime = roomClock(room, gigId, () => {}); },
+  stopRoomTime() { roomTime.close(); roomTime = null; },
+  /** How far the Room's clock on this page is from Date.now(), read just as Date.now() ticks over. Null until it settles. */
   clockOffsets(count) {
     return Array.from({ length: count }, () => {
       const t = Date.now();
       while (Date.now() === t);
-      const local = localNow();
-      const band = links.leading() ? local : bandNow(links.clock(), local);
+      const band = bandNow(roomTime.clock(), localNow());
       return band === null ? null : band - (t + 1);
     });
   },
@@ -1086,6 +1089,10 @@ try {
       }),
     );
 
+    for (const site of sites) await call(site, "keepRoomTime()");
+    const readClock = (site: Site) => call<(number | null)[]>(site, "clockOffsets(5)");
+    await until("the Room's clock on every phone", () => Promise.all(sites.map(readClock)), (reads) => reads.flat().every((offset) => offset !== null));
+
     const offsets: number[][] = sites.map(() => []);
     let outOfSync = 0;
     for (let change = 0; change < CHANGES; change += 1) {
@@ -1096,11 +1103,12 @@ try {
       outOfSync += views.filter(({ state }) => state!.rev !== leader.rev || state!.lastAt !== leader.lastAt || state!.key !== leader.key).length;
       for (const [i, guest] of walkIns.entries()) await message(guest, `change ${change + 1} at guest ${i + 1}`, (m) => m.state?.rev === done.rev && m.state.last.at === done.at);
       for (const [i, site] of sites.entries()) {
-        const read = await call<(number | null)[]>(site, "clockOffsets(5)");
-        assert.ok(read.every((offset) => offset !== null), `${names[i]} has a band clock`);
+        const read = await readClock(site);
+        assert.ok(read.every((offset) => offset !== null), `${names[i]} keeps the Room's clock`);
         offsets[i].push(...(read as number[]));
       }
     }
+    for (const site of sites) await call(site, "stopRoomTime()");
     for (const guest of walkIns) guest.ws.close();
 
     const at = (sorted: number[], share: number) => sorted[Math.ceil(sorted.length * share) - 1];

@@ -150,6 +150,8 @@ export const walkInRoom = {
     if (setlistName(band.sql, setlistId) === undefined) throw refused("not-found");
   },
 
+  walksIn,
+
   /** Whether the Room drops this message unread: a walk-in's phone only follows, in short messages. */
   drops: (sql: SqlStorage, userId: string, message: string | ArrayBuffer, kind: unknown) =>
     (tooLongForWalkIn(message) || !WALK_IN_SENDS.has(kind)) && walksIn(sql, userId, Date.now()),

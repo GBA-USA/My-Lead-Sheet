@@ -53,8 +53,29 @@ The new fan-out case joins 12 walk-ins while the leader makes 20 changes, with 1
 - `check:sync-cook4a-room-clock` gives the same numbers before and after. It runs on a virtual clock with a stand-in Room, so the fan-out case is the one that shows the effect of real guests.
 - The unchanged branch had no walk-in case, so it has no matching numbers. Its `check:fanout` was green.
 
+- **One later run went red.** In round 3 Fran's median was 4.22 ms (P95 4.63, max 4.93, 0 out of sync). My own probes and another cook's checks were running beside it. The rerun was green at 0.25 ms.
+- Guests are not the likely cause. I ran the case with 0 and with 12 guests side by side, three clock settles each, on a busy laptop. Medians were 0.17 to 0.34 ms with none and 0.16 to 0.37 ms with 12.
+- The 4.22 ms did not come back, so its cause is not shown. The reading was shifted, not scattered, which fits one badly timed clock settle. That is a guess.
+
+## Named checks, three rounds
+All three rounds ran on the final Worker code. **The named checks were not green 3 runs in a row.** `check:setlist-guest` was.
+
+| Check | Round 1 | Round 2 | Round 3 | Rerun |
+|---|---|---|---|---|
+| `check:guest` | green | red | red | green |
+| `check:auth-hardening` | green | red | green | |
+| `check:fanout` | green | red | red | green |
+| build | green | exit 127 | green | green |
+| the other 17 | green | green | green | |
+
+- **`check:guest`, rounds 2 and 3.** This race is older than this cook. The case revokes a pass as soon as the post shows. If the chat socket is still connecting, the phone says "This pass has ended." where the case expects "This pass was ended by the band." On the unchanged base commit it failed by itself in 1 of 6 tries, the one try where the socket was still connecting. It failed 2 of 2 with the socket held back 1.5 s.
+- **`check:fanout`, round 2.** Also in an older case, "admin: the leader's op that names another admin". It waits for Gus's copy, then counts Fran's. Holding Fran's copy back 60 ms on the base commit gives the same failure. Round 3 is the walk-in case described under Live sync.
+- **`check:auth-hardening`, round 2.** Its 10-minute window is 2 seconds in the test, so a slow burst can outlast it. That is my reading of the code. I did not prove it.
+- **build, round 2.** It stopped with exit 127 and printed no error. Cause not known.
+- I changed none of these existing cases, since they are off limits here. The `check:guest` one is worth its own small fix, in the case or in the phone's wording, because it can turn CI red.
+
 ## Bite proof
-28 mutants in the Worker, each run against its own case in a scratch tree, all red. Every case has at least one. S3 is two cases that share one mutant, and only the End route's was seen red. A 29th put up to 60 ms of error in the Room's clock, and the fan-out case went red at 42.89 ms.
+28 mutants in the Worker, each run against its own case in a scratch tree, all red. Every case has at least one. S3 is two cases that share one mutant, and both went red. A 29th put up to 60 ms of error in the Room's clock, and the fan-out case went red at 42.89 ms.
 
 ## Before any band prints codes
 - **Change the signing key first, and never during a set.** A key change makes every printed code and guest cookie stop working. No key was changed here.
@@ -71,6 +92,6 @@ Loaded from pstack: poteto-mode, its feature playbook and the Claude Code adapte
 ## Evidence
 | Objective | One proof |
 |---|---|
-| Join, scope, end, remove, reset, limits, sweep, lineup edit | @SG@ |
-| Existing guests and invite unchanged | @GATES@ |
-| Live sync holds with guests joined | @SYNC@ |
+| Join, scope, end, remove, reset, limits, sweep, lineup edit | tool-logs/setlist-guest.log: red 22 of 22 before the code, then all 22 green 3 runs in a row |
+| Existing guests and invite unchanged | tool-logs/gates.log: every named check green at least twice, with the reds listed above |
+| Live sync holds with guests joined | tool-logs/sync.log: green in 3 of 4 runs of the walk-in case, one red at a 4.22 ms median |

@@ -36,7 +36,8 @@
         "PREVIEW_OPEN_ACCESS": "",
         "MY_SONGS_PER_ACCOUNT": "1",
         "RELAY_PAUSED": "",
-        "ACCOUNT_REQUIRED": "1"
+        "ACCOUNT_REQUIRED": "1",
+        "SETLIST_GUESTS": "1"
       }
     },
     "production": {
@@ -62,7 +63,8 @@
         "PREVIEW_OPEN_ACCESS": "",
         "MY_SONGS_PER_ACCOUNT": "1",
         "RELAY_PAUSED": "",
-        "ACCOUNT_REQUIRED": "1"
+        "ACCOUNT_REQUIRED": "1",
+        "SETLIST_GUESTS": "1"
       }
     }
   }

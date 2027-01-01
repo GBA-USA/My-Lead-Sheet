@@ -959,7 +959,7 @@ export function AccountSheet({
           <button type="button" className="account-primary" onClick={() => go({ name: "set-password" })}>
             Add a password
           </button>
-          <button type="button" className="account-link" onClick={() => go({ name: "account" })}>
+          <button type="button" className="account-link" onClick={close}>
             Not now
           </button>
         </>

@@ -64,6 +64,9 @@ export const NAMES = {
   timing: "hold timing: with no answer the hold ends by 5 s + 250 ms, and a phone at 0 or one that held a library is never held",
   variants: "input variants: the wall on #/songs, #/bands, #/band/<id>, #/messages, a missing route, a ?google= return and a trailing slash",
   songChrome: "song chrome: signing in from the wall on #/song/10 mounts the song chrome with room under its slot, and the sheet's title is not covered by the header",
+  notNowCloses: "N1 Not now closes: after Create account on the wall, Not now on \"Your account is ready\" leaves My Songs with the starter songs, no sheet, no Sign out and no Delete account, and the header shows the account's initial (390 and 768 px); the account screen still holds + Add a password",
+  addPassword: "N2 Add a password: from the same step it still opens the password step, and the account was made once",
+  notNowInvite: "N3 Not now from a band invite: the band opens with You joined, and the account screen never shows on the way",
   config: "config: the test and production configs declare ACCOUNT_REQUIRED 1 and the top-level config does not; a config with production 1 and test empty is caught by name; a Worker with the test block's vars answers accountRequired true",
   defaults: "defaults: startApi() with no argument starts a Worker that answers accountRequired true, and startApi({ ACCOUNT_REQUIRED: \"\" }) one that answers false",
   screens: "screens: the sign-in screen at 360, 390, 768, 1024 and 1280 px, light and dark: no sideways scroll, every control 44 px, one line per button at 360 px",
@@ -300,12 +303,16 @@ const tap = async (label: string, scope = sheetQ) => {
   assert.ok(tapped, `a ${label} button to tap`);
   await settle();
 };
-/** Create an account with Face ID from the wall's start screen; the sheet closes itself, or Not now and the invite close it. */
-async function signUpFromWall(name: string) {
+/** Create account, filled in and sent with Face ID, from the wall's start screen. */
+async function createFromWall(name: string) {
   await atStep("start");
   await tap("New here? Create an account");
   await app.type("Your name (what bandmates see)", name);
   await tap("Sign in with Face ID or fingerprint");
+}
+/** Create an account with Face ID from the wall's start screen; the sheet closes itself, or Not now and the invite close it. */
+async function signUpFromWall(name: string) {
+  await createFromWall(name);
   await waitFor(`(() => { const step = ${sheetQ}?.dataset.step; return step === undefined || step === "nudge" || step === "account"; })()`, "the end of Create account");
   if ((await site.evaluate<string | null>(`${sheetQ}?.dataset.step ?? null`)) === "nudge") await tap("Not now");
   await waitFor(`!${sheetQ} || !!${sheetQ}.querySelector(".account-close")`, "the sheet closed or closable after sign-up");
@@ -450,6 +457,66 @@ try {
     await waitFor(`!${sheetQ}`, "the friend link's action");
     for (const end = Date.now() + 10000; Date.now() < end && !(await world.friends()).includes("Fern Friend"); await settle(250));
     same((await world.friends()).filter((name) => name === "Fern Friend").length, 1, "Fern Friend in Terry's friends");
+  });
+
+  /** Every sign-in step and every account-screen button the phone showed from now on, as a watcher in the page saw them. */
+  const watchSheet = () =>
+    site.evaluate(`(() => {
+      const steps = (window.__steps = []);
+      const look = () => { const step = ${sheetQ}?.dataset.step ?? "no sheet"; if (steps[steps.length - 1] !== step) steps.push(step); };
+      look();
+      new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true });
+    })()`);
+  const sheetSteps = () => site.evaluate<string[]>("window.__steps");
+
+  await check(NAMES.notNowCloses, async () => {
+    for (const width of [390, 768]) {
+      await launch({ worker: "required", fresh: true, width });
+      await createFromWall("Nora Quinn");
+      await atStep("nudge");
+      if (SHOTS) await app.shot(join(SHOTS, `not-now-before-${width}.png`));
+      await watchSheet();
+      await tap("Not now");
+      await waitFor(`!!document.querySelector(".shell-header") && document.querySelectorAll(".song-list .song-title").length > 0`, `${width} px: My Songs`);
+      await settle(600);
+      same(await sheetSteps(), ["nudge", "no sheet"], `${width} px: what the sheet showed from the tap on`);
+      same(await site.evaluate<number>(`document.querySelectorAll(".account-sheet, .account-backdrop").length`), 0, `${width} px: sheets on the page after Not now`);
+      const words = await site.evaluate<string>("document.body.innerText");
+      for (const risky of ["Sign out", "Delete account"]) assert.ok(!words.includes(risky), `${width} px: no ${risky} on screen after Not now`);
+      same(await listedTitles(), STARTERS, `${width} px: the songs My Songs shows`);
+      same(await site.evaluate<string>(`document.querySelector(".shell-header [aria-label=Settings]")?.textContent.trim() ?? ""`), "N", `${width} px: the account's initial in the header`);
+      if (SHOTS) await app.shot(join(SHOTS, `not-now-after-${width}.png`));
+      // Unchanged: a relaunch does not bring the step back, and the account screen still offers the password.
+      await launch({ worker: "required", width });
+      same(await shown(), ["app"], `${width} px: a relaunch after Not now`);
+      await app.openMenu();
+      await app.pick("Account");
+      await atStep("account");
+      assert.ok(await site.evaluate<boolean>(`[...${sheetQ}.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ Add a password")`), `${width} px: + Add a password on the account screen`);
+    }
+  });
+
+  await check(NAMES.addPassword, async () => {
+    await launch({ worker: "required", fresh: true });
+    await createFromWall("Pia Lock");
+    await atStep("nudge");
+    await tap("Add a password");
+    await atStep("set-password");
+    assert.ok(await site.evaluate<boolean>(`!!${sheetQ}.querySelector("input[type=password]")`), "a password box to fill in");
+    same(await site.evaluate<number>(`window.__calls.filter((c) => c.path === "/api/auth/passkey/create/finish" && c.end === "answered 200").length`), 1, "accounts made");
+  });
+
+  await check(NAMES.notNowInvite, async () => {
+    const band = await world.linkOf({ kind: "band", bandId: world.bandId });
+    await launch({ worker: "required", fresh: true, url: band.link, width: 768 });
+    await createFromWall("Ida Invite");
+    await atStep("nudge");
+    await watchSheet();
+    await tap("Not now");
+    await waitFor(`(document.querySelector(".band-page .bands-notice")?.textContent ?? "") === "You joined The Low Tides."`, "You joined The Low Tides.");
+    await settle(600);
+    same(await sheetSteps(), ["nudge", "no sheet"], "what the sheet showed from the tap on");
+    same((await world.members()).filter((name) => name === "Ida Invite").length, 1, "Ida Invite's rows in the band");
   });
 
   await check(NAMES.guestInvite, async () => {

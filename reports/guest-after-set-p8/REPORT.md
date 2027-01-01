@@ -47,4 +47,14 @@ P8 itself is unchanged. Nothing on the server changed.
 
 ## Evidence
 
-@@EVIDENCE@@
+The final runs used a38bf12a, which holds the code of b6508b95. Only this table changed after them.
+
+P8 passed 20 of 20 before the fix as well, so the 20 runs after it show no regression and do not prove the fix. P8b does.
+
+| Objective | One proof | Result |
+|---|---|---|
+| Baseline and root cause | `tool-logs/p8-before.log`, `tool-logs/*base-trace-2.log` | 0 of 20 runs failed on 4d194065. The trace shows the old page hearing the end 28 ms before it closed. |
+| Forced race fails before and passes after | P8b and P8c in `FIX-PROOF.txt` | Base exit 1 with the CI text. Fixed exit 0. Two mutants exit 1. |
+| Related checks green | `tool-logs/*final-*.log` | exit 0: setlist-guest-phone, setlist-code, guest-no-account, live-banner, setlist-guest, signin-wall, guest-keep, guest-reminders, song-import |
+| `check:setlist-guest-leader` | absent from this base | UNPROVEN until PR #377 merges. setlist-guest ran in its place. |
+| P8 after the fix: 0 of 20 failures | `tool-logs/p8-after.log` | 0 of 20 runs failed on a38bf12a. |

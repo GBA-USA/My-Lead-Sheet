@@ -17,7 +17,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { GigState, Op } from "../src/gig-state.ts";
-import { bandOn, newId, ok, Phone, playerOn, Sock, startApi, type Band, type Player, type Reply } from "./api-session.ts";
+import { bandOn, chartOf, newId, ok, Phone, playerOn, Sock, startApi, type Band, type Player, type Reply } from "./api-session.ts";
 
 type Json = Record<string, any>;
 type Sent = { gig: Json; sock: Sock };
@@ -200,7 +200,7 @@ function inDatabases(folder: string, table: string, use: (db: DatabaseSync) => v
 }
 
 try {
-  if (wants("S2", "S3", "S5", "S6", "S6b", "S7", "S8", "S9", "S11", "S12", "S13", "S14", "S15", "S17", "S19", "S20", "S21")) {
+  if (wants("S2", "S3", "S5", "S6", "S6b", "S7", "S8", "S9", "S11", "S12", "S13", "S14", "S15", "S17", "S19", "S21")) {
     const { base } = await workerWith({ PREVIEW_OPEN_ACCESS: "" });
     const band = await bandOn(base);
     const { ada, mo, kit, bandId } = band;
@@ -503,37 +503,23 @@ try {
       assert.deepEqual([after.secret, after.packRev], [before.secret, before.packRev], "and the secret is the same");
     });
 
-    await check("S20 an idle set: after 8 hours untouched the first read already refuses", async () => {
-      for (const what of ["open", "pack"]) {
-        const set = await liveSet(band, `Idle set ${what}`);
-        const leader = await sockOn(mo, bandId, set.gigId);
-        const { phone } = await walkerIn(band, set.code);
-        tap(leader, mo.userId, nextSong(band, leader), { changedAt: (Date.now() - 8 * HOUR + 60_000) as never });
-        await leader.caughtUp();
-        ok(await band.gigCall(phone, what, set.gigId), "a minute short of 8 hours it opens");
-        const sent = tap(leader, mo.userId, nextSong(band, leader), { changedAt: (Date.now() - 9 * HOUR) as never });
-        assert.ok(sent.changedAt < Date.now() - 8 * HOUR, "the last change is old");
-        leader.ws.close();
-        assert.deepEqual(said(await until(() => band.gigCall(phone, what, set.gigId), (reply) => reply.status !== 200)), [410, "pass-ended"], `gig/${what} refuses`);
-        assert.equal(ok(await look(new Phone(base), set.code), "the code opens").live, false, "and nothing is live");
-        assert.deepEqual(said(await scan(new Phone(base), set.code)), [409, "not-live"], "or joinable");
-      }
-    });
-
     await check("S21 the share guard: someone who followed a set shares a matching chart exactly as before", async () => {
       const set = await liveSet(band, "Share set");
-      const song = { chordpro: "{title: Porch Light}\n{artist: The Late Shift}\n{key: G}\n{tempo: 100}\n[G]Play Porch Light" };
       const shareOn = async (who: Player) => {
         const own = ok(await who.call("/api/bands/create", { name: `${who.name}'s trio` }), `${who.name} makes a band`).bandId;
-        return (await who.call("/api/bands/library/share-song", { bandId: own, song, choice: "public", localId: null }, { "X-Song-Shape": "chordpro" })).status;
+        return said(await who.call("/api/bands/library/share-song", { bandId: own, song: chartOf("Porch Light"), choice: "public", localId: null }, { "X-Song-Shape": "chordpro" }));
       };
       const yan = await playerOn(base, "Yan Reed");
       const zoe = await playerOn(base, "Zoe Hart");
-      assert.equal(await shareOn(yan), 200, "someone who never followed may share it");
+      assert.deepEqual(await shareOn(yan), [200, undefined], "someone who never followed may share it");
+      const ned = await playerOn(base, "Ned Fox");
+      const invited = ok(await ada.call("/api/bands/guests/create", { bandId, gigId: set.gigId, passId: newId("pass"), name: "Ned", canSeeChat: false, canSeeSetlists: false }), "Ada invites Ned").code;
+      ok(await ned.call("/api/guest/claim", { code: invited }), "Ned accepts on his account");
+      assert.deepEqual(await shareOn(ned), [403, "guest"], "a guest Ada invited may not, so the chart does match the band's");
       ok(await scan(zoe, set.code), "Zoe follows the set");
-      assert.equal(await shareOn(zoe), 200, "so may Zoe while she follows");
+      assert.deepEqual(await shareOn(zoe), [200, undefined], "Zoe may while she follows");
       ok(await band.gigCall(mo, "end", set.gigId), "the set ends");
-      assert.equal(await shareOn(zoe), 200, "and after it");
+      assert.deepEqual(await shareOn(zoe), [200, undefined], "and after it");
     });
 
     await check("S17 and S18 the switch off, and a code signed with another key", async () => {
@@ -642,8 +628,10 @@ try {
     await check("S4 six hours on: the socket closes at the next send, reads refuse, and a new scan is a new pass", async () => {
       const set = await liveSet(shortBand, "Long set");
       const leader = await sockOn(shortBand.mo, shortBand.bandId, set.gigId);
+      const asked = Date.now();
       const { phone, gig } = await walkerIn(shortBand, set.code);
-      assert.ok(Math.abs(gig.expiresAt - Date.now() - SHORT_DAY / 4) < 1000, `the pass is a quarter of a day (${gig.expiresAt - Date.now()} ms)`);
+      const madeAt = gig.expiresAt - SHORT_DAY / 4;
+      assert.ok(madeAt >= asked && madeAt <= Date.now(), `the pass is a quarter of a day from the join (${madeAt - asked} ms after the ask)`);
       const sock = await sockOn(phone, shortBand.bandId, set.gigId);
       await hearRev(sock, tap(leader, shortBand.mo.userId, nextSong(shortBand, leader)), "a song inside the 6 hours");
       await until(async () => Date.now(), (now) => now > gig.expiresAt);
@@ -655,6 +643,38 @@ try {
       assert.ok(again.gigId === set.gigId && again.expiresAt > gig.expiresAt, "with a new end");
     });
   }
+
+  await check("S20 an idle set: after 8 hours untouched the first read already refuses", async () => {
+    const folder = join(scratch, "idle");
+    const first = await startApi({}, folder);
+    const before = await bandOn(first.base);
+    const idle = [];
+    for (const [what, hours, answer] of [["open", 9, "pass-ended"], ["pack", 9, "pass-ended"], ["open", 8 - 1 / 60, undefined], ["pack", 8 - 1 / 60, undefined]] as const) {
+      const set = await liveSet(before, `${what} after ${hours}`);
+      const leader = await sockOn(before.mo, before.bandId, set.gigId);
+      const { phone } = await walkerIn(before, set.code);
+      tap(leader, before.mo.userId, nextSong(before, leader));
+      await leader.caughtUp();
+      idle.push({ what, hours, answer, set, phone });
+    }
+    await first.worker.dispose();
+    inDatabases(folder, "guest_passes", (db) => {
+      for (const { hours, set } of idle) db.prepare(`UPDATE gigs SET state = json_set(state, '$.changedAt', ?) WHERE gig_id = ?`).run(Date.now() - hours * HOUR, set.gigId);
+    });
+
+    const second = await startApi({}, folder);
+    try {
+      for (const { what, hours, answer, set, phone } of idle) {
+        const again = Object.assign(new Phone(second.base), { cookie: phone.cookie });
+        assert.deepEqual(said(await before.gigCall(again, what, set.gigId)), [answer ? 410 : 200, answer], `gig/${what} ${hours.toFixed(2)} hours on`);
+        const fresh = new Phone(second.base);
+        assert.equal(ok(await look(fresh, set.code), "the code opens").live, !answer, "the code says whether it is live");
+        assert.deepEqual(said(await scan(fresh, set.code)), answer ? [409, "not-live"] : [200, undefined], "and lets someone in only then");
+      }
+    } finally {
+      await second.worker.dispose();
+    }
+  });
 
   await check("S22 the sweep: a guest gone 8 days leaves no row, and everyone newer stays", async () => {
     const folder = join(scratch, "state");

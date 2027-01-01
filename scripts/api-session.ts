@@ -237,6 +237,9 @@ export async function playerOn(base: string, name: string): Promise<Player> {
   return Object.assign(phone, { name, userId: made.account.userId as string });
 }
 
+/** The chart of one of the band's songs, as Ada shares it. */
+export const chartOf = (title: string) => ({ chordpro: `{title: ${title}}\n{artist: The Late Shift}\n{key: G}\n{tempo: 100}\n{start_of_verse}\n[G]Play ${title}\n{end_of_verse}` });
+
 const SONGS = ["Porch Light", "Cold Brew", "Harbor Bell"];
 
 /** A band on the Worker at `base`: Ada its admin, Mo and Kit plain members, three charts, and the calls a Live session takes. */
@@ -250,8 +253,7 @@ export async function bandOn(base: string) {
   for (const who of [mo, kit]) await enter(who);
   const songIds: string[] = [];
   for (const title of SONGS) {
-    const song = { chordpro: `{title: ${title}}\n{artist: The Late Shift}\n{key: G}\n{tempo: 100}\n[G]Play ${title}` };
-    songIds.push(ok(await ada.call("/api/bands/library/share-song", { bandId, song, choice: "public", localId: null }, { "X-Song-Shape": "chordpro" }), `Ada shares ${title}`).songId);
+    songIds.push(ok(await ada.call("/api/bands/library/share-song", { bandId, song: chartOf(title), choice: "public", localId: null }, { "X-Song-Shape": "chordpro" }), `Ada shares ${title}`).songId);
   }
   const newSet = async (name: string) =>
     ok(await ada.call("/api/bands/library/share-setlist", { bandId, name, songIds, tags: [], choice: "public", localId: null }), `Ada shares ${name}`).setlistId as string;

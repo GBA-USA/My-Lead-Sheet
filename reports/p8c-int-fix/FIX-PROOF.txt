@@ -1,0 +1,24 @@
+FIX-PROOF p8c-int-fix
+CHECK=check:setlist-guest-phone
+
+Test-only fix: eec75504. Base: 7bf08c33. The app is unchanged, so the unmodified check can pass at both commits.
+The repro makes the race land: proof/quick-answer.mjs answers the closing page at once and repeats P8c.
+
+BEFORE, base 7bf08c33, 6 tries (tool-logs/p8c-before.log), exit 1
+  2 FAIL P8c ... timed out waiting for the server's word on the set, held at #/songs Groovist - Guest pass Guest Guest The set is over. Thanks for playing along. Done
+  4 ok   P8c
+  The message is the one in CI runs 53180925409 and 53180928906.
+
+AFTER eec75504, same repro, 12 tries (tool-logs/*p8c-after-quick.log), exit 0
+  12 ok  P8c
+
+CAUSE (tool-logs/*p8c-trace-2.log, proof/trace.mjs, base, CPU slowed 20x)
+  as the case stood:  the closing page heard the end 8 of 8, and had dropped its pass by the next open 2 of 8
+  with the wait:      heard the end 0 of 8, dropped its pass 0 of 8
+
+MUTANTS on eec75504, each exit 1 (proof/mutants.mjs, tool-logs/*p8c-mutants-2.log and *p8c-mutant-M4.log)
+  M1 no answer in 4 s counts as the end          FAIL P8c the pass stays until the server has spoken
+  M2 the phone does not save that the set is over FAIL P8c the same words at the next open, FAIL P8i the set is over
+  M3 the answer is not held                      FAIL P8c the pass stays until the server has spoken
+  M4 the reopened page shows sign-in meanwhile   FAIL P8c no sign-in screen while the answer is out
+  An earlier M1 edited a branch a timeout never reaches, so it changed nothing and passed (*p8c-mutants.log). The M1 above replaces it.

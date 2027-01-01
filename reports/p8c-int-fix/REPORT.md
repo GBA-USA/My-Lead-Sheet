@@ -15,10 +15,10 @@ EVIDENCE
 | Explain it | proof/trace.mjs: the closing page heard the end 8 of 8 times as the case stood, 0 of 8 with the wait | PASS | tool-logs/*p8c-trace-2.log |
 | Fix holds on the same repro | P8c passes 12 of 12, exit 0 | PASS | tool-logs/*p8c-after-quick.log |
 | P8c still goes red when the behavior breaks | proof/mutants.mjs: M1 to M4 caught | PASS | tool-logs/*p8c-mutants-2.log, *p8c-mutant-M4.log |
-| check:setlist-guest-phone, full | final run | PENDING | tool-logs/*final-setlist-guest-phone.log |
-| check:guest | final run | PENDING | tool-logs/*final-guest.log |
-| check:live-guests with PR #377 | scratch merge of 52212fdd | PENDING | tool-logs/*final-377-live-guests.log |
-| check:setlist-guest-phone with PR #377 | scratch merge of 52212fdd | PENDING | tool-logs/*final-377-setlist-guest-phone.log |
+| check:setlist-guest-phone, full | final run, exit 0, P8 and P8b to P8i all ok | PASS | tool-logs/*final-setlist-guest-phone.log |
+| check:guest | final run, exit 0 | PASS | tool-logs/*final-guest.log |
+| check:live-guests with PR #377 | scratch merge of 52212fdd, exit 0 | PASS | tool-logs/*final-377-live-guests.log |
+| check:setlist-guest-phone with PR #377 | scratch merge of 52212fdd, exit 0 | PASS | tool-logs/*final-377-setlist-guest-phone.log |
 | The CI runs themselves had this cause | inferred from the same message and the trace, CI was not traced | UNPROVEN | briefs/p8c-int-fix-diag/ |
 
 Model: claude-opus-5-6.
@@ -66,4 +66,4 @@ No P8c assertion, hold, wait or time limit changed. The brief allowed a change t
 - No screen changed, so no size or theme pass was needed.
 - EC-308 was the next free id on Jan 1. Check it again when pasting.
 
-RESULT: PENDING
+RESULT: GREEN

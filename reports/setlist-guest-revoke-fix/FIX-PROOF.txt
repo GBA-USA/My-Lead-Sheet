@@ -23,4 +23,11 @@ MUTANTS of the fix, each exit 1
   the oldest pass speaks, not the newest   -> the second API case fails (*-mutant-oldest-pass.log)
   any pass speaks, not only a chat one     -> the first API case fails (*-mutant-any-pass.log)
 
-AFTER, 20 full runs: pending
+AFTER, 20 full runs at a7599c35, the code of e13e8530 plus reports (guest-after/summary.json)
+  0 of 20 failed. The CI subtest and the forced-order case passed in all 20.
+  At the 2-in-20 rate seen before, 20 clean runs would happen by chance about 1 time in 8.
+  The forced-order case is the stronger proof: it lost on the unfixed Worker and won in every run since.
+
+RELATED CHECKS at a7599c35 (related-summary.json), each exit 0
+  setlist-guest-phone 22 ok, live-guests 6 ok, setlist-guest 22 ok, band-setlist-manage 33 ok
+  check:guest-identity exit 0 at e13e8530 (*-guest-identity.log)

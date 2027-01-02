@@ -14,10 +14,12 @@
 ### EVIDENCE
 | Objective | Proof | Result | Log path |
 |---|---|---|---|
-| Reproduce | 20 full runs on c7682f39: 2 failed, both on this subtest | PASS | tool-logs/guest-before/summary.json |
-| Root cause and fix | new cases red at 619ea8df, green at e13e8530 | PASS | reports/setlist-guest-revoke-fix/FIX-PROOF.txt |
-| Fix holds | 20 full runs: pending | UNPROVEN | tool-logs/guest-after/summary.json |
-| Related checks and set end | pending | UNPROVEN | tool-logs/related-summary.json |
+| Reproduce | 20 full runs on c7682f39: 2 failed (runs 6 and 11), both on this subtest | PASS | tool-logs/guest-before/summary.json |
+| Root cause and fix | new cases red at 619ea8df, green at e13e8530, 3 broken fixes red | PASS | reports/setlist-guest-revoke-fix/FIX-PROOF.txt |
+| Fix holds | 20 full runs on a7599c35: 0 failed, 0 subtest failures | PASS | tool-logs/guest-after/summary.json |
+| Related checks and set end | setlist-guest-phone (with P8 to P8i), live-guests, setlist-guest, band-setlist-manage: exit 0 | PASS | tool-logs/related-summary.json |
+| Neighbouring refusals | check:guest-identity exit 0 | PASS | tool-logs/*-guest-identity.log |
+| CI Deep verify on Linux | runs after the finisher pushes | UNPROVEN | none |
 
 ## What was wrong
 The room named a revoke only when the phone asked about a gig. When it asked about the band chat, `guestIn` fell through to the generic `guest`, which the phone shows as "This pass has ended."
@@ -55,4 +57,4 @@ poteto-mode with its bug-fix playbook. Read in part: principle-fix-root-causes, 
 - principle-laziness-protocol: one expression in one function, and no phone change.
 - principle-test-behavior-not-implementation: the cases read API answers and the guest's screen, never `guestIn` itself.
 
-RESULT: BLOCKED
+RESULT: GREEN

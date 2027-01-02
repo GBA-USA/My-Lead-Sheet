@@ -510,19 +510,19 @@ try {
     };
     const revoke = async (passId: string) => ok(await terry.call("/api/bands/guests/revoke", { bandId, passId }), "Terry revokes a pass");
 
-    const uma = await passwordPlayer(base, origin, "Uma Birch", "umabirch");
-    const chatPass = await joins(uma, { name: "Uma", gig: brunchGig, canSeeChat: true });
-    const tonightPass = await joins(uma, { name: "Uma" });
-    ok(await uma.call("/api/chat/open", { roomId: bandId }), "Uma reads the band chat");
+    const opal = await passwordPlayer(base, origin, "Opal Birch", "opalbirch");
+    const chatPass = await joins(opal, { name: "Opal", gig: brunchGig, canSeeChat: true });
+    const tonightPass = await joins(opal, { name: "Opal" });
+    ok(await opal.call("/api/chat/open", { roomId: bandId }), "Opal reads the band chat");
     await revoke(chatPass);
-    assert.deepEqual(await readsChat(uma), [403, "guest"], "tonight's pass still stands, so they hear only that it doesn't open the chat");
+    assert.deepEqual(await readsChat(opal), [403, "guest"], "tonight's pass still stands, so they hear only that it doesn't open the chat");
     await revoke(tonightPass);
-    assert.deepEqual(await readsChat(uma), [410, "pass-revoked"], "with no pass left they hear the band ended it");
-    assert.deepEqual(refusal(await uma.call("/api/chat/send", { roomId: bandId, msgId: newMsgId(), text: "still here?" })), [410, "pass-revoked"], "and a post hears the same");
+    assert.deepEqual(await readsChat(opal), [410, "pass-revoked"], "with no pass left they hear the band ended it");
+    assert.deepEqual(refusal(await opal.call("/api/chat/send", { roomId: bandId, msgId: newMsgId(), text: "still here?" })), [410, "pass-revoked"], "and a post hears the same");
 
-    const wes = await passwordPlayer(base, origin, "Wes Holt", "wesholt");
-    await revoke(await joins(wes, { name: "Wes" }));
-    assert.deepEqual(await readsChat(wes), [403, "guest"], "a revoked pass that never opened the chat says nothing about it");
+    const lior = await passwordPlayer(base, origin, "Lior Holt", "liorholt");
+    await revoke(await joins(lior, { name: "Lior" }));
+    assert.deepEqual(await readsChat(lior), [403, "guest"], "a revoked pass that never opened the chat says nothing about it");
   });
 
   await check("a guest whose first chat pass was revoked and whose second ran out hears that the pass has ended", () => withShortDay(3000, async () => {

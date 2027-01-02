@@ -501,6 +501,42 @@ try {
     assert.equal(terryRoom.ws.readyState, WebSocket.OPEN, "and so does the leader's");
   });
 
+  await check("once no pass of a guest's is live, the band chat says how the one that opened it went, and otherwise only that no pass opens it", async () => {
+    const readsChat = async (who: Phone) => refusal(await who.call("/api/chat/open", { roomId: bandId }));
+    const joins = async (who: Phone, pass: PassFields) => {
+      const made = ok(await makePass(terry, pass), "a pass");
+      ok(await who.call("/api/guest/claim", { code: made.code }), "the guest joins");
+      return made.pass.passId as string;
+    };
+    const revoke = async (passId: string) => ok(await terry.call("/api/bands/guests/revoke", { bandId, passId }), "Terry revokes a pass");
+
+    const uma = await passwordPlayer(base, origin, "Uma Birch", "umabirch");
+    const chatPass = await joins(uma, { name: "Uma", gig: brunchGig, canSeeChat: true });
+    const tonightPass = await joins(uma, { name: "Uma" });
+    ok(await uma.call("/api/chat/open", { roomId: bandId }), "Uma reads the band chat");
+    await revoke(chatPass);
+    assert.deepEqual(await readsChat(uma), [403, "guest"], "tonight's pass still stands, so they hear only that it doesn't open the chat");
+    await revoke(tonightPass);
+    assert.deepEqual(await readsChat(uma), [410, "pass-revoked"], "with no pass left they hear the band ended it");
+    assert.deepEqual(refusal(await uma.call("/api/chat/send", { roomId: bandId, msgId: newMsgId(), text: "still here?" })), [410, "pass-revoked"], "and a post hears the same");
+
+    const wes = await passwordPlayer(base, origin, "Wes Holt", "wesholt");
+    await revoke(await joins(wes, { name: "Wes" }));
+    assert.deepEqual(await readsChat(wes), [403, "guest"], "a revoked pass that never opened the chat says nothing about it");
+  });
+
+  await check("a guest whose first chat pass was revoked and whose second ran out hears that the pass has ended", () => withShortDay(3000, async () => {
+    const ike = await passwordPlayer(base, origin, "Ike Lowe", "ikelowe");
+    const first = ok(await makePass(terry, { name: "Ike", canSeeChat: true }), "Ike's first pass");
+    ok(await ike.call("/api/guest/claim", { code: first.code }), "Ike joins");
+    ok(await terry.call("/api/bands/guests/revoke", { bandId, passId: first.pass.passId }), "Terry revokes it");
+    const second = ok(await makePass(terry, { name: "Ike", canSeeChat: true }), "a second pass for Ike");
+    const ends = ok(await ike.call("/api/guest/claim", { code: second.code }), "Ike joins again").expiresAt as number;
+    ok(await ike.call("/api/chat/open", { roomId: bandId }), "Ike reads the band chat on the second pass");
+    for (; Date.now() < ends + 300; ) await settle(100);
+    assert.deepEqual(refusal(await ike.call("/api/chat/open", { roomId: bandId })), [410, "pass-ended"], "the pass that ran out last is the one they hear about");
+  }));
+
   if (site) {
     const app = await appPage(site);
     // Network.setBlockedURLs does nothing until the Network domain is on.
@@ -997,6 +1033,27 @@ try {
       ok(await terry.call("/api/bands/guests/revoke", { bandId, passId: chatPassId }), "Terry revokes the pass");
       await bandChatClosed(ENDED_BY_BAND, post);
       assert.equal(await site.evaluate<string>("location.hash"), "#/messages", "the guest is on Messages");
+    });
+
+    await check("a guest whose phone asks the band chat after the revoke and hears that answer before the room's close is still told the band ended the pass, on Messages, with no socket left", async () => {
+      // On a page opened with ?late, what a band room's socket says waits for __greet and __shut, so the chat's own answer comes before the room's close.
+      await site.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `if (new URLSearchParams(location.search).has("late")) { const W = window.WebSocket; const held = { message: [], close: [] }; window.__held = held; const give = (type) => () => held[type].splice(0).forEach(([ws, event]) => ws["on" + type]?.(event)); window.__greet = give("message"); window.__shut = give("close"); window.WebSocket = class extends W { constructor(...a) { super(...a); if (!String(a[0]).includes("/api/rooms/")) return; for (const type of ["message", "close"]) this.addEventListener(type, (event) => { event.stopImmediatePropagation(); held[type].push([this, event]); }); } }; }`,
+      });
+      const { chatPassId, post } = await chatGuest("Noor Vance", "noorvance", DAY_MS);
+      await site.send("Page.navigate", { url: `${origin}/?late=1#/messages/${bandId}` });
+      await waitFor(`(${bandChat}?.textContent ?? "").includes(${js(post)})`, "Mike's post in the band chat, opened by its link");
+      await waitFor("window.__held.message.length > 0", "the room's hello, held");
+      ok(await terry.call("/api/bands/guests/revoke", { bandId, passId: chatPassId }), "Terry revokes the pass");
+      await waitFor("window.__held.close.length > 0", "the room's close, held");
+      assert.ok(await site.evaluate<boolean>(`!!${bandChat}`), "the phone has heard neither yet, so the chat is still open");
+      await site.evaluate("window.__greet()");
+      await bandChatClosed(ENDED_BY_BAND, post);
+      await site.evaluate("window.__shut()");
+      await settle(500);
+      assert.ok((await bodyText()).includes(ENDED_BY_BAND), "the room's late close changes nothing");
+      assert.equal(await site.evaluate<string>("location.hash"), "#/messages", "the guest is on Messages");
+      assert.equal(await site.evaluate<number>("window.__rooms.filter((ws) => ws.readyState < 2).length"), 0, "no socket to the room is open");
     });
   }
 } catch (error) {

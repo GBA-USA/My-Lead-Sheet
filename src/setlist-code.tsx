@@ -1,9 +1,11 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { CHOICES, sent } from "./band-library";
 import { songFromSent, type BandSetlist, type WireSong } from "./band-library-model";
+import type { BandView } from "./bands-model";
 import type { ChatMessage } from "./chat-model";
 import { CODE_REFUSED } from "./code-link";
 import { ShowCode } from "./codes";
+import type { GigList } from "./gig-plan-model";
 import { songYouHave } from "./search";
 import { YouHaveIt } from "./search-box";
 import { SEND_MESSAGES } from "./send-song";
@@ -15,6 +17,7 @@ import type { ShareChoice } from "./share-rule";
 import { ApiError, api } from "./sign-in-methods";
 import { addOwnSetlist, addOwnSong, loadLibrary, songByRef } from "./storage";
 import type { Setlist, Song, SongRef } from "./types";
+import { read } from "./within";
 import "./friends.css";
 import "./band-library.css";
 
@@ -47,22 +50,110 @@ export function CodeOfferButton({ offer, busy, onShow }: { offer: CodeOffer; bus
   );
 }
 
-/** Show my code for a band setlist. It opens only for the band's members, which the server checks each time. */
-export function BandSetlistCode({ bandId, bandName, setlist, onHide, onError }: { bandId: string; bandName: string; setlist: BandSetlist; onHide: () => void; onError: (error: unknown) => void }) {
+const RESET_WORDS = {
+  reset: "Reset code",
+  ask: "The printed code stops working. Guests already here stay.",
+  keep: "Keep code",
+  busy: "Resetting…",
+  done: "Code reset. Show code gives the new one.",
+  doneHere: "Code reset. The code above is the new one.",
+  noAnswer: "No answer yet. Check your signal and try again.",
+  refused: "Only the leader, the backup or a band admin can reset the code.",
+};
+
+const resetProblem = (error: unknown) => {
+  const reason = error instanceof ApiError ? (error.status >= 500 ? "offline" : error.reason) : "";
+  return reason === "offline" || reason === "timed-out" ? RESET_WORDS.noAnswer : reason === "not-allowed" ? RESET_WORDS.refused : setlistCodeMessage(error);
+};
+
+/** Stops every copy of a band setlist's code, after one question. A try whose answer was lost is safe to make again. `onReset` is for a screen that shows the code, to show the new one. */
+export function ResetCode({ bandId, setlistId, onReset }: { bandId: string; setlistId: string; onReset?: () => void }) {
+  const [step, setStep] = useState<"idle" | "asking" | "busy" | "done">("idle");
+  const [problem, setProblem] = useState("");
+  const reset = () => {
+    setStep("busy");
+    setProblem("");
+    read("/api/bands/setlist-code/reset", { bandId, setlistId }).then(
+      () => {
+        setStep("done");
+        onReset?.();
+      },
+      (caught) => {
+        setStep("asking");
+        setProblem(resetProblem(caught));
+      },
+    );
+  };
+  if (step === "idle" || step === "done")
+    return (
+      <>
+        {step === "done" ? (
+          <p className="account-note" role="status">
+            {onReset ? RESET_WORDS.doneHere : RESET_WORDS.done}
+          </p>
+        ) : null}
+        <button type="button" className="account-secondary" onClick={() => setStep("asking")}>
+          {RESET_WORDS.reset}
+        </button>
+      </>
+    );
   return (
-    <>
-      <p className="account-note">Only members of {bandName} can open this code.</p>
+    <div className="account-form" role="group" aria-label={RESET_WORDS.reset}>
+      <p className="account-note">{RESET_WORDS.ask}</p>
+      {problem ? (
+        <p className="account-error" role="alert">
+          {problem}
+        </p>
+      ) : null}
+      <button type="button" className="account-primary" disabled={step === "busy"} onClick={reset}>
+        {step === "busy" ? RESET_WORDS.busy : RESET_WORDS.reset}
+      </button>
+      <button type="button" className="account-secondary" disabled={step === "busy"} onClick={() => setStep("idle")}>
+        {RESET_WORDS.keep}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Whether the server would reset this setlist's code for this player: a band admin, or whoever may end its Live session
+ * now. A gig's plan keeps the leader it was planned with, so the guest list, which has the same rule, answers for the second.
+ */
+async function mayReset(bandId: string, setlistId: string): Promise<boolean> {
+  const band = await read<BandView>("/api/bands/open", { bandId });
+  if (band.role === "admin") return true;
+  const { gigs } = await read<GigList>("/api/bands/gig/list", { bandId });
+  const live = gigs.filter(({ gig }) => gig.status === "live" && gig.setlistId === setlistId);
+  const answers = await Promise.all(live.map(({ gig }) => read("/api/bands/gig/guests", { bandId, gigId: gig.gigId }).then(() => true, () => false)));
+  return answers.includes(true);
+}
+
+/** Show my code for a band setlist. It opens the setlist for a member, and lets anyone else follow it while it is Live. The server checks each time. */
+export function BandSetlistCode({ bandId, bandName, setlist, onHide, onError }: { bandId: string; bandName: string; setlist: BandSetlist; onHide: () => void; onError: (error: unknown) => void }) {
+  const [resets, setResets] = useState(0);
+  const [may, setMay] = useState(false);
+  useEffect(() => {
+    let here = true;
+    mayReset(bandId, setlist.setlistId).then((yes) => here && setMay(yes), () => {});
+    return () => void (here = false);
+  }, [bandId, setlist.setlistId]);
+  return (
+    <div className="account-form" data-band-code="">
+      <p className="account-note">Bandmates open this setlist. Anyone else can follow along while you play it Live.</p>
       <ShowCode
+        // A reset stops the code on screen too, so it is asked for again.
+        key={resets}
         request={{ kind: "band-setlist", bandId, setlistId: setlist.setlistId }}
         words={`${setlist.name} · ${bandName}`}
         share
         onStopped={onHide}
         onError={onError}
       />
+      {may ? <ResetCode bandId={bandId} setlistId={setlist.setlistId} onReset={() => setResets((n) => n + 1)} /> : null}
       <button type="button" className="account-link" onClick={onHide}>
         Hide code
       </button>
-    </>
+    </div>
   );
 }
 

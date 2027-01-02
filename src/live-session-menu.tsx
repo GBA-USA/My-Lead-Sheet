@@ -13,6 +13,7 @@ import { LineupAsks } from "./gig-view-screen";
 import { isGuestId } from "./guest-phone";
 import { trapTab, useEscape } from "./hooks";
 import type { Exit } from "./live-exit";
+import { GuestsRow } from "./live-guests";
 import { StageMetronome, useSharedMetronome } from "./metronome-view";
 import { bandHref, gigHref } from "./route";
 import { ApiError } from "./sign-in-methods";
@@ -102,6 +103,7 @@ export function SessionMenu({ live, state, roles, panel, show, hold, send, act, 
     <div className="stage-panel" data-stage-menu="">
       <Asks live={live} leads={roles.handOff} />
       {state.lineup.includes(live.me) ? <Roster live={live} leader={state.leader} nameOf={nameOf} /> : null}
+      <GuestsRow live={live} sure={roles.changeBackup} close={close} />
       {roles.handOff ? (
         <button type="button" className="stage-btn" data-stage="hand-off" onClick={() => show("hand-off")}>
           Hand off

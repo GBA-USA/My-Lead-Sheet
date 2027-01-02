@@ -453,7 +453,7 @@ try {
   });
 
   await check("a band setlist code says up front who can open it and an empty setlist asks for a song first", async () => {
-    const membersOnly = "Only members of The Low Tides can open this code.";
+    const membersOnly = "Bandmates open this setlist. Anyone else can follow along while you play it Live.";
     const emptyId = ok(await terry.call("/api/bands/library/share-setlist", { bandId: lowTides, name: "Empty set", songIds: [], tags: [], choice: "public", localId: null }), "Terry shares an empty setlist")
       .setlistId as string;
     // Each row opens its read-only view in Setlists > Shared with me, where Show code is (cook band-setlists-tab-retire).

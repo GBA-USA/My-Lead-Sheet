@@ -1,0 +1,33 @@
+FIX-PROOF setlist-guest-revoke-fix
+CHECK=check:guest
+
+Fix commit: e13e8530. Base: c7682f39. Failing cases: 619ea8df, renamed guests f0b3f2e6.
+Logs: cooks/runs/my-lead-sheet_setlist-guest-revoke-fix_20270101-184010/tool-logs/
+
+BEFORE, the race on untouched c7682f39 (guest-before/summary.json)
+  2 of 20 full runs failed, runs 6 and 11, both on the CI subtest and nothing else
+  {"chatOpen":false,"alerts":["Friday at the Elks is liveLive","This pass has ended."],"roomSockets":1}
+
+BEFORE, the new cases on the unfixed Worker at 619ea8df (*-red-full-guest.log), exit 1
+  FAIL once no pass of a guest's is live, the band chat says how the one that opened it went ...   403 guest, wanted 410 pass-revoked
+  FAIL a guest whose first chat pass was revoked and whose second ran out ...                      403 guest, wanted 410 pass-ended
+  FAIL a guest whose phone asks the band chat after the revoke ...                                 timed out waiting for "This pass was ended by the band"
+  FAIL a guest pass scanned in the app's Bands scanner ...   my new guest shared the name Uma with this case. f0b3f2e6 renamed mine.
+  After the rename the two API cases are still red on the unfixed Worker (*-red-api-renamed.log).
+
+AFTER e13e8530 (*-green-full-guest.log), exit 0
+  check:guest passed, every old and new case
+
+MUTANTS of the fix, each exit 1
+  another live pass is ignored             -> the first API case fails (*-mutant-ignores-live-pass.log)
+  the oldest pass speaks, not the newest   -> the second API case fails (*-mutant-oldest-pass.log)
+  any pass speaks, not only a chat one     -> the first API case fails (*-mutant-any-pass.log)
+
+AFTER, 20 full runs at a7599c35, the code of e13e8530 plus reports (guest-after/summary.json)
+  0 of 20 failed. The CI subtest and the forced-order case passed in all 20.
+  At the 2-in-20 rate seen before, 20 clean runs would happen by chance about 1 time in 8.
+  The forced-order case is the stronger proof: it lost on the unfixed Worker and won in every run since.
+
+RELATED CHECKS at a7599c35 (related-summary.json), each exit 0
+  setlist-guest-phone 22 ok, live-guests 6 ok, setlist-guest 22 ok, band-setlist-manage 33 ok
+  check:guest-identity exit 0 at e13e8530 (*-guest-identity.log)

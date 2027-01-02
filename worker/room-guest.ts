@@ -140,16 +140,22 @@ const grants = (row: PassRow, access: GuestAccess) =>
   access === "gigs" ? true : access === "chat" ? row.can_see_chat === 1 : access === "setlists" ? row.can_see_setlists === 1 : row.gig_id === access.gigId;
 
 /**
- * The guest `userId` is here for `access`, or the refusal they hear: the pass's own end for the gig it names, `guest`
- * for anything a pass does not open, and `not-a-member` for someone who holds no pass at all.
+ * The guest `userId` is here for `access`, or the refusal they hear: the pass's own end for the gig it names, and for the
+ * band chat once no pass of theirs is live (the newest that opened it, the word the room's close gives too), `guest` for
+ * anything a pass does not open, and `not-a-member` for someone who holds no pass at all.
  */
 export function guestIn(sql: SqlStorage, userId: string, access: GuestAccess | undefined, now: number): GuestMe {
   const held = passesHeld(sql, userId, now);
   if (held.length === 0) throw refused("not-a-member");
   const live = access && held.find((pass) => pass.state === "live" && grants(pass.row, access));
   if (live) return { role: "guest", user_id: userId, pass: live.row };
-  const forGig = typeof access === "object" ? held.find((pass) => pass.row.gig_id === access.gigId) : undefined;
-  if (forGig) throw refused(forGig.state === "revoked" ? "pass-revoked" : "pass-ended");
+  const over =
+    typeof access === "object"
+      ? held.find((pass) => pass.row.gig_id === access.gigId)
+      : access === "chat" && held.every((pass) => pass.state !== "live")
+        ? held.filter((pass) => grants(pass.row, access)).at(-1)
+        : undefined;
+  if (over) throw refused(over.state === "revoked" ? "pass-revoked" : "pass-ended");
   throw refused("guest");
 }
 
